@@ -2561,6 +2561,7 @@ def _rekey_and_purge_rotated_team_agg(conn, agg_target, d_id: int, c_id: int) ->
         "player_list_teams",
         "match_probable_lineups",
         "match_probable_lineup_players",
+        "match_action_sums",
     )
     for tbl in purge_tables:
         if tbl not in existing_cols or "team_id" not in existing_cols[tbl]:

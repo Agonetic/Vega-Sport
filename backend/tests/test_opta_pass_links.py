@@ -1,6 +1,7 @@
 """PostgreSQL failure cases of the stored Opta pass links (255), written before them.
 
-Items K1 to K7 of docs/audits/2026-12-22/FAILURE_MODES_READ_API_10X.md. The reference is what migrations 210 and 243
+Items K1 to K7 of docs/audits/2026-12-22/FAILURE_MODES_READ_API_10X.md, and the kept counts of 265 (K8 to K10:
+WR-17 and WR-22 of docs/FAILURE_MODES_WORKER_REWRITES.md). The reference is what migrations 210 and 243
 answered: their text, read from the files, under another name.
 """
 
@@ -51,6 +52,9 @@ class OptaPassLinks(unittest.TestCase):
         cls.db.execute(former("team_pass_edges", "210_audit_secondary_refinements.sql", "CREATE OR REPLACE VIEW api.team_pass_edges", "GRANT SELECT ON api.team_pass_edges"))
         cls.db.execute(former("player_pass_partners", "210_audit_secondary_refinements.sql", "CREATE OR REPLACE VIEW api.player_pass_partners", "GRANT SELECT ON api.player_pass_partners"))
         cls.db.execute(former("player_pass_share", "243_score_vega_role_readers.sql", "CREATE OR REPLACE FUNCTION api.player_pass_share", "-- 4. Reader grants"))
+
+    class undo(Exception):
+        pass
 
     @classmethod
     def tearDownClass(cls):
@@ -208,6 +212,109 @@ class OptaPassLinks(unittest.TestCase):
                     self.assertTrue(self.db.execute(statement).fetchall())
                 read_now = self.db.execute(read).fetchone()[0] - before
             (self.assertEqual if filled else self.assertGreater)(read_now, 0)
+
+    def test_k8_the_kept_counts_are_those_of_the_actions(self):
+        """265: the counts of the clubs' seasons, filled, stale or half filled, and the two statements that use them."""
+        from vega import calculator, preview_insights
+
+        x = self.db.execute
+        x("UPDATE core.match_actions SET x=(ordinal*37+match_id*11)%101, y=CASE WHEN ordinal%23=0 THEN NULL ELSE (ordinal*53+match_id*7)%101 END, type_code=CASE WHEN ordinal%5=0 THEN 7 ELSE type_code END")
+        args = {"cs": LEAGUE, "sid": 2025, "all": True, "teams": []}
+        counts = "SELECT * FROM agg.match_action_sums_{} ORDER BY 1,2,3"
+        actions = "SELECT coalesce(sum(coalesce(idx_tup_fetch,0)+coalesce(seq_tup_read,0)),0)::int FROM pg_stat_xact_user_tables WHERE relname LIKE 'match\\_actions\\_%'"
+
+        def published():
+            with contextlib.suppress(self.undo), self.db.transaction():
+                x("SET LOCAL enable_seqscan=off")  # so few rows, once analysed, are read whole whatever is asked
+                before = x(actions).fetchone()[0]
+                x(calculator.TEAM_SQL, args)
+                x(preview_insights.ATTACKING_ZONES_SQL, args)
+                read = x(actions).fetchone()[0] - before
+                rows = [x(f"SELECT to_jsonb(t)-'updated_at' FROM agg.{t} t ORDER BY competition_season_id,team_id").fetchall()
+                        for t in ("team_season_stats", "team_attacking_zones")]
+                raise self.undo
+            self.assertTrue(all(rows))
+            return rows, read
+
+        self.assertEqual(x(counts.format("ready")).fetchall(), [])
+        expected, read = published()
+        self.assertGreater(read, 0)
+        self.assertEqual(self.fill(7), 7)
+        self.assertEqual(published()[0], expected)
+        self.fill()
+        self.assertEqual(x(counts.format("ready")).fetchall(), x(counts.format("live")).fetchall())
+        self.assertEqual(published(), (expected, 0))
+        for change in ("UPDATE core.match_actions SET x=90,y=90 WHERE season_id=2025 AND match_id IN(1,2) AND ordinal%3=0",
+                       "DELETE FROM core.match_actions WHERE season_id=2025 AND match_id=3"):
+            with self.subTest(change):
+                x(change)
+                stale = self.stale()
+                self.assertFalse(x("SELECT 1 FROM agg.match_action_sums_ready WHERE match_id=ANY(%s)", (stale,)).fetchall())
+                now = published()[0]
+                self.assertNotEqual(now, expected)
+                self.fill()
+                self.assertEqual(x(counts.format("ready")).fetchall(), x(counts.format("live")).fetchall())
+                self.assertEqual(published(), (now, 0))
+                expected = now
+
+    def links_without_counts(self):
+        """What 265 finds: every link filled by 255, no count."""
+        self.fill()
+        self.db.execute("DELETE FROM agg.match_action_sums; INSERT INTO agg.match_action_sums_due SELECT season_id,match_id FROM agg.opta_pass_links")
+
+    def test_k9_the_first_counts_change_nothing_the_api_follows(self):
+        """182 follows agg.opta_pass_links for the API's kept answers: counting its matches is no change of theirs."""
+        x = self.db.execute
+        self.links_without_counts()
+        links = x("SELECT to_jsonb(k), xmin::text FROM agg.opta_pass_links k ORDER BY match_id").fetchall()
+        x("SELECT ops.fold_data_changes()")
+        self.assertEqual((self.fill(7), self.fill(), self.fill()), (7, len(MATCHES) - 8, 0))
+        self.assertEqual(x("SELECT * FROM agg.match_action_sums_ready ORDER BY 1,2,3").fetchall(), x("SELECT * FROM agg.match_action_sums_live ORDER BY 1,2,3").fetchall())
+        self.assertEqual(x("SELECT relation FROM ops.data_changes").fetchall(), [])
+        self.assertEqual(x("SELECT to_jsonb(k), xmin::text FROM agg.opta_pass_links k ORDER BY match_id").fetchall(), links)
+
+    def test_k10_the_first_counts_and_a_writer_together(self):
+        """K3 and K4 for a match whose links are filled and whose counts are not: no count older than its actions is served."""
+        import psycopg
+
+        extra = [(2025, 6, 900 + i, 1, 1 + i % 2, 1, 1, 1) for i in range(20)]
+        ready, live = ("SELECT * FROM agg.match_action_sums_" + name + " ORDER BY 1,2,3" for name in ("ready", "live"))
+        served = "SELECT 1 FROM agg.match_action_sums_ready WHERE match_id=6"
+
+        def counted_after_all():
+            self.assertEqual(self.stale(), [6])
+            self.assertEqual(self.db.execute(served).fetchall(), [])
+            self.assertEqual(self.fill(), 1)
+            self.assertEqual(self.db.execute(ready).fetchall(), self.db.execute(live).fetchall())
+            self.assertEqual(self.db.execute("SELECT count(*) FROM agg.match_action_sums_due").fetchone()[0], 0)
+            self.same()
+
+        with psycopg.connect(DSN, autocommit=True) as writer:
+            # The worker leaves the match being written.
+            self.links_without_counts()
+            with writer.transaction():
+                self.write(extra, writer)
+                self.assertEqual((self.fill(), self.fill()), (len(MATCHES) - 2, 0))
+                self.assertEqual(self.db.execute(served).fetchall(), [])
+            counted_after_all()
+
+            # A writer that arrives during the count waits for it, then marks the match.
+            self.db.execute("DELETE FROM core.match_actions WHERE season_id=2025 AND match_id=6 AND ordinal>=900")
+            self.links_without_counts()
+            late = threading.Thread(target=self.write, args=(extra, writer))
+            with self.db.transaction():
+                self.assertEqual(self.fill(), len(MATCHES) - 1)
+                late.start()
+                late.join(0.5)
+                self.assertTrue(late.is_alive())
+            late.join(10)
+            self.assertFalse(late.is_alive())
+            counted_after_all()
+
+            # A match removed before it is counted.
+            self.links_without_counts()
+            self.db.execute("DELETE FROM core.player_match_stats WHERE match_id=14; DELETE FROM core.matches WHERE id=14")
+            self.assertEqual((self.fill(), self.fill()), (len(MATCHES) - 2, 0))
 
 
 if __name__ == "__main__":

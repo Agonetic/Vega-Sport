@@ -65,6 +65,7 @@ need stakes-weighted contributions and minutes by role, independently of a playe
 """
 
 from collections import defaultdict
+import functools
 import json
 import re
 from datetime import date, timedelta
@@ -1645,6 +1646,7 @@ def parse_formation(formation):
     return []
 
 
+@functools.lru_cache(maxsize=4096)
 def role_of(formation, pos, top):
     """The role of a starter's slot, read with his team's formation and its highest slot.
 
@@ -2452,6 +2454,9 @@ GRADE_UPSERT = """ON CONFLICT (season_id, match_id, player_id) DO UPDATE SET awa
              OR g.team_id IS DISTINCT FROM EXCLUDED.team_id OR g.ref_season IS DISTINCT FROM EXCLUDED.ref_season
              OR g.award_season <> EXCLUDED.award_season
              OR g.engine_version IS DISTINCT FROM EXCLUDED.engine_version"""
+# The same condition between the kept grade o and the new one n, asked before the upsert: a conflicting row that its
+# WHERE refuses is still locked, a write (70 MB of WAL a run for no grade moved).
+GRADE_MOVED = re.sub(r"\bg\.", "o.", GRADE_UPSERT.split("WHERE ", 1)[1].replace("EXCLUDED.", "n."))
 
 
 def write_match_grades(conn, season, grades, ref_season, run):
@@ -2472,9 +2477,12 @@ def write_match_grades(conn, season, grades, ref_season, run):
     conn.execute(
         """INSERT INTO agg.player_match_grades AS g (season_id, match_id, player_id, award_season, team_id, role, minutes, z, first_z,
              ref_season, run_id, elo_own_pre, elo_opp_pre, engine_version)
-           SELECT n.season_id, n.match_id, n.player_id, %(season)s, n.team_id, n.role, n.minutes, n.z, n.z,
-             %(ref)s, %(run)s, n.elo_own_pre, n.elo_opp_pre, %(engine)s FROM grades_now n
-           """ + GRADE_UPSERT,
+           SELECT n.season_id, n.match_id, n.player_id, n.award_season, n.team_id, n.role, n.minutes, n.z, n.z,
+             n.ref_season, %(run)s, n.elo_own_pre, n.elo_opp_pre, n.engine_version
+           FROM (SELECT x.*, %(season)s::smallint AS award_season, %(ref)s::smallint AS ref_season, %(engine)s::text AS engine_version
+                 FROM grades_now x) n
+           LEFT JOIN agg.player_match_grades o ON o.season_id = n.season_id AND o.match_id = n.match_id AND o.player_id = n.player_id
+           WHERE o.match_id IS NULL OR """ + GRADE_MOVED + "\n           " + GRADE_UPSERT,
         {"season": season, "ref": ref_season, "run": run, "engine": MATCH_GRADE_ENGINE_VERSION},
     )
     conn.execute(

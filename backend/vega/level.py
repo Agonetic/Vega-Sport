@@ -2013,7 +2013,7 @@ def write(conn, season_id, started, out, cells, refs, reference_season, componen
 
     components = components or {}
     prev_digest = conn.execute(
-        "SELECT agg.level_cells_digest(%s::smallint, %s)", (season_id - 1, LEVEL_VERSION)
+        f"SELECT {_DIGEST.format(year='%(year)s')}", {"year": season_id - 1, "version": LEVEL_VERSION}
     ).fetchone()[0]
     run = conn.execute(
         """INSERT INTO agg.level_runs(season_id, version, started_at, players, reference_season, settings, measured, prev_digest)
@@ -2049,6 +2049,22 @@ def write(conn, season_id, started, out, cells, refs, reference_season, componen
     return run
 
 
+# The digest of a year's published level: the one kept beside its run, or hashed from its cells. The tables empty the kept one
+# whenever a row of the run changes, whoever writes (267).
+_DIGEST = """coalesce((SELECT d.digest FROM agg.level_runs d WHERE d.season_id = {year} AND d.status = 'published' AND d.version = %(version)s),
+                          agg.level_cells_digest(({year})::smallint, %(version)s))"""
+
+
+def keep_digest(conn, run):
+    """Hash a published run once and keep the result beside it. The run's row is locked first and the cells are read by the next
+    statement: a writer of these cells holds that lock until it commits (it is then left to the next look), and one that comes
+    later empties what is written here."""
+    with conn.transaction():
+        if conn.execute("SELECT 1 FROM agg.level_runs WHERE id = %s AND status = 'published' AND digest IS NULL FOR NO KEY UPDATE SKIP LOCKED",
+                        (run,)).fetchone():
+            conn.execute("UPDATE agg.level_runs SET digest = agg.level_cells_digest(season_id, version) WHERE id = %s", (run,))
+
+
 def stale(conn):
     """The award years whose published ranking has players and whose level is missing, of
     another version, computed with other settings than SETTINGS, or older than the level of
@@ -2056,8 +2072,15 @@ def stale(conn):
     progress), oldest first: a year's level is computed after the year before's."""
     from psycopg.types.json import Jsonb
 
+    for (run,) in conn.execute(
+        """SELECT prev.id FROM agg.level_runs own
+           JOIN agg.level_runs prev ON prev.season_id = own.season_id - 1 AND prev.status = 'published' AND prev.version = own.version
+           WHERE own.status = 'published' AND own.version = %s AND own.prev_digest IS NOT NULL
+             AND own.started_at < prev.started_at AND prev.players > 0 AND prev.digest IS NULL
+           ORDER BY 1""", (LEVEL_VERSION,)).fetchall():
+        keep_digest(conn, run)
     return [s for (s,) in conn.execute(
-        """SELECT p.season_id FROM agg.power_runs p
+        f"""SELECT p.season_id FROM agg.power_runs p
            LEFT JOIN agg.level_runs own ON own.season_id = p.season_id AND own.status = 'published' AND own.version = %(version)s
            LEFT JOIN agg.level_runs prev ON prev.season_id = p.season_id - 1 AND prev.status = 'published' AND prev.players > 0
            WHERE p.kind = 'players' AND p.status = 'published' AND p.players > 0
@@ -2066,7 +2089,7 @@ def stale(conn):
                OR own.settings IS DISTINCT FROM %(settings)s
                OR (
                  own.started_at < prev.started_at
-                 AND (own.prev_digest IS NULL OR own.prev_digest IS DISTINCT FROM agg.level_cells_digest((p.season_id - 1)::smallint, %(version)s))
+                 AND (own.prev_digest IS NULL OR own.prev_digest IS DISTINCT FROM {_DIGEST.format(year="p.season_id - 1")})
                )
              )
            ORDER BY 1""", {"version": LEVEL_VERSION, "settings": Jsonb(SETTINGS)}).fetchall()]

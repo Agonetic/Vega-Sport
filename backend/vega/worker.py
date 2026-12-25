@@ -415,12 +415,8 @@ def publish(conn, now, *, force=False):
         if force or not conn.execute("SELECT 1 FROM ops.publication WHERE generation > 0").fetchone():
             conn.execute("SELECT ops.refresh_editions()")
         else:
-            dirty = [
-                r[0]
-                for r in conn.execute(
-                    "DELETE FROM ops.dirty_editions RETURNING competition_season_id"
-                ).fetchall()
-            ]
+            # An edition may hold several marks (264): each is refreshed once.
+            dirty = sorted({r[0] for r in conn.execute("DELETE FROM ops.dirty_editions RETURNING competition_season_id").fetchall()})
             if dirty:
                 conn.execute("SELECT ops.refresh_editions(%s::integer[])", (dirty,))
         row = conn.execute(
@@ -537,6 +533,9 @@ class Worker:
                 setattr(self, date_attrs[name], last_on)
             elif name == "probable lineups" and last_at is not None:
                 self._probable = last_at
+            elif name == "match highlights" and last_at is not None:
+                # Polled again at its period, not at every start (each Deploy, each DailyTask).
+                self._highlights = last_at
             if retry_at is not None:
                 self._persisted_retry_at[name] = retry_at
 
@@ -942,6 +941,8 @@ class Worker:
                 if counts and counts.get("incomplete"):
                     # Budget reached: yield to other work (e.g. mirror()) and resume unchecked channels soon.
                     self._highlights = instant - period + timedelta(minutes=2)
+                    # A restart resumes them as soon: the step above kept this pass as a whole one.
+                    self._persist_daily_step("match highlights", success_at=self._highlights)
                 else:
                     self._highlights = instant
                 if counts and (counts.get("channels") or counts.get("written")):
@@ -1359,6 +1360,8 @@ class Worker:
                 if self.side_process is not None:
                     self.side_process.tick()
                 elif self.daily_dispatcher is not None:
+                    # What is ready is published before the half minute the next two can take.
+                    self.publish()
                     self.probable_lineups()
                     self.daily_dispatcher.tick(self)
                 elif self.side_enabled and self.backfill is None:
