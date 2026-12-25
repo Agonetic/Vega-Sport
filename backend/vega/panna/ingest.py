@@ -40,7 +40,7 @@ from .catalog import (
     safe_str,
 )
 from .extra_time import settle_extra_time
-from .halves import ACTIONS, KeptHalves, Row, credit_own_goals
+from .halves import ACTIONS, KeptHalves, Row, credit_own_goals, order_halves
 from .reconcile import (
     _in_transaction,
     _name_keys,
@@ -2291,10 +2291,15 @@ def load_shot_events(
             kept = KeptHalves(conn, [(s, m) for s, m, o in cur_entries if (o, m) in live_cur_pairs]
                               + [(s, m) for s, m, _items in retired_entries], "shots")
             for sid, vmid, omid, is_ret, payload in chunk_:
+                told = {}
                 if not is_ret:
                     if (omid, vmid) not in live_cur_pairs:
                         continue
                     shots = payload
+                    if vmid not in kept.attested:
+                        # What settle_shots_by_order adds to these rows (PN-182), before they are compared with the base.
+                        told = order_halves([(s[2], s[5], s[1]) for s in shots])
+                        told.pop(None, None)  # shots without an id
                 else:
                     if (sid, vmid) in blocked_retired:
                         continue
@@ -2325,7 +2330,7 @@ def load_shot_events(
                 for shot_no, s in enumerate(shots, start=1):
                     if shot_no > 32767:
                         break
-                    rows.append((sid, vmid, shot_no, s[3], s[2], s[4], s[5], s[6], s[7], s[8], s[9], s[10], s[11], s[12], s[13], s[14], s[15], s[16], s[17], s[18]))
+                    rows.append((sid, vmid, shot_no, s[3], s[2], s[4] or told.get(s[2]), s[5], s[6], s[7], s[8], s[9], s[10], s[11], s[12], s[13], s[14], s[15], s[16], s[17], s[18]))
             if not rows:
                 return 0
             marked = _mark_family_opta(conn, touched, ("shots",))

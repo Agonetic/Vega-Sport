@@ -52,6 +52,8 @@ The files:
   completed by halves.
 - **N17 A match older than 60 days gains a file**: published, so the files read after it that night take it again, as they
   already did after its shots. Before, its expected goals stayed empty when its figures came last.
+- **N18 A half told by the order of the shots file** (PN-182, a match without raw actions): the loader gives it before it
+  compares, by the same rule. It was lost, then found again, and the match published twice a night.
 
 The readers that lived on the nightly refresh:
 
@@ -92,6 +94,10 @@ Not covered, as before this change:
 - The expected goals still date again every night the rows of `core.player_match_stats` they are written to (12,000 rows on the
   synthetic base), equal or not. They publish nothing for it.
 - A team given more than eleven starters by one file and corrected by the next is written twice, and published, every night.
+- A player with 0 minutes in the line-ups and some in the figures: written 0, then his minutes, and the match published twice
+  every night. To keep the minutes, the line-ups would have to know whether the figures read after them still give them.
+- A shot of the 45th to 57th minute that the raw file of its match does not have: the order of the shots file gives its half,
+  the raw file read after it takes it away, and the match is published twice every night. It ends without a half, as before.
 
 ## 4. Tests
 

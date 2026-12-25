@@ -414,6 +414,61 @@ class UnchangedFilesTest(OptaFilesCase):
         self.assertEqual(self.published(), published)
 
 
+    # The clock of the file steps back once, from 49 to 45: two shots before the break, two after it (PN-182).
+    BY_ORDER = [("m1", 1, 47, 10, H, "h1", MISS), ("m1", 2, 49, 0, A, "a1", SAVED), ("m1", 3, 45, 30, H, "h2", MISS), ("m1", 4, 47, 0, A, "a2", MISS),
+                ("m1", 5, 70, 0, H, "h1", MISS)]
+    HALVES = {1: "first_half", 2: "first_half", 3: "second_half", 4: "second_half", 5: "second_half"}
+
+    def test_the_halves_told_by_the_order_of_the_file(self):
+        """N18: without a raw file they were lost and found again, and the match published twice, every night."""
+        bare = tuple(k for k in FILES if k != "shots")
+        self.night(bare, shots=[r for r in self.BY_ORDER if r[1] > 4])
+        published = self.published()
+        self.night(bare, shots=self.BY_ORDER)
+        self.assertEqual({k: half for k, (_no, half) in self.shots(self.m1).items()}, self.HALVES)
+        self.assertEqual((self.published() - published)[("match", self.m1)], 1)
+        self.db.execute("DELETE FROM ops.dirty_scopes")
+        rows, published = self.rows(self.m1), self.published()
+        self.night(bare, shots=self.BY_ORDER)
+        self.assertEqual(self.rows(self.m1), rows)
+        self.assertEqual(self.published(), published)
+        self.assertEqual(self.queued(), set())
+
+    def test_the_loader_and_the_whole_file_tell_the_same_halves(self):
+        """N18: the loader against `settle_shots_by_order` alone, which stays the rule for the older matches."""
+        from vega.panna import ingest
+        from vega.panna.halves import settle_shots_by_order
+        from test_panna_halves_e2e import shots_file
+
+        def swap(rows, i, j):
+            rows = list(rows)
+            rows[i], rows[j] = rows[j], rows[i]
+            return rows
+
+        first = self.BY_ORDER
+        cases = {"one step": first, "two steps": [*first, ("m1", 6, 46, 0, H, "h1", MISS)], "no step": sorted(first, key=lambda r: r[2:4]),
+                 "one id twice": [*first, ("m1", 3, 48, 0, H, "h2", MISS)], "no id": [(*r[:1], None, *r[2:]) if r[1] in (2, 3) else r for r in first],
+                 "a goal": swap([(*r[:6], GOAL) if r[1] == 4 else r for r in first], 0, 1), "at the edges": [("m1", 7, 57, 59, H, "h1", MISS), *first, ("m1", 8, 58, 0, H, "h1", MISS)]}
+        self.night(("raw", "shots"))
+        for attested in (False, True):
+            if attested:  # the archive says what it says: the rule leaves such a match alone
+                self.db.execute("SET session_replication_role = replica")  # its own checks are another suite's
+                self.db.execute("""INSERT INTO core.archive_match_attestations(season_id, match_id, canonical_key, canonical_date, authority_key, proof_sha256, proof)
+                                   VALUES (2026, %s, 'r:x', current_date, 'x', repeat('0', 64), '{}')""", (self.m1,))
+                self.db.execute("SET session_replication_role = DEFAULT")
+            for name, rows in cases.items():
+                with self.subTest(name, attested=attested):
+                    path, told = shots_file(self.dir / "order.parquet", rows), []
+                    for alone in (True, False):
+                        self.db.execute("DELETE FROM core.shots")
+                        with mock.patch.object(ingest, "order_halves", (lambda clocks: {}) if alone else ingest.order_halves):
+                            ingest.load_shot_events(self.db, path)
+                        found = settle_shots_by_order(self.db, path)
+                        told.append(self.facts(self.m1)["shots"])
+                    self.assertEqual(told[0], told[1])
+                    self.assertEqual(found, {"matches": 0, "shots": 0})
+
+
 @unittest.skipUnless(pq, "pyarrow not installed")
 class FilterBeforeConversionTest(unittest.TestCase):
     def test_the_same_rows_in_the_same_order(self):
