@@ -94,3 +94,38 @@ test("the countries of the competitions are in the order of the page's language"
     ],
   );
 });
+
+test("« Voir le tableau 2024/2025 » writes the season in the page's address", () => {
+  const buttons = [],
+    asked = [];
+  const { default: CupCompetition } = tree({
+    ...stubs,
+    react: {
+      ...React,
+      createElement(type, props, ...children) {
+        if (type === "button") buttons.push([children.join(""), props]);
+        return h(type, props, ...children);
+      },
+    },
+    "services/resources.js": {
+      useResource: () => ({ value: { unavailable: true, matches: [] } }),
+    },
+  })("components/CupCompetition.jsx");
+  renderToStaticMarkup(
+    h(CupCompetition, {
+      competition: {
+        id: "open-matchday:AUT_CUP_ofb-cup",
+        name: "ÖFB-Cup",
+        folder: "AUT_CUP_ofb-cup",
+        source: "open-matchday",
+        seasons: ["2026/2027", "2024/2025"],
+        defaultSeason: "2026/2027",
+      },
+      initialView: "bracket",
+      onSeason: (season) => asked.push(season),
+    }),
+  );
+  const [, props] = buttons.find(([text]) => /2024\/2025/.test(text));
+  props.onClick();
+  assert.deepEqual(asked, ["2024/2025"]);
+});
