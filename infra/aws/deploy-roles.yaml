@@ -6,6 +6,9 @@ Description: >-
   stacks with vega-v2-cloudformation, limited to their resources. Every role those
   stacks create carries the permissions boundary vega-v2-workload-boundary. Deployed
   by an administrator by hand (infra/aws/README.md), never by the workflow.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
 Parameters:
   GitHubSubject:
     Type: String
@@ -424,6 +427,11 @@ Resources:
       Tags: [{Key: project, Value: vega-v2}]
   DeployRole:
     Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Bind Deploy to the same GitHub repository across the Agonetic rename.
+        must:
+          - Require the exact owner and repository IDs, workflow and production environment.
     Properties:
       RoleName: vega-v2-deploy
       MaxSessionDuration: 7200
@@ -546,6 +554,11 @@ Resources:
   # 25 November 2026 it read the worker's key and trusted every claude/v2-* branch too.
   PilotRole:
     Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Bind Pilot to the same GitHub repository across the Agonetic rename.
+        must:
+          - Require the exact owner and repository IDs, workflow and main branch.
     Properties:
       RoleName: vega-v2-pilot
       MaxSessionDuration: 3600
