@@ -517,7 +517,14 @@ function toggleFolded(id) {
   foldListeners.forEach((listener) => listener());
 }
 
-function DayCard({ entries, now, day, liveScores = null, isEntryLive = null }) {
+function DayCard({
+  entries,
+  now,
+  day,
+  fantasy,
+  liveScores = null,
+  isEntryLive = null,
+}) {
   const f = useFootball(),
     { lang, locale, t } = useI18n(),
     timeZone = useVisitorTimeZone(),
@@ -532,7 +539,6 @@ function DayCard({ entries, now, day, liveScores = null, isEntryLive = null }) {
     () => competitionIndex(f.competitions, f.data?.competitions, f.catalog),
     [f.competitions, f.data?.competitions, f.catalog],
   );
-  const fantasy = useFantasySquads();
   const followed = useMemo(
     () => new Set(f.preferences?.favoriteLeagueIds || []),
     [f.preferences?.favoriteLeagueIds],
@@ -881,12 +887,28 @@ export default function CalendarPage({ saved = false, record = false }) {
         .map((e) => e.fixture.id),
     [weekEntries, now],
   );
+  // Their events say what the players of the visitor's squads did: read for those matches of the day shown only.
+  const fantasy = useFantasySquads(),
+    { badgesForFixture } = fantasy;
+  const squadLiveIds = useMemo(
+    () =>
+      (entries || [])
+        .map((e) => e.fixture)
+        .filter(
+          (fixture) =>
+            liveCandidateIds.includes(fixture.id) &&
+            badgesForFixture(fixture.home_team?.id, fixture.away_team?.id),
+        )
+        .map((fixture) => fixture.id),
+    [entries, liveCandidateIds, badgesForFixture],
+  );
   // Not while a static page hydrates: that render still draws the served day, whose live work would be
   // started for nothing when the address asks for another one (GH #439).
   const staticHydration = useStaticHydration();
   const liveScores = useLiveScores(
     liveCandidateIds,
     !staticHydration && !aside && liveCandidateIds.length > 0,
+    squadLiveIds,
   );
   const { hasLiveWindow, nextWakeAt } = useMemo(() => {
     let earliestWake = nextParisMidnightMs(now);
@@ -1105,6 +1127,7 @@ export default function CalendarPage({ saved = false, record = false }) {
             entries={displayedEntries}
             now={now}
             day={day}
+            fantasy={fantasy}
             liveScores={liveScores}
             isEntryLive={isEntryLive}
           />

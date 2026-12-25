@@ -100,6 +100,32 @@ test("league scoring models reflect distinct authentic criteria across countries
   assert.ok(mls.perMatch > 7.5, "MLS Fantasy awards attacking + defensive bonus points");
 });
 
+test("a goal and a good grade add what the criteria of the game say, in the eight languages", async () => {
+  const perMatch = (provider, position, stats, grade) =>
+    scoreFantasyPlayer(provider, { vegaPlayerId: "p_test01", position }, { matches: 1, minutes: 90, grade, totals: stats }).perMatch;
+  const goal = (provider, position) => perMatch(provider, position, { goals: 1 }, 50) - perMatch(provider, position, {}, 50);
+  const bonus = (provider, grade) => Number((perMatch(provider, "F", {}, grade) - perMatch(provider, "F", {}, 50)).toFixed(2));
+  // LaLiga Fantasy's rulebook: goalkeeper or defender 6, midfielder 5, forward 4. Premier League: 10, 6, 5, 4.
+  assert.deepEqual(["G", "D", "M", "F"].map((pos) => goal("laliga_fantasy", pos)), [6, 6, 5, 4]);
+  assert.deepEqual(["G", "D", "M", "F"].map((pos) => goal("fpl", pos)), [10, 6, 5, 4]);
+  assert.equal(goal("biwenger", "G"), 6);
+
+  for (const lang of ["fr", "en", "es", "pt", "de", "nl", "it", "ru"]) {
+    const { default: texts } = await import(`../dashboard/frontend/src/i18n/messages-extra/${lang}.js`);
+    for (const provider of ["fpl", "laliga_fantasy", "biwenger", "mls_fantasy"]) {
+      const said = rulesetForProvider(provider).criteriaKeys.map((key) => texts[`fantasyClub.criteria.${key}`]);
+      const goals = said[1].match(/\+\d+/g).map(Number);
+      assert.equal(goals[0], goal(provider, "G"), `${lang} ${provider}: ${said[1]}`);
+      assert.equal(goals.at(-1), goal(provider, "F"), `${lang} ${provider}: ${said[1]}`);
+    }
+    for (const provider of ["fpl", "laliga_fantasy"]) {
+      const said = rulesetForProvider(provider).criteriaKeys.includes("gradeBonus") && texts["fantasyClub.criteria.gradeBonus"];
+      const [from, least, most] = (said || "").match(/\d+[.,]\d+/g)?.map((n) => Number(n.replace(",", "."))) || [];
+      assert.deepEqual([bonus(provider, from * 10 - 1), bonus(provider, from * 10), bonus(provider, 90)], [0, least, most], `${lang} ${provider}: ${said}`);
+    }
+  }
+});
+
 test("evaluateFantasyClub aggregates XI performance, line breakdown, MVP, upside, and rotation risks", () => {
   const squad = {
     providerId: "fpl",
