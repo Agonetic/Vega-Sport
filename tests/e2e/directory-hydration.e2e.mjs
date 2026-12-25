@@ -15,7 +15,8 @@
 // Failure modes and expected outcomes (French, 1280 × 900, Chromium unless said; « served » = the HTML of that very
 // response, « drawn » = the page once loaded; a row is its text and its flag):
 //  N1  /nations: no page or console error; the served table's rows are the drawn ones (same count, each row equal);
-//      in the served HTML Palestine has its flag and Macao is named « Macao ».
+//      Palestine and Macao, past the first page, are links of the served HTML, « Macao » by that name; searched for,
+//      each row has its flag.
 //  N2  /nations in WebKit: no error; served rows = drawn rows.
 //  N3  /nations in English, Italian, Portuguese and Russian (vega.lang cookie), Chromium and WebKit: no error;
 //      served rows = drawn rows.
@@ -179,25 +180,40 @@ try {
     const page = await newPage("nations");
     const html = await load(page, "/nations", "main tbody tr");
     const rows = await compareRows(page, html);
-    const palestine = rows.served.find((r) => /Palestine/.test(r.text)) || null;
-    const macao = rows.served.find((r) => /\bfi-mo\b/.test(r.flags)) || null;
     nation = await page.evaluate(() => {
       const link = document.querySelector('main tbody tr a[href*="id="]');
       return link ? { id: new URL(link.href).searchParams.get("id"), name: link.textContent.replace(/\s+/g, " ").trim() } : null;
     });
+    // Palestine and Macao are past the first page: the server names them in the noscript's links, and their rows are
+    // drawn once they are searched for.
+    const links = await page.evaluate(
+      (html) => [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("main noscript a")].map((a) => a.textContent),
+      html,
+    );
+    const find = async (name) => {
+      await page.locator(".nations-search input").fill(name);
+      await page.locator("main .nations-list tbody tr").filter({ hasText: name }).first().waitFor({ timeout: 5000 }).catch(() => {});
+      const [row = null] = (await compareRows(page, await page.content(), "main .nations-list tbody tr")).served;
+      return { served: links.find((link) => link.includes(name)) || null, ...row };
+    };
+    const palestine = await find("Palestine");
+    const macao = await find("Macao");
     inputs.nations = { rows: rows.served.length, palestine, macao, nation };
     await shot(page, "n1-nations");
     check(
       "N1",
-      "/nations: no error; served rows = drawn rows; served Palestine has its flag and Macao is named « Macao »",
+      "/nations: no error; served rows = drawn rows; Palestine has its flag and Macao is served and drawn « Macao »",
       { errors: page.__errors, rows: rows.served.length, drawn: rows.drawn, differences: rows.differences.slice(0, 6), palestine, macao },
       page.__errors.length === 0 &&
         rows.served.length > 0 &&
         rows.differences.length === 0 &&
-        palestine?.flags.includes("fi-ps") &&
+        palestine.served === "Palestine" &&
+        palestine.flags?.includes("fi-ps") &&
+        macao.served === "Macao" &&
+        macao.flags?.includes("fi-mo") &&
         // The row's text runs its cells together (« 204Macao1 074 »): no word boundary around the name.
-        /Macao/.test(macao?.text || "") &&
-        !/R\.A\.S\./.test(macao?.text || ""),
+        /Macao/.test(macao.text) &&
+        !/R\.A\.S\./.test(macao.text),
     );
     await page.context().close();
   }

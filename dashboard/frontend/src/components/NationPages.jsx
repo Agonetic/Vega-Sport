@@ -343,14 +343,10 @@ function NationBoard({ rows, all, scope, count, empty, reveal }) {
               </tr>
             </thead>
             <tbody>
-              {ordered.map((team) => {
+              {board.visible.map((team) => {
                 const item = team.ranking;
                 return (
-                  <tr
-                    key={team.id}
-                    {...board.rowProps(team)}
-                    hidden={!board.visible.includes(team)}
-                  >
+                  <tr key={team.id} {...board.rowProps(team)}>
                     <td>
                       <span className="rb-inline">
                         <button
@@ -401,6 +397,18 @@ function NationBoard({ rows, all, scope, count, empty, reveal }) {
               })}
             </tbody>
           </table>
+          {/* The served HTML links every nation, for the engines that read it without running scripts. A browser
+              keeps a noscript as text: the other pages' nations cost it no element. */}
+          <noscript>
+            {typeof window === "undefined" &&
+              ordered
+                .filter((team) => !board.visible.includes(team))
+                .map((team) => (
+                  <Link key={team.id} href={route(team)} prefetch={false}>
+                    {label(team)}
+                  </Link>
+                ))}
+          </noscript>
           <PageButtons {...board} />
         </Panel>
         <div className="rb-detail">
