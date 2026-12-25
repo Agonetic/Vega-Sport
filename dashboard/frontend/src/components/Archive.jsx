@@ -1,6 +1,6 @@
 import "../competitions-pills.css";
 import "../openfootball-history.css";
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import BackLink from "./BackLink.jsx";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -8,17 +8,10 @@ import {
   archiveIndex,
   archivePage,
   archiveQuery,
-  archiveSeason,
-  supportsBoundedArchive,
 } from "../services/catalog-client.js";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import useDebouncedValue from "../hooks/useDebouncedValue.js";
-import {
-  archiveRows,
-  archiveSeasons,
-  buildArchiveSeason,
-  teamSimilarity,
-} from "../services/archive.js";
+import { archiveSeasons, teamSimilarity } from "../services/archive.js";
 import { date } from "../services/format.js";
 import { useResource } from "../services/resources.js";
 import { orderedCompetitions } from "../services/competition-selector.js";
@@ -40,23 +33,16 @@ function scoreText([home, away]) {
 /** Match list: only matches with goal events link to their sub-page. */
 export function ArchiveResults({
   rows,
-  page,
   pagination,
   onPage,
   matchHref,
   onOpen,
 }) {
   const { t, formatDate } = useI18n();
-  const pages =
-      pagination?.pages ?? Math.max(1, Math.ceil(rows.length / PAGE_SIZE)),
-    current = pagination?.page ?? Math.min(page, pages),
-    visible = pagination
-      ? rows
-      : rows.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
   if (!rows.length) return <Empty>{t("archives.emptySelection")}</Empty>;
   // § 82: one block a day, one line a match, the score in a pill; no table sliding sideways on a phone.
   const days = [];
-  for (const match of visible) {
+  for (const match of rows) {
     const last = days[days.length - 1];
     if (last && last.date === match.date) last.matches.push(match);
     else days.push({ date: match.date, matches: [match] });
@@ -135,7 +121,11 @@ export function ArchiveResults({
           </section>
         ))}
       </div>
-      <Pager page={current} total={pages} onChange={onPage} />
+      <Pager
+        page={pagination.page}
+        total={pagination.pages}
+        onChange={onPage}
+      />
     </>
   );
 }
@@ -228,7 +218,6 @@ function SeasonArchive({
   params,
   setParams,
   hrefWith,
-  bounded,
   generation,
   indexState,
 }) {
@@ -247,28 +236,20 @@ function SeasonArchive({
       : { competition, q: settledQuery, page, limit: PAGE_SIZE }),
     version: params.get("av") || undefined,
   };
-  const scope = bounded ? archiveQuery(readParams) : entry.id;
+  const scope = archiveQuery(readParams);
   const resource = useResource(
-    `archive:${bounded ? "read" : "season"}:${generation}:${scope}`,
+    `archive:read:${generation}:${scope}`,
     async ({ signal }) => {
-      if (bounded) {
-        try {
-          return await archivePage(readParams, { signal });
-        } catch (error) {
-          if (matchKey && error.status === 409)
-            return { data: { publicationChanged: true } };
-          if (matchKey && error.status === 404)
-            return { data: { match: null } };
-          throw error;
-        }
+      try {
+        return await archivePage(readParams, { signal });
+      } catch (error) {
+        if (matchKey && error.status === 409)
+          return { data: { publicationChanged: true } };
+        if (matchKey && error.status === 404) return { data: { match: null } };
+        throw error;
       }
-      const [results, goals] = await Promise.all([
-        entry.results ? archiveSeason("results", entry.id, { signal }) : null,
-        entry.goals ? archiveSeason("goals", entry.id, { signal }) : null,
-      ]);
-      return buildArchiveSeason(results, goals);
     },
-    !bounded || Boolean(matchKey) || !searchPending,
+    Boolean(matchKey) || !searchPending,
   );
   // A new publication can refresh the same page without erasing its last
   // complete result. Different filters/pages never inherit each other's rows.
@@ -287,7 +268,7 @@ function SeasonArchive({
           error: undefined,
         }
       : resource;
-  const edition = bounded ? displayed.value?.data : displayed.value;
+  const edition = displayed.value?.data;
   // These facets describe the whole edition, independently of search and pagination.
   const facetVersion = readParams.version || generation;
   const lastFacets = useRef(null);
@@ -303,7 +284,7 @@ function SeasonArchive({
     (lastFacets.current?.version === facetVersion
       ? lastFacets.current?.competitions
       : undefined);
-  const version = bounded ? displayed.value?.meta?.version : undefined;
+  const version = displayed.value?.meta?.version;
   const matchHref = (match) => hrefWith({ m: match.key, av: version });
   if (matchKey)
     return (
@@ -311,7 +292,7 @@ function SeasonArchive({
         <ArchiveHeading />
         <AsyncState resource={displayed}>
           {(value) => {
-            if (bounded && value.data.publicationChanged)
+            if (value.data.publicationChanged)
               return (
                 <Card title={t("archives.updatedTitle")}>
                   <p>{t("archives.updatedText")}</p>
@@ -322,9 +303,7 @@ function SeasonArchive({
                   />
                 </Card>
               );
-            const match = bounded
-              ? value.data.match
-              : value.matches.find((item) => item.key === matchKey);
+            const match = value.data.match;
             return match?.goals?.length ? (
               <ArchiveMatchDetail
                 match={match}
@@ -402,65 +381,26 @@ function SeasonArchive({
           aria-busy={searchPending || displayed.refreshing || displayed.loading}
         >
           <AsyncState resource={displayed}>
-            {(value) =>
-              bounded ? (
-                <ArchiveResults
-                  rows={value.data.matches}
-                  pagination={value.pagination}
-                  page={page}
-                  onPage={(next) =>
-                    setParams({
-                      ap: next > 1 ? String(next) : null,
-                      av: value.meta.version,
-                    })
-                  }
-                  matchHref={matchHref}
-                  onOpen={(match) =>
-                    router.push(matchHref(match), { scroll: true })
-                  }
-                />
-              ) : (
-                <SeasonList
-                  season={value}
-                  competition={competition}
-                  query={settledQuery}
-                  page={page}
-                  setParams={setParams}
-                  matchHref={matchHref}
-                  onOpen={(match) =>
-                    router.push(matchHref(match), { scroll: true })
-                  }
-                />
-              )
-            }
+            {(value) => (
+              <ArchiveResults
+                rows={value.data.matches}
+                pagination={value.pagination}
+                onPage={(next) =>
+                  setParams({
+                    ap: next > 1 ? String(next) : null,
+                    av: value.meta.version,
+                  })
+                }
+                matchHref={matchHref}
+                onOpen={(match) =>
+                  router.push(matchHref(match), { scroll: true })
+                }
+              />
+            )}
           </AsyncState>
         </div>
       </div>
     </>
-  );
-}
-
-function SeasonList({
-  season,
-  competition,
-  query,
-  page,
-  setParams,
-  matchHref,
-  onOpen,
-}) {
-  const rows = useMemo(
-    () => archiveRows(season, competition, query),
-    [season, competition, query],
-  );
-  return (
-    <ArchiveResults
-      rows={rows}
-      page={page}
-      onPage={(next) => setParams({ ap: next > 1 ? String(next) : null })}
-      matchHref={matchHref}
-      onOpen={onOpen}
-    />
   );
 }
 
@@ -473,9 +413,8 @@ export default function Archive() {
     f?.manifest?.publicationVersion ||
     f?.manifest?.scouting?.sourceDigest ||
     "";
-  const bounded = supportsBoundedArchive(f?.manifest);
   const requestedEdition = (params.get("as") || "").replace("-", "/");
-  const directEdition = bounded && /^\d{4}(?:\/\d{4})?$/.test(requestedEdition);
+  const directEdition = /^\d{4}(?:\/\d{4})?$/.test(requestedEdition);
   const indexes = useResource(
     `archive:indexes:${generation}`,
     async ({ signal }) => {
@@ -530,7 +469,6 @@ export default function Archive() {
         params={params}
         setParams={setParams}
         hrefWith={hrefWith}
-        bounded={bounded}
         generation={generation}
         indexState={displayedIndexes}
       />
@@ -564,7 +502,6 @@ export default function Archive() {
             params={params}
             setParams={setParams}
             hrefWith={hrefWith}
-            bounded={bounded}
             generation={generation}
           />
         );

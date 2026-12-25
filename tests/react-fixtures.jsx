@@ -40,7 +40,7 @@ export async function preparePlayerHonoursBootstrap(id, name, projection) {
 import {historicalRows,historicalScore} from '../dashboard/shared/openfootball-history.js';
 import {ArchiveResults,ArchiveMatchDetail} from '../dashboard/frontend/src/components/Archive.jsx';
 import {archiveRows,buildArchiveSeason} from '../dashboard/frontend/src/services/archive.js';
-export const renderArchiveResults=(results,goals=null,competition='all',query='')=>serialize(<ArchiveResults rows={archiveRows(buildArchiveSeason(results,goals),competition,query)} page={1} onPage={()=>{}} matchHref={(match)=>'/archives/?m='+encodeURIComponent(match.key)}/>);
+export const renderArchiveResults=(results,goals=null,competition='all',query='')=>serialize(<ArchiveResults rows={archiveRows(buildArchiveSeason(results,goals),competition,query)} pagination={{page:1,pages:1}} onPage={()=>{}} matchHref={(match)=>'/archives/?m='+encodeURIComponent(match.key)}/>);
 export const renderArchiveMatch=(match)=>serialize(<ArchiveMatchDetail match={match} backHref="/archives/"/>);
 import ArchiveAttribution from '../dashboard/frontend/src/components/ArchiveAttribution.jsx';
 import { Moment } from '../dashboard/frontend/src/components/MatchSummaryShots.jsx';

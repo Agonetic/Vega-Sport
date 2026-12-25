@@ -14,10 +14,6 @@ const load = (path, params, options) =>
   json(path + "?" + new URLSearchParams(params), options);
 export const archiveIndex = (kind, options) =>
   load("/api/archives/index", { kind }, options);
-export const archiveSeason = (kind, season, options) =>
-  load("/api/archives/season", { kind, season }, options);
-export const supportsBoundedArchive = (manifest) =>
-  manifest?.capabilities?.boundedArchive === true;
 
 /** One page, its exact totals/facets, or the goals of one selected match. */
 export async function archivePage(params, { signal, fetcher = fetch } = {}) {
