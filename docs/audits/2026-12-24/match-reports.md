@@ -50,9 +50,9 @@ A disposable PostgreSQL 18 base, filled by the importer from the real files of f
 
 Migration 261 runs, and nothing else changes: **no report is asked for until `V2_TM_REPORTS_PER_HOUR` is set** on the worker (`infra/aws/worker.yaml`), a deploy of its own. The sync already gives the shots their half by the order of the file.
 
-Once it is set, the reader lists the seasons and reads the reports the matches need, never more than that number an hour, and the next night's sync applies them. `--mode settle-match-reports` applies them at once, with `--dry-run` first.
+It is set to 100 since the change that followed, on 25 December. The reader queues the lists and the reports at its first plan of a day (UTC), so the first ones are asked for after the midnight that follows the deploy. It never asks for more than that number an hour, and the next night's sync applies what it read. `--mode settle-match-reports` applies them at once, with `--dry-run` first.
 
-About 17,000 reports, 500 lists and some club lists. At 100 an hour that is about a week; afterwards, only the matches played since. 100 is a proposal: the provider stopped answering after about 450 in 35 minutes, and the pages of the players come from the same reader, so a refusal would stop them too.
+About 17,000 reports, 500 lists and some club lists. At 100 an hour that is about a week; afterwards, only the matches played since. Why 100: the provider stopped answering after about 450 in 35 minutes, and the pages of the players come from the same reader, so a refusal stops them too. In the night of 24 to 25 December, without a single report asked for, the reader paused four times for want of an answer (00:06, 01:50, 04:15 and 05:18 UTC), then read 100 pages in under five minutes again from 06:19 UTC.
 
 ## Not verified
 

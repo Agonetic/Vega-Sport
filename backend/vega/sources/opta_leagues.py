@@ -5,7 +5,7 @@ league's page does not read: the league kept the others. The matches of the copy
 with its id and all that hangs on it (docs/audits/2026-12-24/FAILURE_MODES_LEAGUES_WITHOUT_TABLE.md, B)."""
 
 from collections import Counter, defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
 
 from ..open_matchday_restore import IDS as RESTORED
 
@@ -73,12 +73,55 @@ def _identities(copy, league):
     return {club: found for club, found in same.items() if club not in unknown}, unknown
 
 
+def _window(key):
+    return timedelta(days=400) if key in DOUBLE_ROUND_ROBIN else MEETING
+
+
+def split(before):
+    """({key: match} the files follow, {key: match} Opta holds) of the stored matches of a folder."""
+    held = {key: m for key, m in before.items() if any(provider == "opta" and current for provider, _, current in m["keys"])}
+    return {key: m for key, m in before.items() if key not in held}, held
+
+
+def told(key, held, others, snap):
+    """{key in the files: key stored} of the rows of `snap` that are a match of `held`: under one of its keys, or the same
+    clubs on the same ground on the nearest day (Opta moves a match, whose key keeps the former day). A row under a key of
+    `others` is theirs."""
+    names = {name: stored for stored, m in (held | others).items() for provider, name, _ in m["keys"] if provider == "open_matchday"}
+    grounds = defaultdict(list)
+    for stored, m in held.items():
+        if m["match_date"]:
+            grounds[(m["home_team_name"], m["away_team_name"])].append((date.fromisoformat(m["match_date"]), stored))
+    found = {}
+    for name, row in snap.items():
+        stored = names.get(name)
+        if stored is None:
+            gap, stored = min(((abs(date.fromisoformat(row["date"]) - day), k) for day, k in grounds.get((row["home"], row["away"]), ())), default=(None, None))
+            if gap is None or gap > _window(key):
+                continue
+        if stored in held:
+            found[name] = stored
+    return found
+
+
+def in_league(conn, key, copy_id, league_id):
+    """{id} of the copy's matches the league has from Opta under another id."""
+    copy, league = _matches(conn, copy_id), _matches(conn, league_id)
+    same, _ = _identities(copy, league)
+    days = defaultdict(list)
+    for m in league:
+        if m["opta"]:
+            days[(m["home"], m["away"])].append(m["day"])
+    return {m["id"] for m in copy for pair in [(same.get(m["home"], m["home"]), same.get(m["away"], m["away"]))]
+            if any(abs(day - m["day"]) <= _window(key) for day in days.get(pair, ()))}
+
+
 def settle(conn, key, copy_id, league_id, today, report):
     """Move each match of the copy the league `key` lacks into it, and back one the league has since had from Opta.
     Returns the matches moved. `report` gains the clubs left aside. A fixture whose day is over without a result is the
     copy's oversight (the match was moved): it stays there."""
     copy, league = _matches(conn, copy_id), _matches(conn, league_id)
-    window = timedelta(days=400) if key in DOUBLE_ROUND_ROBIN else MEETING
+    window = _window(key)
     own = [m for m in league if m["opta"]]
     same, unknown = _identities(copy, league)
     meetings = defaultdict(list)
