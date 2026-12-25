@@ -193,7 +193,7 @@
 "test_forecast_evaluation": 0.0,
 "test_forecast_terms": 0.0,
 "test_forecast_trial": 0.0,
-"test_frozen_cups": 16.0,
+"test_frozen_cups": 20.0,
 "test_gh305_replacement_perf": 0.9,
 "test_gh394_speed_and_worker": 0.9,
 "test_gh399_live_probs_reds": 0.0,

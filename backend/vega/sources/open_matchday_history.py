@@ -19,7 +19,7 @@ from pathlib import Path
 from . import SourceError
 
 FILES = {
-    "open_matchday_reviewed.json": "2d6666b308564d173e839a51ac4adb090def534747bd58a906871c8585b4e714",
+    "open_matchday_reviewed.json": "6f29dbbcaeb72595a040aa4d93a35b0760f1a2eb7b1fdf90bff209905affe254",
     "open_matchday_history.json": "2b92073f69f52809b618e2b94c86ca6f50f0e9721f12fe056b6e00cedc1c1377",
     "open_matchday_published.json": "7c9639c1204504e2e27cc59313384e600546dc912b90504fce058f26555a3d3c",
 }

@@ -355,6 +355,16 @@ def _apart(conn, folder, season, edition, before, snap, attested, cup_key):
         elif of_opta[other]["score"]:
             ours, theirs_ = ("-".join(map(str, view["score"])) for view in (views[k], of_opta[other]))
             differ.append(("SCORES_DIFFER", f"{k}: {ours} in the source, {theirs_} at Opta; both stay until the final score is reviewed"))
+    # A row that is Opta's match alone, whichever day the files have it on.
+    for k, other in theirs.items():
+        ours, at_opta, m = of_file[k]["score"], of_opta[other]["score"], others[other]
+        final = open_matchday_history.reviewed_final(k, m)
+        if final:
+            finals[other] = final
+        elif ours and at_opta and ours != at_opta and all(a >= b for a, b in zip(ours, at_opta)):
+            kicks = m["home_penalty_score"], m["away_penalty_score"]
+            if None in kicks or ours != (at_opta[0] + (kicks[0] > kicks[1]), at_opta[1] + (kicks[1] > kicks[0])):  # the shoot-out counted as a goal
+                differ.append(("SCORES_DIFFER", f"{k}: {ours[0]}-{ours[1]} in the source, {at_opta[0]}-{at_opta[1]} at Opta, which stays until the final score is reviewed"))
     # A reviewed score stays when the source's match is gone: Opta's match shows its names.
     for other, m in others.items():
         final = open_matchday_history.reviewed_final(f"{folder}:{season}:{m['match_date']}|{m['home_team_name']}|{m['away_team_name']}", m)

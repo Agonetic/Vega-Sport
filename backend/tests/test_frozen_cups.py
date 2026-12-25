@@ -264,18 +264,19 @@ class Opta(Base):
         second = self.link(SECOND[0], (2, 0))
         moved = self.link(SECOND[1], (0, 1), "2026-12-06")
         self.seal()
+        differ = ["SCORES_DIFFER"] * 2  # 9-9 and 3-0: more goals than Opta's 1-0 and 2-0 (FAILURE_MODES_EXTRA_TIME_DOUBLES.md, 11)
         third = ("2027-01-09", "Barnet", "Arsenal", None, "3")
         games = [(*FIRST[0][:3], (9, 9), "1"), *FIRST[1:], (*SECOND[0][:3], (3, 0), "2"), ("2026-12-06", *PLAYED[1][1:]), PLAYED[2], third]
-        self.assertEqual(self.read(games), [])
+        self.assertEqual([code for code, _ in self.read(games)], differ)
         self.assertEqual([self.row(i) for i in (first, second, moved)], [("2026-11-06", "finished", 1, 0, "opta"), ("2026-12-05", "finished", 2, 0, "opta"), ("2026-12-06", "finished", 0, 1, "opta")])
         self.assertEqual(self.shown(), sorted([*FIRST, PLAYED[0], ("2026-12-06", *PLAYED[1][1:]), PLAYED[2], third]))
-        self.again(games)
+        self.again(games, differ)
         # The source gives the second round another number: Opta's matches follow, and nothing else of them.
         rows, games = [self.row(i) for i in (first, second, moved)], [(*g[:4], "5") if g[4] == "2" else g for g in games]
-        self.assertEqual(self.read(games), [])
+        self.assertEqual([code for code, _ in self.read(games)], differ)
         self.assertEqual({g[4] for g in self.shown() if g[0] in ("2026-12-05", "2026-12-06")}, {"5"})
         self.assertEqual([self.row(i) for i in (first, second, moved)], rows)
-        self.again(games)
+        self.again(games, differ)
 
     def test_06_a_match_opta_added_is_the_file_s_row(self):
         tie = ("2026-12-12", "Bristol Rovers", "Arsenal", (1, 2), "3")
@@ -284,10 +285,10 @@ class Opta(Base):
         coming = self.beside(other, "Leeds United FC", "Everton FC 1878")
         self.seal()
         games = [*FIRST, *PLAYED, tie, other]
-        self.assertEqual(self.read(games), [])
+        self.assertEqual([code for code, _ in self.read(games)], ["SCORES_DIFFER"])
         self.assertEqual(self.shown(), sorted([*FIRST, *PLAYED, (*tie[:3], (1, 1), "3"), other]))  # its names and round, Opta's score
         self.assertEqual((self.row(mine), self.row(coming)), (("2026-12-12", "finished", 1, 1, "opta"), ("2027-01-09", "not_started", None, None, "opta")))
-        self.again(games)
+        self.again(games, ["SCORES_DIFFER"])
 
     def test_07_the_source_s_own_match_beside_opta_s_goes(self):
         """Two of them, one not played yet for the source, one with the same score; the file repeats them, or no longer has them."""
@@ -478,14 +479,89 @@ class ExtraTime(Base):
             self.assertEqual(self.shown(), sorted([*FIRST, *SECOND, tie, other]))
             self.again([*FIRST, *SECOND, tie, other])
 
-    def test_the_sixteen_reviewed(self):
+    def alone(self, score=(2, 2)):
+        """Opta took the source's row: one match under both keys, with the score after 90 minutes."""
+        self.db.execute("RESET ROLE")
+        for match in (self.opta, self.own):
+            self.db.execute("DELETE FROM core.provider_ids WHERE entity_type = 'match' AND provider = 'opta' AND entity_id = %s", (match,))
+        self.db.execute("DELETE FROM core.matches WHERE id = %s", (self.opta,))
+        self.link(self.TIE, score)
+        self.seal()
+
+    def test_09_opta_took_the_row(self):
+        self.alone()
+        with self.review():
+            self.assertEqual(self.read([*FIRST, *SECOND]), [])
+            self.assertEqual(self.scores(self.own), (3, 3, 2, 2, 3, 3, 4, 5))
+            self.assertEqual(self.shown(), sorted([*FIRST, *SECOND]))
+            self.again([*FIRST, *SECOND])
+
+    def test_09_on_another_day_in_the_files(self):
+        self.alone()
+        moved = (str(date.fromisoformat(self.TIE[0]) + timedelta(days=1)), *self.TIE[1:])
+        games = [*FIRST[:5], moved, *SECOND]
+        with self.review(tie=moved):
+            self.assertEqual(self.read(games), [])
+            self.assertEqual(self.scores(self.own), (3, 3, 2, 2, 3, 3, 4, 5))
+            self.again(games)
+
+    def test_09_the_files_no_longer_have_it(self):
+        self.alone()
+        with self.review():
+            for games in ([g for g in (*FIRST, *PLAYED) if g[0] > FIRST[0][0]], PLAYED):
+                self.assertEqual(self.read(games), [])
+                self.assertEqual(self.scores(self.own), (3, 3, 2, 2, 3, 3, 4, 5))
+            self.again(PLAYED)
+
+    def test_09_opta_had_it_first(self):
+        tie = ("2026-12-12", "Stafford", "Everton", (2, 2), "3")
+        found = self.beside(tie, self.club("Stafford"), "Everton FC", (1, 1))
+        with self.review(at_90=(1, 1), score=(2, 2), shoot_out=(4, 3), tie=tie), self.review():
+            self.assertEqual(self.read([*FIRST, *PLAYED, tie]), [])
+            self.assertEqual(self.scores(found), (2, 2, 1, 1, 2, 2, 4, 3))
+            self.again([*FIRST, *PLAYED, tie])
+
+    def test_10_opta_writes_again(self):
+        self.alone()
+        with self.review():
+            self.read([*FIRST, *SECOND])
+            for score, shown, codes in (((2, 2), (3, 3), []), ((2, 1), (2, 1), ["SCORES_DIFFER"])):  # its score put back, then corrected
+                self.db.execute("""UPDATE core.matches SET home_score = %s, away_score = %s, home_score_90 = NULL, away_score_90 = NULL, home_score_et = NULL, away_score_et = NULL,
+                                     home_penalty_score = NULL, away_penalty_score = NULL, revision = revision + 1 WHERE id = %s""", (*score, self.own))
+                self.assertEqual([code for code, _ in self.read([*FIRST, *SECOND])], codes)
+                self.assertEqual(self.scores(self.own)[:2], shown)
+
+    def test_11_nobody_has_reviewed_it(self):
+        self.alone()
+        for score, codes in (((2, 2), ["SCORES_DIFFER"]), ((3, 2), ["SCORES_DIFFER"]), ((3, 3), []), ((4, 4), []), ((4, 2), [])):
+            with self.subTest(score=score):
+                self.db.execute("UPDATE core.matches SET home_score = %s, away_score = %s, revision = revision + 1 WHERE id = %s", (*score, self.own))
+                report = self.read([*FIRST, *SECOND])
+                self.assertEqual([code for code, _ in report], codes)
+                self.assertEqual(self.scores(self.own)[:4], (*score, None, None))
+                if codes:
+                    self.assertIn("3-3", report[0][1])
+                    self.assertIn("-".join(map(str, score)), report[0][1])
+
+    def test_11_the_goal_more_is_the_shoot_out(self):
+        self.alone()
+        games = [*FIRST[:5], (*self.TIE[:3], (3, 2), "1"), *SECOND]
+        for shoot_out, codes in (((4, 2), []), ((2, 4), ["SCORES_DIFFER"]), ((None, None), ["SCORES_DIFFER"])):
+            with self.subTest(shoot_out=shoot_out):
+                self.db.execute("UPDATE core.matches SET home_penalty_score = %s, away_penalty_score = %s, revision = revision + 1 WHERE id = %s", (*shoot_out, self.own))
+                self.assertEqual([code for code, _ in self.read(games)], codes)
+                self.assertEqual(self.scores(self.own)[:2], (2, 2))
+
+    def test_the_twenty_two_reviewed(self):
         reviewed = {id(v): v for v in open_matchday_history.FINALS.values()}.values()
-        self.assertEqual(len(reviewed), 16)
+        self.assertEqual(len(reviewed), 22)
+        second_leg = open_matchday_history.FINALS["ESP_CUP_copa-del-rey:2026/2027:2026-10-11|Atlético Unión Güímar|Sporting Hortaleza"]
         for final in reviewed:
             self.assertTrue(final["evidence"], final)
-            self.assertEqual(final["at_90"][0], final["at_90"][1], final)  # extra time follows a level score
+            self.assertEqual(final["at_90"][0] == final["at_90"][1], final is not second_leg, final)  # extra time follows a level score
+            self.assertNotEqual(final["at_90"] if final["shoot_out"] is None else None, final["after_extra_time"], final)
             self.assertTrue(all(a >= b for a, b in zip(final["after_extra_time"], final["at_90"])), final)
-            self.assertEqual(final["shoot_out"] is not None, final["after_extra_time"][0] == final["after_extra_time"][1], final)
+            self.assertEqual(final["shoot_out"] is not None, final["after_extra_time"][0] == final["after_extra_time"][1] and final is not second_leg, final)
 
 
 class Withdrawn(Base):
