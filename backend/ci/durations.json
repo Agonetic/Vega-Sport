@@ -13,7 +13,7 @@
 "api/db.test.mjs": 0.2,
 "api/directory-filters.test.mjs": 67.1,
 "api/directory-full-names.test.mjs": 35.0,
-"api/directory-search.test.mjs": 90.0,
+"api/directory-search.test.mjs": 150.0,
 "api/discipline.test.mjs": 0.4,
 "api/edge-logs.test.mjs": 1.1,
 "api/edge-ttl.test.mjs": 2.1,

@@ -35,6 +35,13 @@ judgement, and judged step by step until seven are found.
 - **B5.** The season's rows are read for the players who have the word, not for everyone.
 - **B6.** A word that thousands of players have ("ligue"), by fewest goals: they are all tied, and the planner expects a handful.
   Comparing every tied player with every player found (38,000 by 27,000) passes 8 s, where the former statement answered in three.
+- **B7.** A text in chosen leagues ("best grades" of one league, and a name): after the thresholds the planner expects one player, and works
+  the clubs and the competitions of the whole league out again for each one kept: 10 s, over 25 s for three leagues. It depends on its
+  statistics, so on the day. That statement is planned without nested loops, as the ones on the appearances are. Such a plan reads every joined
+  view whole: the matches of every season twice, every name and photo. The clubs of the leagues, the names of the players whose sums pass the
+  thresholds and the keys of the page's matches are asked by their ids. Same players, order, total and fields as the whole list.
+- **B8.** A deep page with a position and a grade (`pos=D&gmin=55&page=400`): the planner expects three players and compares 10,000 with
+  8,000, 5 to 12 s. Past the 500th player the list is hashed, as for the word of B6.
 
 ## C. Clubs, and whole selections, with a condition on the matches
 
@@ -123,3 +130,9 @@ the kept error, for a page of the whole directory (read again at once) and for a
   holds. Every combination of the directory's filters is asked, and each value of each statement looked for in it.
 - **N2.** A full name, clubs and a condition on the matches: the players are found by the clubs, and the names a source gives are left to the
   last comparison. Same answer as the same request without the name, for the player it means.
+
+## O. Left as they are
+
+- One letter over the whole selection of every competition (`q=a&whole=1`): 35,000 players named, 2.4 to 9 s, and over 25 s with
+  `minutes=0`. Without nested loops it takes 3.5 s in every case, but the usual one gets slower. The site never asks it: it reads whole
+  selections without a text.
