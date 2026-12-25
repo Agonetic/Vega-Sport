@@ -81,7 +81,7 @@ class Lot2StaticContractTest(unittest.TestCase):
 
         lazy = panna_main._LazyCalcConn("postgresql://fake/calc", connect_fn=_fake_connect)
         try:
-            self.assertFalse(lazy.is_open)
+            self.assertIsNone(lazy._conn)
             self.assertEqual(opened, [])
         finally:
             lazy.close()

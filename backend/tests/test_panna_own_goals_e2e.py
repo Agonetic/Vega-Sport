@@ -216,9 +216,9 @@ class OwnGoalsTest(OptaFilesCase):
         self.assertEqual(([m for _t, m, _p, _w in self.events(mid)], self.goals(mid)[-1]), (order, (106, H, "a1", True)))
 
     def test_every_other_writer_keeps_the_credit(self):
-        """PN-146: the comparison with the file, the replay of a match's facts, of a retired key, the repair of the halves."""
+        """PN-146: the comparison with the file, the replay of a match's facts, the repair of the halves."""
         from vega.panna.halves import repair_opta_halves
-        from vega.panna.ingest import load_events, repair_opta_events
+        from vega.panna.ingest import repair_opta_events
         from vega.panna.ownership import _replay_opta_match_facts_from_parquets
 
         mid, score = self.match("om", score=(2, 1)), self.match("score", score=(0, 1), days=400)
@@ -233,10 +233,6 @@ class OwnGoalsTest(OptaFilesCase):
         _replay_opta_match_facts_from_parquets(
             self.db, [(2026, mid, "om"), (2026, score, "score")], replay_actions=False, replay_events=True, replay_shots=True, allow_remote=False,
             opta_events_path=events, opta_shot_events_path=shots)
-        self.assertEqual((self.goals(mid), self.goals(score)), credited)
-        self.db.execute("DELETE FROM core.match_events")
-        self.db.execute("UPDATE core.provider_ids SET is_current = false WHERE entity_type = 'match'")
-        load_events(self.db, events, allow_retired_replay=True)
         self.assertEqual((self.goals(mid), self.goals(score)), credited)
 
     def test_the_separation_of_two_players_writes_each_goal_once(self):

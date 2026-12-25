@@ -281,14 +281,6 @@ def _materialize_ephemeral(
         return local_p, False, actual_sha, actual_size
 
     url = asset["url"]
-    if url.startswith("file://"):
-        local_p = Path(url.removeprefix("file://"))
-        actual_sha, actual_size = _hash_local_file(local_p)
-        if expected_size is not None and int(expected_size) > 0 and actual_size != int(expected_size):
-            raise PannaIntegrityError(f"SIZE_MISMATCH:{asset.get('name')}:expected={expected_size},actual={actual_size}")
-        _verify_local_sha(actual_sha)
-        return local_p, False, actual_sha, actual_size
-
     scratch_dir.mkdir(parents=True, exist_ok=True)
     # P1-12c: Unique per-call suffix prevents concurrent callers in a shared scratch dir from clobbering each other!
     uniq = uuid.uuid4().hex[:8]
@@ -335,13 +327,6 @@ def _is_refreshable_integrity_error(exc: PannaIntegrityError) -> bool:
     return msg.startswith(("SIZE_MISMATCH:", "SHA256_MISMATCH:"))
 
 
-def _is_remote_asset(asset: dict) -> bool:
-    if asset.get("path"):
-        return False
-    url = (asset.get("url") or "").strip().lower()
-    return url.startswith(("http://", "https://"))
-
-
 def _refresh_remote_asset(asset: dict, *, token: str | None = None) -> dict | None:
     """Re-query GitHub release metadata for a single asset's release tag."""
     tag = asset["release_tag"]
@@ -361,13 +346,13 @@ def _materialize_with_metadata_retry(
 ) -> tuple[dict, tuple[Path, bool, str, int]]:
     """Materialize an asset, retrying once with fresh GitHub metadata if upstream updated it mid-sync.
 
-    Fails closed (re-raises the original PannaIntegrityError) when refresh is disabled, the asset is
-    local, the error is malformed metadata, GitHub cannot be queried, or upstream metadata is unchanged.
+    Fails closed (re-raises the original PannaIntegrityError) when refresh is disabled (local assets), the
+    error is malformed metadata, GitHub cannot be queried, or upstream metadata is unchanged.
     """
     try:
         return asset, _materialize_ephemeral(asset, scratch_dir, token=token)
     except PannaIntegrityError as exc:
-        if not allow_refresh or not _is_remote_asset(asset) or not _is_refreshable_integrity_error(exc):
+        if not allow_refresh or not _is_refreshable_integrity_error(exc):
             raise
         try:
             refreshed = _refresh_remote_asset(asset, token=token)
@@ -676,8 +661,6 @@ def run_sync(
             tag = asset["release_tag"]
             name = asset["name"]
             handler = classify_asset(tag, name)
-            if handler is None:
-                continue
 
             native_squads = native_identity and handler == "squads"
             native_reconcile = native_identity and handler in _NATIVE_DEFERRED
@@ -799,10 +782,10 @@ def run_sync(
                 elif native_squads:
                     _ensure_bio_map()
                     squad_asset = verified_asset
-                    r_proc, r_writ = load_squads(conn, local_path, country_cache, season_cache,
+                    r_proc, r_writ = load_squads(conn, local_path, season_cache,
                                                  verified_asset=verified_asset, bio_map=bio_map)
                 elif handler == "squads":
-                    r_proc, r_writ = load_squads(conn, local_path, country_cache, season_cache)
+                    r_proc, r_writ = load_squads(conn, local_path, season_cache)
                 elif handler == "opta_lineups":
                     _ensure_bio_map()
                     r_proc, r_writ = load_lineups(

@@ -173,8 +173,6 @@ class TestPC2OptaPositionDecoding(unittest.TestCase):
         # 9. Substitutes: attacking midfielder maps to 3 ('O', same line as starter 85)
         self.assertEqual(fn("Substitute", None, "Attacking Midfielder", "4-2-3-1"), 3)
         self.assertEqual(panna_catalog.OPTA_SUB_POSITION_ID["attacking midfielder"], 3)
-        self.assertEqual(panna_catalog.OPTA_POSITION_ID["defender"], 35)
-        self.assertIn(panna_catalog.OPTA_POSITION_ID["wing back"], (32, 38, 51, 59))
 
 
 class TestPC3ProgressionZerosAndOwnGoals(unittest.TestCase):

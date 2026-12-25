@@ -455,17 +455,6 @@ class OptaHalvesTest(OptaFilesCase):
             self.db, [(2026, wrong, "wrong")], replay_actions=False, replay_events=True, replay_shots=False, allow_remote=False, opta_events_path=events)
         self.assertEqual(self.goals(wrong), [(48, "first_half")])
 
-    def test_the_replay_of_a_retired_match_key_uses_the_official_score(self):
-        """PN-132: the manual replay writes a match from a key it no longer has."""
-        from vega.panna.ingest import load_events
-
-        mid = self.match("old", score=(1, 1), home_score_ht=1, away_score_ht=0)
-        self.db.execute("UPDATE core.provider_ids SET is_current = false WHERE provider_key = 'old'")
-        path = events_file(self.dir / "opta_events.parquet", [
-            ("old", "goal", 50, 0, A, "a1", None), ("old", "goal", 30, 0, H, "h1", None), ("old", "red_card", 49, 0, H, "h2", None)])
-        load_events(self.db, path, allow_retired_replay=True)
-        self.assertEqual([(m, p) for _t, m, p, _w in self.events(mid)], [(30, "first_half"), (49, None), (50, "second_half")])
-
     def test_the_score_speaks_side_by_side_and_for_own_goals(self):
         """PN-132: the file gives an own goal to the scorer's team; a goal missing on one side does not silence the other."""
         own = self.match("own", score=(2, 0), home_score_ht=1, away_score_ht=0)

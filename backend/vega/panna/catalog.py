@@ -71,14 +71,11 @@ def normalize_opta_shot_coords(
     y: float | None,
     gy: float | None,
     gz: float | None,
-    *,
-    thin_feed: bool = False,
 ) -> tuple[float | None, float | None, float | None, float | None]:
     """Scale raw Opta [0..100] shot pitch & goalmouth coords into Agonetic's 105x68m frame (PN-79 / OP-02).
 
     Nulls (0.0, 0.0) thin-feed pitch & goalmouth sentinels and out-of-range coordinates.
     """
-    _ = thin_feed  # Kept for explicit call-site clarity; (0.0, 0.0) is never a real shot coordinate.
     out_x = out_y = None
     if (
         x is not None
@@ -306,19 +303,6 @@ OPTA_PLAYER_STATS_HEADER = frozenset({
     "dob_raw", "sub_position", "captain", "known_name", "short_first_name", "short_last_name",
 })
 
-# Opta position slot -> Agonetic core.players / lineup_players position_id (starters: slot > 3)
-# PC-2 (GH #401): Default defender is centre_back (35) and wing back is full_back (51, group 'D').
-# Prefer opta_position_id(position, position_side, sub_position, formation) whenever side/formation exist.
-OPTA_POSITION_ID = {
-    "goalkeeper": 11,
-    "defender": 35,
-    "wing back": 51,
-    "defensive midfielder": 65,
-    "midfielder": 75,
-    "attacking midfielder": 85,
-    "striker": 105,
-    "forward": 105,
-}
 # Opta substitute sub_position -> PitchAPI/Agonetic substitute line codes (0=GK, 1=DEF, 2=MID, 3=FWD/ATT; <= 3)
 # PC-2 (GH #401): attacking midfielder maps to 3 ('O'), matching starter 85 ('O') in core.position_group().
 OPTA_SUB_POSITION_ID = {
