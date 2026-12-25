@@ -17,7 +17,6 @@ const coreInflight = new Map();
 const mergedCache = new Map();
 let activeLanguage = DEFAULT_LANGUAGE;
 let activeMessages = frCoreMessages;
-const listeners = new Set();
 
 export { loadExtraMessages };
 
@@ -57,16 +56,6 @@ export function setActiveLocale(lang, messages) {
   } else {
     activeMessages = coreCache.get(normalized) || frCoreMessages;
   }
-  for (const listener of listeners) {
-    try {
-      listener(activeLanguage, activeMessages);
-    } catch {}
-  }
-}
-
-export function subscribeActiveLanguage(listener) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
 }
 
 /** Loads only the core global UI catalog for `lang` (0 client JS chunk bytes for non-FR locales). */
