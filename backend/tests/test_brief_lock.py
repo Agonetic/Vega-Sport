@@ -1,5 +1,5 @@
 """A migration that locks an existing table for an instant applies while the worker runs
-(docs/audits/2026-12-25/FAILURE_MODES_BRIEF_LOCK.md, BL1 to BL7, BL10; the guardrail in test_db_guardrails.py, the Deploy in
+(docs/audits/2026-12-25/FAILURE_MODES_BRIEF_LOCK.md, BL1 to BL7, BL10, BL12; the guardrail in test_db_guardrails.py, the Deploy in
 test_deploy_flow.py).
 
 The real `python -m vega.migrate` of a copy of this backend with files of its own after this tree's, on a disposable
@@ -177,6 +177,32 @@ class BriefLockTest(unittest.TestCase):
         self.assertLess(max(waits), 6)
         kept = {i for (i,) in self.db.execute("SELECT id FROM ops.brief_probe WHERE id >= 10000").fetchall()}
         self.assertEqual(kept, set(written))
+
+    def test_BL12_a_column_then_its_view_in_the_next_file_cancels_no_reader(self):
+        """In one file, PostgreSQL cancels readers of the view (40P01: 89 of them in eight tries): the guardrail refuses it."""
+        self.db.execute("CREATE VIEW ops.brief_view AS SELECT id FROM ops.brief_probe")
+        self.file("901_brief.sql", ADD)
+        self.file("902_view.sql", "-- vega:online\nSET LOCAL lock_timeout = '3s';\nCREATE OR REPLACE VIEW ops.brief_view AS SELECT id, women FROM ops.brief_probe;\n")
+        stop, failed, reads = threading.Event(), [], []
+
+        def read():
+            with psycopg.connect(DSN, autocommit=True, prepare_threshold=None) as c:
+                while not stop.is_set():
+                    try:
+                        reads.append(c.execute("SELECT count(*) FROM ops.brief_view a JOIN ops.brief_view b USING (id)").fetchone())
+                    except psycopg.Error as e:
+                        failed.append(str(e))
+
+        users = [threading.Thread(target=read) for _ in range(4)]
+        for u in users:
+            u.start()
+        code, said = self.migrate("--online")
+        stop.set()
+        for u in users:
+            u.join()
+        self.assertEqual((code, failed), (0, []), said)
+        self.assertGreater(len(reads), 10)
+        self.db.execute("SELECT women FROM ops.brief_view LIMIT 1")
 
 
 if __name__ == "__main__":

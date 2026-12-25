@@ -219,7 +219,7 @@ def connect(dsn, *, connect_timeout=None, options=None):
 
 
 # A migration marked `-- vega:brief-lock` applied while the services run: its whole transaction, waits included, ends by
-# then (docs/audits/2026-12-25/FAILURE_MODES_BRIEF_LOCK.md). Under the read API's 8 s: a read that waits for it still answers.
+# then (docs/audits/2026-12-25/FAILURE_MODES_BRIEF_LOCK.md). Under the read API's 8 s: most reads that wait for it still answer.
 BRIEF_LOCK_SECONDS = 6
 
 

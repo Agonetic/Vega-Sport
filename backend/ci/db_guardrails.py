@@ -819,7 +819,10 @@ _BRIEF_DEFAULT = rf"DEFAULT\s+(?:'(?:[^']|'')*'|-?\d+(?:\.\d+)?|true|false)(?:\s
 _BRIEF_ADD_RE = re.compile(
     rf"\s*ADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?(?!(?:CONSTRAINT|PRIMARY|UNIQUE|CHECK|FOREIGN|EXCLUDE)\b){PG_IDENT}\s+{_BRIEF_TYPE}"
     rf"(?:\s+NOT\s+NULL\s+{_BRIEF_DEFAULT}|\s+{_BRIEF_DEFAULT}(?:\s+NOT\s+NULL)?|\s+NULL)?\s*", re.I)
-_BRIEF_STORAGE_RE = re.compile(r"\s*(?:RESET|SET)\s*\([^()]*\)\s*", re.I)
+_BRIEF_STORAGE_RE = re.compile(r"\s*(?:RESET|SET)\s*\((?![^()]*\buser_catalog_table\b)[^()]*\)\s*", re.I)
+_BRIEF_LOCK_TIMEOUT_RE = re.compile(r"\s*SET\s+LOCAL\s+lock_timeout\s*(?:=|\bTO\b)\s*'([^']*)'\s*", re.I)
+MAX_BRIEF_LOCK_TIMEOUT_MS = 3_000
+_NAME_END = r"(?![a-z0-9_$\"])"
 
 
 @lru_cache(maxsize=None)
@@ -828,20 +831,73 @@ def _unique_indexes() -> frozenset[str]:
     names = set()
     for path in sorted((ROOT / "backend/sql").glob("*.sql")):
         clean = strip_sql_comments(path.read_text(encoding="utf-8"))
-        names.update(_norm_ident(m) for m in re.findall(rf"\bCREATE\s+UNIQUE\s+INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?({PG_IDENT})\s+ON\b", clean, re.I))
+        names.update(_norm_ident(m).lower() for m in re.findall(rf"\bCREATE\s+UNIQUE\s+INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?({PG_IDENT})\s+ON\b", clean, re.I))
     return frozenset(names)
 
 
-def _lasts_an_instant(stmt: str) -> bool:
-    """A statement on an existing table that `-- vega:brief-lock` allows (FAILURE_MODES_BRIEF_LOCK.md, BL8)."""
-    alter = re.match(rf"\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?{PG_QUAL_NAME}(?=\s)(.*)", stmt, re.I | re.S)
+def _brief_on_existing(stmt: str) -> set[str] | None:
+    """What a statement on an existing table keeps its readers from (a table, an index), when `-- vega:brief-lock` takes
+    it; None when it does not (docs/audits/2026-12-25/FAILURE_MODES_BRIEF_LOCK.md, BL8)."""
+    alter = re.fullmatch(rf"\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?({PG_QUAL_NAME})(?=\s)(.*)", stmt, re.I | re.S)
     if alter:
-        return all(_BRIEF_ADD_RE.fullmatch(action) or _BRIEF_STORAGE_RE.fullmatch(action) for action in _split_top_level_commas(alter.group(1)))
-    dropped = re.match(r"\s*DROP\s+INDEX\s+(?!CONCURRENTLY\b)(?:IF\s+EXISTS\s+)?(.+?)(?:\s+RESTRICT)?\s*$", stmt, re.I | re.S)
-    if dropped:
-        names = [_norm_name(name).rsplit(".", 1)[-1] for name in _split_top_level_commas(dropped.group(1))]
-        return not _unique_indexes().intersection(names)
-    return bool(re.match(r"\s*CREATE\s+(?:INDEX\s+(?!CONCURRENTLY\b)|(?:OR\s+REPLACE\s+)?TRIGGER\b)", stmt, re.I))
+        stops = set()
+        for action in _split_top_level_commas(alter[2]):
+            if _BRIEF_ADD_RE.fullmatch(action):
+                stops.add(_norm_name(alter[1]))
+            elif not _BRIEF_STORAGE_RE.fullmatch(action):
+                return None
+        return stops
+    drop = re.fullmatch(r"\s*DROP\s+INDEX\s+(?!CONCURRENTLY\b)(?:IF\s+EXISTS\s+)?(.+?)(?:\s+RESTRICT)?\s*", stmt, re.I | re.S)
+    if drop:
+        names = [name.strip() for name in _split_top_level_commas(drop[1])]
+        if not all(re.fullmatch(PG_QUAL_NAME, name, re.I) for name in names):  # CASCADE among them
+            return None
+        found = {_norm_name(name) for name in names}
+        return None if {name.rsplit(".", 1)[-1] for name in found} & _unique_indexes() else found
+    if re.match(r"\s*CREATE\s+(?:INDEX\s+(?!CONCURRENTLY\b)|TRIGGER\b)", stmt, re.I):
+        return set()  # writers wait, readers do not
+    return None
+
+
+def _brief_lock_refusals(stmts: list[str], online: bool) -> Iterator[str]:
+    """Why a migration may not carry `-- vega:brief-lock`. Only what is listed here is taken: the rest stops the worker."""
+    if online:
+        yield "a migration carries this mark or `-- vega:online`, not both."
+    created: set[str] = set()
+    stops_readers: set[str] = set()
+    view = False
+    for stmt in stmts:
+        timeout = _BRIEF_LOCK_TIMEOUT_RE.fullmatch(stmt)
+        if timeout:
+            if not 0 < (_parse_pg_duration_ms(timeout[1]) or 0) <= MAX_BRIEF_LOCK_TIMEOUT_MS:
+                yield "its lock_timeout is 3 s at most: a longer wait is taken for a file that lasts, and stops the worker at once."
+            continue
+        table = re.match(rf"\s*CREATE\s+(?:(?:TEMP|TEMPORARY|UNLOGGED)\s+)?TABLE\s+(?!IF\s+NOT\s+EXISTS\b)({PG_QUAL_NAME}){_NAME_END}(?:\s+PARTITION\s+OF\s+({PG_QUAL_NAME}))?", stmt, re.I)
+        if table and (not table[2] or _norm_name(table[2]) in created):
+            created.add(_norm_name(table[1]))
+            continue
+        on = re.match(rf"\s*(?:ALTER\s+TABLE\s+(?:ONLY\s+)?|INSERT\s+INTO\s+|CREATE\s+(?:UNIQUE\s+)?INDEX\s+{PG_IDENT}\s+ON\s+(?:ONLY\s+)?"
+                      rf"|CREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?TRIGGER\s+{PG_IDENT}\s.+?\bON\s+)({PG_QUAL_NAME}){_NAME_END}", stmt, re.I | re.S)
+        attached = re.search(rf"\b(?:ATTACH|DETACH)\s+PARTITION\s+({PG_QUAL_NAME})", stmt, re.I)
+        if on and _norm_name(on[1]) in created and (not attached or _norm_name(attached[1]) in created):
+            continue
+        revoke = re.fullmatch(r"\s*REVOKE\s.+?\sON\s+(?:TABLE\s+)?(.+?)\s+FROM\s+(.+?)\s*", stmt, re.I | re.S)
+        if revoke and (revoke[2].upper() == "PUBLIC" or all(_norm_name(name) in created for name in _split_top_level_commas(revoke[1]))):
+            continue
+        if re.match(r"\s*(?:CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)|COMMENT\s+ON|GRANT)\b", stmt, re.I):
+            continue
+        if re.match(r"\s*CREATE\s+(?:OR\s+REPLACE\s+)?VIEW\b", stmt, re.I):
+            view = True
+            continue
+        stops = _brief_on_existing(stmt)
+        if stops is None:
+            yield f"it does not take this statement, which may break the running code or last: `{' '.join(stmt.split())[:100]}`. Write no mark: deploy.sh stops the worker first."
+            continue
+        stops_readers |= stops
+    if len(stops_readers) > 1:
+        yield f"one file keeps readers from one table: here {', '.join(sorted(stops_readers))}. A reader of two of them would be cancelled (deadlock): one file each."
+    if stops_readers and view:
+        yield "a view in the file that keeps readers from a table cancels the view's readers (deadlock): write the view in the next file, marked `-- vega:online`."
 
 
 def _check_migration_text(path_label: str, raw_sql: str, grants: _SelectGrants) -> list[Violation]:
@@ -869,20 +925,11 @@ def _check_migration_text(path_label: str, raw_sql: str, grants: _SelectGrants) 
                 )
             )
 
-    # M2: Strict `-- vega:online` contract (zero blocking locks on pre-existing tables/indexes), and `-- vega:brief-lock`
-    # (the same, but for what lasts an instant: vega.migrate ends it at 6 s and the Deploy then stops the worker).
-    online, brief = ONLINE_MARKER_RE.search(raw_sql), BRIEF_MARKER_RE.search(raw_sql)
-    if brief and online:
-        violations.append(Violation("M2", path_label, "a migration carries `-- vega:online` or `-- vega:brief-lock`, not both."))
-    if brief and re.search(r"\b(?:transaction|statement)_timeout\b", clean, re.I):
-        violations.append(Violation("M2", path_label, "a `-- vega:brief-lock` migration sets no transaction_timeout nor statement_timeout: vega.migrate limits it."))
-    if online or brief:
-        mark = "-- vega:brief-lock" if brief else "-- vega:online"
+    # M2: Strict `-- vega:online` contract (zero blocking locks on pre-existing tables/indexes).
+    if ONLINE_MARKER_RE.search(raw_sql):
         created_tables: set[str] = set()
         created_indexes: set[str] = set()
         for stmt in stmts:
-            if brief and _lasts_an_instant(stmt):
-                continue
             # Deferred function/procedure bodies do not execute during migration.
             if re.match(r"^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\b", stmt, re.I):
                 continue
@@ -907,7 +954,7 @@ def _check_migration_text(path_label: str, raw_sql: str, grants: _SelectGrants) 
                             Violation(
                                 "M2",
                                 path_label,
-                                f"`{mark}` migration runs {desc} on pre-existing table `{target}`. Omit `{mark}` so deploy.sh stops the worker first.",
+                                f"`-- vega:online` migration runs {desc} on pre-existing table `{target}`. Omit `-- vega:online` so deploy.sh stops the worker first.",
                             )
                         )
 
@@ -936,7 +983,7 @@ def _check_migration_text(path_label: str, raw_sql: str, grants: _SelectGrants) 
                             Violation(
                                 "M2",
                                 path_label,
-                                f"`{mark}` migration runs blocking `DROP INDEX` on pre-existing index `{_norm_name(im.group(1))}`. Omit `{mark}`.",
+                                f"`-- vega:online` migration runs blocking `DROP INDEX` on pre-existing index `{_norm_name(im.group(1))}`. Omit `-- vega:online`.",
                             )
                         )
 
@@ -955,7 +1002,7 @@ def _check_migration_text(path_label: str, raw_sql: str, grants: _SelectGrants) 
                                     Violation(
                                         "M2",
                                         path_label,
-                                        f"`{mark}` migration runs {desc} on pre-existing table `{tgt}`. Omit `{mark}` so deploy.sh stops the worker first.",
+                                        f"`-- vega:online` migration runs {desc} on pre-existing table `{tgt}`. Omit `-- vega:online` so deploy.sh stops the worker first.",
                                     )
                                 )
                             elif desc == "DROP TABLE":
@@ -969,24 +1016,26 @@ def _check_migration_text(path_label: str, raw_sql: str, grants: _SelectGrants) 
                             Violation(
                                 "M2",
                                 path_label,
-                                f"`{mark}` migration attaches/partitions pre-existing table `{pt}` (acquires ACCESS EXCLUSIVE lock). Omit `{mark}`.",
+                                f"`-- vega:online` migration attaches/partitions pre-existing table `{pt}` (acquires ACCESS EXCLUSIVE lock). Omit `-- vega:online`.",
                             )
                         )
                 allowed_refs = created_tables | ({new_tbl} if new_tbl else set())
                 for m in re.finditer(rf"\bREFERENCES\s+({PG_QUAL_NAME})(?![a-z0-9_\"])", stmt, re.I):
                     rt = _norm_name(m.group(1))
-                    # A new table is empty: its foreign key locks the other table and reads nothing.
-                    if rt not in allowed_refs and not (brief and new_tbl):
+                    if rt not in allowed_refs:
                         violations.append(
                             Violation(
                                 "M2",
                                 path_label,
-                                f"`{mark}` migration adds FK `REFERENCES {rt}` onto pre-existing table `{rt}` (acquires SHARE ROW EXCLUSIVE lock). Use triggers or omit `{mark}`.",
+                                f"`-- vega:online` migration adds FK `REFERENCES {rt}` onto pre-existing table `{rt}` (acquires SHARE ROW EXCLUSIVE lock). Use triggers or omit `-- vega:online`.",
                             )
                         )
 
             if new_tbl is not None:
                 created_tables.add(new_tbl)
+
+    if BRIEF_MARKER_RE.search(raw_sql):
+        violations.extend(Violation("M2", path_label, f"`-- vega:brief-lock`: {why}") for why in _brief_lock_refusals(stmts, bool(ONLINE_MARKER_RE.search(raw_sql))))
 
     # M3: SECURITY DEFINER hygiene (safe SET search_path + REVOKE FROM PUBLIC + explicit GRANT EXECUTE).
     # Note: final effective privileges & search_path are also verified live against PG 18 in test_db_guardrails.py.
