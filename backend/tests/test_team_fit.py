@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from vega import team_fit
+from vega import level, team_fit
 
 
 class CentileTest(unittest.TestCase):
@@ -33,6 +33,14 @@ class CentileTest(unittest.TestCase):
         self.assertEqual(out[30:], [None, None])
         # The two do not count among the peers either.
         self.assertEqual(out[29], round(100 * 29.5 / 30))
+
+    def test_every_position_of_the_score_is_placed(self):
+        # agg.player_level names nine positions: each has a cohort, by role, then by line.
+        for position in level.POSITIONS:
+            with self.subTest(position=position):
+                self.assertNotIn(None, team_fit.cohort_centiles([(position, float(i)) for i in range(30)]))
+        few = [("central_midfielder", float(i)) for i in range(30)] + [("attacking_midfielder", 100.0), ("wide_midfielder", 101.0)]
+        self.assertEqual(team_fit.cohort_centiles(few)[30:], [round(100 * 30.5 / 32), round(100 * 31.5 / 32)])
 
 
 class ShareTest(unittest.TestCase):

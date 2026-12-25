@@ -804,6 +804,16 @@ export function Upcoming({ dossier, limit = 6 }) {
       return () => window.clearInterval(id);
     }
     const curNow = Math.max(now, Date.now());
+    // Under way since the computer slept: no wake-up is ahead.
+    if (
+      shown.some(
+        (m) =>
+          isLiveWindow(m, curNow) || isProvisionalFallbackWindow(m, curNow),
+      )
+    ) {
+      setNow(curNow);
+      return undefined;
+    }
     let nextWake = Infinity;
     for (const m of shown) {
       if (m.status !== "not_started") continue;

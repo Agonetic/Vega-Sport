@@ -1650,6 +1650,27 @@ class UefaTest(unittest.TestCase):
         self.assertEqual(x("SELECT honours_fetched_at IS NULL, honours_checked_at IS NOT NULL FROM core.players WHERE id=61").fetchone(), (True, True))
         self.assertEqual(x("SELECT rows_written, unmatched FROM ops.source_runs WHERE source='wikimedia'").fetchone(), (1, 1))
 
+    def test_player_honours_reach_the_players_never_read(self):
+        from vega.store import Store
+
+        x = self.db.execute
+        with self.db.transaction(force_rollback=True):
+            Store(self.db).season("2025/2026")
+            x("UPDATE core.players SET honours_checked_at = %s", (NOW,))
+            x("INSERT INTO core.competitions(id, name) VALUES (86, 'Liga I')")
+            x("INSERT INTO core.competition_seasons(id, competition_id, season_id) VALUES (86, 86, 2025)")
+            x("INSERT INTO core.teams(id, name) VALUES (86, 'Rotation FC')")
+            x("INSERT INTO core.matches(id, competition_season_id, season_id, source, match_date) VALUES (951, 86, 2025, 'pitchapi', '2025-10-01')")
+            # 701-706: the most used, read eight days ago, due again; 711 read twenty days ago; 712 and 713 never read.
+            for player, minutes, days in [*((700 + n, 100 - n, 8) for n in range(1, 7)), (711, 30, 20), (712, 20, None), (713, 10, None)]:
+                x("INSERT INTO core.players(id, name, honours_checked_at) VALUES (%s, %s, %s)",
+                  (player, f"Player {player}", days and NOW - timedelta(days=days)))
+                x("INSERT INTO core.player_match_stats(season_id, match_id, team_id, player_id, minutes_played) VALUES (2025, 951, 86, %s, %s)", (player, minutes))
+            read = lambda limit: [player for player, _, _ in honours.candidates(self.db, NOW, limit)]
+            self.assertEqual(sorted(read(4)), [701, 702, 712, 713])
+            x("UPDATE core.players SET honours_checked_at = %s WHERE id IN (701, 702, 712, 713)", (NOW,))
+            self.assertEqual(sorted(read(3)), [703, 704, 711])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -553,6 +553,59 @@ class NativeRoster(unittest.TestCase):
                 self.assertEqual(self.native.refresh_native_identity(self.db)["move_confirmed"], 0)
         self.assertEqual(sql("SELECT xmin::text,* FROM core.provider_ids ORDER BY entity_type,provider,provider_key").fetchall(), original)
 
+    def test_a_fixture_on_hold_never_stops_the_import_of_the_others(self):
+        from vega.panna.reconcile import reconcile_matches
+
+        mid, _ = self.seed()
+        sql = self.db.execute
+        home, away, cid = sql("""SELECT m.home_team_id,m.away_team_id,cs.competition_id FROM core.matches m
+                                 JOIN core.competition_seasons cs ON cs.id=m.competition_season_id WHERE m.id=%s""", (mid,)).fetchone()
+        day = self.now.date() - timedelta(days=30)
+
+        def pitch_match(key):
+            twin = sql("""INSERT INTO core.matches(competition_season_id,season_id,match_date,home_team_id,away_team_id,status,source,home_score,away_score)
+                          SELECT competition_season_id,season_id,%s,home_team_id,away_team_id,'finished','pitchapi',1,0 FROM core.matches WHERE id=%s
+                          RETURNING id""", (day, mid)).fetchone()[0]
+            sql("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('match','pitchapi',%s,%s)", (key, twin))
+            return twin
+
+        def forget(match):
+            sql("DELETE FROM core.provider_ids WHERE entity_type='match' AND entity_id=%s", (match,))
+            sql("DELETE FROM core.matches WHERE id=%s", (match,))
+
+        def night(*games):
+            fixtures = [dict(match_id=key, competition="EPL", season_id=self.year, season_raw=self.label, match_date=when, match_status="Played",
+                             home_team_id="north", away_team_id="south", home_team="North Town", away_team="South Town",
+                             home_score=hs, away_score=as_, home_score_ht=ht, away_score_ht=0, attendance=None) for key, when, hs, as_, ht in games]
+            with self.db.transaction():
+                sql("SET LOCAL vega.native_identity_batch='27897dd9-bfcd-4fe9-9aa4-a956e19041c8'")
+                sql("SET LOCAL ROLE vega_collect")
+                _, stats = reconcile_matches(self.db, fixtures, {"EPL": cid}, {"north": home, "south": away}, {self.year})
+            return {k: v for k, v in stats.items() if v}
+
+        def links():
+            return dict(sql("SELECT provider_key,entity_id FROM core.provider_ids WHERE entity_type='match' AND provider='opta'").fetchall())
+
+        doubt = ("doubt", day, 1, 0, 0)
+        first, second = pitch_match("m_BBBBBB"), pitch_match("m_CCCCCC")
+        self.assertEqual(night(doubt), {"quarantined_match": 1})
+        self.assertEqual(sql("SELECT provider_key FROM ops.native_identity_conflicts").fetchall(), [("doubt",)])
+        # The twin is gone: the doubt is over, but the key stays on hold.
+        forget(second)
+        sql("""INSERT INTO ops.native_identity_conflicts(entity_type,provider,provider_key,batch,proposal)
+               VALUES ('match','opta','game',gen_random_uuid(),'{}')""")
+        self.assertEqual(night(doubt, ("beside", day + timedelta(days=1), 1, 0, 0), ("game", self.now.date(), 2, 1, 1)),
+                         {"quarantined_match": 1, "created": 1, "updated": 1})
+        held = links()
+        self.assertEqual((held.keys(), held["game"]), ({"game", "beside"}, mid))
+        self.assertNotEqual(held["beside"], first)
+        self.assertEqual(sql("SELECT home_score_ht FROM core.matches WHERE id=%s", (mid,)).fetchone()[0], 1)
+        # Without any match of its own, it does not open one either.
+        forget(first)
+        forget(held["beside"])
+        self.assertEqual(night(doubt), {"quarantined_match": 1})
+        self.assertEqual(sql("SELECT id FROM core.matches").fetchall(), [(mid,)])
+
     def test_disputed_match_and_team_anchors_cannot_underwrite_player_claims(self):
         # Even an exact name and shirt cannot revive a held match or side.
         # An unrelated alias must not suppress a valid side or its later retry.

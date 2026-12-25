@@ -15,6 +15,6 @@ export async function GET(request) {
   });
   return new Response(JSON.stringify(result), {
     status: result.ok ? 200 : result.status || 400,
-    headers: HEADERS,
+    headers: result.ok ? HEADERS : { ...HEADERS, "cache-control": "no-store" },
   });
 }

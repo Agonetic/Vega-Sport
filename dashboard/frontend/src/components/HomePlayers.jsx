@@ -73,7 +73,7 @@ function RecentMatch({ row: r }) {
       )}
       <div className={tip.bubbleLine}>
         <span>{t("common.matchGrade")}</span>
-        <b>{number(r.grade, 0)}</b>
+        <b>{number(matchGrade10(r.grade), 1)}</b>
       </div>
       {facts.length > 0 && (
         <p className={tip.bubbleNote}>{facts.join(" · ")}</p>
@@ -301,7 +301,7 @@ export function PlayerOfTheWeek({
                     : null;
               const body = (
                 <>
-                  <b>{number(r.grade, 0)}</b>
+                  <b>{number(matchGrade10(r.grade), 1)}</b>
                   <i
                     className={r.id === p.id ? "is-current" : ""}
                     style={{

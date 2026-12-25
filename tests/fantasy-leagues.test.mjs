@@ -355,3 +355,11 @@ test("runFantasyAutoSync refreshes stale live squads, skips redundant AWS watchl
   assert.deepEqual(res2.skipped, ["spl_fantasy"]);
   assert.equal(squads2.spl_fantasy, undefined);
 });
+
+test("a game is found whether its name is typed with or without its spaces, never across two names", () => {
+  const found = (query) => filterFantasyProviders(FANTASY_PROVIDERS, { query }).map((p) => p.id);
+  assert.deepEqual(found("laliga"), ["laliga_fantasy", "biwenger"]);
+  assert.deepEqual(found("la liga"), found("laliga"));
+  assert.deepEqual(found("ligue1"), found("Ligue 1"));
+  assert.ok(found("USA").every((id) => FANTASY_PROVIDERS.find((p) => p.id === id).country === "USA"));
+});

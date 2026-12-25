@@ -538,7 +538,7 @@ function Trajectory({ a, b }) {
   const [index, setIndex] = useState(null);
   const svg = useRef(null);
   const paths = useMemo(() => [a, b].filter(Boolean).map(seasonPath), [a, b]);
-  if (!paths[0].length) return null;
+  if (paths.some((path) => !path.length)) return null;
   const last = Math.max(...paths.map((p) => p.length - 1));
   const peak = Math.max(
     ...paths.flat().flatMap((p) => [p.points, b ? 0 : (p.expected ?? 0)]),

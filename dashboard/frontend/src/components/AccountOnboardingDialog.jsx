@@ -283,15 +283,17 @@ export default function AccountOnboardingDialog() {
   );
   const visibleNations = useMemo(() => {
     const needle = normalizeText(teamQuery).trim();
-    const list = needle
-      ? localizedNations.filter((n) =>
-          normalizeText(`${n.displayName} ${n.name} ${n.subtitle}`).includes(
-            needle,
-          ),
-        )
-      : localizedNations.slice(0, 24);
-    return list;
-  }, [localizedNations, teamQuery]);
+    if (needle)
+      return localizedNations.filter((n) =>
+        normalizeText(`${n.displayName} ${n.name} ${n.subtitle}`).includes(
+          needle,
+        ),
+      );
+    return [
+      ...localizedNations.slice(24).filter((n) => pickedNations.has(n.id)),
+      ...localizedNations.slice(0, 24),
+    ];
+  }, [localizedNations, teamQuery, pickedNations]);
 
   // Visible players: remote search hits (first) + local matches from curated.
   const visiblePlayers = useMemo(() => {

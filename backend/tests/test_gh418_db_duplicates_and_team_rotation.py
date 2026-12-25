@@ -302,6 +302,48 @@ class GH418PostgresE2ETest(unittest.TestCase):
             ("pitchapi", date(2026, 12, 11)),
         )
 
+    def test_a_merge_keeps_the_highlights_and_the_price_of_the_deleted_match(self):
+        from vega.panna.identity_cli import repair_match_pairs
+
+        x = self.db.execute
+        _cid, ed_id = self._seed_edition("Liga MX Test", "MEX", 2026)
+        t_h, t_a = (x("INSERT INTO core.teams(name, country_code) VALUES (%s, 'MEX') RETURNING id", (n,)).fetchone()[0] for n in ("Monterrey", "Toluca"))
+        pairs = []
+        for day in ("2026-12-03", "2026-12-10"):
+            canon, dup = (
+                x("""INSERT INTO core.matches(competition_season_id, season_id, match_date, home_team_id, away_team_id, home_score, away_score, status, source)
+                     VALUES (%s, 2026, %s, %s, %s, 2, 1, 'finished', %s) RETURNING id""", (ed_id, day, t_h, t_a, source)).fetchone()[0]
+                for source in ("pitchapi", "opta")
+            )
+            x("""INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id, is_current)
+                 VALUES ('match', 'pitchapi', 'm_' || %s, %s, true), ('match', 'opta', 'opta_' || %s, %s, true)""", (str(canon), canon, str(dup), dup))
+            pairs.append((dup, canon))
+        (dup, canon), (dup_2, canon_2) = pairs
+        x("""INSERT INTO core.highlight_channels(channel_key, broadcaster_name, youtube_handle, territories, language)
+             SELECT k, k, '@' || k, '{MEX}', 'es' FROM unnest(ARRAY['test_a', 'test_b', 'test_c']) k""")
+        # The kept match has test_a's video; the other one test_a's again, the same video from test_b, and test_c's own.
+        for match, channel, video in ((canon, "test_a", "keptvideo_1"), (dup, "test_a", "othervideo2"), (dup, "test_b", "keptvideo_1"), (dup, "test_c", "ownvideo__3")):
+            x("""INSERT INTO core.match_highlights(match_id, channel_key, video_id, broadcaster_name, territories, language, title, published_at,
+                   thumbnail_url, match_score, source)
+                 VALUES (%s, %s, %s, 'Test', '{MEX}', 'es', 'Resumen', '2026-12-04T06:00:00Z', 'https://img.example/v.jpg', 1, 'youtube_api')""", (match, channel, video))
+        for match, home in ((dup, 2.5), (dup_2, 3.5), (canon_2, 1.5)):
+            x("""INSERT INTO core.market_odds(match_id, season_id, kickoff_at, home, draw, away, bookmakers, goals_bookmakers, fetched_at)
+                 VALUES (%s, 2026, '2026-12-03T20:00:00Z', %s, 3, 3, 5, 0, '2026-12-03T12:00:00Z')""", (match, home))
+
+        with psycopg.connect(DSN, autocommit=True) as calc_c:
+            calc_c.execute("SET ROLE vega_calc")
+            x("SET ROLE vega_collect")
+            try:
+                res = repair_match_pairs(self.db, pairs=pairs, calc_conn=calc_c, dry_run=False)
+            finally:
+                x("RESET ROLE")
+        self.assertEqual((res["status"], res["matches_merged"]), ("ok", 2))
+        self.assertEqual(x("SELECT match_id, channel_key, video_id FROM core.match_highlights ORDER BY channel_key").fetchall(),
+                         [(canon, "test_a", "keptvideo_1"), (canon, "test_c", "ownvideo__3")])
+        # The kept match's own price wins; without one, it takes the other's.
+        self.assertEqual(x("""SELECT o.match_id, o.home FROM core.market_odds o JOIN core.matches m ON m.id = o.match_id
+                              ORDER BY o.match_id""").fetchall(), [(canon, 2.5), (canon_2, 1.5)])
+
     def test_pn110_rotate_team_key_e2e_vicenza_pattern_and_role_separation(self):
         from vega.panna.identity_cli import rotate_team_key
 
