@@ -363,6 +363,7 @@ test("I18N-10: all 7 static glossary JSON files have 100% key parity, clean pros
     const parsed = JSON.parse(readFileSync(file, "utf8"));
     assert.ok(parsed.terms && typeof parsed.terms === "object", `${lang} glossary missing terms`);
     assert.ok(parsed.suffixes && typeof parsed.suffixes === "object", `${lang} glossary missing suffixes`);
+    assert.deepEqual(Object.keys(parsed).sort(), ["suffixes", "terms"], `${lang} glossary: a text outside \`terms\` is never read`);
     for (const suffix of [" / match", " / 90 min", " /90"]) {
       assert.ok(typeof parsed.suffixes[suffix] === "string" && parsed.suffixes[suffix].trim().length > 0, `${lang} missing suffix ${suffix}`);
     }
@@ -375,6 +376,9 @@ test("I18N-10: all 7 static glossary JSON files have 100% key parity, clean pros
       assert.ok(text.length <= 220, `${lang} glossary too long (${text.length}) for ${k}`);
       assert.doesNotMatch(text, /[=×∑Σ]/, `${lang} glossary formula symbol in ${k}`);
     }
+    // The tile it explains is headed « Score Agonetic », and a match is graded out of 10.
+    if (["es", "it", "pt"].includes(lang)) assert.match(explain("Niveau actuel", parsed), /Score Agonetic/, lang);
+    assert.doesNotMatch(explain("Note", parsed), /100/, lang);
     const perMatch = explain("Tirs / match", parsed);
     assert.ok(perMatch && perMatch.endsWith(parsed.suffixes[" / match"]), `${lang} suffix match failed: ${perMatch}`);
     assert.notEqual(perMatch, explain("Tirs / match"), `${lang} must differ from French`);
