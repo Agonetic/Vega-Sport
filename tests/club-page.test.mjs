@@ -47,6 +47,47 @@ function dossier({ measured = true } = {}) {
   };
 }
 
+test("the « i » of a club's figures is announced in the language of the page", () => {
+  const texts = pack("details/en"),
+    glossary = pack("glossary/en");
+  const english = {
+    ...defaultI18nContext,
+    lang: "en",
+    locale: "en-GB",
+    td: (key, vars) => translateDetail(texts, key, vars),
+  };
+  const { MetricTable, PhaseBars, StyleSpectrum } = tree({
+    ...stubs,
+    "i18n/I18nProvider.jsx": { useI18n: () => english },
+    "i18n/glossary-client.js": { useGlossary: () => glossary },
+  })("components/ClubScoutUI.jsx");
+  const said = (component, props) =>
+    [
+      ...renderToStaticMarkup(
+        h(component, { dossier: dossier(), ...props }),
+      ).matchAll(
+        /class="hint" role="button" tabindex="0" aria-label="([^"]*)"/gi,
+      ),
+    ].map(([, label]) => label);
+  const starts = (labels, names) =>
+    assert.deepEqual(
+      labels.map((label) => label.split(" : ")[0]),
+      names,
+    );
+  // The heads of the columns, then each indicator: with a note of its own, or the glossary's.
+  const table = said(MetricTable, { keys: ["ppda", "touchesBox"] });
+  starts(table.slice(-2), [
+    texts["club.metric.ppda"],
+    texts["club.metric.touchesBox"],
+  ]);
+  starts(said(PhaseBars, { phases: [{ key: "attack", label: "Attaque" }] }), [
+    texts["club.phase.attack"],
+  ]);
+  starts(said(StyleSpectrum, { axes: [{ key: "ppda", low: "", high: "" }] }), [
+    texts["club.metric.ppda"],
+  ]);
+});
+
 const match = (day, xpts) => ({
   match: { id: `m_${day}`, date: `2026-08-0${day}`, season: "2026/2027" },
   side: "home",

@@ -221,11 +221,12 @@ export function FormStrip({ rows, limit = 5 }) {
   );
 }
 
-/** The « i » of a value: its own note, else the glossary's sentence for its name. */
-export function Info({ text, label }) {
+/** The « i » of a value: its own note, else the glossary's sentence for its French name (`label`); `name`, as the
+ * page writes it, is what a screen reader says. */
+export function Info({ text, label, name = label }) {
   const { lang } = useI18n();
   const glossary = useGlossary(lang);
-  return <Hint text={text || explain(label, glossary)} label={label} />;
+  return <Hint text={text || explain(label, glossary)} label={name} />;
 }
 
 export const dateShort = (value, locale = "fr-FR") =>
@@ -311,7 +312,7 @@ export function MetricTable({ dossier, keys, club = dossier.self, caption }) {
                     {label}
                     {metric.better === -1 ? " ↓" : ""}
                   </RankingTrigger>
-                  <Info text={info} label={metric.label} />
+                  <Info text={info} label={metric.label} name={label} />
                 </th>
                 <td>
                   {formatClubMetric(metric, club.values[key], locale, {
@@ -367,6 +368,7 @@ export function PhaseBars({
     <div className={s.phases}>
       {phases.map((phase) => {
         const value = club.phases?.[phase.key];
+        const name = localizeClubPhase(phase.key, td, phase.label);
         const rank =
           value == null
             ? null
@@ -377,9 +379,9 @@ export function PhaseBars({
           <div className={s.phase} key={phase.key}>
             <span>
               <RankingTrigger target={{ type: "phase", key: phase.key, base }}>
-                {localizeClubPhase(phase.key, td, phase.label)}
+                {name}
               </RankingTrigger>
-              <Hint text={explain(phase.label, glossary)} label={phase.label} />
+              <Hint text={explain(phase.label, glossary)} label={name} />
               <small>
                 {rank
                   ? td("shared.rankOfTotal", {
@@ -803,7 +805,7 @@ function SpectrumRow({ axis, dossier, club, active, setActive }) {
       <div className={s.spectrumTitle}>
         <strong>
           {metricLabel}
-          <Info text={metricInfo} label={metric.label} />
+          <Info text={metricInfo} label={metric.label} name={metricLabel} />
         </strong>
         <span data-self-value="">
           {formatClubMetric(metric, value, locale)}
