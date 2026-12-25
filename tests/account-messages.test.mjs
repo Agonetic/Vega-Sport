@@ -1,17 +1,17 @@
-// The plain-French messages of the account screens (VI-38, docs/COMPTES_SITE.md O5, O8). Written before
-// dashboard/frontend/src/services/account-messages.js:
+// The messages of the account screens, read in French (VI-38, docs/COMPTES_SITE.md O5, O8):
 //  O5 sign-in and sign-up errors of Better Auth / Neon (codes, statuses, transport codes) read as plain French and
 //     never repeat the address typed.
 //  O8 the deletion's refusals (503 DELETION_UNAVAILABLE, 409 SUBSCRIPTION_ACTIVE, 502 IDENTITY_DELETE_FAILED) in
 //     plain words; an end nobody knows is never told as « nothing was erased ».
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  authErrorMessage,
-  deletionMessage,
-} from "../dashboard/frontend/src/services/account-messages.js";
-import { localizeDeletionError } from "../dashboard/frontend/src/i18n/domain.js";
+import { localizeAuthError, localizeDeletionError } from "../dashboard/frontend/src/i18n/domain.js";
+import fr from "../dashboard/frontend/src/i18n/messages/fr.js";
 import { AccountApiError } from "../dashboard/frontend/src/services/account-sync.js";
+
+const t = (key) => fr[key];
+const authErrorMessage = (error) => localizeAuthError(error, t);
+const deletionMessage = (error) => localizeDeletionError(error, t);
 
 test("O5 sign-in and sign-up errors in plain French", () => {
   const cases = [

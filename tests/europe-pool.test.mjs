@@ -1,5 +1,5 @@
-// The European pool of the club and player profiles: read from the base
-// (/api/clubs/europe, then one matches read per competition), level = power-ranking Elo.
+// The European pool of the club and player profiles: summed up by the API
+// (/api/clubs/europe/summary), level = power-ranking Elo.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -7,29 +7,23 @@ import path from "node:path";
 import vm from "node:vm";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { buildEuropePoolFromSummary, summarizeEuropeMatches } from "../dashboard/shared/europe-pool.js";
 import { compileSource } from "./support/compile.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url)),
   requireLocal = createRequire(path.join(root, "dashboard/package.json")),
   React = requireLocal("react");
 
+/** The pool as the club page reads it: the API's summary, then the site's cohorts. */
+const poolOf = (head, matches) => buildEuropePoolFromSummary(summarizeEuropeMatches({ ...head, matches }));
+
 /** club-scout.js with its real helpers; React, the football context and the fetch helpers stubbed. */
-function loadClubScout(requests) {
+function loadClubScout() {
   const stubs = {
     react: React,
     "../hooks/FootballContext.jsx": { useFootball: () => null },
     "../data-url.js": { apiUrl: (p) => p },
-    "./public-api-fetch.js": {
-      publicApiFetch: async (url) => {
-        requests.push(url);
-        const { pathname, searchParams } = new URL(url, "https://site.test");
-        const data =
-          pathname === "/api/clubs/europe"
-            ? POOL
-            : { season: "2025/2026", leagueId: searchParams.get("league"), matches: MATCHES.filter((m) => m.leagueId === searchParams.get("league")) };
-        return { ok: true, json: async () => ({ data }) };
-      },
-    },
+    "./public-api-fetch.js": { publicApiFetch: async (url) => assert.fail(`no read expected: ${url}`) },
   };
   const cache = new Map();
   const load = (file) => {
@@ -81,43 +75,9 @@ const MATCHES = [
   match("m_aaaaa4", "l_0bfbkO", "t_aaaaa1", "t_outsid", 1, 0, "2025-09-17"),
 ];
 
-test("the pool is read from the base, one read per competition, asked with its head", async () => {
-  const requests = [];
-  const scout = loadClubScout(requests);
-  const competitions = [LIGUE_1, { id: "l_0bfbkO" }];
-  const data = await scout.readEuropePool({ season: "2025/2026", generation: "7" }, { competitions });
-  assert.deepEqual(requests, [
-    "/api/clubs/europe?season=2025%2F2026&generation=7",
-    "/api/clubs/europe/matches?season=2025%2F2026&generation=7&league=l_3FJFUl",
-    "/api/clubs/europe/matches?season=2025%2F2026&generation=7&league=l_0bfbkO",
-  ]);
-  assert.equal(data.matches.length, 4);
-  assert.ok(!requests.some((url) => url.includes("/demo/")));
-  // The matches the API validates by their own version name no publication; the head does.
-  requests.length = 0;
-  const kept = await scout.readEuropePool({ season: "2025/2026", generation: "7", versioned: { europeMatches: true } }, { competitions });
-  assert.deepEqual(requests, [
-    "/api/clubs/europe?season=2025%2F2026&generation=7",
-    "/api/clubs/europe/matches?season=2025%2F2026&league=l_3FJFUl",
-    "/api/clubs/europe/matches?season=2025%2F2026&league=l_0bfbkO",
-  ]);
-  assert.deepEqual(kept.matches, data.matches);
-  // A competition the head names and the scope does not is read once the head is there;
-  // one the scope names and the head does not is not part of the pool.
-  requests.length = 0;
-  const late = await scout.readEuropePool({ season: "2025/2026", generation: "7" }, { competitions: [LIGUE_1, { id: "l_4WFCIZ" }] });
-  assert.deepEqual(requests.map((url) => new URL(url, "https://x").searchParams.get("league")), [null, "l_3FJFUl", "l_4WFCIZ", "l_0bfbkO"]);
-  assert.deepEqual(late.matches, data.matches);
-  // By default the competitions are the site's European scope: the seven leagues and the three cups.
-  requests.length = 0;
-  await scout.readEuropePool({ season: "2025/2026", generation: "7" });
-  assert.equal(requests.length, 11);
-  assert.equal(requests[0], "/api/clubs/europe?season=2025%2F2026&generation=7");
-});
-
 test("a club's level is its Elo, for pool clubs and the others", async () => {
-  const scout = loadClubScout([]);
-  const pool = scout.buildEuropePool({ ...POOL, matches: MATCHES });
+  const scout = loadClubScout();
+  const pool = poolOf(POOL, MATCHES);
   assert.deepEqual(
     ["t_aaaaa1", "t_aaaaa2", "t_aaaaa3"].map((id) => pool.strength.get(id).score),
     [1640, 1500, 1380],
@@ -134,14 +94,12 @@ test("a club's level is its Elo, for pool clubs and the others", async () => {
 });
 
 test("a women's club is compared among the women's clubs, never with the pool's", async () => {
-  const scout = loadClubScout([]);
-  const { summarizeEuropeMatches, buildEuropePoolFromSummary } = await import("../dashboard/shared/europe-pool.js");
+  const scout = loadClubScout();
   const women = ["t_women1", "t_women2", "t_women3"];
   const head = { ...POOL, women, levels: { ...POOL.levels, t_women1: 1790, t_women2: 1510, t_women3: 1700 } };
   for (const pool of [
     scout.buildEuropeLevels(head),
-    scout.buildEuropePool({ ...head, matches: MATCHES }),
-    buildEuropePoolFromSummary(summarizeEuropeMatches({ ...head, matches: MATCHES })),
+    poolOf(head, MATCHES),
   ]) {
     assert.deepEqual(women.map((id) => scout.isWomensClub(pool, id)), [true, true, true]);
     const peers = scout.levelPeerClubs(pool, "t_women1");
@@ -158,8 +116,8 @@ test("a women's club is compared among the women's clubs, never with the pool's"
 });
 
 test("a player's comparable-level clubs come from the pool's clubs and levels, without a match", async () => {
-  const scout = loadClubScout([]);
-  const full = scout.buildEuropePool({ ...POOL, matches: MATCHES });
+  const scout = loadClubScout();
+  const full = poolOf(POOL, MATCHES);
   const light = scout.buildEuropeLevels(POOL);
   for (const id of ["t_aaaaa1", "t_aaaaa2", "t_aaaaa3", "t_outsid"]) {
     const a = scout.levelPeerClubs(full, id),
@@ -175,8 +133,7 @@ test("a player's comparable-level clubs come from the pool's clubs and levels, w
 });
 
 test("team physical metrics compute per-match km/m averages in both club-scout and europe-pool with scarce guard", async () => {
-  const scout = loadClubScout([]);
-  const { summarizeEuropeMatches, buildEuropePoolFromSummary } = await import("../dashboard/shared/europe-pool.js");
+  const scout = loadClubScout();
   const physMatch = {
     ...MATCHES[0],
     stats: [
@@ -189,10 +146,12 @@ test("team physical metrics compute per-match km/m averages in both club-scout a
     ],
   };
   const trackedMatches = [physMatch, ...MATCHES.slice(1)];
-  const full = scout.buildEuropePool({ ...POOL, matches: trackedMatches });
-  const summary = buildEuropePoolFromSummary(summarizeEuropeMatches({ ...POOL, matches: trackedMatches }));
-  const clubFull = full.clubs.find((c) => c.id === "t_aaaaa1");
-  const clubSummary = summary.clubs.find((c) => c.id === "t_aaaaa1");
+  // The club's own page (club-scout.js), its league match alone, and the European pool (europe-pool.js).
+  const clubFull = scout.buildDossier({
+    id: "t_aaaaa1", season: POOL.season, league: LIGUE_1, competitions: [LIGUE_1], cohort: null,
+    data: { matches: trackedMatches, fixtures: [], appearances: [], teams: [], competitions: [LIGUE_1] },
+  }).self;
+  const clubSummary = poolOf(POOL, trackedMatches).clubs.find((c) => c.id === "t_aaaaa1");
   for (const [key, expected] of [
     ["distance", 116.276],
     ["running", 24.904],

@@ -14,15 +14,13 @@ export const chartTokens = s.root;
 
 /* ---------------------------------------------------------------- format */
 
-export function fmt(
+function fmt(
   value,
   decimals = 0,
   { signed = false, unit = "", locale = "fr-FR" } = {},
 ) {
   return formatLocalizedNumber(value, decimals, locale, { signed, unit });
 }
-
-export const ordinal = (rank, lang = "fr") => formatOrdinal(rank, lang);
 
 /* ------------------------------------------------------------------ tone */
 

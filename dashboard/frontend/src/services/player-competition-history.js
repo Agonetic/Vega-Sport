@@ -32,10 +32,9 @@ function classify(appearance, lineup, upcoming, playerId) {
   if (isNumber(appearance?.minutes) && appearance.minutes > 0) return "played";
   if (upcoming) return "upcoming";
   if (
-    lineup?.unusedSubstitute === true ||
-    (appearance?.minutes === 0 &&
-      (appearance?.starter === false ||
-        (lineup?.confirmed === true && lineup.subs?.includes(playerId))))
+    appearance?.minutes === 0 &&
+    (appearance?.starter === false ||
+      (lineup?.confirmed === true && lineup.subs?.includes(playerId)))
   )
     return "bench";
   if (appearance?.minutes === 0) return "present_zero";
@@ -67,8 +66,7 @@ export function playerCompetitionHistory(
 ) {
   const inPeriod = playerDateTest(period);
   const observations = [],
-    sources = new Map(),
-    seasons = new Set();
+    sources = new Map();
   for (const entry of history || []) {
     const byId = new Map((entry.data?.matches || []).map((m) => [m.id, m]));
     for (const row of entry.data?.appearances || entry.profile?.rows || []) {
@@ -110,7 +108,7 @@ export function playerCompetitionHistory(
     else spells.push({ teamId: obs.teamId, start: obs.date, end: obs.date });
   }
   for (const candidate of evidence || []) {
-    const { match, teamId, appearance, season } = candidate;
+    const { match, teamId, appearance } = candidate;
     if (
       !match?.id ||
       !teamId ||
@@ -128,13 +126,7 @@ export function playerCompetitionHistory(
       spells.some(
         (s) => s.teamId === teamId && date >= s.start && date <= s.end,
       );
-    if (
-      !explicit &&
-      !inSpell &&
-      !listed(candidate.lineup, playerId) &&
-      candidate.membershipConfirmed !== true
-    )
-      continue;
+    if (!explicit && !inSpell && !listed(candidate.lineup, playerId)) continue;
     const prev = sources.get(match.id);
     if (prev) {
       if (prev.teamId !== teamId) continue;
@@ -189,7 +181,6 @@ export function playerCompetitionHistory(
     );
   const grouped = new Map();
   for (const item of rows) {
-    if (item.season) seasons.add(item.season);
     const key = JSON.stringify([item.season, item.teamId]);
     if (!grouped.has(key)) grouped.set(key, []);
     grouped.get(key).push(item);
@@ -241,8 +232,6 @@ export function playerCompetitionHistory(
     return { group, entry, rows: items };
   });
   return {
-    competitionId,
-    seasons: [...seasons].sort().reverse(),
     rows,
     sections,
     groups: sections.map((section) => section.group),
@@ -250,6 +239,5 @@ export function playerCompetitionHistory(
       rows.filter((r) => r.appearance).map((r) => r.appearance),
       playerId,
     ),
-    spells,
   };
 }

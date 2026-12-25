@@ -401,11 +401,6 @@ export async function loadSeason(
   );
   const parts = await Promise.all(
     chunks.map((chunk) => {
-      const version =
-        manifest.storage === "aws-relational" &&
-        manifest.capabilities?.versionedPartitions
-          ? chunk.sourceDigest
-          : null;
       const load = (partSignal) =>
         scheduled(
           async () =>
@@ -416,28 +411,18 @@ export async function loadSeason(
                   season: selected,
                   league: chunk.leagueId,
                   format: "columns",
-                  ...(version ? { v: version } : {}),
+                  // The partition of this very digest: readPages refuses any other.
+                  ...(chunk.sourceDigest ? { v: chunk.sourceDigest } : {}),
                 },
                 fetcher,
-                {
-                  expectedGeneration:
-                    manifest.storage === "aws-relational"
-                      ? chunk.sourceDigest
-                      : undefined,
-                  signal: partSignal,
-                },
+                { signal: partSignal },
               ),
             ),
           partSignal,
         );
       return chunk.sourceDigest
         ? cachedPart(
-            JSON.stringify([
-              selected,
-              chunk.leagueId,
-              chunk.sourceDigest,
-              version,
-            ]),
+            JSON.stringify([selected, chunk.leagueId, chunk.sourceDigest]),
             fetcher,
             load,
             signal,

@@ -179,7 +179,7 @@ export function ResearchTabs({
   );
 }
 
-export function MetricInfo({ metric, observed, total }) {
+export function MetricInfo({ metric }) {
   const { lang, t } = useI18n();
   const glossary = useGlossary(lang);
   const [open, setOpen] = useState(false);
@@ -215,17 +215,6 @@ export function MetricInfo({ metric, observed, total }) {
                   : t("research.calcAggregate")}
               </dd>
             </div>
-            {observed != null && (
-              <div>
-                <dt>{t("research.coverage")}</dt>
-                <dd>
-                  {t("research.coverageMatches", {
-                    observed: number(observed),
-                    total: number(total),
-                  })}
-                </dd>
-              </div>
-            )}
             <div>
               <dt>{t("research.percentiles")}</dt>
               <dd>
@@ -506,7 +495,7 @@ export function ResearchLists({ kind = "players" }) {
     f = useFootball();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
-  // Fantasy watchlists only hold players: keep them out of /clubs, /nations, and /matchs.
+  // Fantasy watchlists only hold players: keep them out of /clubs and /matchs.
   const visibleLists =
     kind === "players"
       ? r.data.lists
@@ -521,9 +510,7 @@ export function ResearchLists({ kind = "players" }) {
       ? "research.emptyPlayers"
       : kind === "clubs"
         ? "research.emptyClubs"
-        : kind === "nations"
-          ? "research.emptyNations"
-          : "research.emptyMatches";
+        : "research.emptyMatches";
   const emptyCta =
     kind === "clubs"
       ? {
@@ -541,9 +528,7 @@ export function ResearchLists({ kind = "players" }) {
       ? "/joueurs/"
       : kind === "clubs"
         ? "/clubs/"
-        : kind === "nations"
-          ? "/nations/"
-          : "/matchs/";
+        : "/matchs/";
   const mediaKind = kind === "players" ? "player" : "club";
   const displayListName = (list) =>
     list.id === "main" && list.name === "Ma sélection"

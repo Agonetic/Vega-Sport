@@ -559,13 +559,7 @@ export function shotMapPoints(match) {
         body: BODY_PARTS[s.shotType] || "",
         curveLabel: shotCurveLabel(s),
         verticalLabel: s.verticalLabel ?? s.vertical_label ?? null,
-        shotTechnique: s.shotTechnique ?? s.shot_technique ?? null,
         isDeflected: Boolean(s.isDeflected ?? s.is_deflected),
-        swerveSignedM: Number.isFinite(s.swerveSignedM)
-          ? s.swerveSignedM
-          : Number.isFinite(s.swerve_signed_m)
-            ? s.swerve_signed_m
-            : null,
       };
     });
 }

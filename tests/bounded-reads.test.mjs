@@ -151,19 +151,13 @@ test("a season cannot cache a newly published partition under an older source di
   };
   await assert.rejects(
     loadSeason(value, "2026/2027", fetcher),
-    /publiées ont changé/,
+    /Page de données invalide/,
   );
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].searchParams.has("v"), false);
   generation = "fr1";
   const result = await loadSeason(value, "2026/2027", fetcher);
   assert.deepEqual(result.matches, []);
   assert.equal(calls.length, 2, "the mismatched generation was not cached");
-  const versioned = structuredClone(value);
-  versioned.capabilities.versionedPartitions = true;
-  await loadSeason(versioned, "2026/2027", fetcher);
-  assert.equal(calls.length, 3);
-  assert.equal(calls[2].searchParams.get("v"), "fr1");
 });
 
 test("an expected partition digest stops at its first divergent page", async () => {

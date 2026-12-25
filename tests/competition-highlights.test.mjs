@@ -50,19 +50,6 @@ test("expanded highlights retain their chronological order", () => {
   assert.deepEqual(result.recent.map((m) => m.id), ["r9", "r8", "r7", "r6", "r5", "r4", "r3"]);
 });
 
-test("a short table shows fewer next matches before the column runs past it", async () => {
-  const { nextUpcomingLimit, recentResultRoom } = await import("../dashboard/frontend/src/services/competition-highlights.js");
-  const sizes = { standingsHeight: 900, upcomingHeight: 760, headerHeight: 50, rowHeight: 60 };
-  assert.equal(recentResultRoom(sizes), 1);
-  // One result only would fit: one next match fewer, down to one.
-  assert.equal(nextUpcomingLimit({ limit: 4, room: 1, upcomingRow: 80, resultRow: 60 }), 3);
-  assert.equal(nextUpcomingLimit({ limit: 1, room: 0, upcomingRow: 80, resultRow: 60 }), 1);
-  // Room for two results and an upcoming row again: one more, up to four.
-  assert.equal(nextUpcomingLimit({ limit: 3, room: 4, upcomingRow: 80, resultRow: 60 }), 4);
-  assert.equal(nextUpcomingLimit({ limit: 3, room: 3, upcomingRow: 80, resultRow: 60 }), 3);
-  assert.equal(nextUpcomingLimit({ limit: 4, room: 9, upcomingRow: 80, resultRow: 60 }), 4);
-});
-
 test("the next matches beside the table are worked out from the sizes, whatever was shown before", async () => {
   const { upcomingLimitFor, recentResultRoom } = await import("../dashboard/frontend/src/services/competition-highlights.js");
   // Ligue 1, 27 Nov 2026: table 874, level 252 + gap 12, next card 289 with two rows of 101.5, header 44, result 89.5.

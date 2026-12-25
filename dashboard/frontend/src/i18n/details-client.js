@@ -1952,7 +1952,7 @@ export function localizeReportSlideTitle(kind, index, td, fallback = "") {
   return value && value !== key ? value : fallback;
 }
 
-/** Localized X/social thread companion text matching `services/reports.js` `reportThread`. */
+/** The text that goes with a report's images on X, in the page's language: a few facts, then the site's address. */
 export function localizeReportThread(
   report,
   td,

@@ -23,7 +23,6 @@ import useActorRead from "../hooks/useActorRead.js";
 import useVisibleIntent from "../hooks/useVisibleIntent.js";
 import { actorReadParams } from "../services/actor-reads.js";
 import { compactGeneration, readCompact } from "../services/compact-reads.js";
-import { useResearch } from "../hooks/ResearchContext.jsx";
 import {
   aggregateSeason,
   aggregateSeasonPlayers,
@@ -34,14 +33,13 @@ import { Missing, Segments, Skeleton } from "./UI.jsx";
 import {
   BookmarkButton,
   ComparePlayerButton,
-  MetricInfo,
   ResearchTabs,
 } from "./ResearchUI.jsx";
 import Icon from "./Icon.jsx";
 import { ToolLink } from "./ToolLink.jsx";
 import PlayerHonours, { usePlayerHonours } from "./PlayerHonours.jsx";
 import PlayerOverviewRadar from "./PlayerOverviewRadar.jsx";
-import PlayerProfileFilters, { FilterGroup } from "./PlayerProfileFilters.jsx";
+import PlayerProfileFilters from "./PlayerProfileFilters.jsx";
 import PlayerScoutRail, {
   PlayerScoutExtras,
   PlayerScoutExtrasHonours,
@@ -242,17 +240,11 @@ function ProfileLayout({
         </div>
         <div className="player-rail-wrap" ref={railRef}>
           <PlayerScoutRail
-            id={id}
             data={data}
             identity={identity}
             fallbackUrl={fallbackUrl}
             showIdentity={showIdentity}
-            profile={profile}
-            record={record}
-            season={season}
             team={team}
-            playingTime={playingTime}
-            vega={vega}
             actions={actions}
           />
         </div>
@@ -366,7 +358,7 @@ export default function PlayerSeasonProfile({
       }),
     [id, profile, f.data?.appearances, record, storedIdentity, summaryIdentity],
   );
-  const honours = usePlayerHonours(id, identity.name);
+  const honours = usePlayerHonours(id);
   // The club of the finished matches; without one, of the observed ones.
   const team = useMemo(
     () =>
@@ -530,7 +522,6 @@ export default function PlayerSeasonProfile({
       const of = rank ? (power.roleCount ?? power.positionCount ?? null) : null;
       return {
         value: Math.round(power.score),
-        label: power.position,
         rank,
         of,
         parts: localizeVegaParts(power, td, locale),
@@ -766,19 +757,17 @@ export default function PlayerSeasonProfile({
         (canSplit && competitions.length > 1) || cohortView ? (
           <>
             {canSplit && competitions.length > 1 && (
-              <FilterGroup>
-                <CompetitionPicker
-                  bare
-                  value={competition}
-                  onChange={(value) =>
-                    setOverviewScope({ key: scopeKey, competition: value })
-                  }
-                  competitions={competitions.map((name) => ({
-                    id: name,
-                    name,
-                  }))}
-                />
-              </FilterGroup>
+              <CompetitionPicker
+                bare
+                value={competition}
+                onChange={(value) =>
+                  setOverviewScope({ key: scopeKey, competition: value })
+                }
+                competitions={competitions.map((name) => ({
+                  id: name,
+                  name,
+                }))}
+              />
             )}
             {/* « Every club » is the men's leagues: a women's club player has her comparable level alone. */}
             {cohortView && !apart && (

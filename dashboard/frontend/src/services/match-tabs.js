@@ -157,17 +157,12 @@ const KEYS = {
   shotsOnTarget: "ShotsOnTarget",
   chancesCreated: "chances_created",
   passes: "accurate_passes",
-  touches: "touches",
   dribbles: "dribbles_succeeded",
   tackles: "matchstats.headers.tackles",
   interceptions: "interceptions",
   recoveries: "recoveries",
   duelsWon: "duel_won",
-  duelsLost: "duel_lost",
-  defensiveActions: "defensive_actions",
   saves: "saves",
-  goalsPrevented: "goals_prevented",
-  fouls: "fouls",
 };
 
 /** One row per player of the players family: his figures by name, a fraction as value and total. */

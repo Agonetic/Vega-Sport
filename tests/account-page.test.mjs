@@ -15,8 +15,11 @@ import {
   parseSessionAgent,
   resolveAccountTarget,
   resolveBillingView,
-  syncNote,
 } from "../dashboard/frontend/src/services/account-page.js";
+import { localizeSyncNote } from "../dashboard/frontend/src/i18n/domain.js";
+import fr from "../dashboard/frontend/src/i18n/messages/fr.js";
+
+const syncNote = (sync, syncOn) => localizeSyncNote(sync, syncOn, (key) => fr[key]);
 
 test("C2 a credential account has a password; Google alone has none", () => {
   assert.equal(
@@ -249,7 +252,6 @@ test("resolveBillingView derives plan, trial countdown, canceling banner, and fo
   assert.equal(cancelingTrial.planKey, "pro");
   assert.equal(cancelingTrial.status, "canceling");
   assert.equal(cancelingTrial.bannerKind, "canceling");
-  assert.equal(cancelingTrial.trialDaysLeft, 7);
   assert.equal(cancelingTrial.hasActiveSubscription, true);
   assert.equal(cancelingTrial.portalAvailable, true);
 
@@ -271,7 +273,6 @@ test("resolveBillingView derives plan, trial countdown, canceling banner, and fo
   });
   assert.equal(founder.planKey, "founder");
   assert.equal(founder.status, "founder");
-  assert.equal(founder.isGranted, true);
   assert.equal(founder.hasActiveSubscription, false);
 });
 

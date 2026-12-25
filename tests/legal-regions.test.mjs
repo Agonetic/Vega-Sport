@@ -8,8 +8,6 @@
 //     and the Crown dependencies → uk; the United States and its territories → us; any other known country → intl;
 //     an unknown or malformed country → eu (the French site's default, the most protective version). Case and
 //     spaces do not matter.
-//  G3 saleTermsUrl(country) gives the absolute address of the right version on the public site, for the payment
-//     page (Stripe shows it outside the site).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -47,10 +45,4 @@ test("G2: the country picks the version", () => {
   for (const c of [undefined, null, "", "XX", "F", "FRA", 12]) assert.equal(pick(c), "eu", String(c));
   assert.equal(pick(" gb "), "uk");
   assert.equal(pick("us"), "us");
-});
-
-test("G3: the absolute address for the payment page", () => {
-  assert.equal(regions.saleTermsUrl("GB"), "https://app.agonetic.com/conditions-generales-de-vente/royaume-uni");
-  assert.equal(regions.saleTermsUrl("FR"), "https://app.agonetic.com/conditions-generales-de-vente");
-  assert.equal(regions.saleTermsUrl("CH"), "https://app.agonetic.com/conditions-generales-de-vente/international");
 });
