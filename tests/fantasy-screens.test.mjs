@@ -413,7 +413,7 @@ test("in the calendar, a squad's match under way keeps saying what its players d
 
 /** The fantasy part of /compte, with the calls its services receive. */
 async function accountPart(t, { season = "2026/2027", links = {}, query = "" } = {}) {
-  const page = openPage(t), asked = { cartola: lateReads(), roster: lateReads(), players: [] };
+  const page = openPage(t), asked = { cartola: lateReads(), roster: lateReads(), players: [] }, saved = [];
   page.window.location = new URL(`https://site.example/compte${query}`);
   const { default: Section } = await compile("components/account/AccountFantasySection.jsx", {
     "next/link": link,
@@ -430,9 +430,9 @@ async function accountPart(t, { season = "2026/2027", links = {}, query = "" } =
     "../../services/home-country.js": { countryFlag: () => "" },
   });
   const f = { season, preferences: { homeCountry: "" }, href: String };
-  const section = await page.mount(Section, { page: { f, fantasy: { links, squads: {}, syncingId: "" } } });
+  const section = await page.mount(Section, { page: { f, fantasy: { links, squads: {}, syncingId: "", saveManualSquad: (id, name, players) => saved.push([id, players.length]) } } });
   const row = section.find((element) => element.props.provider?.id === (Object.keys(links)[0] || "fpl"));
-  return { asked, f, section, row: await page.mount(row.type, row.props), mount: page.mount };
+  return { asked, saved, f, section, row: await page.mount(row.type, row.props), mount: page.mount };
 }
 const typed = (value) => ({ target: { value } });
 
@@ -455,6 +455,22 @@ test("before the site's season is known, the account's fantasy part does not mak
   const { asked, f } = await accountPart(t, { season: "", query: "?fantasyImport=mpg&roster=Kylian%20Mbapp%C3%A9" });
   assert.deepEqual(asked.roster.asked.map(({ params }) => [params.text, params.season]), [["Kylian Mbappé", ""]]);
   assert.equal(f.season, "");
+});
+
+test("a team sent by the bookmarklet that cannot be read can be sent again, and one without a known player says so", async (t) => {
+  const { asked, saved, section } = await accountPart(t, { query: "?fantasyImport=mpg&roster=Kylian%20Mbapp%C3%A9%0AOusmane%20Demb%C3%A9l%C3%A9" });
+  const banner = () => section.find((element) => element.props.className === "fc-strip");
+  const retry = (element) => element.type === "button" && says("errors.retry")(element);
+  const said = () => [banner()?.props.role, renderToStaticMarkup(banner()).match(/account\.fantasy\.\w+/)?.[0], section.has(retry)];
+  assert.deepEqual(said(), ["status", "account.fantasy.importBanner", false]);
+  // What services/fantasy-client.js gives without a network, and for a 5xx.
+  await asked.roster.answer(0, { ok: false, status: 0, code: "UPSTREAM_UNAVAILABLE", message: "" });
+  assert.deepEqual(said(), ["alert", "account.fantasy.pasteFailed", true]);
+  await section.fire(retry);
+  assert.deepEqual(said(), ["status", "account.fantasy.importBanner", false]);
+  assert.deepEqual(asked.roster.asked.map(({ params }) => params.text), Array(2).fill("Kylian Mbappé\nOusmane Dembélé"));
+  await asked.roster.answer(1, { ok: true, players: [{ name: "Kylian Mbappé", matched: false }, { name: "Ousmane Dembélé", matched: false }] });
+  assert.deepEqual([said(), saved], [["alert", "account.fantasy.noPlayersMatched", false], []]);
 });
 
 test("the squad builder searches a player in the season of the site, once it is known", async (t) => {
