@@ -22,5 +22,6 @@ What the Deploys of 24 and 25 December show (logs, CloudFormation and ECS events
 | MW8 | A first install | the creation is awaited like an update |
 | MW9 | The migrate task's container has ended, ECS still removes its network | its exit code is read at once and the Deploy goes on |
 | MW10 | A container ends without an exit code, or never started | awaited until ECS says STOPPED, no exit code: the Deploy fails as before |
-| MW11 | The migrate task runs long, or is not visible yet | awaited for the same six rounds of ten minutes |
+| MW11 | The migrate task runs long, or ECS does not show it yet | awaited for the same six rounds of ten minutes; a read that does not find it uses up no round |
 | MW12 | The answer to the execution is lost | the step fails; what the stack holds decides, never the CLI's word (GH157.3) |
+| MW13 | The script asks for the execution otherwise than the CLI did: without the stack's name (its right is given by stack), or leaving the rollback to a default | the same request, field for field: a failed update rolls back |

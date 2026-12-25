@@ -306,7 +306,8 @@ stack() {
     echo "deploy: the CLI's answer for the stack $name names no change set: nothing is executed ($(tr '\n' ' ' <<<"$out" | cut -c1-300))" >&2
     return 1
   fi
-  aws cloudformation execute-change-set --change-set-name "$change" ${region[@]+"${region[@]}"} || return 1
+  # The CLI's own request: the role's right is given by stack, and an update that fails rolls back.
+  aws cloudformation execute-change-set --stack-name "$name" --change-set-name "$change" --no-disable-rollback ${region[@]+"${region[@]}"} || return 1
   wait_stack "$name" ${region[@]+"${region[@]}"} || return 1
   echo "Successfully created/updated stack - $name"
 }
@@ -711,24 +712,21 @@ MIGRATE_ATTEMPTS=3
 # its ARN is answered: MISSING within MIGRATE_RETENTION seconds of that answer is a task not visible yet (DescribeTasks
 # lagging behind RunTask, GH157-ae), waited for as a running one; only later is it a task ECS has forgotten.
 wait_task() {
-  local round end failure container seen=${2:-0}
+  local round end failure container pause seen=${2:-0}
   TASK_STATUS= TASK_EXIT=
   for round in $(seq 1 "$MIGRATE_ROUNDS"); do
     end=$(( $(date +%s) + ${MIGRATE_ROUND_SECONDS:-600} ))
     while true; do
       read -r TASK_STATUS TASK_EXIT failure container < <(aws ecs describe-tasks --cluster vega-v2 --tasks "$1" --query '[tasks[0].lastStatus,tasks[0].containers[0].exitCode,failures[0].reason,tasks[0].containers[0].lastStatus]' --output text 2>/dev/null)
+      pause=${MIGRATE_POLL:-3}
       if [ "$failure" = MISSING ]; then
-        if [ $(( $(date +%s) - seen )) -lt "${MIGRATE_RETENTION:-3600}" ]; then
-          TASK_STATUS=PENDING
-          sleep "${MIGRATE_REPLAY_PAUSE:-5}"
-          continue 2
-        fi
-        TASK_STATUS=MISSING; return 1
+        [ $(( $(date +%s) - seen )) -lt "${MIGRATE_RETENTION:-3600}" ] || { TASK_STATUS=MISSING; return 1; }
+        TASK_STATUS=PENDING pause=${MIGRATE_REPLAY_PAUSE:-5}
       fi
       [ "$TASK_STATUS" = STOPPED ] && return 0
       [ "$container" = STOPPED ] && [[ $TASK_EXIT =~ ^[0-9]+$ ]] && return 0
       [ "$(date +%s)" -lt "$end" ] || break
-      sleep "${MIGRATE_POLL:-3}"
+      sleep "$pause"
     done
   done
   return 1

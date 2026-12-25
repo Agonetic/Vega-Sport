@@ -1,5 +1,5 @@
 """The Deploy sees at once what has ended: a stack's update and a migrate task's container
-(docs/audits/2026-12-25/FAILURE_MODES_MIGRATION_WAITS.md, MW1 to MW12; the whole Deploy is in test_deploy_flow.py).
+(docs/audits/2026-12-25/FAILURE_MODES_MIGRATION_WAITS.md, MW1 to MW13; the whole Deploy is in test_deploy_flow.py).
 
 The functions are those of infra/aws/deploy.sh, run by bash against a scripted `aws`; the last test runs the real AWS CLI
 against a CloudFormation of its own on this machine.
@@ -209,6 +209,15 @@ class TaskTest(Scripted):
         missing = ("None", "None", "MISSING", "None")
         self.assertEqual(self.wait(missing, missing, self.RUNNING, ("STOPPED", "0", "None", "STOPPED")), "ended 0")
 
+    def test_MW11_a_task_not_visible_for_long_uses_up_no_round(self):
+        missing = ("None", "None", "MISSING", "None")
+        self.assertEqual(self.wait(*[missing] * 20, self.RUNNING, ("STOPPED", "0", "None", "STOPPED")), "ended 0")
+        self.assertEqual(len(self.calls), 22)
+
+    def test_MW11_a_task_unknown_beyond_its_retention_is_said_missing(self):
+        self.assertEqual(self.wait(("None", "None", "MISSING", "None"), MIGRATE_RETENTION="0"), "not ended MISSING")
+        self.assertEqual(len(self.calls), 1)
+
     def test_MW11_a_round_is_ten_minutes_looked_at_every_three_seconds(self):
         self.assertIn("${MIGRATE_ROUND_SECONDS:-600}", functions("wait_task"))
         self.assertIn("${MIGRATE_POLL:-3}", functions("wait_task"))
@@ -216,12 +225,14 @@ class TaskTest(Scripted):
 
 class CloudFormation(http.server.BaseHTTPRequestHandler):
     """The few answers the CLI's `deploy` needs, in the service's own words."""
-    asked, empty, statuses = [], False, []
+    asked, empty, statuses, executed = [], False, [], []
 
     def do_POST(self):
         given = {k: v[0] for k, v in parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode()).items()}
         op = given["Action"]
         type(self).asked.append(op)
+        if op == "ExecuteChangeSet":
+            type(self).executed.append(given)
         stack = "<StackId>arn:aws:cloudformation:us-east-2:123456789012:stack/vega-v2-x/1</StackId><StackName>vega-v2-x</StackName><CreationTime>2026-12-25T10:00:00Z</CreationTime>"
         if op == "DescribeStacks":
             executed = "ExecuteChangeSet" in type(self).asked
@@ -249,8 +260,8 @@ class CloudFormation(http.server.BaseHTTPRequestHandler):
 class RealCommandLineTest(unittest.TestCase):
     """MW1, MW2, MW5: the words of the AWS CLI itself, which stack() reads."""
 
-    def deploy(self, empty=False, statuses=()):
-        CloudFormation.asked, CloudFormation.empty, CloudFormation.statuses = [], empty, list(statuses)
+    def deploy(self, empty=False, statuses=(), command="stack vega-v2-x x.yaml --parameter-overrides A=1"):
+        CloudFormation.asked, CloudFormation.empty, CloudFormation.statuses, CloudFormation.executed = [], empty, list(statuses), []
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), CloudFormation)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         tmp = Path(tempfile.mkdtemp(prefix="vega-deploy-waits-"))
@@ -261,7 +272,7 @@ class RealCommandLineTest(unittest.TestCase):
                    "AWS_ACCESS_KEY_ID": "test", "AWS_SECRET_ACCESS_KEY": "test", "AWS_REGION": "us-east-2", "AWS_EC2_METADATA_DISABLED": "true",
                    "AWS_ENDPOINT_URL_CLOUDFORMATION": f"http://127.0.0.1:{server.server_address[1]}"}
             done = subprocess.run(["bash", "-c", "set -euo pipefail\nrole=()\n" + functions("call", "wait_stack", "stack")
-                                   + "\nstack vega-v2-x x.yaml --parameter-overrides A=1\necho next"], cwd=tmp, env=env, capture_output=True, text=True, timeout=90)
+                                   + f"\n{command}\necho next"], cwd=tmp, env=env, capture_output=True, text=True, timeout=90)
         finally:
             server.shutdown()
             server.server_close()
@@ -273,6 +284,16 @@ class RealCommandLineTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(asked[asked.index("ExecuteChangeSet"):], ["ExecuteChangeSet", "DescribeStacks", "DescribeStacks"])
         self.assertIn("next", done.stdout)
+
+    def test_MW13_the_execution_asked_is_the_one_the_cli_asks(self):
+        done, _ = self.deploy()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        ours = CloudFormation.executed
+        done, _ = self.deploy(command="aws cloudformation deploy --stack-name vega-v2-x --template-file infra/aws/x.yaml --parameter-overrides A=1")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(len(ours), 1)
+        self.assertEqual(ours, CloudFormation.executed)
+        self.assertEqual((ours[0]["StackName"], ours[0]["DisableRollback"]), ("vega-v2-x", "false"))
 
     def test_MW2_no_change(self):
         done, asked = self.deploy(empty=True)
