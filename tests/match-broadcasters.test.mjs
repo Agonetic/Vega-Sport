@@ -238,7 +238,7 @@ test("deterministic kickoff-slot, club-home, date, and global rules work as expe
   );
 });
 
-test("per-match overrides and name-based fallbacks take effect cleanly", () => {
+test("a match's own broadcasters come before its competition's", () => {
   const customMatch = {
     leagueId: "l_3FJFUl",
     broadcasts: {
@@ -252,20 +252,47 @@ test("per-match overrides and name-based fallbacks take effect cleanly", () => {
     ["Canal+"],
   );
 
-  assert.equal(
-    resolveCompetitionRightsKey({ league: "Coupe de France", country: "FRA" }),
-    "open-cup:france-cup",
-  );
-  assert.equal(
-    resolveCompetitionRightsKey({ league: "Premier League", country: "RUS" }),
-    "l_2Mh0jT",
-  );
-  assert.equal(
-    resolveCompetitionRightsKey({ league: "Premier League", country: "ENG" }),
-    "l_4WFCIZ",
-  );
   assert.equal(resolveMatchBroadcasters({ leagueId: "l_unknown_999" }, "FRA"), null);
   assert.deepEqual(listCompetitionBroadcastCountries({ leagueId: "l_unknown_999" }), []);
+});
+
+// S094-29: /api/matches/{id}/summary gives a coming match its competition's id and name, and no country yet.
+test("a competition shows the rights bought for it, never those of another with a like name", () => {
+  const rights = (leagueId, league) =>
+    resolveCompetitionRightsKey({ leagueId, league, status: "not_started" });
+  assert.deepEqual(
+    [
+      ["l_v0000344", "Ukrainian Premier League"],
+      ["l_3UiOcj", "Premier League"], // Canada's
+      ["l_1dmt9H", "Serie A"], // Ecuador's
+      ["l_v0000332", "Tunisian Ligue 1"],
+      ["l_v0000335", "UAE League Cup"],
+      ["l_v0000095", "Scottish League Cup"],
+      ["l_v0000272", "CAF Champions League"],
+      ["l_v0000257", "AFC Champions League Elite"],
+      ["l_v0000281", "Concacaf Nations League"],
+      ["l_v0000342", "UEFA World Cup Qualifiers"],
+    ].filter(([id, name]) => rights(id, name)),
+    [],
+  );
+  for (const [id, name, key] of [
+    ["l_v0000180", "Coupe de France", "open-cup:france-cup"],
+    ["l_v0000292", "FA Cup", "open-matchday:ENG_CUP_fa-cup"],
+    ["l_v0000088", "FA Cup", "open-matchday:ENG_CUP_fa-cup"],
+    ["l_v0000305", "League Cup", "open-matchday:ENG_CUP_efl-cup"],
+    ["l_v0000087", "EFL Cup (Carabao Cup)", "open-matchday:ENG_CUP_efl-cup"],
+    ["l_v0000089", "Copa del Rey", "open-matchday:ESP_CUP_copa-del-rey"],
+    ["l_v0000091", "DFB-Pokal", "open-matchday:GER_CUP_dfb-pokal"],
+    ["l_v0000090", "Coppa Italia", "open-matchday:ITA_CUP_coppa-italia"],
+    ["l_v0000340", "UEFA Nations League", "openligadb:nations-league"],
+    ["l_v0000276", "Copa Libertadores", "open-cup:copa-libertadores"],
+    ["l_v0000254", "Africa Cup of Nations", "nations-results:afcon"],
+    ["l_v0000341", "UEFA Super Cup", "uefa-super-cup"],
+    ["l_2Mh0jT", "Premier League", "l_2Mh0jT"],
+  ]) {
+    assert.equal(rights(id, name), key, `${name} (${id})`);
+    assert.ok(resolveMatchBroadcasters({ leagueId: id }, "RUS").availableCountries.length, name);
+  }
 });
 
 test("isBroadcastEligibleMatch restricts display to upcoming and live matches only", () => {

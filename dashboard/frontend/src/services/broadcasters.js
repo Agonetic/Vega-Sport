@@ -1587,57 +1587,46 @@ const COMPETITION_RIGHTS = Object.freeze({
   }),
 });
 
-/** Name-based competition fallback matchers for cup/variant IDs. */
-const COMPETITION_NAME_FALLBACKS = Object.freeze([
-  [/\bchampions league\b/i, "l_0bfbkO"],
-  [/\beuropa league\b/i, "l_38d9HA"],
-  [/\bconference league\b/i, "l_2WZ2tt"],
-  [/\buefa super ?cup\b/i, "uefa-super-cup"],
-  [/\bligue 1\b/i, "l_3FJFUl"],
-  [/\bligue 2\b/i, "l_0275VP"],
-  [/\bcoupe de france\b/i, "open-cup:france-cup"],
-  [/\bfa cup\b/i, "open-matchday:ENG_CUP_fa-cup"],
-  [/\b(?:efl|carabao|league) cup\b/i, "open-matchday:ENG_CUP_efl-cup"],
-  [/\bcopa del rey\b/i, "open-matchday:ESP_CUP_copa-del-rey"],
-  [/\bdfb[- ]?pokal\b/i, "open-matchday:GER_CUP_dfb-pokal"],
-  [/\bcoppa italia\b/i, "open-matchday:ITA_CUP_coppa-italia"],
-  [/\bclub world cup\b/i, "open-cup:club-world-cup"],
-  [/\bworld cup\b|\bcoupe du monde\b/i, "l_1XLtP0"],
-  [/\bnations league\b/i, "openligadb:nations-league"],
-  [/\beuropean championship\b|\buefa euro\b/i, "open-cup:euro"],
-  [/\bcopa libertadores\b/i, "open-cup:copa-libertadores"],
-  [/\bcopa am[eé]rica\b/i, "nations-results:copa-america"],
-  [/\bafrica cup of nations\b|\bafcon\b/i, "nations-results:afcon"],
-  [
-    /\bpremier league\b/i,
-    (m) => (m?.country === "RUS" ? "l_2Mh0jT" : "l_4WFCIZ"),
-  ],
-  [/\bla ?liga\b/i, "l_0ErfuF"],
-  [/\bbundesliga\b/i, (m) => (m?.country === "AUT" ? "l_3zsMpo" : "l_1Isor4")],
-  [/\bserie a\b/i, (m) => (m?.country === "BRA" ? "l_1D8Xrl" : "l_0ALvwF")],
-  [/\bliga portugal\b|\bprimeira liga\b/i, "l_4QexZg"],
-  [/\beredivisie\b/i, "l_4H43wr"],
-  [/\bmajor league soccer\b|\bmls\b/i, "l_0eg6C9"],
-  [/\bsaudi pro league\b/i, "l_0Lpz1f"],
-]);
+/**
+ * The ids a cup of the table has in the base, one per source that gives it. Never its name: « Premier League » is also
+ * Canada's, « Champions League » Africa's, and a coming match comes without its competition's country.
+ */
+const CUP_IDS = Object.freeze({
+  l_v0000066: "open-cup:france-cup",
+  l_v0000180: "open-cup:france-cup",
+  l_v0000349: "open-cup:france-cup",
+  l_v0000088: "open-matchday:ENG_CUP_fa-cup",
+  l_v0000292: "open-matchday:ENG_CUP_fa-cup",
+  l_v0000087: "open-matchday:ENG_CUP_efl-cup",
+  l_v0000305: "open-matchday:ENG_CUP_efl-cup",
+  l_v0000089: "open-matchday:ESP_CUP_copa-del-rey",
+  l_v0000077: "open-matchday:GER_CUP_dfb-pokal",
+  l_v0000091: "open-matchday:GER_CUP_dfb-pokal",
+  l_v0000090: "open-matchday:ITA_CUP_coppa-italia",
+  l_v0000064: "l_1XLtP0",
+  l_v0000063: "open-cup:euro",
+  l_v0000339: "open-cup:euro",
+  l_v0000076: "openligadb:nations-league",
+  l_v0000078: "openligadb:nations-league",
+  l_v0000340: "openligadb:nations-league",
+  l_v0000378: "openligadb:nations-league",
+  l_v0000065: "open-cup:club-world-cup",
+  l_v0000279: "open-cup:club-world-cup",
+  l_v0000236: "open-cup:copa-libertadores",
+  l_v0000276: "open-cup:copa-libertadores",
+  l_v0000241: "nations-results:copa-america",
+  l_v0000283: "nations-results:copa-america",
+  l_v0000240: "nations-results:afcon",
+  l_v0000254: "nations-results:afcon",
+  l_v0000341: "uefa-super-cup",
+});
 
 /** Resolve a match object to a key in `COMPETITION_RIGHTS`, or null. */
 export function resolveCompetitionRightsKey(match) {
   if (!match) return null;
-  const directId =
-    match.leagueId || match.league?.id || match.competitionId || null;
-  if (directId && Object.hasOwn(COMPETITION_RIGHTS, directId)) return directId;
-  const name = String(
-    match.league?.name || match.league || match.competitionName || "",
-  ).trim();
-  if (!name) return null;
-  for (const [pattern, target] of COMPETITION_NAME_FALLBACKS) {
-    if (pattern.test(name)) {
-      const key = typeof target === "function" ? target(match) : target;
-      if (key && Object.hasOwn(COMPETITION_RIGHTS, key)) return key;
-    }
-  }
-  return null;
+  const id = match.leagueId || match.league?.id || match.competitionId || null;
+  const key = CUP_IDS[id] || id;
+  return key && Object.hasOwn(COMPETITION_RIGHTS, key) ? key : null;
 }
 
 /** Whether a match should show broadcast channels (upcoming or live only). */
