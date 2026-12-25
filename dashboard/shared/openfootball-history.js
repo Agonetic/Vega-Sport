@@ -1,43 +1,10 @@
-import { normalizeText } from "./archive-text.js";
-
-/** OpenFootball stays separate from PitchAPI; no player or xG fields are inferred. */
-export function historicalRows(season, competition = "all", query = "") {
-  const needle = normalizeText(query).trim();
-  const rows = [];
-  for (const league of season?.competitions || []) {
-    if (competition !== "all" && league.id !== competition) continue;
-    for (let i = 0; i < league.matches.length; i++) {
-      const match = league.matches[i];
-      if (
-        needle &&
-        !normalizeText(`${match.team1 || ""} ${match.team2 || ""}`).includes(
-          needle,
-        )
-      )
-        continue;
-      rows.push({
-        key: `${league.id}:${i}`,
-        competition: league.name,
-        country: league.country,
-        match,
-      });
-    }
-  }
-  rows.sort(
-    (a, b) =>
-      String(b.match.date || "").localeCompare(String(a.match.date || "")) ||
-      a.key.localeCompare(b.key),
-  );
-  return rows;
-}
-
 const isPair = (value) =>
   Array.isArray(value) &&
   value.length === 2 &&
   value.every((item) => Number.isInteger(item) && item >= 0);
 
 /** Two non-negative integer goals, or [null, null]: half a pair is no score. */
-export function historicalPair(value) {
+function historicalPair(value) {
   return isPair(value) ? [...value] : [null, null];
 }
 
@@ -104,52 +71,4 @@ export function historicalScoreNotes(match) {
   if (comment && comment.toLowerCase() !== "na")
     notes.push(`Source : ${comment}`);
   return notes;
-}
-
-export const HISTORICAL_CSV_FIELDS = [
-  "date",
-  "competition",
-  "round",
-  "home",
-  "home_goals",
-  "away_goals",
-  "away",
-  "home_goals_90",
-  "away_goals_90",
-  "penalties_home",
-  "penalties_away",
-  "notes",
-  "source_date",
-  "source_venue",
-  "source_attendance",
-  "source_neutral",
-  "status",
-  "date_note",
-];
-
-export function historicalCsvRow({ competition, match }) {
-  const score = scoreObject(match.score);
-  const [home90, away90] = historicalPair(score?.ft);
-  const [home, away] = historicalScore(match);
-  const [penaltiesHome, penaltiesAway] = historicalPair(score?.p);
-  return [
-    match.date,
-    competition,
-    match.round,
-    match.team1,
-    home,
-    away,
-    match.team2,
-    home90,
-    away90,
-    penaltiesHome,
-    penaltiesAway,
-    historicalScoreNotes(match).join(" · "),
-    match.sourceFields?.Date,
-    match.sourceFields?.Venue,
-    match.sourceFields?.attendance,
-    match.sourceFields?.neutral,
-    match.status,
-    match.dateNote,
-  ];
 }
