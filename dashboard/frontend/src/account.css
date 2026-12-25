@@ -499,16 +499,11 @@ a.signin-submit:hover {
 
 /* /compte */
 .account {
-  --acc-card: var(--bg);
-  --acc-ring: var(--border);
   --acc-line: color-mix(in srgb, var(--border) 85%, transparent);
   --acc-foot: color-mix(in srgb, var(--surface-subtle) 45%, var(--surface));
   --acc-field: color-mix(in srgb, var(--ink) 4%, var(--surface));
   --acc-field-ring: color-mix(in srgb, var(--ink) 11%, transparent);
-  --acc-radius: 8px;
   --acc-radius-in: 6px;
-  --acc-pad: 20px;
-  --acc-gap: 30px;
   --acc-ease: cubic-bezier(0.3, 0.7, 0.2, 1);
   color: var(--ink);
   font-size: 14px;
@@ -896,12 +891,8 @@ html:not([data-theme="light"]) .account-switch-thumb {
   opacity: 0.8;
 }
 
-.account-section {
-  min-width: 0;
-}
 /* ----------------------------------------------------------------- sections, grids & cards */
 
-.account-section,
 .account-tabpanel > [id] {
   scroll-margin-top: calc(var(--header-h) + 74px);
 }
@@ -2231,10 +2222,6 @@ html[data-theme="light"] .account-mark-claude {
 
 /* ----------------------------------------------------------------- phone (390 px) */
 @media (max-width: 640px) {
-  .account {
-    --acc-pad: 14px;
-    --acc-gap: 24px;
-  }
   .account-tile {
     width: 36px;
     height: 36px;
