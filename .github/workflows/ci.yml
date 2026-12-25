@@ -115,14 +115,14 @@ jobs:
           cache-dependency-path: |
             backend/api/package-lock.json
             backend/account/package-lock.json
-      - run: pip install -r backend/requirements.txt
-      - name: Parse CloudFormation resources in Python tests
-        if: startsWith(matrix.part, 'python-')
-        run: pip install PyYAML==6.0.3
+      # --no-compile: Python compiles the modules a suite imports, not all of boto3, numpy and pyarrow (3 s).
+      # PyYAML reads the CloudFormation templates in the python-* parts' tests.
+      - name: Python dependencies
+        run: pip install --no-compile -r backend/requirements.txt ${{ startsWith(matrix.part, 'python-') && 'PyYAML==6.0.3' || '' }}
       # PannaData's loader (backend/panna) runs outside AWS with pyarrow; only install on panna-* shards.
       - name: PannaData dependencies
         if: startsWith(matrix.part, 'panna-')
-        run: pip install -r backend/panna/requirements.txt
+        run: pip install --no-compile -r backend/panna/requirements.txt
       # Before the Python and API suites: Python E2E tests read through read_http.mjs (pg). Deploy and Panna skip npm.
       - name: Read API dependencies
         if: startsWith(matrix.part, 'api') || startsWith(matrix.part, 'python-')
