@@ -65,7 +65,7 @@ Règle unique, là où deux préférences se rencontrent : **les favoris du visi
 
 **Filtres pré-sélectionnés (9, 10, 12 Clubs)** : une fois par ouverture de page, après lecture des préférences, seulement sur une valeur que le contrôle propose ; le contrôle montre la valeur choisie (et l'adresse, pour 9 et 10). Dès que le visiteur change une valeur pré-sélectionnée, elle n'est plus pré-sélectionnée de la visite (`vega.preselect.v1`, sessionStorage).
 
-**Rendu serveur** : seul l'accueil est rendu avec les favoris (cookie `vega.home.v1`) ; 1 et 2 y sont donc déjà dans le HTML servi, sans saut. Ailleurs, l'effet s'applique après `preferencesReady` / la lecture des listes, sans écart d'hydratation (le premier rendu est celui d'avant).
+**Rendu serveur** : seul l'accueil est rendu avec les favoris (cookie `vega.home.v1`) ; 1 et 2 y sont donc déjà dans le HTML servi, sans saut. Le cookie suit un choix fait sur n'importe quelle page (`PreferencesSync.jsx`). Un accueil fait pour un autre choix que celui du navigateur (cookie en retard, autre saison dans l'onglet) est masqué dès le premier octet, jusqu'au bon : le script posé juste avant lui (`homeBootstrapGuardScript`) compare le navigateur à l'état pour lequel le serveur l'a fait, pas au cookie. Sans différence, il se voit tout de suite. Ailleurs, l'effet s'applique après `preferencesReady` / la lecture des listes, sans écart d'hydratation (le premier rendu est celui d'avant).
 
 ## Partage avec VI-38
 

@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import Providers from "../../../providers.jsx";
 import ShellFallback from "../../../shell-fallback.jsx";
-import { homeBootstrapGuardScript } from "../../../../src/services/home-bootstrap-preferences.js";
 import { apiUrl } from "../../../../src/data-url.js";
 import { routeSkeletonScript } from "../../../../src/services/route-skeleton.js";
 import {
@@ -119,10 +118,6 @@ export default async function LocaleRootLayout({ params, children }) {
   return (
     <html lang={lang} data-theme="dark" suppressHydrationWarning>
       <head>
-        <script
-          id="vega-home-scope"
-          dangerouslySetInnerHTML={{ __html: homeBootstrapGuardScript }}
-        />
         {/* The reads go to the API's distribution: open both CORS (fetch) and no-CORS (images) connections. */}
         {apiOrigin && (
           <link rel="preconnect" href={apiOrigin} crossOrigin="anonymous" />

@@ -90,11 +90,27 @@ export function normalizeHomeState(input) {
     personalPlayers,
   };
 }
+// The ids travel without their kind, joined by dots: as JSON, 186 favourites filled the cookie and its owner had no
+// server home at all. The code before this form reads them as none, and its guard then masks the home.
 export function encodeHomeState(value) {
   const state = normalizeHomeState(value);
+  const short = (ids) => ids.map((id) => id.slice(2)).join(".");
   const result = encodeURIComponent(
     JSON.stringify(
-      state.clientOnly ? { v: 1, clientOnly: true } : { v: 1, state },
+      state.clientOnly
+        ? { v: 1, clientOnly: true }
+        : {
+            v: 1,
+            state: {
+              ...state,
+              preferences: {
+                ...state.preferences,
+                favoriteLeagueIds: short(state.preferences.favoriteLeagueIds),
+              },
+              personalTeams: short(state.personalTeams),
+              personalPlayers: short(state.personalPlayers),
+            },
+          },
     ),
   );
   return result.length <= 3500
@@ -102,24 +118,44 @@ export function encodeHomeState(value) {
     : encodeURIComponent(JSON.stringify({ v: 1, clientOnly: true }));
 }
 export function decodeHomeState(value) {
+  // A list of whole ids: a cookie written before the short form.
+  const whole = (ids, kind) =>
+    typeof ids === "string"
+      ? ids
+          .split(".")
+          .filter(Boolean)
+          .map((id) => `${kind}_${id}`)
+      : ids;
   try {
     const data = JSON.parse(decodeURIComponent(value));
     if (!data || data.v !== 1) return null;
     if (data.clientOnly === true) return { clientOnly: true };
-    if (
-      !data.state ||
-      typeof data.state !== "object" ||
-      Array.isArray(data.state)
-    )
+    const state = data.state;
+    if (!state || typeof state !== "object" || Array.isArray(state))
       return null;
-    return normalizeHomeState(data.state);
+    return normalizeHomeState({
+      ...state,
+      preferences: {
+        ...state.preferences,
+        favoriteLeagueIds: whole(state.preferences?.favoriteLeagueIds, "l"),
+      },
+      personalTeams: whole(state.personalTeams, "t"),
+      personalPlayers: whole(state.personalPlayers, "p"),
+    });
   } catch {
     return null;
   }
 }
 export function mirrorHomeState(state) {
   if (typeof document === "undefined") return;
-  document.cookie = `${HOME_STATE_COOKIE}=${encodeHomeState(state)}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
+  const value = encodeHomeState(state);
+  // Nothing chosen and no cookie yet: the server's own home is already the right one.
+  if (
+    value === encodeHomeState(DEFAULT_HOME_STATE) &&
+    !document.cookie.includes(`${HOME_STATE_COOKIE}=`)
+  )
+    return;
+  document.cookie = `${HOME_STATE_COOKIE}=${value}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
 }
 
 function readStoredHomeState(normalize) {
@@ -172,16 +208,10 @@ export function readBrowserHomeState() {
   if (typeof window === "undefined") return { clientOnly: true };
   return readStoredHomeState(normalizeHomeState);
 }
-export function browserHomeBootstrapMatches(
-  bootstrapState,
-  manifest,
-  search = typeof window === "undefined" ? "" : window.location.search,
-) {
-  const actual = readBrowserHomeState(),
-    expected = normalizeHomeState(bootstrapState);
-  if (actual.clientOnly || expected.clientOnly || !manifest) return false;
+/** Whether the browser's own state (`actual`) shows the home the server made for `expected`. */
+function sameHome(actual, expected, defaultSeason, search) {
+  if (actual.clientOnly || expected.clientOnly) return false;
   const explicit = new URLSearchParams(search).get("season");
-  const selected = explicit || actual.season || manifest.defaultSeason || "";
   const effective = (s, season) => ({
     ...s,
     preferences: {
@@ -189,61 +219,55 @@ export function browserHomeBootstrapMatches(
       onboardingComplete:
         s.preferences.focus === "all" &&
         s.preferences.onboardingComplete === true,
+      // « location » is what no choice gives too (home-priority.js), and the shared home is made without one.
+      homePriority:
+        s.preferences.homePriority === "location"
+          ? ""
+          : s.preferences.homePriority,
     },
-    season,
+    season: season || defaultSeason || "",
   });
   return (
-    JSON.stringify(effective(actual, selected)) ===
-    JSON.stringify(
-      effective(
-        expected,
-        bootstrapState?.season || manifest.defaultSeason || "",
-      ),
+    JSON.stringify(effective(actual, explicit || actual.season)) ===
+    JSON.stringify(effective(expected, expected.season))
+  );
+}
+export function browserHomeBootstrapMatches(
+  bootstrapState,
+  manifest,
+  search = typeof window === "undefined" ? "" : window.location.search,
+) {
+  return (
+    Boolean(manifest) &&
+    sameHome(
+      readBrowserHomeState(),
+      normalizeHomeState(bootstrapState),
+      manifest.defaultSeason,
+      search,
     )
   );
 }
-function guardHomeBootstrap(normalize, read) {
+function guardHomeBootstrap(normalize, read, same, state, defaultSeason) {
+  let matches = false;
   try {
-    const cookies = document.cookie.split(";").map((v) => v.trim());
-    const encoded = cookies
-      .find((v) => v.startsWith("vega.home.v1="))
-      ?.slice("vega.home.v1=".length);
-    let cookie = null;
-    if (encoded) {
-      const value = JSON.parse(decodeURIComponent(encoded));
-      if (value?.v === 1)
-        cookie =
-          value.clientOnly === true
-            ? { clientOnly: true }
-            : value.state
-              ? normalize(value.state)
-              : null;
-    }
-    if (cookie?.clientOnly) {
-      document.documentElement.dataset.homeBootstrapMismatch = "true";
-      return;
-    }
-    const current = read(normalize);
-    const expected = cookie || normalize({});
-    if (new URLSearchParams(location.search).has("season")) {
-      current.season = "";
-      expected.season = "";
-    }
-    if (!current.clientOnly) {
-      current.preferences.onboardingComplete =
-        current.preferences.focus === "all" &&
-        current.preferences.onboardingComplete === true;
-      expected.preferences.onboardingComplete =
-        expected.preferences.focus === "all" &&
-        expected.preferences.onboardingComplete === true;
-    }
-    if (
-      current.clientOnly ||
-      JSON.stringify(current) !== JSON.stringify(expected)
-    )
-      document.documentElement.dataset.homeBootstrapMismatch = "true";
-  } catch {
-    document.documentElement.dataset.homeBootstrapMismatch = "true";
-  }
+    matches = same(
+      read(normalize),
+      normalize(state),
+      defaultSeason,
+      location.search,
+    );
+  } catch {}
+  if (!matches) document.documentElement.dataset.homeBootstrapMismatch = "true";
 }
-export const homeBootstrapGuardScript = `(${guardHomeBootstrap.toString()})(${normalizeHomeState.toString()}, ${readStoredHomeState.toString()});`;
+/**
+ * The script that comes just before a server's home, "" without one: it masks that home when this browser shows
+ * another. It asks what the page asks once hydrated (ResourceBootstrap), with the state the home was made for: the
+ * cookie may have changed since (a page kept by the browser), and does not say the site's own season.
+ */
+export function homeBootstrapGuardScript(bootstrap) {
+  if (!bootstrap?.homeReady) return "";
+  const made = [bootstrap.state, bootstrap.resources.manifest.defaultSeason]
+    .map((value) => JSON.stringify(value ?? "").replace(/</g, "\\u003c"))
+    .join();
+  return `(${guardHomeBootstrap})(${normalizeHomeState},${readStoredHomeState},${sameHome},${made});`;
+}

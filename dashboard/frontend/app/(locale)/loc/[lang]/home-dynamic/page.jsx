@@ -6,6 +6,7 @@ import { prepareHomeBootstrap } from "../../../../../src/server/home-bootstrap.j
 import {
   HOME_STATE_COOKIE,
   decodeHomeState,
+  homeBootstrapGuardScript,
 } from "../../../../../src/services/home-bootstrap-preferences.js";
 import { safeJsonLd, websiteJsonLd } from "../../../../../src/server/seo.js";
 import {
@@ -62,6 +63,12 @@ export default async function HomeDynamicPage({ params, searchParams }) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: safeJsonLd(websiteJsonLd(resolved?.lang)),
+        }}
+      />
+      <script
+        id="vega-home-scope"
+        dangerouslySetInnerHTML={{
+          __html: homeBootstrapGuardScript(bootstrap),
         }}
       />
       <Providers home bootstrap={bootstrap}>
