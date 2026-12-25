@@ -305,7 +305,7 @@ class ZonesTest(unittest.TestCase):
             changed_suites.outputs(everything),
             'suites=["python","panna","deploy","api"]\n'
             'parts=["python-1","python-2","python-3","python-4","panna-1",'
-            '"deploy-1","deploy-2","deploy-3","api-1","api-2"]\n'
+            '"deploy-1","deploy-2","api-1","api-2"]\n'
             'site=true\ninfra=true\nimage=true\npackage=true',
         )
         self.assertEqual(needed(), everything)
@@ -371,7 +371,7 @@ class ZonesTest(unittest.TestCase):
             parts,
             ["python-1", "python-2", "python-3", "python-4",
              "panna-1",
-             "deploy-1", "deploy-2", "deploy-3",
+             "deploy-1", "deploy-2",
              "api-1", "api-2"],
         )
 
@@ -694,6 +694,13 @@ class WorkflowTest(unittest.TestCase):
         wrong_db = subprocess.run([sys.executable, str(ROOT / "backend/ci/api_suites.py"), "api-1"], env=wrong_db_env, capture_output=True, text=True)
         self.assertNotEqual(wrong_db.returncode, 0)
         self.assertIn("dedicated local API test DB required", wrong_db.stderr)
+
+    def test_n2_a_module_gets_the_base_that_the_module_it_imports_names(self):
+        import test_databases
+        self.assertNotIn("VEGA_V2_AGG_TEST_DSN", (ROOT / "backend/tests/test_ml_registry.py").read_text())
+        self.assertIn("VEGA_V2_AGG_TEST_DSN", test_databases.keys_of({"test_ml_registry"}))
+        self.assertEqual(test_databases.keys_of({"test_no_such_module"}), test_databases.PYTHON_KEYS)
+        self.assertEqual(test_databases.keys_of({"test_ci_zones"}), frozenset())
 
     def test_n_test_databases_filters_per_part(self):
         import test_databases
