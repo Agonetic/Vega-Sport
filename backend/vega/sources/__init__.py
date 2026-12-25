@@ -4,10 +4,12 @@ Each adapter exposes SCOPES (scope -> period) and run(conn, get, scope, now) ret
 (rows_written, unmatched); one that reads for long also has prepare(conn, get, scope, now), called
 with no transaction open, whose result run receives as `prepared`; one whose scopes read one file has
 prepare_due(conn, get, scopes, now), called once for the scopes due together ({scope: prepared}, or None).
+A run that still calls `get` never waits for the provider with its transaction open (run_ahead).
 `due` and `run_due` schedule them from ops.source_runs; the worker calls run_due once a day. Responses are
 processed in memory, never stored; adapters can record narrow source evidence for their decisions.
 """
 
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import re
 import unicodedata
@@ -65,6 +67,13 @@ RETRY_AFTER = timedelta(hours=1)
 # the models, which a scope waiting on another writer would hold up as long as that writer
 # (on 14 November 2026 a merge of teams held them for five hours).
 LOCK_WAIT = "30s"
+# A run starts again for each page it asks for and does not have (run_ahead), its whole transaction played again: an adapter
+# that reads more pages than this, or writes between them, reads them in `prepare`.
+MAX_PAGES = 20
+# The codes of a provider that gave no answer at all (http.json_getter: four tries of 30 s; the Node reader: 120 s). After
+# MAX_SILENT scopes in a row, the adapter's others wait for the next pass, so that it cannot hold the daily pass for hours.
+SILENT = frozenset({"TRANSPORT_ERROR", "BRIDGE_TIMEOUT"})
+MAX_SILENT = 3
 
 
 def due(conn, now, adapter_name, adapter, scopes=None):
@@ -84,7 +93,42 @@ def due(conn, now, adapter_name, adapter, scopes=None):
         delay = retry_after(code, period, RETRY_AFTER) if retry_after else min(period, RETRY_AFTER)
         return attempt is None or attempt <= now - delay
 
-    return [scope for scope, period in (adapter.scopes(now) if scopes is None else scopes).items() if is_due(scope, period)]
+    out = [scope for scope, period in (adapter.scopes(now) if scopes is None else scopes).items() if is_due(scope, period)]
+    # Those left without an answer last time come last: three of them never keep the others from their turn.
+    return sorted(out, key=lambda scope: rows.get(scope, (None, None, None))[2] in SILENT)
+
+
+class _Unread(BaseException):
+    """The page a run asks for and that is not read yet; no adapter's `except Exception` catches it."""
+
+
+def run_ahead(get, attempt):
+    """`attempt(read)`, one transaction, with every page it asks for read before it: at a page not read yet, the
+    transaction is rolled back, the page is read with none open, and the attempt starts again with the pages it has.
+
+    The base ends a session left idle in a transaction for 60 s (infra/aws/database.yaml), and one page can take
+    4 x 30 s (http.json_getter): a slow provider used to end the connection, and with it the rest of the daily pass."""
+    pages = {}
+
+    def read(url, **how):
+        key = (url, repr(sorted(how.items())))
+        if key not in pages:
+            raise _Unread(key, how)
+        if isinstance(pages[key], Exception):
+            raise pages[key]
+        return deepcopy(pages[key])
+
+    while True:
+        try:
+            return attempt(read)
+        except _Unread as asked:
+            key, how = asked.args
+        if len(pages) >= MAX_PAGES:
+            raise SourceError("TOO_MANY_PAGES", f"a run asked for more than {MAX_PAGES} pages: {key[0].split('?', 1)[0]}")
+        try:
+            pages[key] = get(key[0], **how)
+        except Exception as error:  # the adapter's to judge, as if `get` had raised it in the run
+            pages[key] = error
 
 
 def run_due(conn, get, now=None, *, names=None, retry_scope=None, scopes=None):
@@ -111,7 +155,11 @@ def run_due(conn, get, now=None, *, names=None, retry_scope=None, scopes=None):
                 shared = adapter.prepare_due(conn, get, due_scopes, instant)
             except (SourceError, StoreError, ValueError, KeyError, TypeError, psycopg.Error) as error:
                 shared_error = error
+        silent = 0
         for scope in due_scopes:
+            if silent >= MAX_SILENT:
+                results[(name, scope)] = "PROVIDER_SILENT"  # nothing recorded: still due at the next pass
+                continue
             code, detail, refusal, written, unmatched = None, None, None, 0, 0
             atomic_status = getattr(adapter, "ATOMIC_RUN_STATUS", False)
             try:
@@ -121,11 +169,16 @@ def run_due(conn, get, now=None, *, names=None, retry_scope=None, scopes=None):
                 # base ends a session left idle in a transaction for 60 s (infra/aws/database.yaml).
                 extra = ({"prepared": shared[scope]} if shared is not None and scope in shared
                          else {"prepared": adapter.prepare(conn, get, scope, instant)} if hasattr(adapter, "prepare") else {})
-                with conn.transaction():
-                    conn.execute(f"SET LOCAL lock_timeout = '{LOCK_WAIT}'")
-                    written, unmatched = adapter.run(conn, get, scope, instant, **extra)
-                    if atomic_status:
-                        record_run(conn, name, scope, instant, None, written, unmatched)
+
+                def attempt(read):
+                    with conn.transaction():
+                        conn.execute(f"SET LOCAL lock_timeout = '{LOCK_WAIT}'")
+                        done = adapter.run(conn, read, scope, instant, **extra)
+                        if atomic_status:
+                            record_run(conn, name, scope, instant, None, *done)
+                    return done
+
+                written, unmatched = run_ahead(get, attempt)
             except (SourceError, StoreError, ValueError, KeyError, TypeError, psycopg.Error) as error:
                 # The scope's writes are rolled back; the other scopes still run.
                 code = (
@@ -143,6 +196,7 @@ def run_due(conn, get, now=None, *, names=None, retry_scope=None, scopes=None):
                     # A status that cannot be written must not stop the other scopes.
                     code = code or "STATUS_NOT_RECORDED"
             results[(name, scope)] = code or "ok"
+            silent = silent + 1 if code in SILENT else 0
     return results
 
 

@@ -32,7 +32,7 @@ from datetime import timedelta
 import io
 import re
 
-from . import SourceError, failure, failure_once, fixture_identity, open_matchday_history, opta_leagues, snapshot
+from . import MAX_SILENT, SILENT, SourceError, failure, failure_once, fixture_identity, open_matchday_history, opta_leagues, snapshot
 from .cups import _round, _team
 from ..scope import REMOVED_FOLDERS
 from ..seasons import sporting_season
@@ -452,28 +452,52 @@ def drop_copy(conn, folder, season):
     return len(removed)
 
 
-def run(conn, get, scope, now):
+def prepare(conn, get, scope, now):
+    """(the summary, [(league, folder, its files)]), read with no transaction open and before any competition is written:
+    some fifty competitions of two files. The files are (results, fixtures), the SourceError of a competition that cannot
+    be read, or None for one the base does not need."""
     if scope != "europe":
         raise ValueError(scope)
     summary = get(RAW + "build_summary.json")
     if not isinstance(summary, dict) or not isinstance(summary.get("leagues"), list):
         raise SourceError("INVALID_RESPONSE")
     season, code = season_label(summary.get("season")), summary["season"]
-    written = unmatched = 0
+    out, silent = [], 0
     for league in summary["leagues"]:
         folder = str(league.get("folder") or "").split("/")[-1]
         if not FOLDER.fullmatch(folder) or folder.split("_", 1)[0] not in EUROPE:
             continue
         if folder in REMOVED_FOLDERS:
             continue  # removed by the user (18 Nov 2026); what was written before goes with scope.purge
+        files = None
+        if not held(conn, folder, season):
+            try:
+                if silent >= MAX_SILENT:
+                    raise SourceError("TRANSPORT_ERROR")  # the host stopped answering: not asked again in this pass
+                files, silent = read_files(get, league, code, folder), 0
+            except SourceError as error:
+                files, silent = error, silent + 1 if error.code in SILENT else 0
+        out.append((league, folder, files))
+    return summary, out
+
+
+def run(conn, get, scope, now, prepared=None):
+    summary, leagues = prepared if prepared is not None else prepare(conn, get, scope, now)
+    season = season_label(summary["season"])
+    written = unmatched = 0
+    for league, folder, files in leagues:
         if held(conn, folder, season):
             # PitchAPI holds this league this season: its copy would double its matches. One read
             # before (until 17 Nov 2026) is removed (the user's yes, VI-21).
             with conn.transaction():
                 drop_copy(conn, folder, season)
             continue
+        if files is None:
+            continue  # held when the files were read, no longer: the next pass reads it
         try:
-            results, fixtures = read_files(get, league, code, folder)
+            if isinstance(files, SourceError):
+                raise files
+            results, fixtures = files
             with conn.transaction():
                 left = []
                 written += save(conn, folder, league.get("league") or folder, season, results, fixtures, now,
