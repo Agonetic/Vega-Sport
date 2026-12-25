@@ -42,7 +42,6 @@ export const defaultI18nContext = Object.freeze({
   td: (key, vars) => i18nDetailsClient.translateDetail(detailsFr, key, vars),
   setLanguage: async () => {},
   formatNumber: (value, options) => i18nEngine.formatLocaleNumber(value, DEFAULT_LANGUAGE, options),
-  formatPercent: (value, digits) => i18nEngine.formatLocalePercent(value, DEFAULT_LANGUAGE, digits),
   formatDate: (value, options) => i18nEngine.formatLocaleDate(value, DEFAULT_LANGUAGE, options),
   formatRegion: (iso2) => i18nEngine.formatRegionName(iso2, DEFAULT_LANGUAGE),
 });

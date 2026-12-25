@@ -20,7 +20,6 @@ import {
   searchIndex,
   globalCompetitionCatalog,
   searchedEdition,
-  SEARCH_LABELS,
 } from "../services/global-search.js";
 import { cachedResource, json, useResource } from "../services/resources.js";
 import { compactCatalogue } from "../services/compact-reads.js";
@@ -29,7 +28,7 @@ import useFavourites from "../hooks/useFavourites.js";
 import { matchPages, NavIcon } from "./SiteNavigation.jsx";
 import { itemHref } from "./navigation.js";
 import { nationName, useNations } from "../services/nations.js";
-import { cupIndex, servesCupWorkerIndex } from "../services/catalog-client.js";
+import { cupIndex } from "../services/catalog-client.js";
 import {
   hasBoundedSearch,
   searchIdentities,
@@ -89,7 +88,6 @@ function matchNations(list, text, lang, t) {
         : t("search.nationalTeam"),
     }));
 }
-const EMPTY_DATA = { appearances: [], matches: [] };
 const EMPTY_COMPETITIONS = [];
 
 /** What the search takes from a page's data, from the manifest alone. */
@@ -156,25 +154,10 @@ export default function GlobalSearch({
     needle.toLocaleLowerCase("fr"),
     f?.manifest?.publicationVersion || f?.manifest?.scouting?.sourceDigest,
   ]);
-  const legacyCups = useResource(
+  const cups = useResource(
     "supplemental-cup-index",
     () => cupIndex("supplemental"),
     searchCompetitions,
-  );
-  const workerCups = useResource(
-    "cup-worker-index",
-    () => cupIndex("worker"),
-    searchCompetitions &&
-      Boolean(f) &&
-      (!remote || servesCupWorkerIndex(f.manifest)),
-  );
-  // Compatibility with a backend deployed before the discovery endpoint. The
-  // complete legacy index is requested only after typing, never on hover/focus.
-  // An advertised endpoint failure must remain an error, not trigger this path.
-  const legacySearch = useResource(
-    `search-index:${f?.searchDataKey}`,
-    () => f.searchData(),
-    !remote && armed && needle.length >= 2 && Boolean(f?.searchData),
   );
   // Only a settled query starts a request. The bounded shared cache lets a
   // reopened query or a remounted header reuse its answer immediately, while
@@ -197,27 +180,18 @@ export default function GlobalSearch({
     ({ signal }) => searchIdentities(needle, season, { signal }),
     ready,
   );
-  const data = remote ? EMPTY_DATA : legacySearch.value || EMPTY_DATA;
   const baseCompetitions = f?.allCatalog?.length
     ? f.allCatalog
     : f?.allCompetitions?.length
       ? f.allCompetitions
       : f?.competitions || EMPTY_COMPETITIONS;
-  const supplemental = workerCups.value?.competitions?.length
-    ? workerCups.value
-    : legacyCups.value;
   const competitions = useMemo(
-    () =>
-      globalCompetitionCatalog(
-        baseCompetitions,
-        supplemental,
-        workerCups.value?.native,
-      ),
-    [baseCompetitions, supplemental, workerCups.value?.native],
+    () => globalCompetitionCatalog(baseCompetitions, cups.value),
+    [baseCompetitions, cups.value],
   );
   const index = useMemo(
-    () => (armed ? buildSearchIndex(data, competitions) : null),
-    [armed, data, competitions],
+    () => (armed ? buildSearchIndex(competitions) : null),
+    [armed, competitions],
   );
   // Effect 7: at equal relevance, the visitor's favourite clubs and players first.
   const favourites = useFavourites();
@@ -230,14 +204,9 @@ export default function GlobalSearch({
     open &&
     needle.length >= 2 &&
     (f
-      ? legacyCups.loading ||
-        (remote ? !ready || remoteResult.loading : legacySearch.loading)
+      ? cups.loading || (remote && (!ready || remoteResult.loading))
       : !own.error);
-  const searchError = !f
-    ? own.error
-    : remote
-      ? currentRemote?.error
-      : legacySearch.error;
+  const searchError = f ? currentRemote?.error : own.error;
   // Defer /api/nations until the visitor actually types >= 2 chars so focusing the search bar
   // does not fire an uncached nations request.
   const nationList = useNations(armed && needle.length >= 2 ? f?.season : null);
@@ -259,7 +228,6 @@ export default function GlobalSearch({
       ],
       total: (r.total || 0) + nationResults.length + pages.length,
     });
-    if (!remote) return withNations(localResults);
     const players = liftFavouriteResults(
         "players",
         currentRemote?.value?.players || [],
@@ -279,12 +247,9 @@ export default function GlobalSearch({
       clubs,
       order: categoryOrder({ players, clubs, competitions }, deferred),
       playersHasMore: currentRemote?.value?.playersHasMore,
-      playersCount: undefined,
-      clubsCount: undefined,
       total: players.length + clubs.length + competitions.length,
     });
   }, [
-    remote,
     localResults,
     currentRemote?.value,
     nationResults,
@@ -495,13 +460,11 @@ export default function GlobalSearch({
                   <div
                     className="global-search-group"
                     role="group"
-                    aria-label={
-                      t(`search.group.${kind}`) || SEARCH_LABELS[kind]
-                    }
+                    aria-label={t(`search.group.${kind}`)}
                     key={kind}
                   >
                     <p className="global-search-heading" aria-hidden="true">
-                      {t(`search.group.${kind}`) || SEARCH_LABELS[kind]}
+                      {t(`search.group.${kind}`)}
                       {results[`${kind}Count`] > results[kind].length && (
                         <span>{number(results[`${kind}Count`])}</span>
                       )}
@@ -568,8 +531,7 @@ export default function GlobalSearch({
                     : t("search.noResults", { query: query.trim() })}
                 </p>
               )}
-              {(results.playersHasMore ||
-                results.playersCount > results.players?.length) && (
+              {results.playersHasMore && (
                 <Link
                   className="global-search-all"
                   href={allPlayers()}
@@ -577,11 +539,7 @@ export default function GlobalSearch({
                   onPointerDown={(event) => event.preventDefault()}
                   onClick={close}
                 >
-                  {remote
-                    ? t("search.viewAllPlayers")
-                    : t("search.viewCountPlayers", {
-                        count: number(results.playersCount),
-                      })}
+                  {t("search.viewAllPlayers")}
                   <Icon name="arrow" />
                 </Link>
               )}

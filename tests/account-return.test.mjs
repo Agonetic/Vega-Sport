@@ -1,5 +1,5 @@
 // The return from Google (VI-38, docs/COMPTES_SITE.md section 9). Written before
-// dashboard/frontend/src/services/account-return.js and returnErrorMessage in account-messages.js:
+// dashboard/frontend/src/services/account-return.js and localizeReturnError in i18n/domain.js:
 //  G1 the social sign-in gets an absolute error return on /connexion with the same `next`; the callback is unchanged.
 //  G2 each code Neon or Google sends back reads as one plain French sentence; an unknown one carries its code.
 //  G3 only a clean code is ever shown; error_description never.
@@ -18,9 +18,11 @@ import {
   returnError,
   returnErrorCode,
 } from "../dashboard/frontend/src/services/account-return.js";
-import { returnErrorMessage } from "../dashboard/frontend/src/services/account-messages.js";
+import { localizeReturnError } from "../dashboard/frontend/src/i18n/domain.js";
+import fr from "../dashboard/frontend/src/i18n/messages/fr.js";
 import { HINT_KEY } from "../dashboard/frontend/src/services/account-hint.js";
 
+const returnErrorMessage = (code) => localizeReturnError(code, (key) => fr[key]);
 const ORIGIN = "https://app.agonetic.com";
 const storage = (hint) => ({ getItem: (key) => (hint && key === HINT_KEY ? "1" : null) });
 

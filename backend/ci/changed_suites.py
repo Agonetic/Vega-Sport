@@ -13,7 +13,7 @@ and prints GitHub outputs (KEY=value lines) for $GITHUB_OUTPUT:
   git diff --name-only --no-renames -z origin/main HEAD | python backend/ci/changed_suites.py -z
   python backend/ci/changed_suites.py --full     # everything (manual run, force-push, unknown change)
 
-Pull requests, branch pushes, and non-forced pushes to main (diffed against the newest verified-green main ancestor
+Pull requests and non-forced pushes to main (diffed against the newest verified-green main ancestor
 via backend/ci/main_base.py) run only what their changed files can break; workflow_dispatch, forced pushes, and any
 missing/unverified base run everything. A path's zones are, together:
 - the zones of its folder (ZONES);

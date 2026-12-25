@@ -166,7 +166,6 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
     let live = true,
       timer = null,
       retry = null,
-      retryKind = null,
       activeRun = 0,
       loadSeq = 0,
       inFlightCount = 0,
@@ -207,14 +206,11 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
         clearTimeout(retry);
         retry = null;
       }
-      retryKind = null;
     };
-    const scheduleRetry = (delay, kind, fn) => {
+    const scheduleRetry = (delay, fn) => {
       clearRetry();
-      retryKind = kind;
       retry = setTimeout(() => {
         retry = null;
-        retryKind = null;
         fn();
       }, delay);
     };
@@ -318,7 +314,7 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
           if (!next && pending.size > 0) {
             if (attempt < RETRIES) {
               const maxPending = Math.max(...pending.keys());
-              scheduleRetry(RETRY_MS, "gap", () =>
+              scheduleRetry(RETRY_MS, () =>
                 load(Math.max(needed, maxPending), attempt + 1),
               );
             } else wantedRev = 0;
@@ -333,7 +329,7 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
             if (attempt < RETRIES) {
               const delay =
                 handoffScoreRev > 0 ? Math.max(RETRY_MS, 2_500) : RETRY_MS;
-              scheduleRetry(delay, "gap", () => load(needed, attempt + 1));
+              scheduleRetry(delay, () => load(needed, attempt + 1));
             } else {
               wantedRev = 0;
               const fb = handoffFallback;
@@ -348,11 +344,11 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
           if (!live || run !== activeRun || seq !== loadSeq) return;
           setSettling(false);
           if (err?.status === 503 && attempt < RETRIES) {
-            scheduleRetry(err.retryAfterMs ?? RETRY_MS, "503", () =>
+            scheduleRetry(err.retryAfterMs ?? RETRY_MS, () =>
               load(Math.max(target, wantedRev), attempt + 1),
             );
           } else if (handoffScoreRev > 0 && attempt < RETRIES) {
-            scheduleRetry(Math.max(RETRY_MS, 2_500), "gap", () =>
+            scheduleRetry(Math.max(RETRY_MS, 2_500), () =>
               load(Math.max(target, handoffScoreRev), attempt + 1),
             );
           } else {
@@ -383,7 +379,7 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
       if (missing(current.current, message)) {
         bufferMessage(message);
         wantedRev = Math.max(wantedRev, message.revision ?? 0);
-        if (retryKind === "503" || retry !== null || inFlightCount > 0) return;
+        if (retry !== null || inFlightCount > 0) return;
         load(wantedRev, 1);
         return;
       }
@@ -411,8 +407,7 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
         if (!live || isSettled(next)) return;
         if (replayed.gapRev > (next.revision ?? 0)) {
           wantedRev = Math.max(wantedRev, replayed.gapRev);
-          if (retryKind !== "503" && retry === null && inFlightCount === 0)
-            load(wantedRev, 1);
+          if (retry === null && inFlightCount === 0) load(wantedRev, 1);
         }
       }
     };

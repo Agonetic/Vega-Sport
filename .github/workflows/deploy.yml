@@ -88,10 +88,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CI_RUN_ID: ${{ steps.ci_gate.outputs.ci_run_id }}
-          DEPLOY_SHA: ${{ steps.ci_gate.outputs.deploy_sha }}
         run: |
           python3 - <<'PY'
-          import json, os, subprocess, sys
+          import json, os, subprocess
 
           def emit(run_id=""):
               out = os.environ.get("GITHUB_OUTPUT")
@@ -100,8 +99,7 @@ jobs:
                       f.write(f"run_id={run_id}\n")
 
           repo = os.environ.get("GITHUB_REPOSITORY", "")
-          sha = os.environ.get("DEPLOY_SHA") or os.environ.get("GITHUB_SHA", "")
-          explicit = os.environ.get("CI_RUN_ID", "").strip()
+          run_id = os.environ.get("CI_RUN_ID", "").strip()
 
           def has_artifact(run_id):
               try:
@@ -123,53 +121,12 @@ jobs:
               artifacts = [a for page in pages if isinstance(page, dict) for a in (page.get("artifacts") or [])]
               return any(isinstance(a, dict) and a.get("name") == "lambda-packages" and not a.get("expired") for a in artifacts)
 
-          if explicit:
-              if explicit.isdigit() and has_artifact(explicit):
-                  print(f"D10: using lambda-packages from CI run {explicit}")
-                  emit(explicit)
-              else:
-                  print(f"D10: CI run {explicit} has no unexpired lambda-packages artifact; will build locally")
-                  emit("")
-              sys.exit(0)
-
-          try:
-              res = subprocess.run(
-                  ["gh", "api", "--method", "GET", "--paginate", "--slurp",
-                   f"repos/{repo}/actions/workflows/ci.yml/runs",
-                   "-f", "branch=main", "-f", f"head_sha={sha}", "-F", "per_page=100"],
-                  capture_output=True, text=True, timeout=60,
-              )
-          except (OSError, subprocess.SubprocessError):
-              print("D10: could not query CI runs; will build locally")
+          if run_id.isdigit() and has_artifact(run_id):
+              print(f"D10: using lambda-packages from CI run {run_id}")
+              emit(run_id)
+          else:
+              print(f"D10: CI run {run_id} has no unexpired lambda-packages artifact; will build locally")
               emit("")
-              sys.exit(0)
-          if res.returncode != 0:
-              print("D10: could not query CI runs; will build locally")
-              emit("")
-              sys.exit(0)
-          try:
-              pages = json.loads(res.stdout)
-          except ValueError:
-              emit("")
-              sys.exit(0)
-          runs = [r for page in pages for r in (page.get("workflow_runs") or [])]
-          green = [
-              r for r in runs
-              if r.get("head_sha") == sha
-              and r.get("head_branch") == "main"
-              and r.get("event") in ("push", "workflow_dispatch")
-              and r.get("status") == "completed"
-              and r.get("conclusion") == "success"
-          ]
-          green.sort(key=lambda r: (r.get("run_number", 0), r.get("run_attempt", 0)), reverse=True)
-          for run in green:
-              rid = str(run.get("id", ""))
-              if rid.isdigit() and has_artifact(rid):
-                  print(f"D10: reusing lambda-packages from green CI run {rid} (#{run.get('run_number')})")
-                  emit(rid)
-                  sys.exit(0)
-          print(f"D10: no unexpired lambda-packages artifact found for {sha[:12]}; will build locally")
-          emit("")
           PY
       - name: Download CI lambda-packages
         id: download_packages

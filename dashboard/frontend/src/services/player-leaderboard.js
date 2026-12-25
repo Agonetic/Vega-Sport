@@ -2,10 +2,8 @@ import { compareText } from "../model.js";
 
 /**
  * The finishing gap's own sample (VI-23 B2): a profile's goals and xG on the matches that know
- * both. A total without a profile (home-insights.js) keeps its xG only when it covers every
- * appearance, but counts a missing goal as 0 (the home's convention, older than this branch): a
- * complete xG does not prove complete goals, and such a total's gap is read as given. Null
- * without a sample.
+ * both. A total without a profile is read as given: a complete xG does not prove complete goals.
+ * Null without a sample.
  */
 const finishingSample = (row) => {
   if (row.profile) {

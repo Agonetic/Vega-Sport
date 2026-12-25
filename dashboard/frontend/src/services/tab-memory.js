@@ -114,9 +114,6 @@ export function visit({
   const ownerKey = entryKey || url;
   const owned =
     (entryKey && state.owners.find((entry) => entry[0] === entryKey)?.[1]) ||
-    (!entryKey
-      ? state.owners.find((entry) => entry[0] === url)?.[1]
-      : undefined) ||
     (traversed
       ? state.owners.find((entry) => entry[0] === url)?.[1]
       : undefined);

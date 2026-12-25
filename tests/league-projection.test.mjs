@@ -1,7 +1,6 @@
-// The model order is not the current rank. Never borrow another club's
-// history, or sum a truncated vector as if its tail meant the final two.
-// Points corrections belong to the official table. A stale prediction
-// must stay readable without attributing newer xPts to that model run.
+// The model order is not the current rank: never borrow another club's
+// totals, or read a truncated vector of places. A stale prediction must stay
+// readable, beside the points it starts from.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { forecastTable } from "../dashboard/frontend/src/services/league-review.js";
@@ -37,23 +36,16 @@ const fixtures = [
   },
 ];
 
-test("join current rank and observed xPts by id, keeping model totals, bottom two and bottom three distinct", () => {
-  const [leader] = forecastTable(teams, fixtures, official);
-  assert.equal(leader.position, 8);
-  assert.equal(leader.points, 0);
-  assert.equal(leader.log.length, 1);
-  assert.ok(leader.xpts > 1.5);
-  assert.equal(leader.title, 0.2);
-  assert.ok(Math.abs(leader.top4 - 0.58) < 1e-10);
-  assert.ok(Math.abs(leader.bottom2 - 0.22) < 1e-10);
-  assert.ok(Math.abs(leader.bottom3 - 0.32) < 1e-10);
-});
-test("an out-of-date forecast or missing schedule cannot fabricate current form or xPts", () => {
-  const [leader] = forecastTable(teams, fixtures, []);
-  assert.equal(leader.position, null);
-  assert.equal(leader.xpts, null);
-  assert.deepEqual(leader.log, []);
-  assert.deepEqual(forecastTable(teams, [], [])[0].upcoming, []);
+test("the projection is joined to the table by id, its own totals beside the published ones", () => {
+  const byId = (id, table) => forecastTable(teams, fixtures, table).find((t) => t.id === id);
+  // The published table agrees with the projection's totals: nothing to say.
+  assert.deepEqual([byId("t_0", official).modelPoints, byId("t_0", official).modelPlayed], [null, 1]);
+  assert.deepEqual(byId("t_0", official).places, teams[0].places);
+  // The table has moved on for one club only: that club's row says what the projection starts from.
+  const moved = official.map((t) => (t.id === "t_0" ? { ...t, played: 2, points: 3 } : t));
+  assert.deepEqual([byId("t_0", moved).modelPoints, byId("t_1", moved).modelPoints], [0, null]);
+  // Results alone, without a published table, never make a projection look out of date.
+  assert.equal(byId("t_0", []).modelPoints, null);
 });
 test("reject malformed distributions, apart from true zero", () => {
   const input = teams.map((t, i) => ({
@@ -70,11 +62,7 @@ test("reject malformed distributions, apart from true zero", () => {
     ][i],
   }));
   const rows = forecastTable(input, [], []);
-  assert.ok(
-    rows
-      .slice(0, 5)
-      .every((r) => !r.places && r.title === null && r.bottom2 === null),
-  );
-  assert.equal(rows[5].title, 0);
+  assert.ok(rows.slice(0, 5).every((r) => r.places === null));
+  assert.deepEqual(rows.slice(5).map((r) => r.places), input.slice(5).map((t) => t.places));
   assert.equal(rows[0].id, "t_0");
 });

@@ -29,8 +29,6 @@ import {
 } from "../services/player-leaderboard.js";
 import { slimBootstrapManifest } from "../services/bootstrap-manifest.js";
 
-const servesCupWorkerIndex = (manifest) =>
-  manifest?.capabilities?.cupWorkerIndex === true;
 const breakoutEntries = (body) =>
   (body?.rows || []).map((row) => ({ ...row, score: row.percentile }));
 const normalizeLevelBody = (body) =>
@@ -319,23 +317,13 @@ export async function prepareDirectoryBootstrap(
             resources[`nations:${season}`] = nationsBody.data;
           }
         } else if (kind === "competitions") {
-          if (servesCupWorkerIndex(manifest)) {
-            const workerCups = await quiet(
-              readJson("/api/cup-index?kind=worker", {
-                revalidate: 300,
-                signal,
-              }),
-            );
-            if (workerCups) resources["cup-worker-index"] = workerCups;
-          } else {
-            const legacyCups = await quiet(
-              readJson("/api/cup-index?kind=supplemental", {
-                revalidate: 300,
-                signal,
-              }),
-            );
-            if (legacyCups) resources["supplemental-cup-index"] = legacyCups;
-          }
+          const cups = await quiet(
+            readJson("/api/cup-index?kind=supplemental", {
+              revalidate: 300,
+              signal,
+            }),
+          );
+          if (cups) resources["supplemental-cup-index"] = cups;
         } else if (kind === "matchs") {
           const bounds = seasonBounds(manifest, season);
           const place = calendarPlace({ today: parisDay(now), bounds });

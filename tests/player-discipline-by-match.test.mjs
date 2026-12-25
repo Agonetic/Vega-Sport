@@ -56,3 +56,20 @@ test("abort propagates", async () => {
     { name: "AbortError" },
   );
 });
+
+test("leaving the page stops the matches still to read", async () => {
+  const controller = new AbortController();
+  const asked = [];
+  const client = {
+    payloads: new Map(),
+    async ensureEndpoint(match) {
+      asked.push(match.id);
+      controller.abort();
+    },
+  };
+  await assert.rejects(
+    loadDisciplineByMatch(client, [{ id: "m_000001" }, { id: "m_000002" }], "p", { signal: controller.signal }),
+    { name: "AbortError" },
+  );
+  assert.deepEqual(asked, ["m_000001"]);
+});

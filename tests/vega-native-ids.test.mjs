@@ -30,13 +30,13 @@ test("GH305-c: loadPlayerHonours, loadDisciplineByMatch, loadPlayerSeason, and c
     new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
 
   // loadPlayerHonours accepts p_v0009401
-  const honours = await loadPlayerHonours("p_v0009401", "Test", async (url) => {
+  const honours = await loadPlayerHonours("p_v0009401", async (url) => {
     asked.push(String(url));
-    return okJson({ available: true, honours: [], sourceUrl: "https://en.wikipedia.org/wiki/Test" });
+    return okJson({ available: true, honours: [] });
   });
   assert.equal(asked.length, 1);
   assert.match(asked[0], /id=p_v0009401/);
-  assert.equal(honours.sourceUrl, "https://en.wikipedia.org/wiki/Test");
+  assert.deepEqual(honours, { groups: [] });
 
   // loadDisciplineByMatch keeps m_v0009401 matches instead of dropping them
   const ensured = [];

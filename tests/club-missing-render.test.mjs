@@ -1,5 +1,5 @@
 // The squad tab's « Absents » card when no read date is known (asOf null: no player's suspensions read yet).
-// Written before the fix: in production, absenceScale(rows, null) threw RangeError and the tab fell to its error
+// Written before the fix: in production, the time scale of a null day threw RangeError and the tab fell to its error
 // boundary. The reference day is today (UTC): the answer's own is its oldest read, up to weeks back.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -41,6 +41,10 @@ const html = (element) => renderToStaticMarkup(element);
 
 const absences = await import("../dashboard/frontend/src/services/team-absences.js");
 const reasons = await import("../dashboard/frontend/src/services/absence-reasons.js");
+// The dates, distances and scale the card draws.
+const { localizeAbsenceDate, localizeAbsenceScale, localizeReturnDistance } = await import(
+  "../dashboard/frontend/src/i18n/details-client.js"
+);
 const board = await load("Absences.jsx", {
   react: React,
   "next/link": { __esModule: true, default: ({ href, children, prefetch, ...props }) => e("a", { href, ...props }, children) },
@@ -71,7 +75,7 @@ test("absents: no read date, the card holds (PSG in production)", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-23T10:00:00Z") });
   const view = absences.absenceView(psg);
   assert.equal(view.asOf, "2026-11-23");
-  const scale = absences.absenceScale(view.rows, view.asOf);
+  const scale = localizeAbsenceScale(view.rows, view.asOf);
   assert.ok(finite(scale));
   const markup = html(e(board.AbsenceBoard, { view }));
   assert.match(markup, /Désiré Doué[\s\S]*Khvicha Kvaratskhelia|Khvicha Kvaratskhelia[\s\S]*Désiré Doué/);
@@ -81,7 +85,7 @@ test("absents: no read date, the card holds (PSG in production)", (t) => {
 
 test("absents: no read date and no dated return, the card holds", () => {
   const view = absences.absenceView({ ...psg, absences: [psg.absences[0]] });
-  assert.ok(finite(absences.absenceScale(view.rows, view.asOf)));
+  assert.ok(finite(localizeAbsenceScale(view.rows, view.asOf)));
   const markup = html(e(board.AbsenceBoard, { view }));
   assert.match(markup, /Désiré Doué[\s\S]*Inconnu/);
   assert.doesNotMatch(markup, /NaN|Invalid/);
@@ -110,7 +114,7 @@ test("absents: the scale runs from the day of the view", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-23T10:00:00Z") });
   const view = absences.absenceView({ ...psg, asOf: "2026-11-23" });
   assert.equal(view.asOf, "2026-11-23");
-  const scale = absences.absenceScale(view.rows, view.asOf);
+  const scale = localizeAbsenceScale(view.rows, view.asOf);
   assert.deepEqual(scale.ticks.map((t) => t.label), ["déc.", "janv.", "févr.", "mars", "avr.", "mai"]);
   const span = Date.UTC(2027, 5, 1) - Date.UTC(2026, 10, 23);
   assert.equal(scale.ticks[0].at, (Date.UTC(2026, 11, 1) - Date.UTC(2026, 10, 23)) / span);
@@ -119,12 +123,11 @@ test("absents: the scale runs from the day of the view", (t) => {
 
 test("absents: an empty or invalid day never throws nor reads NaN", () => {
   for (const asOf of [null, undefined, "", "n/a"]) {
-    const scale = absences.absenceScale(psg.absences, asOf);
+    const scale = localizeAbsenceScale(psg.absences, asOf);
     assert.ok(finite(scale), String(asOf));
     assert.ok(Number.isFinite(scale.at("2027-05-31")));
-    assert.equal(absences.returnDistance("2027-05-31", asOf), null, String(asOf));
-    assert.doesNotMatch(reasons.absenceTitle(psg.absences[1], asOf), /NaN|Invalid/);
-    assert.doesNotMatch(absences.absenceDate("2026-10-21", asOf), /NaN|Invalid/);
+    assert.equal(localizeReturnDistance("2027-05-31", asOf), null, String(asOf));
+    assert.doesNotMatch(localizeAbsenceDate("2026-10-21", asOf), /NaN|Invalid/);
     assert.doesNotMatch(html(e(board.AbsenceMark, { absence: psg.absences[1], asOf })), /NaN|Invalid/);
   }
   // An invalid read date in the answer of a match played: today, as without one.

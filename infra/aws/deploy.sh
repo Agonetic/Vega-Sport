@@ -87,63 +87,13 @@ call() {
 }
 sha256() { openssl dgst -sha256 -r "$@" | cut -d' ' -f1; }
 # Read SSM parameter metadata (Version + LastModifiedDate, never WithDecryption) for a list of names in argument order
-# (DEP-W2-1): single-session boto3 get_parameter() fast-path (single-parameter API only, matching DeployRole's
-# ssm:GetParameter grant) with seamless fallback to parallel CLI get-parameter subshells when FAKE_STATE is set,
-# boto3 is absent, or workstation credentials use `aws login`. Real SSM/IAM errors fail loudly.
+# (DEP-W2-1): parallel get-parameter calls (never get-parameters: DeployRole holds ssm:GetParameter only). An SSM or IAM
+# error fails loudly.
 SSM_VERSIONS=
 ssm_versions() {
   SSM_VERSIONS=
   [ $# -gt 0 ] || return 0
-  local out code ssm_dir idx=0 name names=() pids=() i rc val err_code
-  if [ -z "${FAKE_STATE:-}" ] && command -v python3 >/dev/null 2>&1; then
-    code=0
-    out=$(python3 - "$@" <<'PY'
-import os, sys
-
-try:
-    import boto3
-except ImportError:
-    sys.exit(42)
-
-try:
-    session = boto3.Session()
-    if session.get_credentials() is None:
-        sys.exit(42)
-    client = session.client("ssm", region_name=os.environ.get("AWS_REGION") or None)
-except Exception as err:
-    if any(k in type(err).__name__ for k in ("Cred", "SSO", "Token")):
-        sys.exit(42)
-    print(f"deploy: could not initialize SSM client ({type(err).__name__}): {err}", file=sys.stderr)
-    sys.exit(1)
-
-lines = []
-for param_name in sys.argv[1:]:
-    try:
-        resp = client.get_parameter(Name=param_name)
-    except Exception as err:
-        resp_err = getattr(err, "response", None)
-        if isinstance(resp_err, dict) and isinstance(resp_err.get("Error"), dict):
-            err_code = resp_err["Error"].get("Code") or "Unknown"
-            print(f"deploy: the version of {param_name} could not be read ({err_code})", file=sys.stderr)
-            sys.exit(1)
-        if any(k in type(err).__name__ for k in ("Cred", "SSO", "Token")):
-            sys.exit(42)
-        print(f"deploy: the version of {param_name} could not be read ({type(err).__name__})", file=sys.stderr)
-        sys.exit(1)
-    p = resp["Parameter"]
-    ts = p["LastModifiedDate"].astimezone().isoformat()
-    lines.append(f"{param_name} {p['Version']}\t{ts}")
-
-sys.stdout.write("\n".join(lines) + "\n")
-PY
-    ) || code=$?
-    if [ "$code" = 0 ]; then
-      SSM_VERSIONS="$out"$'\n'
-      return 0
-    elif [ "$code" != 42 ]; then
-      exit 1
-    fi
-  fi
+  local ssm_dir idx=0 name names=() pids=() i rc val
   ssm_dir=$(mktemp -d)
   BG_TMPDIR=$ssm_dir
   BG_PIDS=()

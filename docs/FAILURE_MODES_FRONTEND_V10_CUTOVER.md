@@ -24,7 +24,7 @@ Every failure mode is verified by a dedicated automated test written **before** 
 
 - **CUT-5 — Ballon d'Or & Player power hooks stuck on v8 `/api/rankings/power`:**
   - *Failure mode:* `useBallonDorRanking` queries `/api/rankings/power?kind=players&limit=30`, and `playerPowerResource` / `usePlayerPower` query `/api/rankings/power/player`.
-  - *Expected outcome:* `useBallonDorRanking` queries `/api/rankings/award?season=...&limit=30` (falling back to `/api/rankings/level?season=...&universe=men&limit=30` on 404); `playerPowerResource` / `usePlayerPower` query `/api/rankings/level/player` and normalize `role`, `roleRank`, `roleCount`, `ownContribution`, `clubLevel`; `vegaParts` and `localizeVegaParts` accept both `{ own, club }` and `{ ownContribution, clubLevel }`.
+  - *Expected outcome:* `useBallonDorRanking` queries `/api/rankings/award?season=...&limit=30` (falling back to `/api/rankings/level?season=...&universe=men&limit=30` on 404); `playerPowerResource` / `usePlayerPower` query `/api/rankings/level/player` and normalize `role`, `roleRank`, `roleCount`, `ownContribution`, `clubLevel`; `localizeVegaParts` accepts both `{ own, club }` and `{ ownContribution, clubLevel }`.
 
 - **CUT-6 — Silent client-side `roleAssessments` fallback disguised as `Score Vega`:**
   - *Failure mode:* In `PlayerSeasonProfile.jsx`, when `power?.score == null`, the component silently computes client-side `roleAssessments(profile, cohorts)` and renders it in the `Score Vega` rail with a fake cohort rank.
