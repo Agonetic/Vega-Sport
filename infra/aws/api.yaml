@@ -298,7 +298,7 @@ Resources:
           'matches.id.heatmaps matches.id.h2h players.id players.id.actions players.id.faced ' +
           'players.id.halves players.id.injuries players.id.partners players.id.physical players.id.return ' +
           'players.id.similar players.id.style players.id.transfers teams.id teams.id.absences ' +
-          'teams.id.age-profile teams.id.passing teams.id.similar teams.id.squad teams.id.substitutions ' +
+          'teams.id.age-profile teams.id.depth teams.id.passing teams.id.similar teams.id.squad teams.id.substitutions ' +
           'nations.id worldcup.matches.id live.config live.scores live.matches.id '
         ).trim().split(' ').forEach(function (name) { FAMILIES[name] = true; });
         function family(uri) {
@@ -386,7 +386,7 @@ Resources:
           'matches.id.heatmaps matches.id.h2h players.id players.id.actions players.id.faced ' +
           'players.id.halves players.id.injuries players.id.partners players.id.physical players.id.return ' +
           'players.id.similar players.id.style players.id.transfers teams.id teams.id.absences ' +
-          'teams.id.age-profile teams.id.passing teams.id.similar teams.id.squad teams.id.substitutions ' +
+          'teams.id.age-profile teams.id.depth teams.id.passing teams.id.similar teams.id.squad teams.id.substitutions ' +
           'nations.id worldcup.matches.id live.config live.scores live.matches.id '
         ).trim().split(' ').forEach(function (name) { FAMILIES[name] = true; });
         function family(uri) {
