@@ -23,6 +23,7 @@ docs/FAILURE_MODES_SIGNING.md.
 from collections import defaultdict
 from datetime import date, timedelta
 from math import exp, isfinite, log, log1p, sqrt
+from warnings import catch_warnings, simplefilter
 
 import numpy as np
 from psycopg.types.json import Jsonb
@@ -37,6 +38,7 @@ FIRST_WINDOW = date(2022, 7, 1)  # the first with twelve months of players befor
 MIN_MINUTES = 900  # of league football in the twelve months before: below, nothing is said
 MIN_GAMES = 8  # league matches left to the club after the arrival
 MIN_AFTER = 600  # measured minutes after the move, for a stat's fit
+MIN_MOVES = 200  # moves of a line below which a stat is not fitted for it
 MIN_FIT = 3000  # arrivals below which nothing is fitted
 MIN_JUDGED = 400  # arrivals in the five leagues forecast forward, below which nothing is published
 AWAY = 6  # half-years without the club before a player counts as arriving
@@ -186,7 +188,7 @@ def fit_stats(arrivals):
         for s in range(len(STATS)):
             rows = [(*a["moved"][s], a["after"][s], a["measured"], a["after_minutes"]) for a in arrivals
                     if a["line"] == line and a["moved"][s] is not None and a["after_minutes"] >= MIN_AFTER and a["measured"] >= MIN_MINUTES]
-            if len(rows) < 200:
+            if len(rows) < MIN_MOVES:
                 continue
             X, start, y = np.array([r[0] for r in rows]), np.array([r[1] for r in rows]), np.array([r[2] for r in rows])
             before, after = np.array([r[3] for r in rows], float), np.array([r[4] for r in rows], float)
@@ -315,7 +317,9 @@ class Before:
         for key, rows in by.items():
             if len(rows) >= MIN_PEERS:
                 a = np.array(rows)
-                self.peers[key] = (np.nanmean(a, 0), np.nanstd(a, 0))
+                with catch_warnings():  # a skill the league never publishes: no mean, and `player` reads it as the average
+                    simplefilter("ignore", RuntimeWarning)
+                    self.peers[key] = (np.nanmean(a, 0), np.nanstd(a, 0))
 
     @staticmethod
     def _skills(sums):

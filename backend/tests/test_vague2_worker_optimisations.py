@@ -511,7 +511,7 @@ class Vague2WorkerOptimisationsTest(unittest.TestCase):
                 make_worker(now).daily()
             self.assertEqual(calls, ["analyze", "purge", "archives"])
             steps_in_db = {r[0] for r in self.x("SELECT step FROM ops.daily_steps WHERE last_success_on=%s", (now.date(),)).fetchall()}
-            self.assertTrue({"scope", "archive twins", "analyze", "fetch log purge", "archives", "lineups", "award due"} <= steps_in_db, steps_in_db)
+            self.assertTrue({"scope", "archive twins", "analyze", "fetch log purge", "archives", "lineups", "signings", "award due"} <= steps_in_db, steps_in_db)
 
             # Brand-new Worker on same UTC day must NOT replay completed daily steps
             calls.clear()
@@ -1025,7 +1025,7 @@ class Vague2WorkerOptimisationsTest(unittest.TestCase):
         award.reread = fake_reread
         try:
             # Mark all other daily steps as already done today so only award runs.
-            for step in ("scope", "archive twins", "analyze", "fetch log purge", "archives", "probable lineups", "lineups"):
+            for step in ("scope", "archive twins", "analyze", "fetch log purge", "archives", "probable lineups", "lineups", "signings"):
                 self.x(
                     "INSERT INTO ops.daily_steps(step, last_success_on, last_success_at) VALUES(%s, %s, %s)",
                     (step, now[0].date(), now[0]),

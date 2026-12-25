@@ -448,8 +448,8 @@ Resources:
           ['api/teams/*/passing', 2],
           ['api/teams/*/similar', 2],
           ['api/teams/*/substitutions', 2],
-          ['api/forecasts/swap', 3],
-          ['api/forecasts/signing', 3]
+          ['api/forecasts/signing', 3],
+          ['api/forecasts/swap', 3]
         ];
         const KEYS = '${PassKeys}';
         const CORS = {

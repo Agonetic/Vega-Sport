@@ -19,10 +19,14 @@ export function stack(shares, bins) {
   });
 }
 
-/** Marks { x, y, r } pushed apart until none covers another, each near its own place and inside the frame; `held` stays. */
+const TURNS = 180,
+  PULLED = 90;
+/** Marks { x, y, r } pushed apart so that none covers another, each near its own place and inside the frame; `held` stays.
+ * The last turns only push: the pull back to their place would leave a crowd on top of itself. */
 export function spread(marks, [left, top, right, bottom]) {
   const out = marks.map((m) => ({ ...m, atX: m.x, atY: m.y }));
-  for (let turn = 0; turn < 160; turn++) {
+  for (let turn = 0, crowded = true; crowded && turn < TURNS; turn++) {
+    crowded = turn < PULLED;
     out.forEach((a, i) => {
       for (const b of out.slice(i + 1)) {
         const dx = b.x - a.x || 0.01,
@@ -30,6 +34,7 @@ export function spread(marks, [left, top, right, bottom]) {
           far = Math.hypot(dx, dy),
           push = (a.r + b.r + 1 - far) / far / 2;
         if (push <= 0) continue;
+        crowded = true;
         const moves = a.held ? [0, 2] : b.held ? [2, 0] : [1, 1];
         a.x -= dx * push * moves[0];
         a.y -= dy * push * moves[0];
@@ -38,7 +43,7 @@ export function spread(marks, [left, top, right, bottom]) {
       }
     });
     for (const m of out) {
-      if (!m.held) {
+      if (!m.held && turn < PULLED) {
         m.x += (m.atX - m.x) * 0.03;
         m.y += (m.atY - m.y) * 0.03;
       }
