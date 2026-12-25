@@ -145,6 +145,17 @@ const SQUADS = { fpl: team("fpl", "7", { leagues: [A] }), [OTHER.id]: team(OTHER
 const FOOTBALL = { season: "2026/2027", manifest: {}, data: {}, href: String };
 const RESEARCH = { data: { lists: [] } }, NO_READ = {};
 
+test("the live points of the team left behind do not come under the team shown", async (t) => {
+  const points = lateReads();
+  const board = await dashboard(t, { tab: "live", client: { fetchFantasyLive: points.read } });
+  await board.choose(OTHER.shortName);
+  assert.deepEqual(points.asked.map(({ params }) => params.teamId), ["7", "8"]);
+  await points.answer(1, { ok: true, totalPoints: 88, players: [] });
+  await points.answer(0, { ok: true, totalPoints: 77, players: [] });
+  assert.equal(board.live().liveData?.totalPoints, 88);
+  assert.equal(board.live().loading, false);
+});
+
 test("the first mini-league of a game opens by itself after a change of game", async (t) => {
   const tables = lateReads();
   const board = await dashboard(t, { tab: "league", client: {}, tables });

@@ -493,7 +493,11 @@ export default function FantasyClubDashboard() {
       teamId: active.squad.teamId,
       gameweek: active.squad.gameweek || null,
     }).then((res) => {
-      setLiveApiState({ key, loading: false, data: res.ok ? res : null });
+      setLiveApiState((prev) =>
+        prev.key === key
+          ? { key, loading: false, data: res.ok ? res : null }
+          : prev,
+      );
     });
   }, [
     isPulselive,
