@@ -2657,6 +2657,13 @@ def main(argv=None):
             report_data = {"status": "error"}
         print(json.dumps({"event": "fixture_results_capture", **report_data}), flush=True)
         return 0 if report_data["status"] == "ok" else 1
+    parser.add_argument("--past-odds", action="store_true", help="only print the private trial of the past odds (past_odds.py); reads, never writes")
+    if "--past-odds" in argv:
+        from . import past_odds
+
+        with connect(os.environ["V2_CALC_DATABASE_URL"]) as conn:
+            print("\n".join(past_odds.report(conn, _now())), flush=True)
+        return 0
     parser.add_argument("--lanes", default=",".join(DEFAULT_LANES))
     parser.add_argument("--until-idle", action="store_true", help="exit once every lane is empty")
     parser.add_argument("--max-jobs", type=int)

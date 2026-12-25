@@ -502,7 +502,7 @@ Le niveau des adversaires ne dit rien du club lui-même : deux clubs au même ca
 
 ## Les cotes des bookmakers
 
-Pour un match à venir, la fiche montre les cotes « résultat final » des bookmakers agréés en France (1, N, 2), lues une fois par jour ([odds.py](../../../backend/vega/sources/odds.py)).
+Pour un match à venir, la fiche montre les cotes « résultat final » des bookmakers agréés en France (1, N, 2), lues une fois par jour ([odds.py](../../../backend/vega/sources/odds.py)). Cette lecture dort tant que la tâche n'a pas à la fois la clé de The Odds API et `V2_ODDS_SHOWN=true` : la clé seule n'allume que l'essai privé (plus bas), et la fiche ne montre rien.
 
 - **Chances implicites d'un bookmaker** : $p_i = \dfrac{1/c_i}{\sum_j 1/c_j}$ pour chaque issue $i$ de cote $c_i$. La somme $\sum_j 1/c_j - 1$ est sa **marge** ; la diviser l'enlève.
 - **Chances du marché** : la moyenne de ces chances sur les bookmakers.
@@ -510,3 +510,50 @@ Pour un match à venir, la fiche montre les cotes « résultat final » des book
 - **Ouverture** : la première cote lue de chaque bookmaker reste en mémoire, pour voir comment elle a bougé.
 - Le message de prévention exigé en France accompagne chaque affichage de cotes.
 
+## L'essai privé des cotes passées (24 décembre 2026)
+
+Le pronostic publié ne lit aucune cote. L'essai mesure ce qu'il gagnerait à lire celles des matchs **déjà joués**, jamais celles du match à prévoir. Rien n'en est publié : aucune route, aucune page, et `forecast-v4` ne change pas.
+
+### La collecte
+
+[odds.py](../../../backend/vega/sources/odds.py) (portées `market:`), table `core.market_odds` (migration 262), que ni le site ni les modèles de `ml_shadow` n'ont le droit de lire.
+
+- Une nuit sur deux, les matchs à venir de quatorze championnats : les deux premières divisions d'Angleterre, d'Espagne, d'Italie, d'Allemagne et de France, les troisième et quatrième divisions anglaises, l'Eredivisie et la Liga Portugal.
+- Pour chaque match, la **médiane** des cotes des bookmakers européens sur le résultat et, quand il y en a, sur le nombre de buts (la ligne à demi-but que le plus de bookmakers cotent). La médiane, parce que les bourses de paris de cette région affichent des cotes absurdes tant que personne n'y joue.
+- Une ligne par match : la dernière lecture avant son coup d'envoi. Un match commencé est refusé, par le lecteur et par la table : sa cote connaîtrait le score.
+- Au plus 448 des 500 crédits gratuits du mois.
+
+### La correction
+
+[past_odds.py](../../../backend/vega/past_odds.py), en quatre temps.
+
+1. **Les buts que valent les cotes.** La marge est retirée ($p_i = c_i^{-k}$, avec $k$ tel que la somme fasse 1), puis on cherche les deux moyennes de buts dont la grille de scores redonne ces chances (ρ = −0,06). Sans cote sur les buts, le total de buts du pronostic est gardé.
+2. **L'écart d'un match joué**, pour chaque côté : $e = \ln(\text{buts selon les cotes} / \text{buts selon le pronostic gardé})$.
+3. **Ce que ces écarts disent des clubs.** Dans chaque championnat : un niveau, un écart de terrain, puis un écart d'attaque et un écart de défense par club, par moindres carrés pondérés. Un match compte moitié moins tous les 20 jours, et plus du tout après 160 ; chaque terme est retenu vers zéro avec le poids d'un match, pour qu'un club dont on a peu de cotes bouge peu.
+4. **Le pronostic corrigé** : les deux moyennes de buts publiées, multipliées par l'exponentielle de ces écarts, avec le ρ du pronostic. Ne comptent que les matchs commencés avant l'heure où ce pronostic a été écrit.
+
+### Ce qui a été mesuré avant de commencer
+
+Hors ligne, sur une réplique de `forecast-v4` (vrais xG, sans compositions ni coupes) et les cotes publiques de football-data.co.uk. Perte logarithmique, négatif = mieux, intervalles à 95 % par blocs de deux semaines.
+
+| | Matchs | Résultat (1-N-2) | Plus de 2,5 buts |
+|---|---:|---:|---:|
+| Cette correction, quatorze championnats, cotes d'un à quatre jours avant, juillet 2022 à juin 2024 | 11 107 | −0,0062 [−0,0079 ; −0,0044] | −0,0053 [−0,0071 ; −0,0036] |
+| Une première méthode (mélange de deux forces), dix-neuf championnats, cotes de clôture, juillet 2024 à décembre 2026 | 16 525 | −0,0053 [−0,0073 ; −0,0032] | −0,0044 [−0,0059 ; −0,0029] |
+
+La première ligne est optimiste : les réglages ont été choisis sur ces matchs-là. La seconde ne l'est pas, mais c'est une autre méthode. Aucune des deux n'est le pronostic en service jugé en direct, d'où l'essai. En partant de zéro cote, la correction gagnait dès la troisième semaine de collecte.
+
+### Le verdict
+
+Réglages et règle sont écrits dans le code avant la première cote et ne bougent pas pendant l'essai.
+
+- Comptent les matchs joués à partir de deux semaines après la première cote, jusqu'au 1ᵉʳ juillet 2027.
+- « better » si l'intervalle à 95 % de l'écart sur le résultat est entièrement sous zéro et si les buts ne sont pas moins bons en moyenne ; sinon « not proven ». Une seule lecture compte, celle d'après le 1ᵉʳ juillet 2027 ; avant, la commande dit « waiting ».
+- Si le gain est celui de la première ligne du tableau, il faut environ 1 800 matchs pour avoir quatre chances sur cinq de le prouver sur le résultat ; les quatorze championnats en ont encore 2 577 à jouer à partir du 18 janvier.
+
+`python -m vega.worker --past-odds` écrit l'essai dans le journal et rien d'autre : la perte du pronostic publié, celle du pronostic corrigé, leur écart et le verdict. En production : la tâche `vega-v2-daily`, commande remplacée par `["--past-odds"]`.
+
+### Ce qui n'est pas encore vérifié
+
+- **Les noms des clubs.** La source ne publie pas sa liste. Un club non reconnu ne perd pas son match si l'adversaire l'est ; les matchs restés sans lien sont comptés chaque nuit (`ops.source_runs.unmatched`).
+- **Les cotes sur les buts**, annoncées pour certains sports seulement. Sans elles, l'essai continue sur le résultat seul (−0,0058 [−0,0075 ; −0,0039] sur les mêmes 11 107 matchs, buts inchangés).

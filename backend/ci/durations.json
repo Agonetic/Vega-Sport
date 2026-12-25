@@ -272,6 +272,7 @@
 "test_panna_recovery_e2e": 2.2,
 "test_panna_s1": 24.9,
 "test_pannadata_native_e2e": 7.3,
+"test_past_odds": 0.6,
 "test_perf_bdd_worker": 6.2,
 "test_phase1_consumers_v10": 0.0,
 "test_phase1_v10_and_award_v2": 0.0,

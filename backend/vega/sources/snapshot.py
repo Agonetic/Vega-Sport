@@ -126,8 +126,10 @@ def _claim(conn, provider, expected):
 # would be held.
 # What a forecast was published with (231, §92.1-g) stands beside that ordinary forecast and holds nothing either: it
 # has no foreign key, and the forecast pass removes the rows of the forecasts gone.
+# The bookmakers' prices read for the forecast's private trial (262) hold nothing: no page reads them, and the row of a
+# match gone is read by nobody.
 LAPSING = ("agg.match_forecasts.match_id", "core.international_goals.match_id", "agg.match_forecast_log.match_id",
-           "agg.match_forecast_terms.match_id")
+           "agg.match_forecast_terms.match_id", "core.market_odds.match_id")
 # A match's own fields that no snapshot writes (COLUMNS): another authority's facts on the parent.
 PARENT_FIELDS = ("kickoff_at", "venue_id", "referee_id", "attendance")
 
