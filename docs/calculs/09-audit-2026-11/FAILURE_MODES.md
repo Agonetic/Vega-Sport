@@ -7021,10 +7021,13 @@ showed 0.70 (home) and 0.60 (away).
 - A club with no league, no country and no cup key is of the **field** of the first competition it plays: one level a field,
   fitted by `field_levels` once the leagues' levels are, and held by nothing else.
 - `inplay.refresh` and `evaluate_forecast.py backtest` read the leagues too.
-- Migration 274 names the four cups; `panna/catalog.competition_meta` reads a new competition as the Elo does.
-- `fit_dependents_again`: when a slope moves by more than 10 % from one night to the next, the line-ups' factor and the
-  in-play factors, fitted on the old one and kept until the base grows by a tenth, are fitted again that night. The model of
-  « S'il signe là » (#659), fitted every thirty days on the leagues' levels, is fitted again the next day.
+- Migration 274 names the four cups; `panna/catalog.competition_meta` reads a new competition as the Elo does, and
+  `panna/reconcile.CUP_CODE_COUNTRIES` gives two of PannaData's cups the country their code does not say.
+- `fit_dependents_again`: when a slope moves by more than 10 % from one night to the next, what was fitted on the old one is
+  due again. The line-ups' factor (kept otherwise until the base grows by a quarter) and the in-play factors (by a tenth) are
+  fitted in that same pass, once the seasons' forecasts are written: the day's look at the line-ups comes before them, so
+  `Worker.daily` looks a second time. The model of « S'il signe là » (#659), fitted every thirty days on the leagues' levels,
+  is fitted again the next day.
 
 ### 97.3 Failure modes and expected outcomes
 
@@ -7038,9 +7041,14 @@ showed 0.70 (home) and 0.60 (away).
 - **97g A cup's matches added, removed or absurd**: no coefficient moves; a club's form and ratings do.
 - **97h A base with enough matches but too few of leagues**: no model, so nothing is forecast.
 - **97i A competition absent from `core.competitions`**, or with no kind: read as a league unless its name says a cup.
-- **97j The first night after the change**: the slopes jump, so the three dependent models are due. The next night: nothing is due.
+- **97j The first night after the change**: the slopes jump, so the three dependent models are due. The forecasts of that pass
+  still moved their probable elevens by the old factor; the season's next pass writes them on the new one. The next night:
+  nothing is due.
 - **97k The four cups already named, or absent**: the migration writes nothing (same `xmin`).
 - **97l The same night twice**: the same strengths, to a hundredth of a point.
+- **97m A new base where open-matchday wrote the Dutch and the Portuguese cup first**: PannaData's `KNVB_Beker` and
+  `Taca_de_Portugal` join them. Read as cups of no country, they would each have made a second one. The base in service
+  already holds both links.
 
 ### 97.4 What it changes, measured on the matches since July 2025
 
@@ -7093,7 +7101,8 @@ expected before, 33.0 now). Between continents (81 matches, Club World Cups incl
 | `FitTest`, the field's level | 97c, 97d, 97e |
 | `FitTest`, the coefficients, the ratings, the base of cups, the dependents, the backtest, the in-play model | 97g, 97h, 97i, 97j |
 | `NameTest` | 97i |
-| `NightTest`, on PostgreSQL, under the calculator's role | 97a, 97j, 97k, 97l |
+| `NightTest`, on PostgreSQL, under the calculator's role | 97a, 97j, 97k, 97l, 97m |
+| `test_audit_models.py`, `test_3b_what_the_slopes_moved_is_looked_at_again_after_the_seasons` | 97j, in the worker's own pass |
 
 Each piece of the change was undone in turn: at least one test failed every time.
 
@@ -7180,8 +7189,9 @@ Stretching the announced gap instead gained less on the seasons of choice: −0.
 
 ### 99.2 The rule
 
-- `cup_weight`: in a cup or a tournament (`power.cup_competitions`), the ratings weigh `AD_CROSS_WEIGHT = 0.25` when the two
-  clubs are not of one league, `AD_HYBRID_WEIGHT = 0.50` when they are, or when neither has one.
+- `cup_weight`: in a cup or a tournament (`power.cup_competitions`, or a cup source's edition), the ratings weigh
+  `AD_CROSS_WEIGHT = 0.25` when the two clubs are not of one league, `AD_HYBRID_WEIGHT = 0.50` when they are, or when neither
+  has one.
 - A club's league is that of its last league match (`own_leagues`), so a promoted club changes with its first match.
 - `refresh` publishes each match with it (`match_terms`), and `simulate_cup` replays a league phase with it. The brackets and the
   domestic cups are replayed on the Elo alone, as before.
@@ -7194,6 +7204,8 @@ Stretching the announced gap instead gained less on the seasons of choice: −0.
 - **99d National teams**: a half, none has a league.
 - **99e A club with fewer than five matches**: the Elo alone, as before.
 - **99f A cup's replays and its published forecasts**: the same scales for the same match.
+- **99g A cup whose name no one knows for one** (« FA Trophy », « Swiss Cup », « ÖFB Cup »: no kind): its edition's key tells it. An
+  open-matchday league has such a key too and stays a league.
 
 ### 99.4 What the whole change gives (§97 and §99, against the code in service)
 
@@ -7222,6 +7234,6 @@ Against the forecasts published since 29 Nov: leagues −0.0025 [−0.0088 ; +0.
 | Test | Case |
 |---|---|
 | `test_forecast.py`, `CupWeightTest` | 99a, 99b, 99f |
-| `test_forecast_inputs.py`, `test_a_cup_match_between_two_leagues_leans_on_the_elo` | 99a, 99b, 99c, 99f |
+| `test_forecast_inputs.py`, `test_a_cup_match_between_two_leagues_leans_on_the_elo` | 99a, 99b, 99c, 99f, 99g |
 
 Each piece of the change was undone in turn: at least one test failed every time.

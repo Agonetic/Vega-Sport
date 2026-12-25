@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import evaluate_forecast
 from vega import forecast, inplay, power, signing
-from vega.panna import catalog
+from vega.panna import catalog, reconcile
 
 try:
     import psycopg
@@ -34,7 +34,7 @@ else:
     from template_base import fresh
 
 DSN = os.environ.get("VEGA_V2_SOURCES_TEST_DSN")
-LEAGUE, OTHER, CUP, WAFU, NATIONS = 1, 2, 70, 71, 72
+LEAGUE, OTHER, CUP, WAFU, NATIONS, TROPHY = 1, 2, 70, 71, 72, 73
 FIELD = (power.FIELD_CLUBS, CUP)
 
 
@@ -141,7 +141,7 @@ class Base:
 
 COMPETITIONS = {"FROM core.competitions": [
     (LEAGUE, "Ligue 1", "league", False, "FRA"), (OTHER, "Serie A", None, False, "ITA"), (CUP, "Coupe de France", None, False, "FRA"),
-    (WAFU, "WAFU Zone A", "cup", False, None), (NATIONS, "Champions League", "league", True, None)]}
+    (WAFU, "WAFU Zone A", "cup", False, None), (NATIONS, "Champions League", "league", True, None), (TROPHY, "FA Trophy", None, False, "ENG")]}
 
 
 class FitTest(unittest.TestCase):
@@ -246,8 +246,12 @@ class FitTest(unittest.TestCase):
         observed += [(1500.0 - 40 * (1 + i % 8), 1200.0, False, 3, 0, 1 + i % 8, 100 + i % 2, 2.4, .4, CUP, date(2026, 11, 20)) for i in range(16)]
         own = forecast.own_leagues(observed, {CUP, WAFU, NATIONS})
         self.assertEqual({t: own.get(t) for t in (*range(1, 9), 100, 101)}, {**dict.fromkeys(range(1, 5), LEAGUE), **dict.fromkeys(range(5, 9), OTHER), 100: None, 101: None})
-        pairs = [(1, 5, NATIONS, .25), (5, 1, CUP, .25), (1, 2, CUP, .5), (1, 100, CUP, .25), (100, 101, CUP, .5), (1, 5, LEAGUE, .5), (5, 6, OTHER, .5)]
-        season = [(900 + k, 5, h, a, False, "not_started", None, None, True, False, self.now + timedelta(days=40), False, c, False) for k, (h, a, c, _) in enumerate(pairs)]
+        # The last four are of editions with a cup key (99g): a cup whose name no one knows for one, then a league of open-matchday's.
+        pairs = [(1, 5, NATIONS, .25), (5, 1, CUP, .25), (1, 2, CUP, .5), (1, 100, CUP, .25), (100, 101, CUP, .5), (1, 5, LEAGUE, .5), (5, 6, OTHER, .5),
+                 (1, 5, TROPHY, .25), (100, 1, TROPHY, .25), (1, 2, TROPHY, .5), (1, 5, LEAGUE, .5)]
+        keyed = len(pairs) - 4
+        season = [(900 + k, 5 if k < keyed else 7 if c == TROPHY else 8, h, a, False, "not_started", None, None, True, k >= keyed and c == LEAGUE,
+                   self.now + timedelta(days=40), k >= keyed, c, False) for k, (h, a, c, _) in enumerate(pairs)]
         elo = {**{n: 1500.0 - 40 * n for n in range(1, 9)}, 100: 1200.0, 101: 1180.0}
         phase = []
         with patch.object(forecast, "simulate_cup", lambda *a, **k: phase.append(k) or {}), patch.object(forecast, "fit_attack_defense", wraps=forecast.fit_attack_defense) as rated, \
@@ -375,6 +379,17 @@ class NightTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.db.execute("DROP SCHEMA IF EXISTS api,ops,agg,core CASCADE")
         cls.db.close()
+
+    def test_a_new_base_holds_one_dutch_cup_and_one_portuguese_cup(self):
+        # 97m: open-matchday writes both first, with their country and no kind; PannaData's codes are now read as cups.
+        x = self.db.execute
+        with self.db.transaction(force_rollback=True):
+            x("INSERT INTO core.countries(code) VALUES ('NED'), ('POR')")
+            x("INSERT INTO core.competitions(id, name, country_code) VALUES (90, 'KNVB Beker', 'NED'), (91, 'Taça de Portugal', 'POR')")
+            x("SELECT setval(pg_get_serial_sequence('core.competitions', 'id'), 1000)")
+            before = x("SELECT count(*) FROM core.competitions").fetchone()
+            linked = reconcile.reconcile_competitions(self.db, {"KNVB_Beker", "Taca_de_Portugal"}, {"NED", "POR"})
+            self.assertEqual((linked, x("SELECT count(*) FROM core.competitions").fetchone()), ({"KNVB_Beker": 90, "Taca_de_Portugal": 91}, before))
 
     def night(self):
         """The Elo then the forecasts, as the calculator."""

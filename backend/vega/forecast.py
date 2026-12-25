@@ -1929,8 +1929,10 @@ def refresh(conn, season, *, editions=None):
         # What the forecast is published with (§92.1): the Elo's expected goals at the two strengths alone times the
         # hybrid's scales, and the rho of its grid. Every reader after this pass starts from them (the confirmed
         # line-ups, the kept forecast, the reads), so none rebuilds the Elo's forecast in the hybrid's place.
+        # A cup source's edition is told by its key: « FA Trophy » has no kind, and the names' guard does not know it.
+        cup = comp_id in cups or (r[11] and not r[9])
         terms = match_terms(model, ad_src if hybrid else None, comp_id, r[2], r[3], strengths[r[2]], strengths[r[3]], bool(r[4]),
-                            weight=cup_weight(own, r[2], r[3]) if comp_id in cups else AD_HYBRID_WEIGHT)
+                            weight=cup_weight(own, r[2], r[3]) if cup else AD_HYBRID_WEIGHT)
         pred = forecast_with(model, terms, strengths[r[2]] + shifts[0], strengths[r[3]] + shifts[1], bool(r[4]))
         # Keep pure form shifts in agg.match_forecasts.(home_form, away_form) so confirmed lineups
         # (lineup.forecast_matches) never double-count the pre-kickoff probable-lineup shift.

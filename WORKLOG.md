@@ -201,6 +201,7 @@ Better forecasts and projections from the model already in service (user, 25 Dec
 
 ## Checks
 - FAILURE_MODES.md sections 97 to 99, each piece undone in turn.
+- An independent review of the whole change found three small defects, each corrected with its test: the line-ups' factor was fitted again a day late (the worker looks again after the forecasts), a cup with no kind kept the leagues' weight (« FA Trophy »), a new base would have held the Dutch and the Portuguese cups twice.
 - The night replayed on a local base with the site's own facts (138,282 matches): the old code gives the site back, the new one takes the same time and memory.
 - All cups since July 2025: log loss 1.0371 -> 0.9634 (10,284 matches); leagues 1.0149 -> 1.0124.
 
@@ -208,5 +209,5 @@ Better forecasts and projections from the model already in service (user, 25 Dec
 - `forecast-v4` keeps its name, but it is the reference of MatchNet's private comparisons (`forecast_blend`, kickoffs from 24 December 2026; the ledger's from 1 January 2027). It moves at the first Deploy: hardly in their three leagues, clearly in the Champions League, back on 19 January. Hugo is to be told; best deployed before then.
 - The past-odds trial has no price yet: it starts on the new reference if the Deploy comes first.
 - The slopes jump on the first night, so the line-ups' factor and the in-play factors are fitted again that night, and the model of « S'il signe là » the next day.
-- AWS: no new task, table or read; the calculator's night takes the same time and memory.
+- AWS: no new task or table, three short reads more in a pass; the calculator's night takes the same time and memory.
 - Linear: not consulted (the user's rule for this folder).

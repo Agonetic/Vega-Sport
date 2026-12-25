@@ -1155,6 +1155,11 @@ class Worker:
                 # Global models (inplay, returns) run ONCE per pass rather than once per due season (#165).
                 from . import inplay, returns
 
+                # What a line-up is worth, when a slope jumped in these seasons' forecasts (forecast.fit_dependents_again):
+                # on the new one now, as the in-play model, not at tomorrow's look.
+                ok, fitted = self._daily_step(("lineups again",), now, lambda: lineup.refresh(self.calc_conn))
+                if ok and fitted is not None:
+                    print(f"lineup model matches={fitted}", flush=True)
                 self._daily_step(("inplay",), now, lambda: inplay.refresh(self.calc_conn))
                 if not stop():
                     self._daily_step(("returns",), now, lambda: returns.refresh(self.calc_conn, now.date()))

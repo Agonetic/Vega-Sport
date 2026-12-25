@@ -454,7 +454,7 @@ def _xg_snapshot(db):
 
 
 # The calls a season's daily pass makes, in models.refresh_daily's order, among those the test records.
-# Global models (inplay, returns) are hoisted out of per-season refresh_daily to run once per pass (#165).
+# Global models (lineup, inplay, returns) are hoisted out of per-season refresh_daily to run once per pass (#165).
 PASS = ["refresh_players", "forecast", "xg", "embedding", "breakout", "actions"]
 
 
@@ -533,7 +533,7 @@ class DailyPassXgRejectionTest(unittest.TestCase):
         """Each season's recorded calls, from its ranking on (excluding hoisted global models)."""
         out, current = {}, None
         for label, season in self.calls:
-            if label in ("inplay", "returns"):
+            if label in ("lineup", "inplay", "returns"):
                 continue
             if label == "refresh_players":
                 current = season
@@ -596,6 +596,18 @@ class DailyPassXgRejectionTest(unittest.TestCase):
             self.assertIn(f"daily models season={season} outcome=ok", log)
         self.assertNotIn("xg=rejected", log)
         self.assertEqual(self.worker._retry_at, {})
+
+    def test_3b_what_the_slopes_moved_is_looked_at_again_after_the_seasons(self):
+        # §97.2: the day's look at the line-ups comes before the forecasts that can make it due (fit_dependents_again).
+        self.daily()
+        after = [label for label, _ in self.calls if label in ("lineup", "forecast", "inplay", "returns")]
+        self.assertEqual(after, ["lineup", "forecast", "forecast", "lineup", "inplay", "returns"])
+        # A pass with no season due looks at nothing again.
+        self.calls.clear()
+        self.now += timedelta(minutes=1)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(self.worker.daily(), [])
+        self.assertNotIn("lineup", [label for label, _ in self.calls])
 
     def test_4_too_few_shots_keep_the_normal_outcome(self):
         from vega import xg
