@@ -1715,7 +1715,7 @@ def load_events(
                 written += count
                 changed |= marked
                 # The goals say what extra time added to the file's 90-minute score (PN-150).
-                settle_extra_time(conn, {(sid_t, mid_t) for mid_t, sid_t in touched})
+                settle_extra_time(conn, {(sid_t, mid_t) for mid_t, sid_t in touched}, changed_out=changed)
                 # PN-92B / PN-94: On Opta-owned >11 teams lacking formation_place, flip substitution ev.related_player_id
                 # (subbed-on players) to is_starter=false automatically when remaining starters stay >= 11!
                 # Check over11_teams FIRST from core.lineup_players so 99.9% of daily matches skip scanning match_events (P2 #3),
@@ -2342,11 +2342,12 @@ def load_shot_events(
                 rows,
             )
             # The events were written first: the shots now name their own goals (PN-144), before and after the 90th minute.
-            settle_extra_time(conn, {(sid_t, mid_t) for mid_t, sid_t in touched})
+            scored: set[tuple[int, int]] = set()
+            settle_extra_time(conn, {(sid_t, mid_t) for mid_t, sid_t in touched}, changed_out=scored)
             credited = credit_own_goals(conn, {(sid_t, mid_t) for mid_t, sid_t in touched})
             # PN-80 / OP-03: Bump core.matches.revision, queue ops.dirty_scopes, and journal agg.shot_xg purge, of the
-            # matches whose shots or own goals moved: the file rewrites its last 60 days every day.
-            _publish_matches_tx(conn, changed | marked | {(sid_t, mid_t) for mid_t, sid_t in touched if mid_t in credited})
+            # matches whose shots, score or own goals moved: the file rewrites its last 60 days every day.
+            _publish_matches_tx(conn, changed | marked | scored | {(sid_t, mid_t) for mid_t, sid_t in touched if mid_t in credited})
             if changed:
                 _journal_shots_agg_tx(conn, sorted(changed), asset_prefix="load_shots")
             return cnt

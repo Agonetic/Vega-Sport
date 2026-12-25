@@ -11,6 +11,8 @@ Failure modes: docs/FAILURE_MODES_NIGHTLY_COLLECTION.md.
 from collections import Counter
 from pathlib import Path
 import sys
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -467,6 +469,98 @@ class UnchangedFilesTest(OptaFilesCase):
                         told.append(self.facts(self.m1)["shots"])
                     self.assertEqual(told[0], told[1])
                     self.assertEqual(found, {"matches": 0, "shots": 0})
+
+    def extra_time(self):
+        """m1 goes to extra time, which its goals say; m2 is another match of the edition, between two other clubs."""
+        for k in ("ot_c", "ot_d"):
+            self.team[k] = self.db.execute("INSERT INTO core.teams(name, country_code) VALUES (%s, 'FRA') RETURNING id", (k,)).fetchone()[0]
+            self.key("team", k, self.team[k])
+        self.db.execute("UPDATE core.matches SET home_team_id = %s, away_team_id = %s WHERE id = %s", (self.team["ot_c"], self.team["ot_d"], self.m2))
+        self.db.execute("UPDATE core.competitions SET kind = 'cup'")
+        goals = [("m1", 20, H, "h1"), ("m1", 80, A, "a1"), ("m1", 105, H, "h2")]
+        return {"events": [*((m, "goal", at, 0, t, p, None) for m, at, t, p in goals), ("m1", "yellow_card", 118, 0, H, "h3", None),
+                           ("m2", "goal", 20, 0, "ot_c", "h1", None), ("m2", "goal", 30, 0, "ot_c", "h2", None)],
+                "shots": [*((m, n, at, 0, t, p, GOAL) for n, (m, at, t, p) in enumerate(goals, 1)), ("m2", 1, 20, 0, "ot_c", "h1", GOAL)],
+                "figures": [("m1", H, "h1", 1, 0), ("m1", H, "h2", 1, 0), ("m1", A, "a1", 1, 0), ("m2", "ot_d", "a2", 0, 0)]}
+
+    def test_the_calculator_and_a_loader_never_block_each_other(self):
+        """N19: the calculator clears its queue, then publishes; a loader that published between two queues held what it waits for."""
+        from vega import calculator, models
+        from vega.panna import ingest
+        from vega.panna.extra_time import settle_scores
+        from test_panna_halves_e2e import events_file, shots_file
+
+        files = self.extra_time()
+        teams = (self.team["ot_c"], self.team["ot_d"])
+        loaders = {
+            "events": lambda db: ingest.load_events(db, events_file(self.dir / "events.parquet", files["events"])),
+            "shots": lambda db: ingest.load_shot_events(db, shots_file(self.dir / "shots.parquet", files["shots"])),
+            "scores": lambda db: settle_scores(db, {(2026, self.m1), (2026, self.m2)}),
+        }
+        for name, load in loaders.items():
+            with self.subTest(name):
+                self.night(but=tuple(k for k in FILES if k != "events"), events=files["events"])
+                self.night(but=tuple(k for k in FILES if k != "shots"), shots=files["shots"])
+                # What is left to say: the score after extra time, and something of m2.
+                self.db.execute("""UPDATE core.matches SET home_score = 1, away_score = 1, home_score_90 = NULL, away_score_90 = NULL, home_score_et = NULL,
+                                   away_score_et = NULL WHERE id = %s""", (self.m1,))
+                self.db.execute("UPDATE core.shots SET xg = 0.9, is_own_goal = %s WHERE match_id = %s", (name == "scores", self.m2))
+                if name == "events":
+                    self.db.execute("DELETE FROM core.match_events WHERE match_id = %s AND minute = 30", (self.m2,))
+                self.db.execute("DELETE FROM ops.dirty_scopes")
+                self.db.execute("INSERT INTO ops.dirty_scopes(scope_kind, team_id, competition_season_id) SELECT 'team_season', t, %s FROM unnest(%s::integer[]) t",
+                                (self.ed, list(teams)))
+                other = psycopg.connect(DSN, autocommit=True)
+                self.addCleanup(other.close)
+                other.execute("SET deadlock_timeout = '50ms'")  # it looks once, too early: the calculator would be the victim
+                raised = []
+
+                def work():
+                    try:
+                        load(other)
+                    except Exception as error:  # noqa: BLE001 - said by the test itself
+                        raised.append(error)
+
+                night = threading.Thread(target=work)
+
+                def cleared(conn, cs):  # the calculator has cleared its queue and has not published yet
+                    night.start()
+                    for _ in range(200):
+                        time.sleep(0.05)
+                        if self.db.execute("SELECT cardinality(pg_blocking_pids(%s)) > 0", (other.info.backend_pid,)).fetchone()[0]:
+                            return time.sleep(0.2)
+                    self.fail("the loader did not wait for the queue")
+
+                published = self.published()
+                try:
+                    with mock.patch.object(calculator, "refresh_competition_season"), mock.patch.object(models, "mark_cohorts", cleared), \
+                            mock.patch.object(calculator.dated_players, "drain"), mock.patch.object(calculator.opta_pass_links, "drain"):
+                        self.assertEqual(calculator.process_dirty(self.db), 2)
+                finally:
+                    night.join(30)
+                self.assertEqual(raised, [])
+                self.assertEqual(self.db.execute("SELECT home_score_et, away_score_et FROM core.matches WHERE id = %s", (self.m1,)).fetchone(), (2, 1))
+                moved = self.published() - published
+                self.assertEqual({k: moved[k] for k in (("match", self.m1), ("match", self.m2), ("home", 1))},
+                                 {("match", self.m1): 1, ("match", self.m2): 1, ("home", 1): 1})
+                self.assertEqual(self.queued(), set(self.team.values()))
+
+    def test_a_transaction_publishes_once(self):
+        """N19, for every loader: a second publication in one transaction asks for the queue with the versions in hand."""
+        from vega.panna import ingest
+
+        files, whole, seen = self.extra_time(), ingest._bump_matches_tx, []
+
+        def bump(conn, *a, **how):
+            seen.append(conn.execute("SELECT txid_current()").fetchone()[0])
+            return whole(conn, *a, **how)
+
+        with mock.patch.object(ingest, "_bump_matches_tx", bump):
+            self.night(but=("events", "raw", "lineups", "xmetrics"), **{k: v for k, v in files.items() if k != "events"})
+            self.night(**files)
+            self.night(**{**files, "shots": [(*r, "OpenPlay", True) if r[2] == 105 else r for r in files["shots"]]})
+        self.assertGreater(len(seen), 5)
+        self.assertEqual([tx for tx, n in Counter(seen).items() if n > 1], [])
 
 
 @unittest.skipUnless(pq, "pyarrow not installed")

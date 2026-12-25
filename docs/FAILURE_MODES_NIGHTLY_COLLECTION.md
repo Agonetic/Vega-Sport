@@ -54,6 +54,10 @@ The files:
   already did after its shots. Before, its expected goals stayed empty when its figures came last.
 - **N18 A half told by the order of the shots file** (PN-182, a match without raw actions): the loader gives it before it
   compares, by the same rule. It was lost, then found again, and the match published twice a night.
+- **N19 The calculator works on the same edition**: it clears its rows of `ops.dirty_scopes`, then takes
+  `ops.resource_versions`, the order of every writer. A transaction of a loader publishes once, at its end, in that order: the
+  matches whose score extra time or an own goal moved go with the others. Published apart, before the others were queued, they
+  and the calculator blocked each other, and its transaction was rolled back.
 
 The readers that lived on the nightly refresh:
 
