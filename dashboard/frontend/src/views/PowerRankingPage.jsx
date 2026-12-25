@@ -1,5 +1,7 @@
 "use client";
 import "../players-pills.css";
+// Registers the detail texts td() reads here: without it the page shows their raw keys.
+import "../i18n/details-client.js";
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
