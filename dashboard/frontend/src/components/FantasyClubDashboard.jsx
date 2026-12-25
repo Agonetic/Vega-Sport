@@ -1530,6 +1530,7 @@ export default function FantasyClubDashboard() {
         {mountedTabs.has("league") && (
           <div hidden={activeTab !== "league"}>
             <FantasyLeaguePane
+              key={`${provider.id}:${squad.teamId}`}
               provider={provider}
               squad={squad}
               rowsById={rowsById}

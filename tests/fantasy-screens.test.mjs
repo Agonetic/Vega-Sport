@@ -1,0 +1,159 @@
+// The fantasy space (« Mon Fantasy ») and the fantasy part of /compte, on a real React root: answers that come late or
+// not at all, and what the keyboard does on the season's curve.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { compile, React, src } from "./support/render-component.mjs";
+import { lateReads, openPage, says } from "./support/drive-component.mjs";
+
+const Nothing = () => null;
+const byDefault = (value) => ({ __esModule: true, default: value });
+const icons = new Proxy({}, { get: () => Nothing });
+const word = (key, vars) => (vars?.name ? `${key} ${vars.name}` : key);
+const i18n = { useI18n: () => ({ lang: "fr", t: word }) };
+const link = byDefault(({ children }) => children);
+const [leagues, analytics, scoring, squads, format] = await Promise.all(
+  ["fantasy-leagues", "fantasy-analytics", "fantasy-scoring", "fantasy-squads", "format"].map((name) => src(`services/${name}.js`)),
+);
+
+// ── The mini-leagues ─────────────────────────────────────────────────────────
+
+const league = (id, name) => ({ id, name, kind: "classic", scope: "private", rank: 1 });
+const [A, B] = [league("11", "Bureau"), league("22", "Famille")];
+const standings = (...teams) => ({ ok: true, rows: teams.map(([teamId, teamName], i) => ({ teamId, teamName, rank: i + 1 })) });
+const RIVALS = standings(["901", "Les Bleus"], ["902", "Les Verts"]);
+const team = (providerId, teamId, extra) => ({
+  providerId,
+  teamId,
+  teamName: `Équipe ${teamId}`,
+  gameweek: 14,
+  leagues: [],
+  players: [{ externalId: "1", name: "Bukayo Saka", position: "M", clubName: "Arsenal" }],
+  ...extra,
+});
+
+async function leaguePane(tables, rivals) {
+  const { default: Pane } = await compile("components/fantasy/FantasyLeaguePane.jsx", {
+    "next/link": link,
+    "lucide-react": icons,
+    "../../services/fantasy-client.js": { fetchFantasyStandings: tables.read, fetchFantasyRival: rivals.read },
+    "../../services/fantasy-analytics.js": analytics,
+    "../../services/format.js": format,
+    "../UI.jsx": { Media: Nothing },
+  });
+  return Pane;
+}
+const paneProps = (squad) => ({ provider: leagues.FANTASY_BY_ID.fpl, squad, rowsById: new Map(), season: "2026/2027", href: String, t: word });
+const leagueButton = (name) => (element) => element.props.className === "fantasy-mini-league" && says(name)(element);
+const rivalRow = (name) => (element) => element.type === "tr" && element.props.onClick && says(name)(element);
+const drawer = (element) => element.type === "aside";
+
+test("a mini-league's table that comes late does not take away the table of the league opened since", async (t) => {
+  const tables = lateReads(), page = openPage(t);
+  const pane = await page.mount(await leaguePane(tables, lateReads()), paneProps(team("fpl", "7", { leagues: [A, B] })));
+  assert.deepEqual(tables.asked.map(({ params }) => params.leagueId), ["11"], "the first league opens by itself");
+  await pane.fire(leagueButton("Famille"));
+  await tables.answer(1, standings(["902", "Les Verts"]));
+  await tables.answer(0, standings(["901", "Les Bleus"]));
+  assert.match(pane.html(), /Les Verts/);
+  assert.doesNotMatch(pane.html(), /Les Bleus/);
+});
+
+test("a rival's drawer closed while it loads stays closed", async (t) => {
+  const tables = lateReads(), rivals = lateReads(), page = openPage(t);
+  const pane = await page.mount(await leaguePane(tables, rivals), paneProps(team("fpl", "7", { leagues: [A] })));
+  await tables.answer(0, RIVALS);
+  await pane.fire(rivalRow("Les Bleus"));
+  assert.ok(pane.has(drawer));
+  await pane.fire((element) => element.props["aria-label"] === "ui.close");
+  assert.equal(pane.has(drawer), false);
+  await rivals.answer(0, { ok: true, teamName: "Les Bleus", players: [] });
+  assert.equal(pane.has(drawer), false, "the answer does not open it again");
+});
+
+test("of two rivals opened in a row, the drawer shows the second, whichever answers last", async (t) => {
+  const tables = lateReads(), rivals = lateReads(), page = openPage(t);
+  const pane = await page.mount(await leaguePane(tables, rivals), paneProps(team("fpl", "7", { leagues: [A] })));
+  await tables.answer(0, RIVALS);
+  await pane.fire(rivalRow("Les Bleus"));
+  await pane.fire(rivalRow("Les Verts"));
+  await rivals.answer(1, { ok: true, teamName: "Les Verts", players: [] });
+  await rivals.answer(0, { ok: true, teamName: "Les Bleus", players: [] });
+  assert.match(pane.find(drawer).props["aria-label"], /Les Verts/);
+});
+
+test("a table or a rival that cannot be read says so", async (t) => {
+  const tables = lateReads(), rivals = lateReads(), page = openPage(t);
+  const pane = await page.mount(await leaguePane(tables, rivals), paneProps(team("fpl", "7", { leagues: [A, B] })));
+  await tables.answer(0, { ok: false, rows: [] });
+  assert.match(pane.html(), /fantasyClub\.rank\.tableUnavailable/);
+  await pane.fire(leagueButton("Famille"));
+  await tables.answer(1, RIVALS);
+  await pane.fire(rivalRow("Les Bleus"));
+  await rivals.answer(0, { ok: false, players: [] });
+  assert.match(pane.html(), /fantasyClub\.rival\.unavailable/);
+});
+
+// ── The dashboard ────────────────────────────────────────────────────────────
+
+/** The dashboard with two linked games, on one of its tabs. */
+async function dashboard(t, { tab, client, tables = lateReads() }) {
+  const page = openPage(t), LivePane = () => null, PaneOfLeagues = await leaguePane(tables, lateReads());
+  const saved = [];
+  const { default: Dashboard } = await compile("components/FantasyClubDashboard.jsx", {
+    "next/link": link,
+    "next/navigation": { useSearchParams: () => new URLSearchParams({ fantasyTab: tab }) },
+    "lucide-react": icons,
+    "../hooks/FootballContext.jsx": { useFootballData: () => FOOTBALL },
+    "../hooks/ResearchContext.jsx": { useResearch: () => RESEARCH },
+    "../hooks/useFantasySquads.js": byDefault(() => ({ squads: SQUADS, saveSquad: (id) => saved.push(id) })),
+    "../hooks/useCompactRead.js": byDefault(() => NO_READ),
+    "../hooks/useLiveScores.js": byDefault(() => NO_READ),
+    "../services/resources.js": { useResource: () => NO_READ, json: async () => null },
+    "../services/power-ranking.js": { useClubRanking: () => NO_READ },
+    "../services/compact-reads.js": { compactGeneration: () => "1" },
+    "../services/player-directory.js": { playerAverage: () => null },
+    "../services/fantasy-leagues.js": leagues,
+    "../services/fantasy-client.js": { fetchFantasyMarket: async () => ({ ok: false }), ...client },
+    "../services/fantasy-squads.js": squads,
+    "../services/fantasy-scoring.js": scoring,
+    "../services/fantasy-analytics.js": analytics,
+    "../services/home-country.js": { countryFlag: () => "" },
+    "../services/format.js": format,
+    "../i18n/I18nProvider.jsx": i18n,
+    "../i18n/extra-client.js": { useI18nExtra() {} },
+    "./UI.jsx": { Empty: Nothing, Grade: Nothing, Media: Nothing, Skeleton: Nothing },
+    "./NationalFlag.jsx": byDefault(Nothing),
+    "./PageFeedback.jsx": byDefault(Nothing),
+    "./fantasy/FantasyPlannerPane.jsx": byDefault(Nothing),
+    "./fantasy/FantasyLivePane.jsx": byDefault(LivePane),
+    "./fantasy/FantasyHistoryPane.jsx": byDefault(Nothing),
+    "./fantasy/FantasyLeaguePane.jsx": byDefault(PaneOfLeagues),
+    "./fantasy/FantasyUpgradeDrawer.jsx": byDefault(Nothing),
+  });
+  const view = await page.mount(Dashboard);
+  return {
+    page,
+    view,
+    saved,
+    choose: (name) => view.fire((element) => element.props.className === "fantasy-club-pill" && says(name)(element)),
+    live: () => view.find((element) => element.type === LivePane).props,
+    leagues: () => view.find((element) => element.type === PaneOfLeagues),
+  };
+}
+const [FPL, OTHER] = [leagues.FANTASY_BY_ID.fpl, Object.values(leagues.FANTASY_BY_ID).find((p) => p.engine === "pulselive" && p.id !== "fpl")];
+const SQUADS = { fpl: team("fpl", "7", { leagues: [A] }), [OTHER.id]: team(OTHER.id, "8", { leagues: [B] }) };
+const FOOTBALL = { season: "2026/2027", manifest: {}, data: {}, href: String };
+const RESEARCH = { data: { lists: [] } }, NO_READ = {};
+
+test("the first mini-league of a game opens by itself after a change of game", async (t) => {
+  const tables = lateReads();
+  const board = await dashboard(t, { tab: "league", client: {}, tables });
+  // The pane as the dashboard places it: React keeps it, or starts a new one, from its key.
+  const Quiet = (props) => (board.leagues().type(props), null), render = board.page.place();
+  const put = () => render(React.createElement(Quiet, { ...board.leagues().props, key: board.leagues().key }));
+  await put();
+  await tables.answer(0, RIVALS);
+  await board.choose(OTHER.shortName);
+  await put();
+  assert.deepEqual(tables.asked.map(({ params }) => [params.providerId, params.leagueId]), [["fpl", "11"], [OTHER.id, "22"]]);
+});
