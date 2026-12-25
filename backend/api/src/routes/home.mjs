@@ -33,7 +33,7 @@
  */
 import { createHash } from "node:crypto";
 import { REPRESENTATION } from "../data-versions.mjs";
-import { reject, validateParams } from "../http.mjs";
+import { matchesEtag, reject, validateParams } from "../http.mjs";
 import { EUROPE_FOCUS, EUROPE_FOCUS_IDS } from "../../../../dashboard/shared/competition-scope.js";
 import { sprintOf } from "../../../../dashboard/shared/sprint-seasons.js";
 import { assembleMatch, matchRecordColumns } from "../match-record.mjs";
@@ -1167,18 +1167,23 @@ export function createHomeReadRoute(read, clock = Date.now, { graceMs = HOME_SNA
     // (publication.mjs, currentGeneration).
     if (pinned) checkReadGeneration(params, generation);
     const periodKey = versioned ? parisDateKey(now) : semVersion;
-    const gateOf = (version, ttl = baseTtl) => versionGate(req, params, version, { ttl, stale: HOME_STALE });
+    const gateOf = (version, ttl = baseTtl, stale = HOME_STALE) => versionGate(req, params, version, { ttl, stale });
+    // An older home may answer a request that holds nothing, or that same home. One that holds another, a newer one most often (the
+    // distribution's copy, read live since), is never sent back in time.
+    const holds = req.headers.get("if-none-match"),
+      mayBeOlder = (version) => !holds || matchesEtag(holds, gateOf(version).etag);
     // The kept home serves while its version is the current one, the rule of every 304 of this route, or within the grace.
     // A page's `v` names the current version: it is never answered by an older one.
     const since = (instant) => now - Date.parse(instant),
       usable = kept && since(kept.read) < HOME_SNAPSHOT_MAX_AGE_MS ? kept : null;
-    let ready = usable && (usable.version === semVersion || (!params.has("v") && since(usable.at) < graceMs)) ? usable : null;
+    let ready = usable && (usable.version === semVersion || (!params.has("v") && since(usable.at) < graceMs && mayBeOlder(usable.version))) ? usable : null;
     let gate = versioned ? gateOf(ready ? ready.version : semVersion) : null;
     if (gate?.unchanged) return gate.unchanged;
     const validated = versioned ? null : await readValidator(req, params, filters.scope, read, { periodKey, ttl: baseTtl, stale: HOME_STALE });
     if (validated) return validated;
     let answered = null,
-      source = null;
+      source = null,
+      late = null;
     if (ready) {
       const held = await keptHome(read, filters);
       if (held?.version === ready.version) [answered, source] = [held, "kept"];
@@ -1194,31 +1199,35 @@ export function createHomeReadRoute(read, clock = Date.now, { graceMs = HOME_SNA
         answered = await live(params, filters, now, editions, `${versioned ? gate.version : `${params.get("generation") || ""}:${semVersion}`}|${periodKey}`);
       } catch (error) {
         // The live read failed (its time limit, the base refusing): the last home kept, found current less than 30 minutes ago,
-        // what the distribution itself allows on an error (HOME_STALE), under its own version; else the error.
-        const late = versioned && !params.has("v") && usable && !(error.status < 500) && since(usable.at) < HOME_STALE.error * 1000;
-        answered = late ? await keptHome(read, filters) : null;
-        if (!answered) throw error;
+        // what the distribution itself allows on an error (HOME_STALE), under its own version; else the error, on which the
+        // distribution serves the copy it holds.
+        const left = usable ? Math.floor(HOME_STALE.error - since(usable.at) / 1000) : 0;
+        answered = versioned && !params.has("v") && left > 0 && !(error.status < 500) ? await keptHome(read, filters) : null;
+        if (!answered || !mayBeOlder(answered.version)) throw error;
         // Said as the handler says every failed read, for the logs and their alarms: the visitor alone does not see it.
         console.error("read failed", error.code || error.name, path, "(the last home kept is served)");
         source = "late";
-        gate = gateOf(answered.version, LATE_TTL);
+        // The copies of it end with the thirty minutes: fresh, served while asked again, or on the next error.
+        const ttl = Math.min(LATE_TTL, left);
+        late = { ttl, stale: { revalidate: Math.min(LATE_TTL, left - ttl), error: left - ttl } };
+        gate = gateOf(answered.version, late.ttl, late.stale);
         if (gate.unchanged) return marked(gate.unchanged, source);
       }
     }
     const { snapshot, data: shared } = answered;
     checkReadGeneration(params, snapshot?.generation);
     // The home of now says so, kept or live; an older one keeps the instant it was read at, which its week goes with.
-    const older = source === "late" || (ready && ready.version !== semVersion);
+    const older = late || (ready && ready.version !== semVersion);
     const data = shared?.period && shared.period.asOf !== now && !older ? { ...shared, period: { ...shared.period, asOf: now } } : shared;
     const deltaSec = snapshot?.next_change ? Math.floor((Date.parse(snapshot.next_change) - now) / 1000) : 300;
-    const ttl = source === "late" ? LATE_TTL : filters.archive ? 3600 : Math.max(120, Math.min(300, Number.isFinite(deltaSec) ? deltaSec : 300));
+    const ttl = late ? late.ttl : filters.archive ? 3600 : Math.max(120, Math.min(300, Number.isFinite(deltaSec) ? deltaSec : 300));
     // A slightly old home rather than an error: served stale while computed again.
     return marked(
       readResponse(req, params, snapshot, data, {
         periodKey,
         maxBytes: HOME_MAX_BYTES,
         ttl,
-        stale: HOME_STALE,
+        stale: late?.stale ?? HOME_STALE,
         ...(gate && { version: gate.version, etag: gate.etag }),
       }),
       source,

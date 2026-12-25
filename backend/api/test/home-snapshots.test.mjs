@@ -223,12 +223,13 @@ test("HR-C5 a live read that fails: the last home kept, found current less than 
   now += 29 * MINUTE;
   const [late, said] = await muted(() => ask(path));
   assert.deepEqual([late.status, late.etag, late.source, late.line.kept, late.line.status], [200, before.etag, "late", "late", 200]);
-  assert.match(late.cache, /s-maxage=30\b/, "asked again soon");
+  // Found current 29 minutes ago: no copy of it is served past the thirtieth minute, whatever fails next (C5).
+  assert.equal(late.cache, "public, max-age=0, s-maxage=30, stale-while-revalidate=30, stale-if-error=30");
   // The page and its « now » are those of the kept home.
   assert.deepEqual(JSON.parse(late.text).data, JSON.parse(before.text).data);
   assert.deepEqual(said, ["read failed 57014 /api/read/home (the last home kept is served)"]);
   const [unchanged] = await muted(() => ask(path, { "if-none-match": before.etag }));
-  assert.deepEqual([unchanged.status, unchanged.source], [304, "late"]);
+  assert.deepEqual([unchanged.status, unchanged.source, unchanged.cache], [304, "late", late.cache]);
   // Never for the version a page names, a publication, or a home that is not kept.
   const { version, generation } = JSON.parse(current.text).meta;
   for (const other of [`${path}&v=${version}`, `${path}&generation=${generation}`, "/api/read/home?season=2025/2026&leagues=l_3FJFUl"]) {
@@ -236,9 +237,48 @@ test("HR-C5 a live read that fails: the last home kept, found current less than 
     const [refused] = await muted(() => ask(other));
     assert.ok([409, 503].includes(refused.status), `${other}: ${refused.status}`);
   }
-  now += 2 * MINUTE;
+  now += 40_000;
+  assert.equal((await muted(() => ask(path)))[0].cache, "public, max-age=0, s-maxage=20, stale-while-revalidate=0, stale-if-error=0", "twenty seconds left");
+  now += 80_000;
   const [{ status, line }] = await muted(() => ask(path));
   assert.deepEqual([status, line.status, line.kept], [503, 503, undefined], "past half an hour, the error");
+});
+
+test("HR-C10 a live read that fails never takes the place of a newer home the distribution holds", { skip }, async () => {
+  await clear();
+  let now = context.now,
+    down = false;
+  const ask = counted({ now: () => now, fails: () => down }),
+    [filters] = await scopesNow(),
+    path = pathOf(filters);
+  // 14:00, the home kept; 14:20, a goal: the distribution holds the home read live.
+  keep(await ops(ask, 0));
+  const kept = await ask(path);
+  await publish(filters.scope.season);
+  now += 20 * MINUTE;
+  const goal = await ask(path);
+  assert.ok(goal.live && goal.etag !== kept.etag);
+  // 14:26, another change, and its read fails: the error, which makes the distribution serve the copy it holds (stale-if-error).
+  await publish(filters.scope.season);
+  now += 6 * MINUTE;
+  down = true;
+  for (const method of ["GET", "HEAD"]) {
+    const [refused, said] = await muted(() => ask(path, { "if-none-match": goal.etag }, method));
+    assert.deepEqual([refused.status, refused.source, refused.etag], method === "GET" ? [503, null, null] : [200, null, refused.etag], method);
+    if (method === "GET") {
+      assert.match(refused.cache, /no-store/);
+      assert.equal(said.length, 1);
+    }
+  }
+  // Nobody holds anything, or the kept home is what is held: it is served.
+  assert.equal((await muted(() => ask(path)))[0].source, "late");
+  assert.equal((await muted(() => ask(path, { "if-none-match": `"autre", ${kept.etag}` })))[0].status, 304);
+  // Within the owner's grace too (C7).
+  down = false;
+  const route = createHomeReadRoute(context.reader.read, () => now, { graceMs: 30 * MINUTE }), url = new URL("https://api.test" + path);
+  const graced = (tag) => route(new Request(url, tag && { headers: { "if-none-match": tag } }), url.pathname, url.searchParams);
+  const settled = await ask(path);
+  assert.deepEqual([(await graced()).headers.get("etag"), (await graced(settled.etag)).status, (await graced(goal.etag)).headers.get("etag")], [kept.etag, 304, settled.etag]);
 });
 
 test("HR-C6 the kept home unreadable: the live one, and never an error of its own", { skip }, async () => {
