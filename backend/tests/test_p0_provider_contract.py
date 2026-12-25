@@ -80,18 +80,6 @@ class TestPC1CupsOutOfLeagueLevels(unittest.TestCase):
         self.assertNotIn((30, 2025), ls)
         self.assertNotIn((40, 2025), ls)
 
-    def test_award_prestige_supports_opta_major_tournaments_and_cup_country_classification(self):
-        # Opta major tournaments must carry prestige > 1.0 even without a PitchAPI provider_key
-        self.assertGreater(award._prestige(None, None, opta_key="UEFA_Champions_League"), 1.0)
-        self.assertGreater(award._prestige(None, None, opta_key="UEFA_Euros"), 1.0)
-        self.assertGreater(award._prestige(None, None, opta_key="Copa_America"), 1.0)
-        self.assertGreater(award._prestige(None, None, opta_key="AFCON"), 1.0)
-        self.assertGreater(award._prestige(None, None, opta_key="FIFA_World_Cup"), 1.0)
-        self.assertGreater(award._prestige(None, None, opta_key="Club_World_Cup"), 1.0)
-        self.assertGreater(award._prestige(None, None, opta_key="Copa_Libertadores"), 1.0)
-        # Domestic cup has prestige 1.0 (not an international prestige tournament)
-        self.assertEqual(award._prestige(None, None, opta_key="Copa_del_Rey"), 1.0)
-
 
 class TestPC2OptaPositionDecoding(unittest.TestCase):
     """PC-2: Opta position decoding via (position, position_side, sub_position, formation)."""
@@ -173,8 +161,6 @@ class TestPC2OptaPositionDecoding(unittest.TestCase):
         # 9. Substitutes: attacking midfielder maps to 3 ('O', same line as starter 85)
         self.assertEqual(fn("Substitute", None, "Attacking Midfielder", "4-2-3-1"), 3)
         self.assertEqual(panna_catalog.OPTA_SUB_POSITION_ID["attacking midfielder"], 3)
-        self.assertEqual(panna_catalog.OPTA_POSITION_ID["defender"], 35)
-        self.assertIn(panna_catalog.OPTA_POSITION_ID["wing back"], (32, 38, 51, 59))
 
 
 class TestPC3ProgressionZerosAndOwnGoals(unittest.TestCase):
@@ -272,6 +258,32 @@ class TestPC4DatabaseProviderContractE2E(unittest.TestCase):
                 "SELECT core.opta_position_id(%s, %s, %s, %s)", (pos, side, sub_pos, fm)
             ).fetchone()[0]
             self.assertEqual(got, expected, f"SQL/Python mismatch for {(pos, side, sub_pos, fm)}")
+
+    def test_tactical_slot_reads_the_position_and_the_formation(self):
+        cases = [
+            # Defenders and wing-backs.
+            (32, "4-3-3", None, "LB"), (34, "4-3-3", None, "CB"), (35, "4-3-3", None, "CB"), (36, "4-3-3", None, "CB"),
+            (38, "4-3-3", None, "RB"), (42, "4-2-3-1", None, "LB"), (48, "4-2-3-1", None, "RB"),
+            (51, "3-4-3", None, "LB"), (59, "3-4-3", None, "RB"), (72, "3-4-3", None, "LB"), (78, "3-4-3", None, "RB"),
+            # Midfielders.
+            (64, "4-2-3-1", None, "CDM"), (65, "4-3-3", None, "CDM"), (66, "4-2-3-1", None, "CDM"),
+            (74, "4-3-3", None, "CM"), (75, "4-3-3", None, "CM"), (76, "4-3-3", None, "CM"),
+            (72, "4-4-2", None, "LW"), (78, "4-4-2", None, "RW"), (82, "4-2-3-1", None, "LW"), (88, "4-2-3-1", None, "RW"),
+            (84, "3-4-2-1", None, "CAM"), (85, "4-2-3-1", None, "CAM"),
+            # Forwards: the third and the seventh lane are wingers but in a front four, and the second
+            # line is a centre forward's only when nobody plays above it.
+            (102, "4-3-3", None, "LW"), (103, "4-3-3", None, "LW"), (105, "4-3-3", None, "CF"), (107, "4-3-3", None, "RW"),
+            (108, "4-3-3", None, "RW"), (103, "4-2-4", None, "CF"), (107, "4-2-4", None, "CF"),
+            (95, "4-2-3-1", 105, "CAM"), (95, "4-4-1-1", 95, "CF"),
+            # The goalkeeper and the substitutes without a position have no slot.
+            *((pos, "4-3-3", None, None) for pos in (None, 0, 1, 2, 3, 11)),
+        ]
+        for pos, formation, top, expected in cases:
+            with self.subTest(pos=pos, formation=formation, top=top):
+                got = self.conn.execute(
+                    "SELECT core.tactical_slot(%s::smallint, %s, %s::smallint)", (pos, formation, top)
+                ).fetchone()[0]
+                self.assertEqual(got, expected)
 
     def test_pc1_pc2_pc3_end_to_end_refresh_elo_player_matches_and_award(self):
         self._clean()

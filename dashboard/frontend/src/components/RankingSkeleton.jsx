@@ -27,13 +27,11 @@ export default function RankingSkeleton({ kind = "ballon", label }) {
       <div className="ranking-skeleton-heading" aria-hidden="true">
         <span
           className={`skeleton-line skeleton-pill ranking-skeleton-bar${ballon ? "" : " is-wide"}`}
-          data-skeleton-part="bar"
         />
       </div>
       {!ballon && (
         <span
           className="skeleton-line skeleton-pill ranking-skeleton-views"
-          data-skeleton-part="views"
           aria-hidden="true"
         />
       )}
@@ -45,7 +43,6 @@ export default function RankingSkeleton({ kind = "ballon", label }) {
           <div
             key={rank}
             className={`ranking-skeleton-card ranking-skeleton-place-${rank}`}
-            data-skeleton-part="card"
           >
             <span className="skeleton-line ranking-skeleton-avatar" />
             <div className="ranking-skeleton-lines">
@@ -61,17 +58,9 @@ export default function RankingSkeleton({ kind = "ballon", label }) {
           </div>
         ))}
       </div>
-      <div
-        className="ranking-skeleton-board"
-        data-skeleton-part="card"
-        aria-hidden="true"
-      >
+      <div className="ranking-skeleton-board" aria-hidden="true">
         {Array.from({ length: 12 }, (_, i) => (
-          <div
-            key={i}
-            className="ranking-skeleton-row"
-            data-skeleton-part="row"
-          >
+          <div key={i} className="ranking-skeleton-row">
             {line("20px")}
             <span className="skeleton-line ranking-skeleton-dot" />
             {line(NAME_WIDTHS[i % NAME_WIDTHS.length])}

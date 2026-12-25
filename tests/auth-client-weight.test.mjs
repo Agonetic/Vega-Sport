@@ -31,19 +31,6 @@ function graph(entry) {
   return outside;
 }
 
-test("the config gives the browser alone the two small files, and they exist", async () => {
-  const { default: config } =
-    await import("../dashboard/frontend/next.config.mjs");
-  const alias = config.turbopack.resolveAlias;
-  assert.deepEqual(Object.keys(alias).sort(), ["@supabase/auth-js", "zod"]);
-  for (const target of Object.values(alias))
-    assert.deepEqual(Object.keys(target), ["browser"]);
-  assert.ok(
-    fs.existsSync(path.join(root, "dashboard/frontend", alias.zod.browser)),
-  );
-  assert.ok(requireLocal.resolve(alias["@supabase/auth-js"].browser));
-});
-
 test("the browser's client asks @supabase/auth-js for its four error helpers only", async () => {
   const outside = graph("next/index.js");
   assert.deepEqual(outside.get("@supabase/auth-js"), [

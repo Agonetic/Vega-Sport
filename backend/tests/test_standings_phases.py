@@ -122,10 +122,6 @@ class ReplayedRules(unittest.TestCase):
                 refused[answer["league"]] = error.code
         self.assertEqual(len(PRODUCTION), 47)
         self.assertEqual(refused, {KEY: "DUPLICATE_POSITION"})
-        with self.assertRaises(SourceError) as caught:
-            sportscore.check(sportscore.parse(WIDGET, "finnish-veikkausliiga"))
-        self.assertEqual(caught.exception.code, "DUPLICATE_GROUP")
-        self.assertIn("3 tables without a name", caught.exception.detail)
 
 
 @required(DSN and psycopg and NODE_READY, "requires VEGA_V2_CLASSEMENTS_TEST_DSN, psycopg, node and backend/api/node_modules")

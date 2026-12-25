@@ -6,12 +6,13 @@ import { readFileSync } from "node:fs";
 import { currentPlayerSeason } from "../dashboard/frontend/src/services/actor-reads.js";
 import { compactGeneration } from "../dashboard/frontend/src/services/compact-reads.js";
 import { clubGround } from "../dashboard/frontend/src/services/club-season.js";
-import { reportImages, reportThread } from "../dashboard/frontend/src/services/reports.js";
+import { reportImages } from "../dashboard/frontend/src/services/reports.js";
 import { unsetTime } from "../dashboard/frontend/src/services/match-nav.js";
 import { eventLens, minuteMark, minutesPlayed } from "../dashboard/frontend/src/services/match-lens.js";
 import { threatBins } from "../dashboard/frontend/src/services/threat-map.js";
 import { zonedDay } from "../dashboard/frontend/src/services/fixtures.js";
 import { cardKickoff } from "../dashboard/frontend/src/i18n/cards-server.js";
+import { localizeReportThread, translateDetail } from "../dashboard/frontend/src/i18n/details-client.js";
 
 const source = (file) => readFileSync(new URL(`../dashboard/frontend/src/${file}`, import.meta.url), "utf8");
 
@@ -38,10 +39,11 @@ test("a club's ground is its league's, not that of a final where it was named «
 test("a report holds the images it can fill, and its text says how many", () => {
   const teams = { home: { name: "PSG", score: null }, away: { name: "Nice", score: null } };
   const coming = { kind: "match", match: teams, before: { home: 75, draw: 16, away: 9 } };
+  const french = (key, vars) => translateDetail({}, key, vars);
   assert.deepEqual(reportImages(coming), [1, 5]);
-  assert.match(reportThread(coming), /^PSG – Nice en 2 images\.\n/);
+  assert.match(localizeReportThread(coming, french), /^PSG – Nice en 2 images\.\n/);
   assert.deepEqual(reportImages({ ...coming, before: null }), [1]);
-  assert.match(reportThread({ ...coming, before: null }), /^PSG – Nice en une image\.\n/);
+  assert.match(localizeReportThread({ ...coming, before: null }, french), /^PSG – Nice en une image\.\n/);
   const played = { kind: "match", match: { home: { name: "PSG", score: 0 }, away: { name: "Nice", score: 0 } } };
   assert.equal(reportImages(played).length, 6);
   assert.deepEqual(reportImages({ kind: "player", power: { blocks: [] } }), [1, 2, 4, 5, 6]);

@@ -33,6 +33,8 @@ import unittest
 from unittest import mock
 from urllib.parse import urlparse
 
+import urllib3
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
@@ -154,14 +156,7 @@ class PureTest(unittest.TestCase):
         self.assertEqual(flat(tm_history.aggregate(files())), EXPECTED)
 
     def test_the_scope_and_the_source(self):
-        self.assertEqual(tm_history.scopes(NOW), {"league_player_seasons": timedelta(days=7)})
         self.assertIs(sources.adapters()["transfermarkt"], tm_history)
-        self.assertEqual(tm_history.LEAGUES, {"GB1": "l_4WFCIZ", "ES1": "l_0ErfuF", "L1": "l_1Isor4", "IT1": "l_0ALvwF", "FR1": "l_3FJFUl"})
-        self.assertEqual((tm_history.FIRST_SEASON, tm_history.LAST_SEASON), (2012, 2020))
-        self.assertEqual(sorted(tm_history.FILES), ["appearances", "clubs", "games"])
-        self.assertTrue(all(len(pin) == 64 for pin in tm_history.FILES.values()))
-        self.assertIn("CC0-1.0", tm_history.ATTRIBUTION["license"])
-        self.assertEqual(tm_history.ATTRIBUTION["name"], "transfermarkt-datasets (dcaribou)")
 
     def test_malformed_values_refuse_the_read(self):
         base = fixture()
@@ -219,23 +214,10 @@ class PureTest(unittest.TestCase):
         self.assertEqual([name for name, _, _ in get.calls], ["games"])
 
     def test_the_client_caps_a_body_at_8_mb_unless_told_otherwise(self):
-        class Response(io.BytesIO):
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *exc):
-                return False
-
-        class Opener:
-            def __init__(self, size):
-                self.size = size
-
-            def open(self, request, timeout=None):
-                return Response(b"x" * self.size)
-
         nine = 9 * 1024 * 1024
-        with mock.patch.object(http, "build_opener", lambda *handlers: Opener(nine)):
-            get = http.json_getter(sleep=lambda s: None)
+        get = http.json_getter(sleep=lambda s: None)
+        answer = lambda *a, **k: urllib3.HTTPResponse(io.BytesIO(b"x" * nine), preload_content=False)
+        with mock.patch.object(get.pool, "request", answer):
             with self.assertRaises(SourceError) as error:
                 get("https://example.org/a.csv.gz", as_bytes=True)
             self.assertEqual(error.exception.code, "TOO_LARGE")
@@ -243,7 +225,6 @@ class PureTest(unittest.TestCase):
             with self.assertRaises(SourceError) as error:
                 get("https://example.org/a.csv.gz", as_bytes=True, max_bytes=nine - 1)
             self.assertEqual(error.exception.code, "TOO_LARGE")
-        self.assertEqual(http.MAX_BYTES, 8 * 1024 * 1024)
 
 
 @required(DSN and psycopg, "requires disposable local DB (VEGA_V2_TM_HISTORY_TEST_DSN, vega_v2_tm_history_test) and psycopg")

@@ -60,14 +60,14 @@ class ScheduleModuleTest(unittest.TestCase):
         # 03:00 Paris winter == 02:00 UTC -> europe_africa + global
         t_night = datetime(2026, 12, 8, 3, 0, tzinfo=paris_winter)
         self.assertTrue(schedule.in_global_night_window(t_night))
-        self.assertTrue(schedule.is_country_in_night_window("FRA", t_night))
-        self.assertFalse(schedule.is_country_in_night_window("BRA", t_night))
+        self.assertIn(schedule.region_of("FRA"), schedule.active_regions(t_night))
+        self.assertNotIn(schedule.region_of("BRA"), schedule.active_regions(t_night))
 
         # 12:30 Paris winter == 11:30 UTC -> quiet
         t_noon = datetime(2026, 12, 8, 12, 30, tzinfo=paris_winter)
         self.assertFalse(schedule.in_global_night_window(t_noon))
-        self.assertFalse(schedule.is_country_in_night_window("FRA", t_noon))
-        self.assertFalse(schedule.is_country_in_night_window("BRA", t_noon))
+        self.assertNotIn(schedule.region_of("FRA"), schedule.active_regions(t_noon))
+        self.assertNotIn(schedule.region_of("BRA"), schedule.active_regions(t_noon))
 
         cases = {
             "FRA": "europe_africa", "ENG": "europe_africa", "ESP": "europe_africa",

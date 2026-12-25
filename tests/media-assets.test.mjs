@@ -144,19 +144,9 @@ async function imageComponent(
   );
   function createNode(key) {
     const attrs = new Map();
-    const listeners = new Map();
     return {
       key,
       props: null,
-      addEventListener(type, handler) {
-        listeners.set(type, handler);
-      },
-      removeEventListener(type, handler) {
-        if (listeners.get(type) === handler) listeners.delete(type);
-      },
-      dispatchEvent(event) {
-        listeners.get(event.type)?.(event);
-      },
       get src() {
         return attrs.get("src");
       },
@@ -219,7 +209,7 @@ async function imageComponent(
         } else {
           node ||= createNode(mediaKey);
           node.props = tree.props;
-          tree.props.ref.current = node;
+          if (tree.props.ref) tree.props.ref.current = node;
           if (component === "DirectMediaImage") node.src = tree.props.src;
         }
         // React changes the DOM/ref before passive cleanup. A source-change
@@ -553,23 +543,20 @@ test("Media preserves its single alternate source and then shows initials", asyn
   );
 });
 
-test("Media keeps initials after deferral and resets for a new source", async () => {
+test("Media keeps initials after its image failed and resets for a new source", async () => {
   await imageComponent(
-    async ({ render, commit, node }) => {
+    async ({ render, commit }) => {
       const props = {
         name: "Paris Club",
         url: "https://cdn.pitchapi.dev/first.webp",
       };
       const oldImage = render(props).props.children[1];
       commit();
-      node().dispatchEvent({ type: "vega:defer-image" });
-      let fallback = render(props).props.children[0];
-      commit();
-      assert.match(fallback.props.className, /image-fallback/);
       oldImage.props.onLoad();
       oldImage.props.onError();
-      fallback = render(props).props.children[0];
+      const fallback = render(props).props.children[0];
       commit();
+      assert.match(fallback.props.className, /image-fallback/);
       assert.deepEqual(fallback.props.children, ["PC"]);
       const replacement = render({
         ...props,

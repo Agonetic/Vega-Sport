@@ -319,6 +319,35 @@ class GH417LiveSuspendedShootoutTests(unittest.TestCase):
         ing.step()
         self.assertEqual((store.get_state("m_gh417a")["home_penalty_score"], store.get_state("m_gh417a")["away_penalty_score"]), (0, 1))
 
+    def test_a_kick_corrected_from_scored_to_missed_leaves_the_shootout(self):
+        def frame(minute, second_kick):
+            return Snapshot(
+                status="in_play", period="penalties", minute=120, home_score=1, away_score=1, is_live=True,
+                events=(
+                    Event("e0", "goal", 30, "home", period="first_half", player_name="Ana Costa"),
+                    Event("e1", "goal", 70, "away", period="second_half", player_name="Eva Lund"),
+                    Event("pk1", "penalty_goal", 120, "home", period="penalties", player_name="Ana Costa"),
+                    Event("pk2", second_kick, 120, "away", period="penalties", player_name="Mia Berg"),
+                ),
+                fetched_at=_dt(minute),
+            )
+
+        polls = [frame(120, "penalty_goal"), frame(121, "missed_penalty"), frame(122, "missed_penalty")]
+        clock = _FakeClock(_dt(120))
+        ing, store, _pub = self._make_ingestor(_ScriptedAdapter(polls), clock)
+        totals = []
+        for minute in (120, 121, 122):
+            clock.current = _dt(minute)
+            ing.step()
+            state = store.get_state("m_gh417a")
+            totals.append((state["home_penalty_score"], state["away_penalty_score"]))
+        # As a card: gone once two frames in a row are without it.
+        self.assertEqual(totals, [(1, 1), (1, 1), (1, 0)])
+        active = [(e["event_type"], e["player_name"]) for e in store.events("m_gh417a") if not e.get("removed")]
+        self.assertEqual(sorted(active), [
+            ("goal", "Ana Costa"), ("goal", "Eva Lund"), ("missed_penalty", "Mia Berg"), ("penalty_goal", "Ana Costa"),
+        ])
+
     # --- PL-81: L1 status_reason + L4 core-settled score family ---
     def test_pl81_status_reason_and_settled_score_family(self):
         fx = self._fixture()
@@ -525,7 +554,7 @@ class GH417LiveSuspendedShootoutTests(unittest.TestCase):
     def test_pl81_handoff_transfers_awarded_official_score(self):
         class _FakeCur:
             def fetchone(self):
-                return ("awarded", 3, 0, "none", "none", 1, 5, None, None)
+                return ("awarded", 3, 0, "none", "none", 1, 5, None, None, [])
 
         class _FakeConn:
             def execute(self, *_args, **_kwargs):

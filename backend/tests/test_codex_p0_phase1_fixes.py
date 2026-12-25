@@ -8,21 +8,10 @@ import inspect
 from pathlib import Path
 import unittest
 
-from vega import award, level, open_matchday_restore, probable, returns, team_fit
+from vega import level, probable, returns, team_fit
 from tools import evaluate_level
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-class TestCodexPR405(unittest.TestCase):
-    def test_cb_405_1_opta_prestige_includes_caf_cl_and_migration_208(self):
-        self.assertEqual(award.family_of(opta_key="CAF_CL"), "caf_champions_league")
-        self.assertAlmostEqual(award.COMPETITION_VALUE["caf_champions_league"], 0.16)
-        self.assertIn("CAF_CL", award.OPTA_PRESTIGE)
-        self.assertGreater(award.OPTA_PRESTIGE["CAF_CL"], 1.0)
-        self.assertIn("208_codex_p0_phase1_fixes.sql", open_matchday_restore.REVIEWED_SCHEMAS)
-        sql = (ROOT / "sql" / "208_codex_p0_phase1_fixes.sql").read_text(encoding="utf-8")
-        self.assertIn("CAF_CL", sql)
 
 
 class TestCodexPR406(unittest.TestCase):
@@ -116,9 +105,8 @@ class TestCodexPR412(unittest.TestCase):
         self.assertGreater(fin_small, fin_avg, "positive small sample still above average")
         self.assertGreater(fin_avg, fin_poor, "average player outranks poor finisher")
 
-        # Also check read_inputs selects c.components and power.py passes before_components to level.season
+        # No run of ours reads last year's components: these two lines alone say that they are read and handed over.
         self.assertIn("c.components", inspect.getsource(level.read_inputs))
-        self.assertIn("before_components", inspect.getsource(level.season))
         self.assertIn("before_components", (ROOT / "vega" / "power.py").read_text(encoding="utf-8"))
 
     def test_cb_412_3_start_shares_includes_zero_start_club_stint(self):

@@ -37,25 +37,13 @@ class OwnGoalsTest(OptaFilesCase):
     def as_filed(self, *rows):
         return [(minute, team, player, False) for _m, _k, minute, _s, team, player, _on in rows]
 
-    def game_states(self):
-        """{side: (matches, scored first, minutes leading, level, trailing)}, by the calculator."""
-        from vega.calculator import refresh_game_states
-
-        self.db.execute("UPDATE core.match_coverage SET events = 'ok', shots = 'ok'")
-        refresh_game_states(self.db, self.ed, 2026)
-        sides = {v: k for k, v in self.team.items()}
-        return {sides[t]: tuple(rest) for t, *rest in self.db.execute(
-            """SELECT team_id, matches, scored_first, minutes_leading, minutes_level, minutes_trailing
-               FROM agg.team_game_states WHERE competition_season_id = %s""", (self.ed,))}
-
-    def test_a_proven_own_goal_gives_the_match_its_game_states(self):
+    def test_a_proven_own_goal_goes_to_the_other_side(self):
         """PN-140, PN-141, in one nightly sync."""
         mid = self.match("om", score=(2, 1))
         self.sync(events=self.EVENTS)
-        self.assertEqual((self.goals(mid), self.game_states()), (self.as_filed(*self.EVENTS[:3]), {}))
+        self.assertEqual((self.goals(mid), self.settled()), (self.as_filed(*self.EVENTS[:3]), 0))
         self.sync(events=self.EVENTS, shots=self.SHOTS)
-        self.assertEqual(self.goals(mid), self.CREDITED)
-        self.assertEqual(self.game_states(), {H: (1, 1, 73, 20, 0), A: (1, 0, 0, 20, 73)})
+        self.assertEqual((self.goals(mid), self.settled()), (self.CREDITED, 1))
         # The own goal and the absence of penalties are now established too (132_match_scoring.sql).
         self.assertEqual(self.db.execute("SELECT own_goals_for_home, own_goals_for_away FROM agg.match_scoring WHERE match_id = %s", (mid,)).fetchone(), (1, 0))
         # A card of the same player keeps his team.
@@ -70,12 +58,11 @@ class OwnGoalsTest(OptaFilesCase):
         self.assertEqual({t for t, in self.db.execute("SELECT team_id FROM ops.dirty_scopes WHERE scope_kind = 'team_season'")}, set(self.team.values()))
 
     def test_two_opposite_own_goals_hide_each_other(self):
-        """PN-141: 1-1 either way, and the home side led, not trailed."""
+        """PN-141: 1-1 either way, and the home side scored first."""
         mid = self.match("om", score=(1, 1))
         self.sync(events=[goal("om", 10, A, "a1"), goal("om", 80, H, "h1")],
                   shots=[shot("om", 1, 10, A, "a1", True), shot("om", 2, 80, H, "h1", True)])
         self.assertEqual(self.goals(mid), [(10, H, "a1", True), (80, A, "h1", True)])
-        self.assertEqual({side: row[1] for side, row in self.game_states().items()}, {H: 1, A: 0})
 
     def test_a_shot_one_minute_away_names_a_goal_when_it_can_only_be_that_one(self):
         """PN-141."""
@@ -104,7 +91,7 @@ class OwnGoalsTest(OptaFilesCase):
         self.assertEqual((self.goals(mid), self.goals(both)), (credited, self.as_filed(*twice)))
         self.assertGreater(self.db.execute(revision, (mid,)).fetchone()[0], before)
         self.assertEqual({t for t, in self.db.execute("SELECT team_id FROM ops.dirty_scopes WHERE scope_kind = 'team_season'")}, set(self.team.values()))
-        self.assertEqual(self.game_states()[A][:2], (1, 0))
+        self.assertEqual(self.settled(), 1)
         # The next nights: the events alone, then all of it, the figures finding nothing left to do.
         self.sync(events=[*rows, *twice])
         self.assertEqual(self.goals(mid), credited)
@@ -120,7 +107,7 @@ class OwnGoalsTest(OptaFilesCase):
         self.assertEqual(self.goals(one), [(30, A, "a1", False), (50, A, "h1", True)])
         self.assertEqual(self.goals(two), [(10, A, "h1", True), (20, A, "h2", True), (70, A, "a1", False)])
         self.assertEqual(self.goals(late), [(21, A, "a1", False), (80, A, "h1", True)])
-        self.assertEqual(self.game_states()[A][:2], (3, 3))
+        self.assertEqual(self.settled(), 3)
 
     def test_a_score_with_several_readings_proves_nothing(self):
         """PN-142: 2-1 with one home goal and two away goals. The break would choose 30, and is wrong too often to be asked."""
@@ -128,7 +115,7 @@ class OwnGoalsTest(OptaFilesCase):
         for days, (key, ht) in enumerate((("told", {"home_score_ht": 2, "away_score_ht": 0}), ("untold", {})), 10):
             mid = self.match(key, score=(2, 1), days=days, **ht)
             self.sync(events=rows(key))
-            self.assertEqual((self.goals(mid), self.game_states()), (self.as_filed(*rows(key)), {}), key)
+            self.assertEqual((self.goals(mid), self.settled()), (self.as_filed(*rows(key)), 0), key)
 
     def test_what_proves_nothing_changes_nothing(self):
         """PN-141, PN-143."""
@@ -216,9 +203,9 @@ class OwnGoalsTest(OptaFilesCase):
         self.assertEqual(([m for _t, m, _p, _w in self.events(mid)], self.goals(mid)[-1]), (order, (106, H, "a1", True)))
 
     def test_every_other_writer_keeps_the_credit(self):
-        """PN-146: the comparison with the file, the replay of a match's facts, of a retired key, the repair of the halves."""
+        """PN-146: the comparison with the file, the replay of a match's facts, the repair of the halves."""
         from vega.panna.halves import repair_opta_halves
-        from vega.panna.ingest import load_events, repair_opta_events
+        from vega.panna.ingest import repair_opta_events
         from vega.panna.ownership import _replay_opta_match_facts_from_parquets
 
         mid, score = self.match("om", score=(2, 1)), self.match("score", score=(0, 1), days=400)
@@ -233,10 +220,6 @@ class OwnGoalsTest(OptaFilesCase):
         _replay_opta_match_facts_from_parquets(
             self.db, [(2026, mid, "om"), (2026, score, "score")], replay_actions=False, replay_events=True, replay_shots=True, allow_remote=False,
             opta_events_path=events, opta_shot_events_path=shots)
-        self.assertEqual((self.goals(mid), self.goals(score)), credited)
-        self.db.execute("DELETE FROM core.match_events")
-        self.db.execute("UPDATE core.provider_ids SET is_current = false WHERE entity_type = 'match'")
-        load_events(self.db, events, allow_retired_replay=True)
         self.assertEqual((self.goals(mid), self.goals(score)), credited)
 
     def test_the_separation_of_two_players_writes_each_goal_once(self):
@@ -319,7 +302,7 @@ class OwnGoalsTest(OptaFilesCase):
         self.assertEqual({t for t, in self.db.execute("SELECT team_id FROM ops.dirty_scopes WHERE scope_kind = 'team_season'")}, set(self.team.values()))
         again = repair_opta_own_goals(self.db)
         self.assertEqual((again["matches"], again["own_goals"], self.state(*everything)), (0, 0, after))
-        self.assertEqual(self.game_states()[H][0], 4)  # om, score, figures and clean
+        self.assertEqual(self.settled(), 4)  # om, score, figures and clean
 
     def test_the_repair_command_and_its_lock(self):
         """PN-147: the documented command, and nothing while a sync runs."""

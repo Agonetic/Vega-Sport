@@ -83,7 +83,7 @@ test("LG-01b: mergeCupCatalog returns a logo for every OPEN_CUP_CATALOG entry, v
     ],
   };
   const nativeWithRetiredWc = [{ id: WORLD_CUP_ID, name: "World Cup", country: "INT", imageUrl: RETIRED_WC_2026_FAMILY_URL, seasons: ["2026"] }];
-  const merged = mergeCupCatalog(nativeWithRetiredWc, null, [], cupsIndex);
+  const merged = mergeCupCatalog(nativeWithRetiredWc, null, cupsIndex);
   for (const item of [WORLD_CUP_FALLBACK, ...OPEN_CUP_CATALOG]) {
     const found = merged.find((c) => c.id === item.id);
     assert.ok(found, `merged catalog must contain ${item.id}`);

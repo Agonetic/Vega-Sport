@@ -1,7 +1,7 @@
 // The terms of sale by region (24 December 2026): which version applies to a buyer, from the country they live in.
 // One commercial rule everywhere (14 days to withdraw, cancel any time); each version cites the law of its area.
-// The payment page links the buyer's version (saleTermsUrl); the legal pages show the switcher (LegalPage.jsx).
-import { SITE_URL } from "../brand-config.js";
+// The legal pages show the switcher (LegalPage.jsx); the payment page's link is built by the accounts API
+// (TERMS in backend/account/src/mails.mjs).
 
 export const SALE_TERMS_REGIONS = Object.freeze([
   { id: "eu", path: "/conditions-generales-de-vente", language: "fr" },
@@ -48,9 +48,4 @@ export function saleTermsPath(region) {
   return (
     SALE_TERMS_REGIONS.find((r) => r.id === region) || SALE_TERMS_REGIONS[0]
   ).path;
-}
-
-/** The absolute address of the buyer's version, for the payment page (shown outside the site). */
-export function saleTermsUrl(country) {
-  return `${SITE_URL}${saleTermsPath(saleTermsRegion(country))}`;
 }

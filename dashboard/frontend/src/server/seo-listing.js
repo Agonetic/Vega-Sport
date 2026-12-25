@@ -152,7 +152,7 @@ function nationDisplayName(name, lang) {
  *  `complete`: whether an id absent from `list` is proved unknown: not while the cup index could not be read.
  *  A manifest that gives no chunks for the season cannot tell which it holds: every competition it names stays.
  *  Null when the manifest names none (it could not be read). */
-function openCatalogue(manifest, season, cupIndexes = {}) {
+function openCatalogue(manifest, season, cupIndex) {
   const named = Array.isArray(manifest?.competitions)
     ? manifest.competitions.filter((item) => item?.id)
     : [];
@@ -164,24 +164,20 @@ function openCatalogue(manifest, season, cupIndexes = {}) {
     Array.isArray(chunks) && chunks.length
       ? new Set(chunks.map((chunk) => chunk?.leagueId))
       : null;
-  const worker = cupIndexes?.worker;
-  const index = worker?.competitions?.length
-    ? worker
-    : cupIndexes?.supplemental;
-  const cupsRead = Array.isArray(index?.competitions);
+  const cupsRead = Array.isArray(cupIndex?.competitions);
   const list = mergeCupCatalog(
     held ? named.filter((item) => held.has(item.id)) : named,
-    cupsRead ? index : null,
-    worker?.native,
+    cupsRead ? cupIndex : null,
   );
   return { list, named, complete: held ? cupsRead : true };
 }
 
 const bootstrapCatalogue = (bootstrap) =>
-  openCatalogue(bootstrap?.resources?.manifest, bootstrap?.state?.season, {
-    worker: bootstrap?.resources?.["cup-worker-index"],
-    supplemental: bootstrap?.resources?.["supplemental-cup-index"],
-  });
+  openCatalogue(
+    bootstrap?.resources?.manifest,
+    bootstrap?.state?.season,
+    bootstrap?.resources?.["supplemental-cup-index"],
+  );
 
 const bootstrapNations = (bootstrap) => {
   const list =
@@ -196,8 +192,8 @@ const namedCompetition = (catalogue, found) =>
   ) || found;
 
 /** The manifest's competitions a page can open, for the sitemap; every one it names while that cannot be told. */
-export function sitemapCompetitions(manifest, season, cupIndexes = {}) {
-  const catalogue = openCatalogue(manifest, season, cupIndexes);
+export function sitemapCompetitions(manifest, season, cupIndex) {
+  const catalogue = openCatalogue(manifest, season, cupIndex);
   if (!catalogue) return [];
   if (!catalogue.complete) return catalogue.named;
   return catalogue.named.filter((item) =>

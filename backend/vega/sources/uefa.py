@@ -333,7 +333,6 @@ def reconcile_teams(conn, *, calc_conn=None):
     mig188_tables = _existing_mig188_team_tables(conn)
     compact_mig188 = [t for t in mig188_tables if t != "match_actions"]
     merged = 0
-    merged_tids: list[int] = []
     dirty_eds: set[int] = set()
     for team, name, country in conn.execute(
         """SELECT t.id, t.name, t.country_code FROM core.teams t
@@ -427,7 +426,6 @@ def reconcile_teams(conn, *, calc_conn=None):
         _rebind_reep = getattr(_reep_mod, "rebind_reep_links_on_merge", None) if _reep_mod is not None else None
         if _rebind_reep is not None:
             _rebind_reep(conn, "team", int(team), int(target), reason="uefa_team_merged")
-        merged_tids.append(int(team))
         merged += 1
     # R2-P0-2: Queue ONLY modern rebuild-safe editions so calculator never wipes <2021/archive/partial standings!
     if dirty_eds and conn.execute("SELECT to_regclass('ops.dirty_scopes') IS NOT NULL").fetchone()[0]:
@@ -443,10 +441,4 @@ def reconcile_teams(conn, *, calc_conn=None):
                    SET revision = ops.dirty_scopes.revision + 1, queued_at = now()""",
                 (sorted(safe_dirty_eds),),
             )
-    # P0-8: Never commit agg.* deletions on a separate calc_conn while `conn` holds an uncommitted tx!
-    import psycopg as _pg
-    if calc_conn is not None and merged_tids and conn.info.transaction_status == _pg.pq.TransactionStatus.IDLE:
-        from ..panna.reconcile import purge_merged_team_agg
-
-        purge_merged_team_agg(conn, calc_conn, team_ids=merged_tids, dry_run=False, rebuild_historical=False)
     return merged

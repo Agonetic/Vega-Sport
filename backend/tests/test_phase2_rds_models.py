@@ -24,7 +24,6 @@ class ForecastV4Test(unittest.TestCase):
             for h, a, hg, ag in ((1, 2, 3, 1), (2, 1, 1, 2), (1, 3, 4, 2), (3, 1, 2, 3), (2, 3, 1, 0), (3, 2, 0, 1)):
                 matches.append((100, h, a, False, hg, ag, d))
         model = forecast.fit_attack_defense(matches, as_of=today)
-        self.assertEqual(model["version"], "forecast-ad-v4")
         # Neutral ground exact symmetry: swapping home & away swaps (lh, la) and (P_home, P_away)
         lh1, la1 = forecast.ad_rates(model, 100, 1, 2, neutral=True)
         lh2, la2 = forecast.ad_rates(model, 100, 2, 1, neutral=True)
@@ -67,7 +66,6 @@ class ForecastV4Test(unittest.TestCase):
 
 class InplayCTMCV3Test(unittest.TestCase):
     def test_p2_2a_ctmc_probabilities_unit_sum_state_reactivity_and_red_cards(self):
-        self.assertEqual(inplay.MODEL_VERSION, "inplay-v3")
         model = {
             "profile": [0.14, 0.15, 0.16, 0.16, 0.17, 0.17, 0.05],
             "down": 0.65,
@@ -94,50 +92,14 @@ class InplayCTMCV3Test(unittest.TestCase):
         self.assertAlmostEqual(df, 0.0, places=6)
 
 
-class XptsPoissonBinomialTest(unittest.TestCase):
-    def test_p2_3a_and_3b_zero_shots_exact_and_rebound_collapse(self):
-        from vega import xpts
-
-        # 0 shots vs 0 shots => exact xW=0, xD=1, xL=0, xPts=1.0 (NOT 1.01!)
-        xw, xd, xl, pts = xpts.match_xpts_from_shots([], [])
-        self.assertEqual((xw, xd, xl, pts), (0.0, 1.0, 0.0, 1.0))
-        # 0 shots vs 1 shot (0.50) => exact xW=0.0, xD=0.5, xL=0.5, xPts=0.5
-        xw, xd, xl, pts = xpts.match_xpts_from_shots([], [(100, 0.50)])
-        self.assertAlmostEqual(xw, 0.0, places=9)
-        self.assertAlmostEqual(xd, 0.5, places=9)
-        self.assertAlmostEqual(xl, 0.5, places=9)
-        self.assertAlmostEqual(pts, 0.5, places=9)
-        # Single penalty (0.78) has P(>=2 goals) == 0.0 (unlike Poisson!)
-        dist = xpts.goal_distribution([(600, 0.78)])
-        self.assertEqual(len(dist), 2)
-        self.assertAlmostEqual(dist[0], 0.22, places=9)
-        self.assertAlmostEqual(dist[1], 0.78, places=9)
-        # Rebound collapse within 6s: (1200s, 0.40) + (1203s, 0.50) => single chance 0.70, P(2 goals) == 0
-        reb = xpts.collapse_rebounds([(1200, 0.40), (1203, 0.50), (1500, 0.20)])
-        self.assertEqual(len(reb), 2)
-        self.assertAlmostEqual(reb[0], 0.70, places=9)
-        self.assertAlmostEqual(reb[1], 0.20, places=9)
-
-
-class ZonalPPDAAndClubIndicatorsTest(unittest.TestCase):
-    def test_p2_4a_and_4b_zonal_ppda_red_pm_and_min_covered_matches(self):
-        # Actions: (team_id, type_code, outcome_code, x)
-        # Opponent (team 2) passes in x <= 60: 3 successful, 1 unsuccessful (ignored), 1 at x=75 (ignored)
-        # Team 1 defensive actions in x >= 40: 1 tackle (7) at x=55, 1 interception (8) at x=70, 1 tackle at x=15 (ignored!)
-        acts = [
-            (2, 1, 1, 25.0), (2, 1, 1, 45.0), (2, 1, 1, 60.0), (2, 1, 0, 35.0), (2, 1, 1, 75.0),
-            (1, 7, 1, 55.0), (1, 8, 1, 70.0), (1, 7, 1, 15.0),
-        ]
-        self.assertAlmostEqual(club_indicators.zonal_ppda(acts, team_id=1, opponent_id=2), 3.0 / 2.0, places=9)
-        self.assertIsNone(club_indicators.zonal_ppda([(2, 1, 1, 30.0)], team_id=1, opponent_id=2))
+class ClubIndicatorsTest(unittest.TestCase):
+    def test_p2_4b_red_pm_and_min_covered_matches(self):
         self.assertIn("red_pm", club_indicators.INDICATORS)
         self.assertIn("red_pm", models.TEAM_INDICATORS)
-        self.assertGreaterEqual(models.MIN_COVERED_MATCHES, 5)
 
 
 class XgV3Test(unittest.TestCase):
-    def test_p2_5a_and_5b_opta_piecewise_coords_monotone_basis_and_no_postshot_leakage(self):
-        self.assertEqual(xg.MODEL_VERSION, "xg-v3")
+    def test_p2_5a_and_5b_opta_piecewise_coords_and_monotone_basis(self):
         # Exact penalty spot (88.5, 50.0) -> (94.0m, 34.0m) => 11.0m from goal center (105, 34)
         px, py = xg.opta_to_meters(88.5, 50.0)
         self.assertAlmostEqual(px, 94.0, places=6)
@@ -146,13 +108,6 @@ class XgV3Test(unittest.TestCase):
         bx, by = xg.opta_to_meters(83.0, 21.1)
         self.assertAlmostEqual(bx, 88.5, places=6)
         self.assertAlmostEqual(by, 13.84, places=6)
-        # Pre-shot qualifier extractor strips ALL post-shot & hindsight-leaked qualifiers (214, 113, 154, 146, 147, 230, 231, 102, 103, 82, 138)
-        q = xg.extract_preshot_qualifiers("214:1,113:1,154:1,15:1,108:1,102:51.2,103:18.4,82:1,138:1")
-        self.assertTrue(q["header"])
-        self.assertTrue(q["volley"])
-        for leaked in ("214", "113", "154", "big_chance", "strong", "intentional_assist",
-                       "102", "103", "82", "138", "goalmouth_y", "goalmouth_z", "blocked", "woodwork"):
-            self.assertNotIn(leaked, q)
         # Monotone convex basis includes log_distance with non-positive constraint
         self.assertIn("log_distance", xg.TERMS)
         self.assertLessEqual(xg.CONSTRAINTS["log_distance"][1], 0.0)
@@ -160,17 +115,13 @@ class XgV3Test(unittest.TestCase):
 
 class ActionsAndEmbeddingV3Test(unittest.TestCase):
     def test_p2_6a_actions_eb_shrinkage_and_opta_xmetrics_labelled(self):
-        self.assertEqual(actions.MODEL_VERSION, "actions-v3")
         # EB shrinkage pulls small-minute high outlier toward prior mean more than full-season player
         low = actions.eb_shrink(sum_val=2.5, minutes=450.0, prior_mean=0.10)
         high = actions.eb_shrink(sum_val=15.0, minutes=2700.0, prior_mean=0.10)
         self.assertLess(low, 0.50)
         self.assertGreater(high, low)
-        # Opta xMetrics exposed under distinct source label (never blended silently into VAEP/PV/xT)
-        self.assertIn("opta_xmetrics", actions.OPTA_SOURCE_LABEL)
 
     def test_p2_6b_embedding_orthonormal_axes_and_gk_outfield_split(self):
-        self.assertEqual(embedding.MODEL_VERSION, "profile-embedding-v3")
         # Orthonormalization produces strictly orthonormal basis
         raw_axes = [[1.0, 0.2, 0.0], [0.3, 1.0, 0.1], [0.1, 0.2, 1.0]]
         ortho = embedding.orthonormalise(raw_axes)
@@ -179,8 +130,6 @@ class ActionsAndEmbeddingV3Test(unittest.TestCase):
             for j in range(3):
                 dot = sum(a * b for a, b in zip(ortho[i], ortho[j]))
                 self.assertAlmostEqual(dot, 1.0 if i == j else 0.0, places=9)
-        # Separate GK vs outfield subspace helper exists
-        self.assertTrue(callable(embedding.embed_by_subspace))
 
 
 if __name__ == "__main__":

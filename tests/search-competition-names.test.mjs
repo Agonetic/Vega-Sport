@@ -19,7 +19,7 @@ const catalogue = [
   { id: "l_4WFCIZ", name: "Premier League", country: "England", seasons: ["2026/2027"] },
   { id: "l_n", name: "Premier League", country: "", seasons: ["2020/2021"] },
 ];
-const index = buildSearchIndex({ appearances: [], matches: [] }, catalogue);
+const index = buildSearchIndex(catalogue);
 const ids = (query) => searchIndex(index, query).competitions.map((c) => c.id);
 
 test("Europe's cups answer to their French, Spanish, Portuguese and Russian names", () => {

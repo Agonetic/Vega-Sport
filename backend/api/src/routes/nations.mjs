@@ -33,7 +33,6 @@ const ELO_SINCE = "2021-09-01";
 // fixtures: « A1 », « Winner Group A », « 3rd Group A/B/C », « Winner Match 37 »).
 const PLACEHOLDER = /^(?:[A-L][1-4]|(?:Winner|Runner-up|Loser|3rd|Third) (?:Group|Match)\b.*)$/;
 export const placeholderTeam = (name) => PLACEHOLDER.test(String(name || "").trim());
-const SEASON_KEY = "(SELECT season_id FROM api.season_keys WHERE season=$1)";
 
 // The major tournaments: the key of their editions (cup or archive key) or the name of their
 // collected competition, and the name the site gives them.
@@ -277,7 +276,6 @@ async function nationAnswer(read, path, params) {
       return { season, ranked: nations.filter((n) => n.ranking).length, nations };
     }
     const nation = path.match(NATION);
-    if (!nation) return null;
     const season = seasonParam(params);
     // Single-nation api.nation_summary + lateral batch eliminates full 200-nation scan and 7 serial queries (PERF-API-3).
     const [snap] = await read(
@@ -318,7 +316,7 @@ async function nationAnswer(read, path, params) {
       const first = playerRows[0];
       const of = tournamentOf({ competition: first.competition, edition: first.edition, date: first.last_date ? String(first.last_date).slice(0, 10) : null });
       data.players = {
-        competition: of ? `${TOURNAMENTS.find((t) => t === of.tournament).label} ${of.year}` : first.competition,
+        competition: of ? `${of.tournament.label} ${of.year}` : first.competition,
         rows: playerRows.map((r) => {
           const p = { id: r.player_id, name: r.name, imageUrl: r.image_url ?? null, matches: r.matches, minutes: r.minutes, goals: r.goals, assists: r.assists };
           put(p, "xg", r.xg == null ? null : Math.round(Number(r.xg) * 100) / 100);

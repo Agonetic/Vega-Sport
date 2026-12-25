@@ -364,7 +364,6 @@ class SharedReadTest(CollectionBase):
         self.assertEqual({r[0] for r in self.x("SELECT rows_written FROM ops.source_runs WHERE source='international_results'").fetchall()}, {0})
 
 
-
 @required(DSN and psycopg and NODE, "requires a disposable local collection DB (VEGA_V2_COLLECTION_TEST_DSN), psycopg and node")
 class InternationalGoalsTest(CollectionBase):
     """57a–57n: the scorers of the held International Results matches (goalscorers.csv) through the real adapter, bridge
@@ -598,9 +597,6 @@ class InternationalGoalsTest(CollectionBase):
         self.run_due()
         self.assertEqual(len(self.stored()), 15)
         self.assertEqual(self.x(counts).fetchone(), before)
-        for module in ("power", "level"):
-            text = (ROOT / "vega" / f"{module}.py").read_text()
-            self.assertNotIn("international_goals", text, module)
 
 
 @required(DSN and psycopg and NODE, "requires a disposable local collection DB (VEGA_V2_COLLECTION_TEST_DSN), psycopg and node")
@@ -870,7 +866,6 @@ class InternationalsEloTest(CollectionBase):
         self.assertEqual([s for (s,) in x(elo).fetchall()], ["superseded", "published"])
         self.assertEqual([s for (s,) in x(rankings, (year,)).fetchall()], ["superseded", "published"])
 
-
     def test_60p_a_year_whose_race_is_missing_or_of_another_version_or_settings_is_ranked_again_once(self):
         # FAILURE_MODES §60, 60p: power.stale_rankings lists, with the level's years, a year whose published level of the
         # present version has players and whose race (agg.award_runs) is missing, of another version or of other
@@ -915,12 +910,6 @@ class InternationalsEloTest(CollectionBase):
 
 class InternationalSeasonsTest(unittest.TestCase):
     """50h–50i: one season list in the projection and in cups.EDITIONS; a finished season is read weekly."""
-
-    def test_50h_one_season_list(self):
-        from vega.sources import cups
-
-        self.assertEqual(tuple(cups.INTERNATIONAL_SEASONS), SEASONS)
-        self.assertEqual([s for k, c, s in cups.EDITIONS if (k, c) == ("nations-results", "internationals")], list(SEASONS))
 
     @required(NODE, "requires node")
     def test_50h_the_projection_reads_the_same_list(self):

@@ -22,7 +22,6 @@ import {
 import {
   formatLocaleDate,
   formatLocaleNumber,
-  formatLocalePercent,
   formatRegionName,
   loadCoreMessages,
   setActiveLocale,
@@ -62,8 +61,6 @@ const fallbackContext = {
   setLanguage: async () => {},
   formatNumber: (value, options) =>
     formatLocaleNumber(value, DEFAULT_LANGUAGE, options),
-  formatPercent: (value, digits) =>
-    formatLocalePercent(value, DEFAULT_LANGUAGE, digits),
   formatDate: (value, options) =>
     formatLocaleDate(value, DEFAULT_LANGUAGE, options),
   formatRegion: (iso2) => formatRegionName(iso2, DEFAULT_LANGUAGE),
@@ -235,6 +232,11 @@ export function I18nProvider({
           : Promise.resolve(getCachedDetails(normalized)),
       ]);
       if (!mountedRef.current || seq !== switchSeqRef.current) return;
+      // Its texts did not come: the page keeps the language it is written in, and the next choice asks again.
+      if (!messages) {
+        setState((prev) => ({ ...prev, loading: false }));
+        return;
+      }
       setActiveLocale(normalized, messages);
       if (persist) applyLanguage(normalized, { emit: false });
       else if (typeof document !== "undefined")
@@ -358,7 +360,6 @@ export function I18nProvider({
         translateDetailFrom(state.details || getCachedDetails(lang), key, vars),
       setLanguage,
       formatNumber: (v, options) => formatLocaleNumber(v, lang, options),
-      formatPercent: (v, digits) => formatLocalePercent(v, lang, digits),
       formatDate: (v, options) => formatLocaleDate(v, lang, options),
       formatRegion: (iso2) => formatRegionName(iso2, lang),
     };

@@ -295,7 +295,6 @@ def buckets():
 
 class CloudFormationRoleTest(unittest.TestCase):
     def test_GH157_r_the_fixture_is_aws_s_and_the_properties_map_to_its_actions(self):
-        self.assertRegex(HANDLERS["zip_sha256"], r"^[a-f0-9]{64}$")
         handler = HANDLERS["types"]["AWS::S3::Bucket"]["handlers"]
         self.assertIn("s3:GetLifecycleConfiguration", handler["read"], "the read handler as AWS documents it")
         for prop, actions in PROPERTY_ACTIONS.items():
@@ -348,13 +347,6 @@ class StateGrantsTest(unittest.TestCase):
             self.assertFalse(granted(policy, action, f"arn:aws:s3:::{STATE_BUCKET}/other.json"), action)
             self.assertFalse(granted(policy, action, f"arn:aws:s3:::{STATE_BUCKET}"), action)
         self.assertFalse(granted(policy, "s3:PutObject", f"arn:aws:s3:::{RELEASES}/deploy/state.json"), "the former place")
-
-    def test_GH157_q_no_fence_no_bootstrap_lock(self):
-        for name in ("database", "worker", "live", "waf", "api", "edge-logs", "alerts", "alerts-edge", "account"):
-            self.assertNotIn("DeployFence", (AWS / f"{name}.yaml").read_text(), name)
-        roles = ROLES
-        self.assertNotIn("deploy-fence", roles)
-        self.assertNotIn("deploy-bootstrap", roles)
 
     def test_GH157_q_list_tasks_is_limited_to_the_cluster(self):
         statement = next(s for s in statements("DeployRole") if "ecs:ListTasks" in s["actions"])

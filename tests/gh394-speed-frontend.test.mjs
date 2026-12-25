@@ -10,7 +10,6 @@ import { buildEuropePoolFromSummary, summarizeEuropeMatches } from "../dashboard
 import { playerReadParams, readCompactPages } from "../dashboard/frontend/src/services/compact-reads.js";
 import { EMPTY_ADVANCED } from "../dashboard/frontend/src/services/advanced-filters.js";
 import { actorReadParams } from "../dashboard/frontend/src/services/actor-reads.js";
-import { navRounds, navPosition } from "../dashboard/frontend/src/services/match-nav.js";
 import { compileSource } from "./support/compile.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -97,35 +96,6 @@ test("SP-5: readCompactPages preserves limit=100 for club detail=preview with ap
   assert.equal(seen[0].limit, "100");
 });
 
-test("SP-5: MatchNav navRounds/navPosition produce identical results from compact detail=nav fixtures", () => {
-  const navRows = [
-    {
-      id: "m_1", date: "2026-12-01", time_utc: "2026-12-01T19:00:00Z", status: "finished",
-      round_name: "14", has_playoff: false,
-      home_team: { id: "t_1", name: "Club A", image_url: null },
-      away_team: { id: "t_2", name: "Club B", image_url: null },
-      score_home: 2, score_away: 1,
-    },
-    {
-      id: "m_2", date: "2026-12-05", time_utc: "2026-12-05T18:00:00Z", status: "not_started",
-      round_name: "14", has_playoff: false,
-      home_team: { id: "t_3", name: "Club C", image_url: null },
-      away_team: { id: "t_4", name: "Club D", image_url: null },
-      score_home: null, score_away: null,
-    },
-  ];
-  const fullRows = navRows.map((r) => ({ ...r, venue: "Stade", referee: "Ref", forecast: { home_win: 0.5, draw: 0.25, away_win: 0.25 } }));
-  const mapRow = (row) => ({
-    id: row.id, date: row.date, timeUtc: row.time_utc, status: row.status,
-    round: { name: row.round_name, playoff: row.has_playoff },
-    home: { ...row.home_team, score: row.score_home },
-    away: { ...row.away_team, score: row.score_away },
-  });
-  const g1 = navRounds({ matches: navRows.map(mapRow), rounds: Object.fromEntries(navRows.map((r) => [r.id, { name: r.round_name, playoff: false }])) });
-  const g2 = navRounds({ matches: fullRows.map(mapRow), rounds: Object.fromEntries(fullRows.map((r) => [r.id, { name: r.round_name, playoff: false }])) });
-  assert.deepEqual(navPosition(g1, "m_2"), navPosition(g2, "m_2"));
-});
-
 test("SP-6: summarizeEuropeMatches + buildEuropePoolFromSummary produce consistent club ranks, xPts and metrics", () => {
   const leagues = [{ id: "l_3FJFUl", name: "Ligue 1", country: "FRA" }];
   const uefa = [{ id: "l_0bfbkO", name: "UEFA Champions League", country: "UEFA" }];
@@ -146,29 +116,29 @@ test("SP-6: summarizeEuropeMatches + buildEuropePoolFromSummary produce consiste
       ],
     },
   ];
-  const { buildEuropePool } = loadClubScout();
+  const { METRICS, teamRows } = loadClubScout();
   const summaryPayload = summarizeEuropeMatches({ season: "2026/2027", builtAt: "2026-12-05T00:00:00Z", leagues, uefa, clubs, levels: { t_1: 1700, t_2: 1600 }, matches });
   const fastPool = buildEuropePoolFromSummary(summaryPayload);
-  const fullPool = buildEuropePool({ season: "2026/2027", builtAt: "2026-12-05T00:00:00Z", leagues, uefa, clubs, levels: { t_1: 1700, t_2: 1600 }, matches });
-  assert.equal(fastPool.clubs.length, fullPool.clubs.length);
-  for (const fullClub of fullPool.clubs) {
-    const fastClub = fastPool.clubs.find((c) => c.id === fullClub.id);
-    assert.ok(fastClub, `Missing club ${fullClub.id}`);
-    assert.equal(fastClub.leaguePosition, fullClub.leaguePosition);
-    assert.equal(fastClub.leagueXptsPosition, fullClub.leagueXptsPosition);
-    assert.equal(fastClub.strength, fullClub.strength);
-    assert.equal(fastClub.xptsTotal, fullClub.xptsTotal);
-    assert.deepEqual(fastClub.record, fullClub.record);
-    assert.deepEqual(fastClub.values, fullClub.values);
-    assert.deepEqual(fastClub.coverage, fullClub.coverage);
-    assert.equal(fastClub.cleanSheetsCount, fullClub.rows.filter((r) => r.ga === 0).length);
-    assert.deepEqual(fastClub.matchIds, fullClub.rows.map((r) => r.match.id));
+  // The API's figures are those the club's own page works out from the matches (club-scout.js).
+  assert.deepEqual(fastPool.clubs.map((c) => c.id).sort(), ["t_1", "t_2"]);
+  for (const fastClub of fastPool.clubs) {
+    const rows = teamRows(matches, fastClub.id);
+    const measured = (what) => Object.fromEntries(Object.entries(METRICS).map(([key, metric]) => [key, metric[what](rows)]));
+    assert.deepEqual(fastClub.values, measured("get"));
+    assert.deepEqual(fastClub.coverage, measured("count"));
+    assert.equal(fastClub.xptsTotal, rows.reduce((total, row) => total + row.xpts, 0));
+    assert.equal(fastClub.cleanSheetsCount, rows.filter((r) => r.ga === 0).length);
+    assert.deepEqual(fastClub.matchIds, rows.map((r) => r.match.id));
   }
   const alpha = fastPool.clubs.find((c) => c.id === "t_1");
   const beta = fastPool.clubs.find((c) => c.id === "t_2");
   assert.equal(alpha.leaguePosition, 1);
   assert.equal(beta.leaguePosition, 2);
+  assert.deepEqual([alpha.leagueXptsPosition, beta.leagueXptsPosition], [1, 2]);
+  assert.deepEqual(alpha.record, { matches: 1, w: 1, d: 0, l: 0, gf: 2, ga: 1, points: 3 });
+  assert.deepEqual(beta.record, { matches: 1, w: 0, d: 0, l: 1, gf: 1, ga: 2, points: 0 });
   assert.equal(alpha.strength, 1700);
+  assert.equal(beta.strength, 1600);
   assert.equal(alpha.values.ppm, 3);
   assert.equal(beta.values.ppm, 0);
   assert.ok(alpha.values.xpts > beta.values.xpts);

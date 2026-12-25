@@ -13,6 +13,8 @@ Upgrades over v1:
 from bisect import bisect_left, bisect_right
 from math import isfinite
 
+from .probable import LINE
+
 MODEL_VERSION = "team-fit-v2"
 MIN_MINUTES = 450
 DISCIPLINE_MINUTES = 900
@@ -20,24 +22,14 @@ CARD_PRIOR_MINUTES = 900
 MIN_PEERS = 30
 TEAM_COVERAGE = 0.8
 SHARES = ("touches", "accurate_passes_total", "passes_into_final_third", "chances_created", "total_shots", "defensive_actions")
-LINE = {"goalkeeper": "G", "centre_back": "D", "full_back": "D", "defensive_midfielder": "M", "central_midfielder": "M",
-        "winger": "A", "centre_forward": "A"}
 
 
 def known(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and isfinite(value)
 
 
-def centile(peers, value):
-    """The share of `peers` strictly below `value` plus half of those equal to it, out of 100."""
-    if not peers or not known(value):
-        return None
-    below = sum(1 for p in peers if p < value)
-    ties = sum(1 for p in peers if p == value)
-    return round(100 * (below + ties / 2) / len(peers))
-
-
 def _centile_sorted(sorted_peers, value):
+    """The share of `sorted_peers` strictly below `value` plus half of those equal to it, out of 100."""
     if not sorted_peers or not known(value):
         return None
     below = bisect_left(sorted_peers, value)

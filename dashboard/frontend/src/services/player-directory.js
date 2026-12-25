@@ -4,12 +4,7 @@ import {
   normalizeText,
   compareText,
 } from "../model.js";
-import {
-  advancedTest,
-  canonicalPositionLine,
-  EMPTY_ADVANCED,
-  CONDITION_METRICS,
-} from "./advanced-filters.js";
+import { advancedTest, canonicalPositionLine } from "./advanced-filters.js";
 import { SEASON_METRICS, seasonMetric } from "./season-player.js";
 import { playerSearchAliases } from "./player-aliases.js";
 
@@ -74,29 +69,6 @@ export function playerAverage(profile, basis) {
     },
     profile,
   };
-}
-
-export function filterPlayerAverages(rows, filters) {
-  const test = advancedTest(
-    {
-      ...EMPTY_ADVANCED,
-      positions: filters.advanced.positions,
-    },
-    new Map(),
-  );
-  return rows.filter(
-    (row) =>
-      (filters.minutes === 0 ||
-        (isNumber(row.minutes) && row.minutes >= filters.minutes)) &&
-      (!isNumber(filters.advanced.grade) ||
-        (isNumber(row.grade) && row.grade >= filters.advanced.grade)) &&
-      (!isNumber(filters.advanced.minScore) ||
-        (isNumber(row.score) && row.score >= filters.advanced.minScore)) &&
-      filters.advanced.conditions.every(
-        ({ key, min }) => isNumber(row[key]) && row[key] >= min,
-      ) &&
-      (!test || test(row)),
-  );
 }
 
 export function searchPlayerAverages(rows, query) {

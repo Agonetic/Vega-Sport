@@ -115,6 +115,29 @@ test("the version changes with the scope's editions and with the day, not with a
   }
 });
 
+test("the club list follows the Elo run its power comes from", { skip }, async () => {
+  const clubs = "/api/read/clubs?season=2025/2026&leagues=all";
+  const elo = (body) => body.data.clubs[0].power.elo;
+  const held = await get(clubs);
+  const etag = held.response.headers.get("etag");
+  assert.equal((await get(clubs, { "if-none-match": etag })).response.status, 304);
+  // A new run (power.refresh_elo), without a match written.
+  const { rows: before } = await owner.query("SELECT id FROM agg.power_runs WHERE kind='elo' AND status='published'");
+  const { rows: ranked } = await owner.query("SELECT season_id,team_id,elo,run_id FROM agg.team_power");
+  await owner.query("UPDATE agg.power_runs SET status='superseded' WHERE kind='elo'");
+  const { rows: [run] } = await owner.query("INSERT INTO agg.power_runs(kind,method_version,status,finished_at) VALUES ('elo','test','published',now()) RETURNING id");
+  await owner.query("UPDATE agg.team_power SET elo=elo+10,run_id=$1", [run.id]);
+  try {
+    const next = await get(clubs, { "if-none-match": etag });
+    assert.equal(next.response.status, 200);
+    assert.equal(elo(next.body), elo(held.body) + 10);
+    assert.notEqual(next.body.meta.version, held.body.meta.version);
+  } finally {
+    for (const r of ranked) await owner.query("UPDATE agg.team_power SET elo=$3,run_id=$4 WHERE season_id=$1 AND team_id=$2", [r.season_id, r.team_id, r.elo, r.run_id]);
+    await owner.query("DELETE FROM agg.power_runs WHERE id=$1", [run.id]);
+    await owner.query("UPDATE agg.power_runs SET status='published' WHERE id=ANY($1)", [before.map((r) => r.id)]);
+  }
+});
 
 const club = "/api/read/club?season=2025/2026&leagues=all&team=t_aaaaa1";
 const player = "/api/read/player?season=2025/2026&leagues=all&player=p_aaaab1";

@@ -122,8 +122,6 @@
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(14rem, 30%, 20rem);
-  gap: clamp(20px, 4vw, 48px);
 }
 
 .figure {
@@ -352,10 +350,6 @@
 }
 
 @media (max-width: 720px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .filter,
   .matchLink {
     min-block-size: 42px;

@@ -73,11 +73,6 @@ export function favouritesFirst(items, isFavourite) {
   ];
 }
 
-/** Effect 3: favourites first within each run of the same day; the days and everything else keep their order. */
-export function favouritesFirstWithinDay(items, dayOf, isFavourite) {
-  return liftFavourites(items, dayOf, isFavourite);
-}
-
 /** Effect 7 (and 3): within each run of consecutive items of equal `keyOf`, favourites first; runs keep their order. */
 export function liftFavourites(items, keyOf, isFavourite) {
   const out = [];

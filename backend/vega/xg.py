@@ -32,35 +32,6 @@ SITUATIONS = ("from_corner", "set_piece", "fast_break", "free_kick", "throw_in_s
 _OPTA_X_KNOTS = ((0.0, 0.0), (5.8, 5.5), (11.5, 11.0), (17.0, 16.5), (50.0, 52.5), (83.0, 88.5), (88.5, 94.0), (94.2, 99.5), (100.0, 105.0))
 _OPTA_Y_KNOTS = ((0.0, 0.0), (21.1, 13.84), (36.8, 24.84), (45.2, 30.34), (50.0, 34.0), (54.8, 37.66), (63.2, 43.16), (78.9, 54.16), (100.0, 68.0))
 
-# Strictly PRE-SHOT Opta qualifiers allowed in pre-shot xG; post-shot & hindsight-leaked qualifiers are blacklisted.
-# Quarantined Opta hindsight leaks (Agonetic-LEM paired StatsBomb 360° audit):
-#   - "214" (big_chance):         Opta Leak #6 (7.03x outcome-dependent annotator hindsight, p=0.0012)
-#   - "113" (strong):             Subjective post-strike execution descriptor
-#   - "154" (intentional_assist): Retroactive assist asymmetry on shots
-#   - "146"/"147":                Blocked/saved coordinates (0% goals vs 100% saves)
-#   - "230"/"231":                GK coordinates (93.5% goals vs 0.2% saves)
-PRESHOT_QUALIFIER_MAP = {
-    "15": "header",
-    "72": "left_foot",
-    "20": "right_foot",
-    "22": "regular_play",
-    "23": "fast_break",
-    "24": "set_piece",
-    "25": "from_corner",
-    "26": "free_kick",
-    "9": "penalty",
-    "108": "volley",
-    "29": "assisted",
-}
-LEAKED_PRESHOT_QUALIFIER_IDS = frozenset({"214", "113", "154"})
-POSTSHOT_GOALMOUTH_QUALIFIER_MAP = {
-    "102": "goalmouth_y",
-    "103": "goalmouth_z",
-}
-POSTSHOT_QUALIFIER_IDS = frozenset(
-    {"82", "100", "101", "102", "103", "138", "139", "140", "141", "146", "147", "230", "231", "233"}
-) | LEAKED_PRESHOT_QUALIFIER_IDS
-
 
 def _piecewise(val, knots):
     v = max(knots[0][0], min(knots[-1][0], float(val)))
@@ -93,41 +64,6 @@ def _iter_qualifier_items(raw_qualifiers):
             yield k.strip(), v.strip()
         else:
             yield part, ""
-
-
-def extract_preshot_qualifiers(raw_qualifiers):
-    """Parse Opta qualifier strings (`id:val,id:val,...` or JSON/dict) keeping ONLY strictly
-    pre-shot qualifiers. Post-shot qualifiers (goalmouth 102/103, blocked 82, saved 100/101,
-    woodwork 138, blocked/GK coords 146/147/230/231) and hindsight-leaked qualifiers (214, 113,
-    154) are unconditionally discarded to prevent target leakage."""
-    out = {}
-    for qid, val in _iter_qualifier_items(raw_qualifiers):
-        if qid in POSTSHOT_QUALIFIER_IDS:
-            continue
-        name = PRESHOT_QUALIFIER_MAP.get(qid)
-        if name is not None:
-            if isinstance(val, bool):
-                out[name] = val
-            else:
-                out[name] = str(val).strip().lower() not in ("0", "false")
-    return out
-
-
-def extract_postshot_goalmouth_qualifiers(raw_qualifiers):
-    """Extract permitted post-shot goalmouth coordinates (`102` -> `goalmouth_y`, `103` -> `goalmouth_z`)
-    exclusively for post-shot (PSxG) paths. Non-goalmouth and non-numeric values are ignored."""
-    out = {}
-    for qid, val in _iter_qualifier_items(raw_qualifiers):
-        name = POSTSHOT_GOALMOUTH_QUALIFIER_MAP.get(qid)
-        if name is None or val is None or isinstance(val, bool):
-            continue
-        try:
-            fval = float(val)
-        except (TypeError, ValueError):
-            continue
-        if isfinite(fval):
-            out[name] = fval
-    return out
 
 
 # The model's terms, in the order of agg.xg_models' columns (xg-v3 adds monotone log_distance).
@@ -387,16 +323,6 @@ def fit(bins, *, iterations=200, ridge=1e-6, constrained=True, diagnostics=False
                   "held": [TERMS[i] for i in sorted(held)]}
 
 
-def log_loss(coefficients, bins):
-    """Mean log loss of the model on bins of shots (its judgement on shots not fitted)."""
-    total = shots = 0
-    for situation, body, d, th, n, goals in bins:
-        p = min(1 - 1e-9, max(1e-9, probability(coefficients, features(situation, body, float(d), float(th)))))
-        total -= goals * log(p) + (n - goals) * log(1 - p)
-        shots += n
-    return total / shots if shots else None
-
-
 def _latest(conn):
     return conn.execute(
         f"SELECT id, shots, penalty, {', '.join(TERMS)} FROM agg.xg_models WHERE version = %s ORDER BY fitted_at DESC, id DESC LIMIT 1", (MODEL_VERSION,)
@@ -448,17 +374,7 @@ def refresh(conn, season):
             conn.execute("DELETE FROM agg.shot_xg")
         else:
             conn.execute("DELETE FROM agg.shot_xg WHERE season_id = %s", (scope,))
-        written = conn.execute(SCORE, params).rowcount
-        # P2-5a: Keep single-season refresh strictly season-scoped (avoid 2M-row cross-season anti-join!);
-        # prune cross-season orphans on full refreshes (`scope is None`) or via `prune_orphan_shot_xg()`.
-        if scope is None:
-            conn.execute(
-                """DELETE FROM agg.shot_xg v
-                   WHERE NOT EXISTS (
-                     SELECT 1 FROM core.shots s
-                     WHERE s.season_id = v.season_id AND s.match_id = v.match_id AND s.shot_no = v.shot_no
-                   )"""
-            )
+        written = conn.execute(SCORE, params).rowcount  # a shot gone from another season: prune_orphan_shot_xg()
         conn.execute("DELETE FROM agg.xg_models m WHERE NOT EXISTS (SELECT 1 FROM agg.shot_xg x WHERE x.model_id = m.id) AND m.id <> %s", (model[0],))
     return written
 

@@ -359,7 +359,6 @@ function BestDefence({ defence, contenders = [], competitions }) {
                 </span>
                 <span className="home-defence-rate">
                   <b>{number(team.perGame, 2)}</b>
-                  <small>{t("home.goalPerMatchShort")}</small>
                 </span>
               </Link>
             </li>
@@ -400,41 +399,39 @@ export default function SeasonTables({
         {styles}
       </style>
 
-      <>
-        {hasFinishing && (
-          <div className={seasonSpan("home-span-5")}>
-            <Finishing
-              leaders={leaders}
-              favourites={favourites}
-              scopeIds={scopeIds}
-            />
-          </div>
-        )}
-        {hasScorers && (
-          <div className={seasonSpan("home-span-4")}>
-            <SeasonScorers
-              leaders={leaders}
-              favourites={favourites}
-              scopeIds={scopeIds}
-            />
-          </div>
-        )}
-        {(streak || defence) && (
-          <div className={`${seasonSpan("home-span-3")} home-stack`}>
-            <WinStreak
-              streak={streak}
-              competitions={competitions}
-              next={streakNext}
-              now={now}
-            />
-            <BestDefence
-              defence={defence}
-              contenders={defences.slice(1)}
-              competitions={competitions}
-            />
-          </div>
-        )}
-      </>
+      {hasFinishing && (
+        <div className={seasonSpan("home-span-5")}>
+          <Finishing
+            leaders={leaders}
+            favourites={favourites}
+            scopeIds={scopeIds}
+          />
+        </div>
+      )}
+      {hasScorers && (
+        <div className={seasonSpan("home-span-4")}>
+          <SeasonScorers
+            leaders={leaders}
+            favourites={favourites}
+            scopeIds={scopeIds}
+          />
+        </div>
+      )}
+      {(streak || defence) && (
+        <div className={`${seasonSpan("home-span-3")} home-stack`}>
+          <WinStreak
+            streak={streak}
+            competitions={competitions}
+            next={streakNext}
+            now={now}
+          />
+          <BestDefence
+            defence={defence}
+            contenders={defences.slice(1)}
+            competitions={competitions}
+          />
+        </div>
+      )}
     </>
   );
 }
@@ -450,11 +447,9 @@ const styles = /* CSS */ `
 }
 .home-finishing .home-dumbbells {
   flex: 1;
-  align-content: space-between;
 }
 .home-season-scorers .home-scorers-list {
   flex: 1;
-  align-content: space-between;
 }
 .home-defence-rivals {
   display: grid;
@@ -590,9 +585,6 @@ const styles = /* CSS */ `
   font-size: var(--text-md);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.home-defence {
-  color: inherit;
 }
 .home-defence:hover {
   border-color: var(--border-strong);
@@ -789,9 +781,6 @@ const styles = /* CSS */ `
     padding: 6px 0;
     gap: 9px;
   }
-  .home-defence-rivals .home-defence-rate small {
-    display: none;
-  }
   .home-defence-rate b {
     font-size: 14px;
     font-weight: 560;
@@ -824,10 +813,6 @@ const styles = /* CSS */ `
 }
 @media (max-width: 640px) {
   :root main.workspace.home-page {
-    .home-scorers-list > li:nth-child(n + 6),
-    .home-dumbbells > li:nth-child(n + 6) {
-      display: list-item;
-    }
     .home-dumbbells button {
       gap: 6px;
     }

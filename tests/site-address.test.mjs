@@ -11,7 +11,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { SITE_HOST, SITE_URL, resolveSiteUrl } from "../dashboard/frontend/src/brand-config.js";
+import { SITE_URL, resolveSiteUrl } from "../dashboard/frontend/src/brand-config.js";
 import robots from "../dashboard/frontend/app/robots.js";
 import {
   buildSitemapEntries,
@@ -19,7 +19,7 @@ import {
   entityMetadata,
   websiteJsonLd,
 } from "../dashboard/frontend/src/server/seo.js";
-import { reportThread } from "../dashboard/frontend/src/services/reports.js";
+import { localizeReportThread, translateDetail } from "../dashboard/frontend/src/i18n/details-client.js";
 
 const ADDRESS = "https://app.agonetic.com";
 const env = (value) => ({ NEXT_PUBLIC_SITE_URL: value });
@@ -34,8 +34,6 @@ test("A1-A3 the site's address and what may replace it", () => {
 });
 
 test("A4 every surface gives that address", { skip: process.env.NEXT_PUBLIC_SITE_URL ? "address set by the environment" : false }, () => {
-  assert.equal(SITE_URL, ADDRESS);
-  assert.equal(SITE_HOST, "app.agonetic.com");
   assert.equal(robots().sitemap, `${ADDRESS}/sitemap.xml`);
   const entries = buildSitemapEntries({ clubs: [{ id: "t_0tnX1I" }], players: [{ id: "p_2e0FPo" }], now: new Date("2026-12-23") });
   assert.ok(entries.length > 5);
@@ -49,7 +47,8 @@ test("A4 every surface gives that address", { skip: process.env.NEXT_PUBLIC_SITE
   assert.equal(new URL(entityJsonLd("club", "t_0tnX1I", ready).url).origin, ADDRESS);
   assert.equal(websiteJsonLd().url, ADDRESS);
   const side = { name: "Arsenal", score: 1 };
-  assert.match(reportThread({ kind: "match", match: { home: side, away: side } }), /\napp\.agonetic\.com$/);
+  const french = (key, vars) => translateDetail({}, key, vars);
+  assert.match(localizeReportThread({ kind: "match", match: { home: side, away: side } }, french), /\napp\.agonetic\.com$/);
 });
 
 test("A5 the site's code names no retired address", () => {

@@ -208,9 +208,6 @@ test("B6 no temporary block, and the two seasons' partitions only", { skip }, as
 const REPLACED = ({ pin, ids, inProgress, instant, ahead }) => ({
   last_finished: ["kickoff", `SELECT m.kickoff FROM api.season_finished_matches m WHERE ${pin("m")} AND m.competition_season_id=ANY(${ids}) AND m.kickoff<=${instant}
     ORDER BY m.kickoff DESC,m.match_id LIMIT 1`],
-  grade_leaders: ["player_id", `SELECT e.player_id FROM api.player_grade_editions e WHERE ${pin("e")} AND e.competition_season_id=ANY(${inProgress}) GROUP BY e.player_id
-    HAVING sum(e.grade_minutes)>=(SELECT graded_min FROM grade_minimum) AND EXISTS(SELECT 1 FROM season_stats sp WHERE sp.player_id=e.player_id)
-    ORDER BY (100/(1+power(10,-(sum(e.grade_zm)/sum(e.grade_minutes))/4.0))) DESC,e.player_id LIMIT 10`],
   week_apps: ["season_id,match_id,player_id,league_id,day,kickoff_at,grade_z", `SELECT g.season_id,g.match_id,g.player_id,w.league_id,w.day,w.kickoff_at,g.grade_z
     FROM api.home_weekly_grades g JOIN weekly w ON w.season_id=g.season_id AND w.match_id=g.match_id WHERE ${pin("g")} AND g.match_id=ANY(ARRAY(SELECT match_id FROM weekly))`],
   prev_week_apps: ["season_id,match_id,player_id,league_id,day,kickoff_at,grade_z", `SELECT g.season_id,g.match_id,g.player_id,w.league_id,w.day,w.kickoff_at,g.grade_z
@@ -258,9 +255,7 @@ test("HR-A1 HR-A2 each rewritten list keeps the rows of the text it replaced, ov
   const seen = {};
   await owner.query("BEGIN");
   try {
-    // What the seeds above lack: season grades past the minimum, a week before the last one with graded players, and a Champions League.
-    await owner.query(`INSERT INTO agg.player_grade_editions(season_id,competition_season_id,player_id,grade_minutes,grade_count,zm_sum)
-      VALUES (2025,9711,9801,900,10,1800),(2026,9712,9801,900,10,2100),(2025,9713,9802,900,10,900) ON CONFLICT DO NOTHING`);
+    // What the seeds above lack: a week before the last one with graded players, and a Champions League.
     await owner.query("INSERT INTO core.competitions(id,name,country_code,kind) VALUES (9704,'Ligue des champions (essai)','AUT','cup')");
     await owner.query(`INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('competition','pitchapi','l_0bfbkO',9704) ON CONFLICT DO NOTHING`);
     await owner.query(`INSERT INTO core.competition_seasons(id,competition_id,season_id,native_label,is_current) VALUES (9716,9704,2025,'2025/2026',true)`);

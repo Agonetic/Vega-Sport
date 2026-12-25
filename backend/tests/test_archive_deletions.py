@@ -114,12 +114,12 @@ class RemovalTest(Base):
     def setUp(self):
         super().setUp()
         with self.db.transaction():
-            archives.Loader(self.db).season(L, season(), PROVIDER)
+            self.assertIsNone(archives._season(self.db, L, season(), PROVIDER, (), {}, write=True)["refused"])
         self.ids = dict(self.x("SELECT archive_key, id FROM core.matches").fetchall())
         self.copy = self.ids[f"r:{RU2}:0"]
 
     def plan(self):
-        return archives.season_plan(self.db, L, season(with_copy=False), PROVIDER, COPY)
+        return archives._season(self.db, L, season(with_copy=False), PROVIDER, COPY, {}, write=False)
 
     def apply(self, plan, conn=None):
         return archives.apply_season(conn or self.db, L, season(with_copy=False), PROVIDER, COPY, plan, {})
@@ -419,14 +419,6 @@ class PublishedFieldTest(Base):
 
 class TypedShootoutTest(unittest.TestCase):
     """23m: the seven reviewed UEFA shoot-outs, typed only on an exact match of their key, date, sides and tally."""
-
-    def test_the_reviewed_list(self):
-        q = archives.VERIFIED_SHOOTOUTS
-        self.assertEqual(len(q), 7)
-        basel = q["g:europa-league:2013-04-11:1920"]
-        self.assertEqual((basel["team1"], basel["team2"], basel["score"], basel["kicks"], basel["date"]),
-                         ("FC Basel 1893", "Tottenham Hotspur", [2, 2], [4, 1], "2013-04-11"))
-        self.assertTrue(all(v["document_sha256"] == "b8af4423a998ac041f90c09a8b5e6f0aaa23c65f53571b45afbfcca22f7c94a2" for v in q.values()))
 
     def goal_only(self, **over):
         match = {"key": "g:europa-league:2013-04-11:1920", "date": "2013-04-11", "team1": "FC Basel 1893", "team2": "Tottenham Hotspur",

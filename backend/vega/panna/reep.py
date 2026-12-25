@@ -241,7 +241,6 @@ class ReepEntitySlice:
     entity_type: str
     ext_to_rid: dict[str, dict[str, object]] = field(default_factory=lambda: defaultdict(dict))
     rid_to_ext: dict[str, dict[str, object]] = field(default_factory=lambda: defaultdict(dict))
-    upstream_opta_overlap: dict[str, int] = field(default_factory=dict)
     upstream_opta_union: int = 0
 
 
@@ -254,18 +253,6 @@ class ReepIndex:
     slices: dict[str, ReepEntitySlice]
     entities: dict[str, ReepEntityMeta]
     redirect_stats: dict[str, int] = field(default_factory=dict)
-
-    def is_multi(self, entity_type: str, provider: str, external_id: str) -> bool:
-        sl = self.slices.get(entity_type)
-        if sl is None:
-            return False
-        rid = sl.ext_to_rid.get(provider, {}).get(external_id)
-        if rid is _MULTI:
-            return True
-        if isinstance(rid, str):
-            back = sl.rid_to_ext.get(provider, {}).get(rid)
-            return back is _MULTI
-        return False
 
     def resolve_reep_id(self, entity_type: str, provider: str, external_id: str) -> tuple[str | None, str | None]:
         """Resolve (entity_type, provider, external_id) -> (canonical_reep_id, error_reason).
@@ -1430,20 +1417,15 @@ def _normalize_reep_gender(raw: str | None) -> str | None:
     return None
 
 
-def _compute_overlap_counts(rid_to_ext: dict[str, dict[str, object]]) -> tuple[dict[str, int], int]:
+def _opta_anchor_union(rid_to_ext: dict[str, dict[str, object]]) -> int:
+    """How many Reep ids carry a single Opta key and a single key of at least one anchor provider."""
     opta_rids = rid_to_ext.get("opta", {})
-    overlap_counts: dict[str, int] = {}
-    anchor_union_rids: set[str] = set()
-    anchor_union_provs = {"transfermarkt", "uefa", "fifa", "wikidata"}
-    for prov, rmap in rid_to_ext.items():
-        if prov == "opta":
-            overlap_counts["opta"] = sum(1 for v in rmap.values() if isinstance(v, str))
-        else:
-            hits = [r for r, v in rmap.items() if isinstance(v, str) and isinstance(opta_rids.get(r), str)]
-            overlap_counts[prov] = len(hits)
-            if prov in anchor_union_provs:
-                anchor_union_rids.update(hits)
-    return overlap_counts, len(anchor_union_rids)
+    return len({
+        r
+        for prov in ("transfermarkt", "uefa", "fifa", "wikidata")
+        for r, v in rid_to_ext.get(prov, {}).items()
+        if isinstance(v, str) and isinstance(opta_rids.get(r), str)
+    })
 
 
 def _iter_normalized_bridge_edges(
@@ -1650,12 +1632,11 @@ def _build_projected_slices(
 
     out: dict[str, ReepEntitySlice] = {}
     for et in proj_ets:
-        overlap_counts, union_cnt = _compute_overlap_counts(proj_r2e[et])
+        union_cnt = _opta_anchor_union(proj_r2e[et])
         out[et] = ReepEntitySlice(
             entity_type=et,
             ext_to_rid=proj_e2r[et],
             rid_to_ext=proj_r2e[et],
-            upstream_opta_overlap=overlap_counts,
             upstream_opta_union=union_cnt,
         )
     return out
@@ -1703,12 +1684,11 @@ def _build_full_slices(
 
     out: dict[str, ReepEntitySlice] = {}
     for et in full_ets:
-        overlap_counts, union_cnt = _compute_overlap_counts(rid_to_ext[et])
+        union_cnt = _opta_anchor_union(rid_to_ext[et])
         out[et] = ReepEntitySlice(
             entity_type=et,
             ext_to_rid=ext_to_rid[et],
             rid_to_ext=rid_to_ext[et],
-            upstream_opta_overlap=overlap_counts,
             upstream_opta_union=union_cnt,
         )
     return out
@@ -1795,12 +1775,11 @@ def _project_from_full_index(
                     proj_r2e[prov][rid] = ev
                     if isinstance(ev, str) and ev in g_e2r:
                         proj_e2r[prov][ev] = g_e2r[ev]
-        overlap_counts, union_cnt = _compute_overlap_counts(proj_r2e)
+        union_cnt = _opta_anchor_union(proj_r2e)
         slices[et] = ReepEntitySlice(
             entity_type=et,
             ext_to_rid=proj_e2r,
             rid_to_ext=proj_r2e,
-            upstream_opta_overlap=overlap_counts,
             upstream_opta_union=union_cnt,
         )
     surviving_rids: set[str] = set()
@@ -1983,12 +1962,11 @@ def _build_reep_index_impl(
                             rid_copy.update(d_sl.rid_to_ext[prov])
                             merged_ext[prov] = ext_copy
                             merged_rid[prov] = rid_copy
-                        overlap_counts, union_cnt = _compute_overlap_counts(merged_rid)
+                        union_cnt = _opta_anchor_union(merged_rid)
                         new_slices[et] = ReepEntitySlice(
                             entity_type=et,
                             ext_to_rid=merged_ext,
                             rid_to_ext=merged_rid,
-                            upstream_opta_overlap=overlap_counts,
                             upstream_opta_union=union_cnt,
                         )
                         et_store = cached_cands[et]
@@ -2302,8 +2280,6 @@ def load_reep_created_keys(conn, entity_type: str) -> set[tuple[str, str]]:
 
 def load_retired_native_keys(conn, entity_type: str) -> set[tuple[str, str]]:
     """Only explicit batch rollbacks are unusable. Historical aliases remain valid."""
-    if not conn.execute("SELECT to_regclass('ops.native_identity_additions') IS NOT NULL").fetchone()[0]:
-        return set()
     return set(conn.execute(
         """SELECT provider::text, provider_key FROM ops.native_identity_additions
            WHERE entity_type=%s AND retired_at IS NOT NULL""", (entity_type,)
@@ -2969,36 +2945,6 @@ def rebind_reep_links_on_merge(
                         stats["rebound"] += 1
 
     return stats
-
-
-def supersede_reep_links_on_delete(
-    conn,
-    entity_type: str,
-    entity_id: int,
-    *,
-    reason: str = "entity_deleted",
-) -> dict[str, int]:
-    """Atomically supersede active ops.reep_links rows when an entity is deleted without a survivor (P1-7 / F07).
-
-    Never un-quarantines 'quarantined' rows and never mutates entity_type/entity_id (safe with archive triggers).
-    """
-    if not _RE_STATUS_REASON.fullmatch(reason):
-        raise ValueError(f"Invalid ops.reep_links status_reason: {reason!r}")
-    if not _has_reep_links_table(conn):
-        return {"superseded": 0}
-    tx_owner = conn if hasattr(conn, "transaction") else conn.connection
-    with tx_owner.transaction():
-        res = conn.execute(
-            """UPDATE ops.reep_links
-               SET status = 'superseded',
-                   status_reason = %s,
-                   updated_at = now()
-               WHERE entity_type = %s
-                 AND entity_id = %s
-                 AND status = 'active'""",
-            (reason, entity_type, entity_id),
-        )
-    return {"superseded": int(res.rowcount or 0)}
 
 
 def rebind_reep_link_key(

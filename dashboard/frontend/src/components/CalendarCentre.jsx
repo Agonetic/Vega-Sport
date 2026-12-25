@@ -257,7 +257,6 @@ function Form({ fixture, competition, today, day, teams, finished }) {
   const cup =
     league === WORLD_CUP_ID ||
     FEATURED_EUROPE_IDS.includes(league) ||
-    info?.cupWorker ||
     info?.source ||
     fixture.has_playoff ||
     matches?.some((m) => m.round?.playoff);

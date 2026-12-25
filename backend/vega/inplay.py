@@ -225,20 +225,6 @@ def ctmc_outcome(rate_home, rate_away, minute, score_home, score_away, reds_home
     return hw, dw, aw
 
 
-def ctmc_timeline(rate_home, rate_away, events, model, last=90):
-    """Minute-by-minute CTMC win/draw/loss timeline from minute 0 to `last`."""
-    points, state, index = [], [0, 0, 0, 0], 0
-    ordered = sorted(events, key=lambda e: (min(int(e[0]), last), e[1] or 0))
-    for minute in range(0, last + 1):
-        while index < len(ordered) and min(int(ordered[index][0]), last) <= minute:
-            _, _, kind, side = ordered[index]
-            state[(0 if kind == "goal" else 2) + (0 if side == "home" else 1)] += 1
-            index += 1
-        h, d, a = ctmc_outcome(rate_home, rate_away, minute, state[0], state[1], state[2], state[3], model, added=0 if minute < 90 else int(ADDED))
-        points.append((minute, h, d, a, state[0], state[1]))
-    return points
-
-
 def timeline(rate_home, rate_away, events, model, rho=0.0, last=90, extra=False):
     """The three probabilities at each minute from 0 to `last`. `events`: goals and reds in
     order, each (minute, added, kind, side) with kind "goal" or "red" and side "home" or

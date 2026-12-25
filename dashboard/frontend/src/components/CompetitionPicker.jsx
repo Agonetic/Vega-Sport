@@ -323,7 +323,7 @@ export function CompetitionSwitcher({
 }
 
 function SwitcherPane({ lists, current, onPick }) {
-  const { lang, t } = useI18n();
+  const { lang, locale, t } = useI18n();
   const [list, setList] = useState(
     () =>
       (
@@ -349,7 +349,16 @@ function SwitcherPane({ lists, current, onPick }) {
       )
     : null;
   const groups =
-    !found && shown.grouped ? competitionGroups(shown.competitions) : null;
+    !found && shown.grouped
+      ? competitionGroups(shown.competitions)
+          .map((group) => ({
+            ...group,
+            label: group.country
+              ? localizeCountry(group.label, lang)
+              : t("competitions.otherLeaguesCups"),
+          }))
+          .sort((a, b) => a.label.localeCompare(b.label, locale))
+      : null;
   const tile = (competition) => (
     <button
       key={competition.id}
@@ -406,25 +415,22 @@ function SwitcherPane({ lists, current, onPick }) {
       </div>
       {groups ? (
         <div className="home-settings-tiles competition-switcher-groups">
-          {groups.map((group) => {
-            const label = localizeCountry(group.label, lang);
-            return (
-              <section
-                key={group.key}
-                className="competition-switcher-country"
-                aria-label={label}
+          {groups.map((group) => (
+            <section
+              key={group.key}
+              className="competition-switcher-country"
+              aria-label={group.label}
+            >
+              <h3>{group.label}</h3>
+              <div
+                className="competition-switcher-tiles"
+                role="group"
+                aria-label={group.label}
               >
-                <h3>{label}</h3>
-                <div
-                  className="competition-switcher-tiles"
-                  role="group"
-                  aria-label={label}
-                >
-                  {group.competitions.map(tile)}
-                </div>
-              </section>
-            );
-          })}
+                {group.competitions.map(tile)}
+              </div>
+            </section>
+          ))}
         </div>
       ) : (
         <div

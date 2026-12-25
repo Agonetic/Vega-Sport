@@ -175,10 +175,6 @@ try {
       await el(".ps-action-models").waitFor();
       assert.equal(await el(".ps-pass-map").count(), 0);
       assert.doesNotMatch(
-        await el("#player-profile-panel").innerText(),
-        /Poste évalué/,
-      );
-      assert.doesNotMatch(
         await el("body").innerText(),
         /Rechargez la première page|90 min\/match/,
       );

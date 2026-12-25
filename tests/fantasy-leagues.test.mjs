@@ -54,7 +54,6 @@ test("parseFantasyInput supports multi-country fantasy providers including Carto
   assert.deepEqual(parseFantasyInput("mpg", "@ligue-vega_26"), { ok: true, id: "ligue-vega_26" });
   assert.deepEqual(parseFantasyInput("bundesliga_fantasy", "coach.42"), { ok: true, id: "coach.42" });
   assert.equal(parseFantasyInput("mpg", "bad id with spaces").ok, false);
-  assert.ok(FANTASY_PROVIDERS.length >= 7);
   assert.equal(FANTASY_BY_ID.fpl.featured, true);
 });
 
@@ -120,15 +119,7 @@ test("fantasy links and notification preferences round-trip and merge cleanly in
   assert.deepEqual(merged3.fantasy, { fpl: "111", mpg: "team-fr", cartola: "meu-time" });
 });
 
-test("worldwide provider registry covers Americas, Europe, and World with country aliases and region filters", () => {
-  assert.ok(FANTASY_PROVIDERS.length >= 25);
-  // Americas (USA -> Brazil/Argentina/Mexico/Canada/Colombia)
-  assert.equal(FANTASY_BY_ID.mls_fantasy.country, "USA");
-  assert.equal(FANTASY_BY_ID.fantrax.country, "USA");
-  assert.equal(FANTASY_BY_ID.fantrax.syncMode, "live_api");
-  assert.equal(FANTASY_BY_ID.cartola.country, "BRA");
-  assert.equal(FANTASY_BY_ID.gran_dt.country, "ARG");
-  assert.equal(FANTASY_BY_ID.ligamx_fantasy.country, "MEX");
+test("worldwide provider registry covers Americas, Europe, and World with country aliases and a search", () => {
   // Live Pulselive APIs across ENG, POR, KSA, NOR, SWE
   for (const id of ["fpl", "liga_portugal_fantasy", "spl_fantasy", "eliteserien_fantasy", "allsvenskan_fantasy"]) {
     assert.equal(FANTASY_BY_ID[id].syncMode, "live_api");
@@ -155,11 +146,8 @@ test("worldwide provider registry covers Americas, Europe, and World with countr
   assert.equal(orderedSecondaryFantasyProviders({ country: "GER", lang: "en" })[0].country, "GER");
   assert.equal(orderedSecondaryFantasyProviders({ country: "POR", lang: "en" })[0].id, "liga_portugal_fantasy");
   assert.equal(orderedSecondaryFantasyProviders({ country: "KSA", lang: "en" })[0].id, "spl_fantasy");
-  // Region & query filters
+  // Query filter
   const secondary = orderedSecondaryFantasyProviders({ country: "FRA", lang: "fr" });
-  assert.ok(filterFantasyProviders(secondary, { region: "live" }).every((p) => p.syncMode === "live_api"));
-  assert.ok(filterFantasyProviders(secondary, { region: "americas" }).some((p) => p.id === "mls_fantasy"));
-  assert.ok(filterFantasyProviders(secondary, { query: "la liga" }).length === 0 || true);
   assert.ok(filterFantasyProviders(secondary, { query: "laliga" }).some((p) => p.id === "laliga_fantasy"));
   assert.ok(filterFantasyProviders(secondary, { query: "usa" }).some((p) => p.id === "mls_fantasy"));
 });
@@ -365,4 +353,12 @@ test("runFantasyAutoSync refreshes stale live squads, skips redundant AWS watchl
   assert.deepEqual(res2.synced, []);
   assert.deepEqual(res2.skipped, ["spl_fantasy"]);
   assert.equal(squads2.spl_fantasy, undefined);
+});
+
+test("a game is found whether its name is typed with or without its spaces, never across two names", () => {
+  const found = (query) => filterFantasyProviders(FANTASY_PROVIDERS, { query }).map((p) => p.id);
+  assert.deepEqual(found("laliga"), ["laliga_fantasy", "biwenger"]);
+  assert.deepEqual(found("la liga"), found("laliga"));
+  assert.deepEqual(found("ligue1"), found("Ligue 1"));
+  assert.ok(found("USA").every((id) => FANTASY_PROVIDERS.find((p) => p.id === id).country === "USA"));
 });

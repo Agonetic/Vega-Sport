@@ -1,5 +1,4 @@
 import { normalizeText } from "../model.js";
-import { activeLocale } from "../i18n/engine.js";
 
 export const FIXTURE_TIME_ZONE = "Europe/Paris";
 const dayFormatters = new Map();
@@ -39,21 +38,6 @@ export function fixtureWeek(day) {
   const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
   const start = shiftDay(day, -((weekday + 6) % 7));
   return { start, end: shiftDay(start, 6) };
-}
-const dayLabelFormats = new Map();
-export function dayLabel(day, options = {}, locale = activeLocale()) {
-  const key = `${locale}|${JSON.stringify(options)}`;
-  let format = dayLabelFormats.get(key);
-  if (!format) {
-    format = new Intl.DateTimeFormat(locale, {
-      timeZone: "UTC",
-      day: "numeric",
-      month: "long",
-      ...options,
-    });
-    dayLabelFormats.set(key, format);
-  }
-  return format.format(new Date(`${day}T12:00:00Z`));
 }
 // Kickoff and Paris day depend only on the fixture: parsed once, not on every
 // clock tick, week change or search.

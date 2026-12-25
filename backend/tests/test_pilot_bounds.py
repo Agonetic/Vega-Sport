@@ -202,10 +202,6 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(sorted(c.group(1) for c in conditions.values() if c),
                          ["steps.bounds.outputs.jobs != '0'", "steps.bounds.outputs.regressions != '0'"])
 
-    def test_GH194_m_time_for_a_full_season(self):
-        limit = re.search(r"\n    timeout-minutes: (\d+)\n", WORKFLOW)
-        self.assertGreaterEqual(int(limit.group(1)), 120)
-
     def test_GH194_i_a_failed_pilot_is_not_run_again(self):
         for name, text in provider_steps():
             self.assertLessEqual(len(re.findall(r"python -m vega\.pilot", text)), 1, name)

@@ -1,12 +1,8 @@
 import { archiveSeason, shortCompetition } from "./season-scope.js";
 export { archiveSeason, shortCompetition };
-import { fixtureWeek, parisDay, shiftDay, validDay } from "./fixtures.js";
+import { parisDay, validDay } from "./fixtures.js";
 import { FEATURED_CLUB_IDS } from "./home.js";
-import { knockoutStage } from "./knockout-bracket.js";
-import { SIMPLE_LEAGUES } from "./competition-standings.js";
 export { preferredOverallTables } from "./competition-standings.js";
-import { rankSeasonPlayers } from "./player-leaderboard.js";
-import { GRADE_SEASON_MINUTES, gradeOf } from "./grades.js";
 import { HOME_PRIORITY, isLocal } from "./home-priority.js";
 import { involvesFavourite, preferenceOrder } from "./preference-effects.js";
 import { ahead } from "./home-upcoming.js";
@@ -15,16 +11,12 @@ import { forecastPercentages, matchForecast } from "./cup-matches.js";
 import { byClock, halfOf, placeOf } from "./match-clock.js";
 import { shotCurveLabel, shotTrajectoryPath } from "./match-shots.js";
 
-export const CHAMPIONS_LEAGUE_ID = "l_0bfbkO";
-export const EUROPA_LEAGUE_ID = "l_38d9HA";
-export const CONFERENCE_LEAGUE_ID = "l_2WZ2tt";
-export const UEFA_IDS = [
-  CHAMPIONS_LEAGUE_ID,
-  EUROPA_LEAGUE_ID,
-  CONFERENCE_LEAGUE_ID,
-];
+const CHAMPIONS_LEAGUE_ID = "l_0bfbkO";
+const EUROPA_LEAGUE_ID = "l_38d9HA";
+const CONFERENCE_LEAGUE_ID = "l_2WZ2tt";
+const UEFA_IDS = [CHAMPIONS_LEAGUE_ID, EUROPA_LEAGUE_ID, CONFERENCE_LEAGUE_ID];
 /** Premier League, LaLiga, Bundesliga, Serie A, Ligue 1. */
-export const TOP_FIVE_IDS = [
+const TOP_FIVE_IDS = [
   "l_4WFCIZ",
   "l_0ErfuF",
   "l_1Isor4",
@@ -32,13 +24,11 @@ export const TOP_FIVE_IDS = [
   "l_3FJFUl",
 ];
 /** The seven domestic leagues of the Top 7 Europe scope, in display order. */
-export const TOP_SEVEN_IDS = [...TOP_FIVE_IDS, "l_4QexZg", "l_4H43wr"];
+const TOP_SEVEN_IDS = [...TOP_FIVE_IDS, "l_4QexZg", "l_4H43wr"];
 const TOP_TICKER_LEAGUES = new Set([...UEFA_IDS, ...TOP_SEVEN_IDS]);
-const PRESTIGE_IDS = new Set([...TOP_FIVE_IDS, ...UEFA_IDS]);
 
 export const leagueOf = (record) =>
   record?.leagueId || record?.league?.id || "";
-const hasScore = (value) => Number.isInteger(value) && value >= 0;
 const explicitKickoff = (record) => {
   const value = record?.timeUtc || record?.time_utc;
   return typeof value === "string" && /T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
@@ -53,7 +43,6 @@ export const matchDay = (record) => {
       ? record.date.slice(0, 10)
       : "";
 };
-const sum = (values) => values.reduce((a, b) => a + b, 0);
 
 /** Time of a match or fixture: an explicit UTC timestamp, else noon on its date. */
 export function kickoffTime(record) {
@@ -62,85 +51,6 @@ export function kickoffTime(record) {
   const day = matchDay(record);
   return validDay(day) ? Date.parse(day + "T12:00:00Z") : NaN;
 }
-export const finishedMatch = (match) =>
-  match &&
-  (match.status === "finished" ||
-    (match.status == null && match.finished === true)) &&
-  match.finished !== false &&
-  hasScore(match.home?.score) &&
-  hasScore(match.away?.score);
-
-// Legacy constant retained for backwards compatibility; live fallback keeps the latest played week of the season.
-export const LATEST_WEEK_DAYS = 14;
-// Agonetic grade >= 70 (GRADE_HIGH, top ~7 % of full matches: 100 / (1 + 10^(-z/4)) >= 70).
-export const WORTH_SHOWING_GRADE_Z = 1.4719;
-
-/**
- * Live widgets follow the current Monday–Sunday in Paris. While that week has
- * no result yet (Monday morning, international breaks, multi-week cup gaps),
- * they keep the latest played week of the season, flagged `latest`; only a
- * season with no finished matches yet shows the empty current week. An archive
- * uses its last played week. Calendar days preserve the boundaries across DST.
- */
-export function matchdayWindow(matches, now, { archive = false } = {}) {
-  let last = -Infinity;
-  for (const match of matches || []) {
-    if (!finishedMatch(match)) continue;
-    const time = kickoffTime(match);
-    if (Number.isFinite(time) && time <= now && time > last) last = time;
-  }
-  if (archive && !Number.isFinite(last)) return null;
-  const today = parisDay(now),
-    lastDay = Number.isFinite(last) ? parisDay(last) : "";
-  const latest =
-    !archive && Boolean(lastDay) && lastDay < fixtureWeek(today).start;
-  return {
-    ...fixtureWeek(archive || latest ? lastDay : today),
-    current: !archive,
-    latest,
-    asOf: now,
-    asOfDay: today,
-  };
-}
-
-/**
- * Latest played Monday–Sunday week strictly before `beforeDay` (Paris day).
- * When `prestigeOnly` is true, prefers the latest Top 5 / UEFA played week and
- * falls back to any finished match before `beforeDay` if none exist.
- */
-export function previousMatchdayWindow(
-  matches,
-  beforeDay,
-  now,
-  { prestigeOnly = false } = {},
-) {
-  if (!validDay(beforeDay)) return null;
-  const findLast = (predicate) => {
-    let last = -Infinity;
-    for (const match of matches || []) {
-      if (!finishedMatch(match) || !predicate(match)) continue;
-      const time = kickoffTime(match);
-      if (!Number.isFinite(time) || time > now) continue;
-      const day = matchDay(match);
-      if (validDay(day) && day < beforeDay && time > last) last = time;
-    }
-    return Number.isFinite(last) ? parisDay(last) : "";
-  };
-  const lastDay =
-    (prestigeOnly && findLast((m) => PRESTIGE_IDS.has(leagueOf(m)))) ||
-    findLast(() => true);
-  if (!lastDay) return null;
-  return {
-    ...fixtureWeek(lastDay),
-    current: true,
-    latest: true,
-    asOf: now,
-    asOfDay: parisDay(now),
-  };
-}
-
-export const scopeHasPrestige = (scopeIds) =>
-  scopeIds == null || [...scopeIds].some((id) => PRESTIGE_IDS.has(id));
 
 const periodFormatters = new Map();
 const PERIOD_LOCALES = {
@@ -177,34 +87,8 @@ export function weekPeriodLabel(period, lang = "fr") {
     .replace(/[\u00a0\u2009\u202f]/g, " ");
 }
 
-export function inWindow(record, window) {
-  const day = matchDay(record),
-    time = explicitKickoff(record);
-  return (
-    Boolean(window) &&
-    validDay(day) &&
-    day >= window.start &&
-    day <= window.end &&
-    (!Number.isFinite(window.asOf) ||
-      (day <= (window.asOfDay || parisDay(window.asOf)) &&
-        (!Number.isFinite(time) || time <= window.asOf)))
-  );
-}
-export function weekResults(matches, window) {
-  return (matches || [])
-    .filter((m) => finishedMatch(m) && inWindow(m, window))
-    .sort(
-      (a, b) =>
-        kickoffTime(b) - kickoffTime(a) ||
-        String(a.id).localeCompare(String(b.id)),
-    );
-}
-
-const featuredCount = (match) =>
-  Number(FEATURED_CLUB_IDS.has(match.home?.id)) +
-  Number(FEATURED_CLUB_IDS.has(match.away?.id));
 /** Editorial weight of a match: big clubs, the Champions League, Top 5 leagues and the top of the tables. */
-export function matchWeight(match, ranks = new Map()) {
+function matchWeight(match, ranks = new Map()) {
   const league = leagueOf(match),
     home = match.home || match.home_team,
     away = match.away || match.away_team;
@@ -418,77 +302,6 @@ export function tickForecast(m) {
         own ? m.forecast.isLive : m.fixture.forecast.isLive,
       )
     : null;
-}
-
-/** Whether a match is rich and prominent enough to take over Match of the Week. */
-export function isMatchWorthShowing(match, { hasPrestigeScope = false } = {}) {
-  if (!match || !match.shots?.length) return false;
-  if (!hasPrestigeScope) return true;
-  return PRESTIGE_IDS.has(leagueOf(match)) || featuredCount(match) > 0;
-}
-
-/**
- * Match of the Week score balancing competition/club/table stakes with on-pitch spectacle.
- * Mirrors `showcaseScoreSql` in backend/api/src/routes/home.mjs.
- */
-export function matchOfTheWeekScore(match, ranks = new Map()) {
-  if (!match) return -Infinity;
-  const league = leagueOf(match);
-  const competition =
-    league === CHAMPIONS_LEAGUE_ID
-      ? 10
-      : TOP_FIVE_IDS.includes(league)
-        ? 8
-        : league === EUROPA_LEAGUE_ID || league === CONFERENCE_LEAGUE_ID
-          ? 6
-          : 0;
-  const clubs = featuredCount(match) * 3;
-  const rh = ranks.get(match.home?.id)?.rank,
-    ra = ranks.get(match.away?.id)?.rank;
-  const rankPoints =
-    (rh > 0 && rh <= 4 ? 2 : 0) +
-    (ra > 0 && ra <= 4 ? 2 : 0) +
-    (rh > 0 && ra > 0 && rh <= 4 && ra <= 4 ? 2 : 0) +
-    (rh > 0 && ra > 0 && rh <= 2 && ra <= 2 ? 1 : 0);
-  const hs = match.home?.score,
-    as = match.away?.score;
-  let spectacle = 0;
-  if (hasScore(hs) && hasScore(as)) {
-    const goals = hs + as,
-      margin = Math.abs(hs - as),
-      loser = Math.min(hs, as);
-    const closeness =
-      goals >= 4 && margin <= 1
-        ? 4
-        : goals >= 2 && margin <= 1
-          ? 2
-          : goals === 0
-            ? -2
-            : 0;
-    spectacle =
-      2 * Math.min(loser, 3) + Math.min(Math.max(goals - 2, 0), 5) + closeness;
-  }
-  return (
-    competition + clubs + rankPoints + spectacle + (match.shots?.length ? 1 : 0)
-  );
-}
-
-/** The week's showcase: balances stakes/prestige with how the match played out. */
-export function selectMatchOfTheWeek(results, ranks = new Map()) {
-  let best = null,
-    bestScore = -Infinity;
-  for (const match of results || []) {
-    if (!match) continue;
-    const score = matchOfTheWeekScore(match, ranks);
-    if (
-      score > bestScore ||
-      (score === bestScore && kickoffTime(match) > kickoffTime(best))
-    ) {
-      best = match;
-      bestScore = score;
-    }
-  }
-  return best;
 }
 
 const shotSide = (shot, match) =>
@@ -746,239 +559,9 @@ export function shotMapPoints(match) {
         body: BODY_PARTS[s.shotType] || "",
         curveLabel: shotCurveLabel(s),
         verticalLabel: s.verticalLabel ?? s.vertical_label ?? null,
-        shotTechnique: s.shotTechnique ?? s.shot_technique ?? null,
         isDeflected: Boolean(s.isDeflected ?? s.is_deflected),
-        swerveSignedM: Number.isFinite(s.swerveSignedM)
-          ? s.swerveSignedM
-          : Number.isFinite(s.swerve_signed_m)
-            ? s.swerve_signed_m
-            : null,
       };
     });
-}
-
-/**
- * Result-derived league tables with the order of standingsFromFixtures, plus
- * each club's points after every game, recent form and current winning run.
- */
-export function leagueProgress(fixtures, leagueIds) {
-  const wanted = leagueIds ? new Set(leagueIds) : null,
-    byLeague = new Map(),
-    seen = new Map();
-  for (const fixture of fixtures || []) {
-    const league = leagueOf(fixture);
-    if (
-      !fixture?.id ||
-      !SIMPLE_LEAGUES.has(league) ||
-      (wanted && !wanted.has(league))
-    )
-      continue;
-    const previous = seen.get(fixture.id);
-    if (
-      previous &&
-      !(previous.status !== "finished" && fixture.status === "finished")
-    )
-      continue;
-    seen.set(fixture.id, fixture);
-  }
-  for (const fixture of seen.values()) {
-    const league = leagueOf(fixture);
-    if (!byLeague.has(league)) byLeague.set(league, []);
-    byLeague.get(league).push(fixture);
-  }
-  const result = new Map();
-  for (const [league, list] of byLeague) {
-    const teams = new Map();
-    const row = (team) => {
-      if (!teams.has(team.id))
-        teams.set(team.id, {
-          id: team.id,
-          name: team.name,
-          imageUrl: team.image_url || team.imageUrl || "",
-          leagueId: league,
-          played: 0,
-          points: 0,
-          goalsFor: 0,
-          goalsAgainst: 0,
-          results: [],
-          cumulative: [],
-          cleanSheets: 0,
-        });
-      return teams.get(team.id);
-    };
-    const finished = [];
-    for (const f of list) {
-      const home = f.home_team,
-        away = f.away_team;
-      if (!home?.id || !away?.id || home.id === away.id) continue;
-      row(home);
-      row(away);
-      if (
-        f.status === "finished" &&
-        hasScore(f.score_home) &&
-        hasScore(f.score_away)
-      )
-        finished.push(f);
-    }
-    finished.sort(
-      (a, b) => kickoffTime(a) - kickoffTime(b) || a.id.localeCompare(b.id),
-    );
-    for (const f of finished) {
-      for (const [team, gf, ga] of [
-        [f.home_team, f.score_home, f.score_away],
-        [f.away_team, f.score_away, f.score_home],
-      ]) {
-        const r = teams.get(team.id),
-          outcome = gf > ga ? "W" : gf === ga ? "D" : "L";
-        r.played++;
-        r.goalsFor += gf;
-        r.goalsAgainst += ga;
-        r.points += outcome === "W" ? 3 : outcome === "D" ? 1 : 0;
-        r.results.push(outcome);
-        r.cumulative.push(r.points);
-        if (ga === 0) r.cleanSheets++;
-      }
-    }
-    const rows = [...teams.values()].map((r) => {
-      let streak = 0;
-      for (let i = r.results.length - 1; i >= 0 && r.results[i] === "W"; i--)
-        streak++;
-      return {
-        ...r,
-        difference: r.goalsFor - r.goalsAgainst,
-        form: r.results.slice(-5),
-        streak,
-      };
-    });
-    rows.sort(
-      (a, b) =>
-        b.points - a.points ||
-        b.difference - a.difference ||
-        b.goalsFor - a.goalsFor ||
-        a.name.localeCompare(b.name, "fr"),
-    );
-    rows.forEach((r, i) => (r.rank = i + 1));
-    const games = Math.max(0, (rows.length - 1) * 2);
-    result.set(league, {
-      leagueId: league,
-      rows,
-      played: Math.max(0, ...rows.map((r) => r.played)),
-      games,
-    });
-  }
-  return result;
-}
-export function teamRanks(progress) {
-  const ranks = new Map();
-  for (const table of progress.values())
-    for (const row of table.rows)
-      if (!ranks.has(row.id)) ranks.set(row.id, row);
-  return ranks;
-}
-/** Share of the Top 5 league seasons already played, from 0 to 1. */
-export function seasonProgress(progress) {
-  const tables = TOP_FIVE_IDS.map((id) => progress.get(id)).filter(
-    (t) => t?.games,
-  );
-  const pool = tables.length
-    ? tables
-    : [...progress.values()].filter((t) => t.games);
-  return pool.length
-    ? sum(pool.map((t) => Math.min(1, t.played / t.games))) / pool.length
-    : 0;
-}
-export function bestWinStreak(progress) {
-  let best = null;
-  for (const table of progress.values())
-    for (const row of table.rows)
-      if (
-        row.streak >= 3 &&
-        (!best ||
-          row.streak > best.streak ||
-          (row.streak === best.streak && row.rank < best.rank))
-      )
-        best = row;
-  return best;
-}
-
-/** The meanest defence of the followed leagues, after at least five games. */
-export function bestDefence(progress) {
-  return bestDefences(progress, 1)[0] || null;
-}
-
-export function bestDefences(progress, limit = 3) {
-  const rows = [];
-  for (const table of progress.values())
-    for (const row of table.rows) {
-      if (row.played < 5) continue;
-      const perGame = row.goalsAgainst / row.played;
-      rows.push({ ...row, perGame });
-    }
-  const seen = new Set();
-  return rows
-    .sort((a, b) => a.perGame - b.perGame || b.cleanSheets - a.cleanSheets)
-    .filter((row) => {
-      if (seen.has(row.id)) return false;
-      seen.add(row.id);
-      return true;
-    })
-    .slice(0, limit);
-}
-
-/** Best Agonetic grade per player in the window, 60 minutes or more (by the normal score z). */
-export function weekPerformances(
-  appearances,
-  window,
-  minMinutes = 60,
-  matches = null,
-) {
-  const best = new Map(),
-    eligibleMatches = new Map();
-  for (const row of appearances || []) {
-    const match = matches?.get(row.matchId);
-    if (matches && !eligibleMatches.has(row.matchId))
-      eligibleMatches.set(
-        row.matchId,
-        Boolean(finishedMatch(match) && inWindow(match, window)),
-      );
-    if (
-      (matches && !eligibleMatches.get(row.matchId)) ||
-      (!matches && row.status != null && row.status !== "finished") ||
-      row.finished === false ||
-      (!matches && !inWindow(row, window)) ||
-      !(row.minutes >= minMinutes) ||
-      !Number.isFinite(row.gradeZ)
-    )
-      continue;
-    const previous = best.get(row.playerId);
-    if (!previous || row.gradeZ > previous.gradeZ) best.set(row.playerId, row);
-  }
-  return [...best.values()].sort(
-    (a, b) =>
-      b.gradeZ - a.gradeZ ||
-      (b.goals || 0) - (a.goals || 0) ||
-      String(a.name).localeCompare(String(b.name), "fr"),
-  );
-}
-/** Whether a performance is strong and prominent enough to take over Player of the Week. */
-export function isPlayerWorthShowing(perf, { hasPrestigeScope = false } = {}) {
-  if (
-    !perf ||
-    !Number.isFinite(perf.gradeZ) ||
-    perf.gradeZ < WORTH_SHOWING_GRADE_Z
-  )
-    return false;
-  if (!hasPrestigeScope) return true;
-  return PRESTIGE_IDS.has(leagueOf(perf));
-}
-
-/** The player of the week comes from a Top 5 league or a European cup when the selection has one. */
-export function playerOfTheWeek(performances) {
-  return (
-    performances.find((row) => PRESTIGE_IDS.has(row.leagueId)) ||
-    performances[0] ||
-    null
-  );
 }
 
 const INTERNATIONAL = new Set(["INT", "INT-2", "UEFA", "WORLD"]);
@@ -995,137 +578,6 @@ export function inSeason(row, season) {
     !INTERNATIONAL.has(row.country)
   );
 }
-/** Season totals per player within the selection. */
-export function seasonTotals(appearances, season) {
-  const players = new Map();
-  for (const row of appearances || []) {
-    if (!(row.minutes > 0) || !inSeason(row, season)) continue;
-    let p = players.get(row.playerId);
-    if (!p)
-      players.set(
-        row.playerId,
-        (p = {
-          playerId: row.playerId,
-          name: row.name,
-          imageUrl: row.imageUrl,
-          team: row.team,
-          teamId: row.teamId,
-          date: "",
-          lastId: row.id,
-          apps: 0,
-          minutes: 0,
-          goals: 0,
-          assists: 0,
-          xg: 0,
-          xa: 0,
-          xgMatches: 0,
-          xaMatches: 0,
-          gradeZm: 0,
-          gradeMinutes: 0,
-          gradeCount: 0,
-        }),
-      );
-    p.apps++;
-    p.minutes += row.minutes;
-    p.goals += row.goals || 0;
-    p.assists += row.assists || 0;
-    if (Number.isFinite(row.xg)) {
-      p.xg += row.xg;
-      p.xgMatches++;
-    }
-    if (Number.isFinite(row.xa)) {
-      p.xa += row.xa;
-      p.xaMatches++;
-    }
-    // The season grade: the minutes-weighted mean z of his matches of 20 minutes or more.
-    if (Number.isFinite(row.gradeZ) && row.minutes >= GRADE_SEASON_MINUTES) {
-      p.gradeZm += row.gradeZ * row.minutes;
-      p.gradeMinutes += row.minutes;
-      p.gradeCount++;
-    }
-    // The club shown is the most recent domestic one: a European game keeps the same club.
-    if ((row.date || "") >= p.date) {
-      p.date = row.date || "";
-      p.lastId = row.id;
-      if (!UEFA_IDS.includes(row.leagueId) || !p.team) {
-        p.team = row.team;
-        p.teamId = row.teamId;
-      }
-    }
-  }
-  return [...players.values()].map((p) => ({
-    ...p,
-    // A season total must cover the same matches as goals/assists. A partial
-    // xG sum is not zero and must not create a false finishing outperformance.
-    xg: p.xgMatches === p.apps ? p.xg : null,
-    xa: p.xaMatches === p.apps ? p.xa : null,
-    grade: p.gradeMinutes ? gradeOf(p.gradeZm / p.gradeMinutes) : null,
-  }));
-}
-export function seasonLeaders(totals) {
-  const top = (list, compare, n = 5) => [...list].sort(compare).slice(0, n);
-  const maxMinutes = Math.max(0, ...totals.map((p) => p.minutes));
-  const gradedMin = Math.max(450, Math.round(maxMinutes * 0.4));
-  return {
-    goals: rankSeasonPlayers(totals, "goals").slice(0, 10),
-    assists: rankSeasonPlayers(totals, "assists").slice(0, 10),
-    clinical: rankSeasonPlayers(totals, "clinical").slice(0, 8),
-    wasteful: rankSeasonPlayers(totals, "wasteful").slice(0, 8),
-    grade: top(
-      totals.filter((p) => p.grade != null && p.gradeMinutes >= gradedMin),
-      (a, b) => b.grade - a.grade,
-      10,
-    ),
-    gradedMin,
-  };
-}
-export function biggestWin(results) {
-  let best = null;
-  for (const m of results || []) {
-    const margin = Math.abs(m.home.score - m.away.score),
-      goals = m.home.score + m.away.score;
-    if (
-      margin >= 3 &&
-      (!best ||
-        margin > best.margin ||
-        (margin === best.margin && goals > best.goals))
-    )
-      best = { match: m, margin, goals };
-  }
-  return best;
-}
-
-/** Saved clubs plus the latest observed club of every saved player. */
-export function personalClubIds(lists, appearances, season) {
-  const clubs = new Set(),
-    players = new Set(),
-    latest = new Map();
-  for (const list of lists || [])
-    for (const entry of list.entries || []) {
-      if (entry.kind === "clubs") clubs.add(entry.id);
-      if (entry.kind === "players") players.add(entry.id);
-    }
-  for (const row of appearances || []) {
-    if (
-      !players.has(row.playerId) ||
-      !row.teamId ||
-      !row.date ||
-      !(row.minutes > 0) ||
-      !inSeason(row, season) ||
-      (INTERNATIONAL.has(row.country) && !UEFA_IDS.includes(row.leagueId))
-    )
-      continue;
-    const previous = latest.get(row.playerId);
-    if (
-      !previous ||
-      row.date > previous.date ||
-      (row.date === previous.date && row.id > previous.id)
-    )
-      latest.set(row.playerId, row);
-  }
-  for (const row of latest.values()) clubs.add(row.teamId);
-  return clubs;
-}
 
 /** Within a day, personal European games precede personal domestic games. */
 export const upcomingDayOrder = (a, b) =>
@@ -1134,87 +586,6 @@ export const upcomingDayOrder = (a, b) =>
   b.europePriority - a.europePriority ||
   a.time - b.time ||
   a.fixture.id.localeCompare(b.fixture.id);
-
-/** Upcoming fixtures in scope: personal clubs first, then editorial choices. */
-export function upcomingHighlights(
-  fixtures,
-  now,
-  leagueIds,
-  ranks = new Map(),
-  days = 7,
-  clubIds = new Set(),
-) {
-  const limit = now + days * 864e5,
-    seen = new Set(),
-    list = [];
-  for (const f of fixtures || []) {
-    if (
-      !f?.id ||
-      seen.has(f.id) ||
-      f.status !== "not_started" ||
-      (leagueIds && !leagueIds.has(leagueOf(f)))
-    )
-      continue;
-    const time = kickoffTime(f);
-    if (
-      !Number.isFinite(time) ||
-      time <= now ||
-      time > limit ||
-      !f.home_team?.name ||
-      !f.away_team?.name
-    )
-      continue;
-    seen.add(f.id);
-    const personal = Number(
-      clubIds.has(f.home_team.id) || clubIds.has(f.away_team.id),
-    );
-    const european = UEFA_IDS.indexOf(leagueOf(f));
-    list.push({
-      fixture: f,
-      time,
-      day: parisDay(time),
-      personal,
-      europePriority:
-        personal && european >= 0 ? UEFA_IDS.length - european : 0,
-      weight: matchWeight(f, ranks),
-    });
-  }
-  return list.sort(
-    (a, b) =>
-      b.personal - a.personal ||
-      (a.personal ? upcomingDayOrder(a, b) : 0) ||
-      b.weight - a.weight ||
-      a.time - b.time ||
-      a.fixture.id.localeCompare(b.fixture.id),
-  );
-}
-
-/**
- * The Ballon d'Or race opens on the home once every Champions League
- * quarter-final second leg is played. Round names come from the matchday
- * archive; a played semi-final or final also proves the quarters are over.
- */
-export function ballonDorRaceOpen({
-  fixtures = [],
-  matches = [],
-  rounds = {},
-} = {}) {
-  const games = new Map();
-  for (const f of fixtures)
-    if (leagueOf(f) === CHAMPIONS_LEAGUE_ID && f.id)
-      games.set(f.id, f.status === "finished");
-  for (const m of matches)
-    if (leagueOf(m) === CHAMPIONS_LEAGUE_ID && m.id)
-      games.set(m.id, games.get(m.id) || finishedMatch(m));
-  const stages = { quarter: [], later: [] };
-  for (const [id, finished] of games) {
-    const stage = knockoutStage(rounds[id]?.name);
-    if (stage === "quarter") stages.quarter.push(finished);
-    else if (stage === "semi" || stage === "final") stages.later.push(finished);
-  }
-  if (stages.later.some(Boolean)) return true;
-  return stages.quarter.length >= 8 && stages.quarter.every(Boolean);
-}
 
 /** Agonetic grades of a player's last games of the season, oldest first. */
 export function recentGrades(appearances, playerId, season, count = 6) {
