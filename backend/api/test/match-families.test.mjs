@@ -95,7 +95,7 @@ test("advanced team and player values, pass networks", { skip }, async () => {
   // The summary's own read holds its three figures and no other: the rest of the family is a plan's.
   const { match_id, teams, topics } = await read("/territory");
   // And which analyses the plan would open here, so that none is locked over nothing: no actions for this match.
-  assert.deepEqual(topics, { passes: true, threat: false, impact: true, pressing: true, sequences: true, momentum: false });
+  assert.deepEqual(topics, { passes: true, threat: false, impact: true, pressing: true, sequences: true, momentum: false, halves: true });
   assert.equal(match_id, "m_08LEIz");
   assert.deepEqual(numbers(teams), numbers(fixture("advanced").teams.map(({ team, territory, possession_value }) => ({
     team,

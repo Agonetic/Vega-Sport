@@ -503,6 +503,7 @@ export function territoryBody(f, rows, hasActions) {
       pressing: hasActions || has(TOPIC_FIGURES.pressing),
       sequences: hasActions || has(TOPIC_FIGURES.sequences),
       momentum: hasActions,
+      halves: f.player_halves === "ok",
     },
     teams: teams.map(({ team, ...groups }) => {
       const out = { team };
