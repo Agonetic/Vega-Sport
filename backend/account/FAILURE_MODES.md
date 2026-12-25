@@ -325,6 +325,7 @@ Written on 24 Dec 2026, before the function. The grid is `dashboard/shared/plan-
 | E11 | The gate verifies with another key than the one that signs. | Both stacks get `/vega/v2/pass-key/k1`; the value is masked in the log. |
 | E12 | On without a key (every subscriber refused), or a third value. | The Deploy stops before changing anything. A Deploy of the worker or the alerts alone does not read the switch. |
 | E13 | The switch cannot be read (a refused right, a throttled call): taken as absent, the Deploy would open the reserved reads. | The Deploy stops before changing anything; only a parameter that does not exist reads as off. |
+| E14 | A read that groups others is reserved when they are not, or open when one of them is reserved. | `/api/nations/lines` asks what the reads it stands for ask: nothing. |
 
 Turning it on takes effect for the answers already cached too: the gate runs before the cache. Browsers keep what
 they already hold.
