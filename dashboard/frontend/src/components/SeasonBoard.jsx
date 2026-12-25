@@ -47,6 +47,7 @@ const FIELD = {
 };
 const VENUES = ["all", "home", "away"];
 const noZones = [];
+const nothingAwaited = {};
 /** The leagues whose forecasts « Précision » judges. */
 const JUDGED = new Set(EUROPE_FOCUS.slice(0, 5).map((l) => l.id));
 
@@ -83,6 +84,8 @@ export default function SeasonBoard({
   linkClub,
   competition,
   season,
+  // The reads still running that bring columns of their own: { next, final }.
+  awaiting = nothingAwaited,
 }) {
   const { t, td } = useI18n();
   const [state, setState] = useState(() => readBoard("", ""));
@@ -129,6 +132,8 @@ export default function SeasonBoard({
     state.view === "scatter" || Boolean(club),
   );
   if (!all.length) return null;
+  // Every match played: neither column is coming.
+  const over = all.every((r) => r.played >= 2 * (all.length - 1));
 
   const pick = (id, button) => {
     if (button) opener.current = button;
@@ -224,6 +229,7 @@ export default function SeasonBoard({
             ) : (
               <Table
                 {...{ ...shared, rows, all, zones, venue, last, pick, lens }}
+                awaiting={over ? nothingAwaited : awaiting}
                 sort={state.sort}
                 direction={state.direction}
                 onSort={(patch) => update(patch)}
@@ -276,14 +282,19 @@ function Table({
   versus,
   competition,
   season,
+  awaiting,
 }) {
   const { t, td, lang } = useI18n();
   const text = useMatchText();
   const body = useRef(null);
   const hasXpts = all.some((r) => r.xpts != null);
-  const hasNext = all.some((r) => r.ahead.length);
   const hasOdds = all.some((r) => r.nextXpts != null);
-  const places = all.some((r) => r.places);
+  const hasPlaces = all.some((r) => r.places);
+  // A column keeps its place, empty, while its read runs: added after, it pushed the whole table aside.
+  const nextComing = awaiting.next && !all.some((r) => r.ahead.length);
+  const placesComing = awaiting.final && !hasPlaces;
+  const hasNext = nextComing || all.some((r) => r.ahead.length);
+  const places = placesComing || hasPlaces;
   const classic = !hasXpts || (!hasNext && !places);
   const uneven = classic || new Set(rows.map((r) => r.played)).size > 1;
   const available = {
@@ -291,7 +302,7 @@ function Table({
     xpts: hasXpts,
     gap: hasXpts,
     next: hasOdds,
-    final: places,
+    final: hasPlaces,
   };
   const key = available[sort] ? sort : "rank";
   const ordered = sortBoard(rows, FIELD[key], direction);
@@ -615,7 +626,7 @@ function Table({
                       </div>
                     </td>
                     <td className="sb-num sb-nextx sb-soft">
-                      {fmt(r.nextXpts)}
+                      {!nextComing && fmt(r.nextXpts)}
                     </td>
                   </>
                 )}
@@ -654,12 +665,12 @@ function Table({
                           </span>
                         </>
                       ) : (
-                        "–"
+                        !placesComing && "–"
                       )}
                     </td>
                     <td className="sb-num sb-proj">
                       <span className="sb-points">
-                        {fmt(r.projectedPoints)}
+                        {!placesComing && fmt(r.projectedPoints)}
                       </span>
                     </td>
                   </>

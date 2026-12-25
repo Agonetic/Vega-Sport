@@ -6,6 +6,7 @@ import React, {
   lazy,
   Suspense,
   useCallback,
+  useDeferredValue,
   useEffect,
   useMemo,
   useState,
@@ -140,8 +141,9 @@ function useClubTab() {
     else url.searchParams.set("clubView", next);
     window.history.replaceState(null, "", url.pathname + url.search);
   }, []);
-  return [ANALYSES.includes(view) ? "analysis" : view, change, view];
+  return [view, change];
 }
+const tabOf = (view) => (ANALYSES.includes(view) ? "analysis" : view);
 
 export default function ClubScoutProfile({ clubId, backHref, club }) {
   const { td } = useI18n();
@@ -243,7 +245,10 @@ const countryOf = (code, lang) =>
 
 function Profile({ dossier: baseDossier, backHref }) {
   const { td, lang } = useI18n();
-  const [tab, setTab, tabView] = useClubTab();
+  const [chosenView, setTab] = useClubTab();
+  // The bar answers the click at once; the panel, long to draw, follows (RD-1). All below is of the panel drawn.
+  const tabView = useDeferredValue(chosenView);
+  const tab = tabOf(tabView);
   const [advancedView, setAdvancedView] = useState("carte");
   const needsDetail =
     tab === "squad" ||
@@ -309,7 +314,7 @@ function Profile({ dossier: baseDossier, backHref }) {
           secondaryNav
           label={td("club.tabsAria")}
           items={tabs}
-          value={tab}
+          value={tabOf(chosenView)}
           onChange={setTab}
           panelId="club-profile-panel"
         />
