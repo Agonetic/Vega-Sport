@@ -10,7 +10,7 @@ import {
   placeStarters,
   playersMeasured,
 } from "./match-gaps.js";
-import { GRADE_SEASON_MINUTES, matchGradeForDisplay } from "./grades.js";
+import { matchGradeForDisplay } from "./grades.js";
 import { byClock, minuteOf, placeOf } from "./match-clock.js";
 
 const num = (value) => {
@@ -520,28 +520,6 @@ export function sortRows(rows, { key, direction }) {
       a.name.localeCompare(b.name, "fr")
     );
   });
-}
-
-/** The best grade (requiring GRADE_SEASON_MINUTES when available), and the most dangerous, present and solid players of the match. */
-export function leaders(rows) {
-  const top = (key) =>
-    [...rows]
-      .filter((r) => r[key] != null)
-      .sort((a, b) => b[key] - a[key])[0] || null;
-  const graded = [...rows].filter((r) => r.grade != null);
-  const eligible = graded.filter(
-    (r) => r.minutes == null || r.minutes >= GRADE_SEASON_MINUTES,
-  );
-  const gradeLeader =
-    (eligible.length ? eligible : graded).sort(
-      (a, b) => b.grade - a.grade,
-    )[0] || null;
-  return {
-    grade: gradeLeader,
-    threat: top("threat"),
-    passes: top("passes"),
-    duels: top("duelsWon"),
-  };
 }
 
 /* --------------------------------------------------------- team style */

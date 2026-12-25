@@ -125,8 +125,8 @@ test("FE-8 club-game-states excludes shoot-outs, fixes Opta 1H/2H stoppage order
 });
 
 /* ------------------------------------------------------------------ FE-9 */
-test("FE-9 match-tabs deduplicates secondyellow + redcard and enforces 20' minimum on grade leader", async () => {
-  const { cardsOf, cardCount, leaders } = await src("services/match-tabs.js");
+test("FE-9 match-tabs deduplicates secondyellow + redcard", async () => {
+  const { cardsOf, cardCount } = await src("services/match-tabs.js");
   const match = { home: { id: "t_h" }, away: { id: "t_a" } };
   const events = [
     { minute: 30, event_type: "yellowcard", team_id: "t_h", player: { id: "p_1", name: "P1" } },
@@ -137,12 +137,6 @@ test("FE-9 match-tabs deduplicates secondyellow + redcard and enforces 20' minim
   const cards = cardsOf(events, match);
   assert.equal(cards.length, 3, "companion redcard for secondyellow must be deduplicated");
   assert.deepEqual(cardCount(cards), { home: { yellow: 1, red: 1 }, away: { yellow: 0, red: 1 } });
-
-  const top = leaders([
-    { id: "p_sub", minutes: 5, grade: 91.2, threat: 0.4, passes: 3, duelsWon: 1 },
-    { id: "p_starter", minutes: 90, grade: 81.5, threat: 0.9, passes: 60, duelsWon: 8 },
-  ]);
-  assert.equal(top.grade.id, "p_starter", "5-minute cameo must not beat a 90' starter for MOTM");
 });
 
 /* ------------------------------------------------------------------ FE-11 */
