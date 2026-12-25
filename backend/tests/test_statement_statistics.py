@@ -362,7 +362,7 @@ class StatementStatisticsTest(unittest.TestCase):
             self.assert_nothing_kept(secrets, since, f"rotation {tag}")
             still(new, f"rotation {tag}")
         after = {(login, text): calls for login, text, calls in self.entries()}
-        innocent = [key for key in before if "AS role" in key[1] or "AS password" in key[1]]
+        innocent = [key for key, calls in before.items() if calls >= USED and ("AS role" in key[1] or "AS password" in key[1])]  # others may be evicted
         self.assertTrue(innocent, before)
         for key in innocent:
             self.assertEqual(after.get(key), before[key], f"{key}: an innocent entry kept its count")

@@ -1477,6 +1477,15 @@ class ModelsTest(unittest.TestCase):
         ("player_power_matches", "match_id, player_id"), ("player_power_roles", "player_id, role"), ("player_match_grades", "match_id, player_id"),
         ("player_award_ranking", "award, rank"))}
 
+    def settled(self, value):
+        """`value` with its floats at nine digits: PostgreSQL adds floats in the order it reads the rows, so the last digit
+        of a sum can differ between two runs over the same rows."""
+        if isinstance(value, float):
+            return float(f"{value:.9g}")
+        if isinstance(value, dict):
+            return {key: self.settled(item) for key, item in value.items()}
+        return [self.settled(item) for item in value] if isinstance(value, (list, tuple)) else value
+
     def test_60z_a_failure_of_the_race_never_blocks_the_ranking_or_the_level(self):
         # award.read_inputs (a statement error inside the read's transaction), award.compute, then award.write (after its
         # rows, a statement error inside the write's transaction) made to fail in turn.
@@ -1487,7 +1496,7 @@ class ModelsTest(unittest.TestCase):
 
         x = self.db.execute
         power.refresh_players(self.db, 2025)  # the reference: a run whose race is published
-        expected = self.snapshot(self.RUN_TABLES)
+        expected = self.settled(self.snapshot(self.RUN_TABLES))
         race, rows, honours = self.award_run(), self.award_rows(), self.honours()
         real_write = award.write
 
@@ -1509,7 +1518,7 @@ class ModelsTest(unittest.TestCase):
             with mock.patch.object(award, target, broken), contextlib.redirect_stdout(out):
                 power.refresh_players(self.db, 2025)
             ranking = self.one("SELECT id, started_at FROM agg.power_runs WHERE kind = 'players' AND season_id = 2025 AND status = 'published'")
-            self.assertEqual(self.snapshot(self.RUN_TABLES), expected, step)
+            self.assertEqual(self.settled(self.snapshot(self.RUN_TABLES)), expected, step)
             runs = x(failed).fetchall()
             self.assertEqual(len(runs), before + n, step)
             self.assertEqual(runs[-1], (award.AWARD_VERSION, award.SETTINGS, ranking[1], self.level_run()[0], None, True), step)
