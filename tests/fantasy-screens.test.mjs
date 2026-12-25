@@ -93,6 +93,45 @@ test("a table or a rival that cannot be read says so", async (t) => {
   assert.match(pane.html(), /fantasyClub\.rival\.unavailable/);
 });
 
+// ── The season's curve ───────────────────────────────────────────────────────
+
+test("the arrow keys go along the season's curve, one round at a press", async (t) => {
+  const { default: Pane } = await compile("components/fantasy/FantasyHistoryPane.jsx", {
+    "lucide-react": icons,
+    "../../services/format.js": format,
+  });
+  const summary = analytics.summarizeFantasyHistory({
+    rounds: [5, 6, 7].map((gameweek) => ({ gameweek, points: 50, totalPoints: 50 * gameweek, overallRank: 1000 * gameweek, benchPoints: 4, transfersCost: 0 })),
+    chips: [],
+  });
+  const pane = await openPage(t).mount(Pane, { summary, isPulselive: true, t: word });
+  const isBar = (element) => element.props.className === "fc-chart__hit";
+  // The browser's part: the bar that has the focus receives the key.
+  let focused = 0;
+  const focus = async (i) => {
+    focused = i;
+    await pane.fire((element) => element === pane.all(isBar)[i], "onFocus");
+  };
+  const press = async (key) => {
+    let moved = null;
+    const bars = pane.all(isBar).map((_, i) => ({ focus: () => (moved = i) }));
+    const bar = pane.all(isBar)[focused];
+    await pane.fire((element) => element === bar, "onKeyDown", {
+      key,
+      currentTarget: { ownerSVGElement: { querySelectorAll: () => bars } },
+    });
+    if (moved != null) await focus(moved);
+  };
+  const shown = () => pane.html().match(/<span class="fc-label">(GW\d+)<\/span>/)?.[1];
+  await focus(0);
+  const seen = [shown()];
+  for (const key of ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowLeft", "ArrowLeft", "ArrowLeft"]) {
+    await press(key);
+    seen.push(shown());
+  }
+  assert.deepEqual(seen, ["GW5", "GW6", "GW7", "GW7", "GW6", "GW5", "GW5"]);
+});
+
 // ── The dashboard ────────────────────────────────────────────────────────────
 
 /** The dashboard with two linked games, on one of its tabs. */
