@@ -54,6 +54,14 @@ test("what they say is what the reads hold", async () => {
   assert.equal((await run("classement_agonetic", { liste: "joueurs", poste: "avant_centre" })).value.lignes[0].provisoire, "niveau de son championnat encore mal mesuré");
 });
 
+test("a season of more than 25 matches is counted whole", async () => {
+  const season = Array.from({ length: 52 }, (_, i) => ({ matchId: `m_long${String(i).padStart(2, "0")}`, date: `2026-${String(12 - Math.floor(i / 28)).padStart(2, "0")}-${String(28 - (i % 28)).padStart(2, "0")}`, league: "Premier League", team: "Liverpool", minutes: 90, goals: 1 }));
+  // As the read itself: 25 matches a page unless asked for more, the total beside them.
+  const paged = (url) => (url.pathname === "/api/read/player" ? json({ data: { appearances: season.slice(0, Number(url.searchParams.get("limit") ?? 25)), matches: [] }, pagination: { total: 52 } }) : null);
+  const { value } = await run("fiche_joueur", { joueur: "p_aaaaa1" }, { instead: paged });
+  assert.deepEqual([value.saison_total.matchs, value.saison_total.buts], [52, 52]);
+});
+
 test("the next matches start today, the played ones from the latest", async () => {
   const { context, asked } = setup();
   await runTool("calendrier", { competition: "Ligue 1" }, context);

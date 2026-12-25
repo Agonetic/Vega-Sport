@@ -55,7 +55,8 @@ export const fiche_joueur = {
     const { label } = seasonOf(known, saison);
     const [profile, held, levels] = await Promise.all([
       read(`/api/players/${joueur}`),
-      optional(read("/api/read/player", { player: joueur, season: label, leagues: "all", detail: "summary" })),
+      // The read gives 25 matches unless asked for more, and the totals are added up here: the whole season in one page.
+      optional(read("/api/read/player", { player: joueur, season: label, leagues: "all", detail: "summary", page: 1, limit: 100 })),
       optional(read("/api/rankings/level/player", { player: joueur, season: label })),
     ]);
     // The market value, the contract and the foot may be Transfermarkt's: they never leave this function.
