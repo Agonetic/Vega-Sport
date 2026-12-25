@@ -81,7 +81,9 @@ Forwarding: `POST /api/account/session`, `POST /api/account/onboarding`, `GET|PU
 
 ## 5. The adapter (`tests/account-sync.test.mjs`)
 
-`createAccountAdapter({ api, accountId, readLocal, storage, onStatus })` gives `{ load, save, report, flush }`.
+`createAccountAdapter({ api, accountId, readLocal, opened, storage, onStatus })` gives
+`{ load, save, keep, rebase, report, flush }`. A change of the stores is kept in `vega.account.unsent.v1` (localStorage: the
+account as last known, the browser's contract, a save not answered yet) until the account holds it.
 
 | # | What can go wrong | Expected outcome |
 | --- | --- | --- |
@@ -90,12 +92,16 @@ Forwarding: `POST /api/account/session`, `POST /api/account/onboarding`, `GET|PU
 | A3 | Signing in again on a browser that already merged re-adds what another device deleted. | Marker present for that account id: the account's contract is returned as it is, nothing written. The marker is per account id (`vega.account.merged.v1` in localStorage). |
 | A4 | The browser's stores are not loaded yet when `load` runs (the merge would see empty stores). | `load` rejects (a failed load, tried again on the next change); nothing is written. `AccountSync` sets the adapter only once both stores are ready. |
 | A5 | The account holds a contract of another version (a newer site). | Returned unmerged and unwritten: the seam stops the sync and reports it; the account is never overwritten. |
-| A6 | `save` gets `409 STALE`. | Reload, three-way merge against the base (section 4), `PUT` with the new revision; up to 3 rounds, then a failed save (tried on the next change). The merged contract is returned so the seam re-applies it. |
+| A6 | `save` gets `409 STALE`. | Reload, three-way merge against the base (section 4), `PUT` with the new revision; up to 3 rounds, then a failed save (tried on the next change). When the merge could not be written, the next save starts from the old revision again, so that it merges too. The merged contract is returned so the seam re-applies it. |
 | A7 | Two saves of the adapter overlap (the seam's and the sign-out's last save). | The adapter runs one request at a time; each uses the revision the previous one left. |
-| A8 | The session expires mid-session (401) or the account is erased elsewhere (410). | 401: a failed save, the state module re-reads the session and, when it is gone, removes the adapter (stores kept; the marker stays, so the account wins at the next sign-in). 410: `report`, sync stopped. |
+| A8 | The session expires mid-session (401) or the account is erased elsewhere (410). | 401: a failed save, the state module re-reads the session and, when it is gone, removes the adapter (stores kept; the marker stays, so the account wins at the next sign-in, but for the changes it had not received: A13). 410: `report`, sync stopped. |
 | A9 | The account API is unavailable (5xx, network). | A failed load or save; status « en échec, nouvel essai au prochain changement »; the UI never blocks. |
 | A10 | `/compte` cannot say what the sync is doing. | `onStatus`: `syncing` (load or save running), `synced`, `failed` (with the reason, retried), `stopped` (with `report`'s reason); `/compte` shows « à jour », « en cours », « en échec », « arrêtée : <raison> », or « indisponible » (W2). |
 | A11 | A body the server refuses (413 CONTRACT_LIMIT, 400 CONTRACT_INVALID, 422). | `report` with the API's message (sync stopped for that state); retried only after another change. |
+| A12 | A star chosen while the account is still being read (a slow connection, the session not known yet) is overwritten by the answer. | The seam gives the loaded contract to `rebase`: what changed since the page opened is merged onto it (section 4, the page's opening as the base) and saved. |
+| A13 | A change that could not be sent (offline, the API down) is lost at the next page: the account's older contract replaces it. | It is still in `vega.account.unsent.v1`: merged onto the account's contract at the next load, then saved. A star taken off stays off. |
+| A14 | The page goes while its save is on the way: nobody knows whether it arrived, and putting the change back could undo what another device did since. | The save is kept with the revision it was made on. The account holds exactly it: it arrived. The same revision, or one write since that is another's: it did not, the change is merged. More writes since: the account's contract stands. |
+| A15 | The kept change outlives the account's stay on the browser, or a full storage leaves an old one. | Removed at sign-out and erasure, never written for an account whose marker is gone (a save answered after the sign-out), read for its own account only, removed when a newer one cannot be written. |
 
 ## 6. Sign-out, sign-in, screens (E2E, `tests/e2e/accounts/`)
 
