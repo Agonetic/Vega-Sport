@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import Icon from "./Icon.jsx";
 import SelectPill from "./SelectPill.jsx";
 import { Empty, Pager, Segments, Skeleton } from "./UI.jsx";
@@ -86,7 +86,6 @@ export default function MatchdaySchedule({
   const [extra, setExtra] = useState({});
   const [triedExtra, setTriedExtra] = useState([]);
   const [loadingMore, setLoadingMore] = useState(false);
-  const automaticStarted = useRef(false);
   useEffect(() => {
     if (!leagueLayout) return;
     const sync = () => {
@@ -114,43 +113,6 @@ export default function MatchdaySchedule({
     },
     Boolean(competition.id && season),
   );
-  useEffect(() => {
-    if (
-      f.manifest?.storage === "aws-relational" ||
-      !resource.value ||
-      !f.client.configured ||
-      automaticStarted.current
-    )
-      return;
-    // Published round metadata already describes the collected fixtures.
-    // Missing labels must not trigger 24 match-detail requests on each visit.
-    automaticStarted.current = true;
-    const archived = resource.value.rounds;
-    let missing = nearestUntried(
-      matches,
-      new Set(Object.keys(archived)),
-      Date.now(),
-      Object.keys(archived).length ? 12 : 24,
-    );
-    if (Object.keys(archived).length) {
-      missing = missing.filter((match) => {
-        const time = Date.parse(match.time_utc || match.timeUtc || match.date);
-        return (
-          Number.isFinite(time) && Math.abs(time - Date.now()) <= 10 * 86400000
-        );
-      });
-    }
-    if (!missing.length) return;
-    setLoadingMore(true);
-    fetchRounds(f.client, competition.id, season, missing).then((found) => {
-      setExtra((previous) => ({ ...previous, ...found }));
-      setTriedExtra((previous) => [
-        ...previous,
-        ...missing.map((match) => match.id),
-      ]);
-      setLoadingMore(false);
-    });
-  }, [resource.value, f.client, competition.id, season, matches]);
   const rounds = useMemo(
     () => ({
       ...(initialRounds || {}),
