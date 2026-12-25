@@ -39,6 +39,7 @@ Run checks from the Agonetic-Sport root. The static checker accepts additional s
 - **No bare `EXISTS` on heavy partitioned views (`A1`)**: Never write `EXISTS(SELECT 1 FROM api.match_shots ...)` or `EXISTS(SELECT 1 FROM api.match_actions ...)` in `backend/api/src/routes/*.mjs` — PostgreSQL can decorrelate `EXISTS` into a full-partition scan. Always use `LEFT JOIN LATERAL (SELECT 1 FROM ... WHERE ... LIMIT 1) ... ON true`.
 - **Strict `api.*` boundary (`A2`)**: Read API routes and helpers in `backend/api/src/` must ONLY query `api.*` objects, never `core.*` or `agg.*` directly.
 - **Bind `season_id` as `$N::smallint` & cap query counts (`A3`)**: Resolve and pass scalar `season_id::smallint` (and edition `int[]`) for plan-time partition pruning on hot endpoints. Keep `/api/read/home` at `<= 2` queries on cold miss and `1` query on conditional `304`, and never increase the Read API `statement_timeout` or weaken smoke checks to hide a slow query.
+- **Whole seasons (`A4`)**: With production's `random_page_cost = 1.1`, a statement over every competition of a season walks an index page by page: 7 s on a cold disk. Give `read` the plan of `seasonPlan(scope)` (`publication.mjs`): pages read in groups, and `work_mem` at 16MB instead of 4MB, for that statement alone.
 
 ---
 

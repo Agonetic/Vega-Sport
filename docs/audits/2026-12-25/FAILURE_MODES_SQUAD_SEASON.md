@@ -13,8 +13,8 @@ season that is over, whose squad nobody kept, it values the players seen on the 
 16 December, ahead of the first (80.2 M€).
 
 **The rule.** A season is in progress until the next one begins, which takes a match played, not an edition created. For a club, the
-next one has begun once it has itself played a league match of a later season, with its players' statistics: the match that moves its
-page to that season on the site (`clubs_ahead`, `backend/api/src/routes/system.mjs`). For all clubs, once a league over two years
+next one has begun once it has itself played a league match of a later season, with its players' statistics: by then the site opens its
+page on that season (`clubs_ahead`, `backend/api/src/routes/system.mjs`). For all clubs, once a league over two years
 (« 2027/2028 ») has a result there, from July on. Everything else says nothing: a label of one year (« 2027 », « 2026 Saudi
 Arabia »), a cup, a national teams' competition, an edition created early. MLS will open its 2027/2028 long before the leagues of
 Europe do.
@@ -37,6 +37,10 @@ lost its squad for weeks while the site still opened it on the season before.
 | A11 | a competition that is not a league plays in « 2027/2028 » before the leagues do (the qualifiers of a Euro, from March) | says nothing |
 | A12 | the club's later league match has no statistics of its players | in progress: its page has not moved either |
 | A13 | a result filed in « 2027/2028 » and dated before July 2027 (a source's mistake) | says nothing |
+
+What is a league is what `agg.league_levels` holds, as in the functions beside this one. Its guard knows cups by their names: one it does not know
+(« Suomen Cup ») counts as a league. In the catalogue of 25 December, none of those closes a season still being played: the national cups filed by
+calendar year (Finland, New Zealand) are those of countries whose league is too.
 
 ## A season that is over: the same value, without reading the whole season
 

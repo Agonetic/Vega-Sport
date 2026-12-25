@@ -187,7 +187,7 @@ export function createReader(connectionString, { max = 4, timeoutMs = 8000, role
  * every competition the planner then walked a whole season through an index, 5,000 pages
  * from the disk one after the other. A bitmap reads the same pages in groups, asked for
  * ahead: with nothing in memory, on a disk of 1.3 ms a read, the players by goals took
- * 3.2 s instead of 10.3 on 25 December 2026, the players in form 7 instead of 15
+ * 3.1 s instead of 10.0 on 25 December 2026, the players in form 3.5 instead of 15.3
  * (docs/audits/2026-12-25/FAILURE_MODES_COLD_READS.md, F).
  *
  * sortMemory: 16 MB for a sort, not 4: grouped rows come unsorted, and sorting a season's

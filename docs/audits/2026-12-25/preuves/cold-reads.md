@@ -109,9 +109,12 @@ Production's planner settings, nothing in memory, no time limit; the lists of po
 | ten competitions, one competition, chosen clubs | both | 1.1 to 3.8 s | the same | – |
 
 The pages are as many or more, but asked for ahead and up to 16 at a time. Players by goals: 5,822 pages, then 5,595, for 2026/2027; 7,055, then
-15,530, for 2025/2026, where the planner reads the table whole, its three seasons in a row. Production's table holds more seasons: the season's pages
-alone cost less there. Without the memory setting these sorts write 759 to 2,405 temporary blocks; the players in form wrote up to 5,174 before, none
-now.
+15,530, for 2025/2026, where the planner reads the table whole, its three seasons in a row. With nine seasons in the table, as production has more
+than three, it takes the season's pages alone: 5,487 and 6,643, in 2.9 and 3.2 s for 10.0 and 11.7 before.
+
+Without the memory setting these sorts write 759 to 2,405 temporary blocks; the players in form wrote up to 5,174 before, none now. The server
+process holds more memory while it answers: 36 MB at most for the players by goals (25 before), 52 for the players in form (24), 63 for a search that
+finds nearly everyone (45).
 
 **Same answers:** 109 requests of the directory and of the players in form (scopes, orders, positions, searches, pages, clubs, whole selections)
 through both versions of the code: 109 identical bodies.

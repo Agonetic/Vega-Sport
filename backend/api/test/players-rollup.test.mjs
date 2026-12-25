@@ -582,6 +582,9 @@ test("a season over every competition is read in groups of pages, without tempor
       assert.ok(whole.length, `${query}: the season's rows are read`);
       for (const node of whole) assert.match(node["Node Type"], /^(Bitmap Heap|Seq|Index Only) Scan$/, `${query}: ${node["Index Name"]}`);
       assert.equal(plan["Temp Written Blocks"], 0, query);
+      // 9,000 players here, 50,000 in production: the largest sort has to fit as many times.
+      const largest = Math.max(...nodes(plan).map((n) => n["Sort Space Used"] ?? 0)), allowed = 1024 * /^work_mem = '(\d+)MB'$/.exec(PLANNER_SETTINGS.sortMemory)[1];
+      assert.ok(largest > 0 && largest * 5.5 <= allowed, `${query}: a sort of ${largest} kB here, for ${allowed} allowed`);
     }
   } finally {
     await owner.query("ROLLBACK");
