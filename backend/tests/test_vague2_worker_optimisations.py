@@ -712,13 +712,7 @@ class Vague2WorkerOptimisationsTest(unittest.TestCase):
             c.fetch("/leagues")
         self.assertEqual(err.exception.code, "STOPPED")
 
-        # M9: O(n log n) exact parity + COPY in models.py
-        models_src = (ROOT / "vega/models.py").read_text(encoding="utf-8")
-        self.assertIn("COPY agg.player_role_scores", models_src)
-        self.assertIn("COPY agg.team_index", models_src)
-        self.assertNotIn("sum(1 for v in values if v > value)", models_src)
-
-        # Parity + speed on 2000 players for team_fit.cohort_centiles
+        # M9: parity + speed on 2000 players for team_fit.cohort_centiles
         rows = [("central_midfielder" if i % 2 == 0 else "centre_back", float((i * 17) % 100)) for i in range(2000)]
         t0 = time.monotonic()
         res = team_fit.cohort_centiles(rows)

@@ -372,7 +372,7 @@ function PlayerCard({
 }
 
 /** Centiles among each player's role on the chosen axes; an axis read on hover, focus or tap. */
-function ComparisonRadar({
+export function ComparisonRadar({
   keys,
   samples,
   centiles,
@@ -442,8 +442,13 @@ function ComparisonRadar({
               aria-pressed={on}
               aria-label={`${fullLabel} : ${samples.map((sample, n) => `${sample.name} ${centiles[n][key] ?? "—"}`).join(", ")}`}
               data-radar-axis={key}
-              onMouseEnter={() => onActive(key)}
-              onFocus={() => onActive(key)}
+              // As the « i » (Hint.jsx): a finger's tap would open it before its click, which then closed it.
+              onPointerEnter={(event) =>
+                event.pointerType === "mouse" && onActive(key)
+              }
+              onFocus={(event) =>
+                event.currentTarget.matches(":focus-visible") && onActive(key)
+              }
               onClick={() => onActive(on ? null : key)}
             >
               <text x={x} y={y + 4} textAnchor="middle">

@@ -974,8 +974,25 @@ html:not([data-theme="light"]) .account-switch-thumb {
   color: var(--muted);
   translate: none;
 }
+.home-country-picker {
+  position: relative;
+}
+.home-country-button {
+  white-space: nowrap;
+}
 .account-country .home-country-menu {
+  top: calc(100% + 4px);
   min-width: 240px;
+  max-height: min(360px, 60vh);
+  overflow-y: auto;
+}
+.home-country-menu .home-country-none {
+  margin-top: 6px;
+  color: var(--muted);
+}
+.home-country-menu .home-country-auto {
+  margin-bottom: 6px;
+  color: var(--muted);
 }
 .account-language {
   position: relative;
@@ -1215,7 +1232,9 @@ html:not([data-theme="light"]) .account-switch-thumb {
 }
 .account-squad-chip[data-matched="false"] {
   opacity: 0.65;
-  box-shadow: inset 0 0 0 1px dashed var(--acc-line);
+  box-shadow: none;
+  outline: 1px dashed var(--acc-line);
+  outline-offset: -1px;
 }
 .account-squad-chip[data-bench="true"] {
   opacity: 0.78;

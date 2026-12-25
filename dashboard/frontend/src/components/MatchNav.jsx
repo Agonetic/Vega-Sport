@@ -404,7 +404,7 @@ function Days({
           weekday: "long",
           day: "numeric",
           month: "long",
-          timeZone,
+          timeZone: m.timeUtc ? timeZone : "UTC",
         })
       : td("match.dateTbd");
     if (days.at(-1)?.name !== name) days.push({ name, matches: [] });
@@ -447,6 +447,7 @@ function Picker({
   now = null,
 }) {
   const { td, locale } = useI18n();
+  const timeZone = useVisitorTimeZone();
   const [selected, setSelected] = useState(currentGroup.key);
   const [query, setQuery] = useState("");
   const grid = useRef(null);
@@ -477,11 +478,9 @@ function Picker({
         .filter((g) => g.matches.length)
     : [];
   const span = (g) => {
-    const first = g.matches[0],
-      last = g.matches.at(-1);
-    return day(first, locale) === day(last, locale)
-      ? day(first, locale)
-      : `${day(first, locale)} – ${day(last, locale)}`;
+    const first = day(g.matches[0], locale, timeZone),
+      last = day(g.matches.at(-1), locale, timeZone);
+    return first === last ? first : `${first} – ${last}`;
   };
   const state = (g) => {
     const n = g.matches.filter(played).length;

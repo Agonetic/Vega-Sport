@@ -685,8 +685,8 @@ class TeamSqlScopedPerformanceAndParityTest(unittest.TestCase):
         x("""INSERT INTO core.team_match_stats(season_id,match_id,team_id,period,xg)
              VALUES (2025,3,11,'all',0.0), (2025,3,12,'all',0.0)""")
         # m4: NO core.team_match_stats rows at all (scored match only) -> enriched cols NULL, goals/points counted
-        # m5: degenerate home=away team (13 vs 13) with actions
-        x("INSERT INTO core.team_match_stats(season_id,match_id,team_id,period,xg) VALUES (2025,5,13,'all',0.5)")
+        # m5: degenerate home=away team (13 vs 13) with actions (no shot: its xG is 0, as the 209 view counts it)
+        x("INSERT INTO core.team_match_stats(season_id,match_id,team_id,period,xg) VALUES (2025,5,13,'all',0.0)")
         # Shots on m1 (open play, set piece, big chance, penalty shootout excluded, own goal excluded from big_chances)
         x("""INSERT INTO core.shots(season_id,match_id,shot_no,team_id,keeper_id,outcome,situation,xg,xgot,is_on_target,is_own_goal,period,minute)
              VALUES (2025,1,1,10,501,'goal','regular_play',0.42,0.55,true,false,'first_half',10),
@@ -764,6 +764,27 @@ class TeamSqlScopedPerformanceAndParityTest(unittest.TestCase):
                 diff_old_minus_new = self.db.execute(f"({old_select}) EXCEPT ALL ({new_select})", args).fetchall()
                 self.assertEqual(diff_new_minus_old, [], f"new minus old mismatch for {label}")
                 self.assertEqual(diff_old_minus_new, [], f"old minus new mismatch for {label}")
+
+    def test_1b_a_match_without_recorded_shots_has_no_count_of_big_chances(self):
+        from vega.calculator import refresh_competition_season
+
+        x = self.db.execute
+        with self.db.transaction(force_rollback=True):
+            x("INSERT INTO core.competition_seasons(id,competition_id,season_id,native_label) VALUES(4,2,2024,'2024/2025')")
+            x("""INSERT INTO core.matches(id,competition_season_id,season_id,source,status,home_team_id,away_team_id,home_score,away_score,match_date)
+                 VALUES (11,4,2024,'opta','finished',20,21,2,0,'2024-10-05'),
+                        (12,4,2024,'opta','finished',20,21,1,1,'2024-10-12'),
+                        (13,4,2024,'opta','finished',20,21,0,0,'2024-10-19')""")
+            # m11: one shot of 0.40 for 20, none for 21. m12: no shot, xG unknown. m13: no shot, xG of 20 known, not of 21.
+            x("""INSERT INTO core.team_match_stats(season_id,match_id,team_id,period,xg,total_shots)
+                 VALUES (2024,11,20,'all',0.4,1), (2024,11,21,'all',NULL,0), (2024,12,20,'all',NULL,9), (2024,12,21,'all',NULL,7),
+                        (2024,13,20,'all',1.4,8), (2024,13,21,'all',NULL,6)""")
+            x("""INSERT INTO core.shots(season_id,match_id,shot_no,team_id,outcome,situation,xg,is_own_goal,period,minute)
+                 VALUES (2024,11,1,20,'goal','regular_play',0.40,false,'first_half',10)""")
+            refresh_competition_season(self.db, 4)
+            rows = x("""SELECT team_id, for_big_chances_sum, for_big_chances_n, against_big_chances_sum, against_big_chances_n
+                        FROM agg.team_season_stats WHERE competition_season_id=4 ORDER BY team_id""").fetchall()
+        self.assertEqual(rows, [(20, 1, 1, 0, 1), (21, 0, 1, 1, 1)])
 
     def test_2_team_sql_explain_bounds_match_actions_to_target_edition_and_season(self):
         new_select, _ = self._legacy_team_select()
@@ -844,8 +865,7 @@ class TeamSqlScopedPerformanceAndParityTest(unittest.TestCase):
 
 @unittest.skipUnless(DSN and psycopg, "requires disposable local agg DB and psycopg")
 class Lot3PerfAndParityTest(unittest.TestCase):
-    """DB-backed PG 18 parity and performance contracts for Lot 3 (A1, A2, A4, A5):
-    - A1: refresh_player_index tie-only percentile lookup + IS DISTINCT FROM no-op + stale delete
+    """DB-backed PG 18 parity and performance contracts for Lot 3 (A2, A4, A5):
     - A2: preview_insights single-pass ATTACKING_ZONES_SQL & CONCEDED_BY_POSITION_SQL parity + Opta gating
     - A4: Store.save_matches dirty_scopes gating preserving resource_versions & ops.dirty_editions
     - A5: probable._sheets_signature sensitivity & zero temporary block
@@ -855,124 +875,6 @@ class Lot3PerfAndParityTest(unittest.TestCase):
     def setUpClass(cls):
         cls.db = _connect()
         cls.addClassCleanup(_drop, cls.db)
-
-    def test_1_player_index_tie_only_parity_noop_and_stale_delete(self):
-        from vega import models
-
-        x = self.db.execute
-        with self.db.transaction(force_rollback=True):
-            for pid in range(601, 607):
-                x("INSERT INTO core.players(id, name) VALUES (%s, %s)", (pid, f"Idx Player {pid}"))
-            run_id = x(
-                "INSERT INTO agg.calc_runs(kind, model_version, status) VALUES ('roles', 'lot3-test', 'published') RETURNING id"
-            ).fetchone()[0]
-            c_eu_1 = x(
-                """INSERT INTO agg.cohorts(key, entity_type, label, season_id, universe, stat_scope, position_group, min_minutes, calc_run_id)
-                   VALUES ('player:2025:europe:M', 'player', 'EU M', 2025, 'europe', 'league', 'M', 450, %s) RETURNING id""",
-                (run_id,),
-            ).fetchone()[0]
-            c_eu_2 = x(
-                """INSERT INTO agg.cohorts(key, entity_type, label, season_id, universe, stat_scope, position_group, min_minutes, calc_run_id)
-                   VALUES ('player:2025:europe:O', 'player', 'EU O', 2025, 'europe', 'league', 'O', 450, %s) RETURNING id""",
-                (run_id,),
-            ).fetchone()[0]
-            c_lg_1 = x(
-                """INSERT INTO agg.cohorts(key, entity_type, label, season_id, universe, stat_scope, position_group, min_minutes, calc_run_id)
-                   VALUES ('player:2025:cs:1:M', 'player', 'LG1 M', 2025, 'league', 'league', 'M', 450, %s) RETURNING id""",
-                (run_id,),
-            ).fetchone()[0]
-            c_lg_2 = x(
-                """INSERT INTO agg.cohorts(key, entity_type, label, season_id, universe, stat_scope, position_group, min_minutes, calc_run_id)
-                   VALUES ('player:2025:cs:2:M', 'player', 'LG2 M', 2025, 'league', 'league', 'M', 450, %s) RETURNING id""",
-                (run_id,),
-            ).fetchone()[0]
-            c_cup = x(
-                """INSERT INTO agg.cohorts(key, entity_type, label, season_id, universe, stat_scope, position_group, min_minutes, calc_run_id)
-                   VALUES ('player:2025:cup:M', 'player', 'Cup M', 2025, 'competition', 'league', 'M', 450, %s) RETURNING id""",
-                (run_id,),
-            ).fetchone()[0]
-
-            # p601: Europe beats league regardless of higher league minutes/score
-            # p602: Two Europe cohorts -> higher covered_minutes wins (c_eu_2)
-            # p603: Two League cohorts -> higher covered_minutes wins (c_lg_2)
-            # p604: Two League cohorts with NULL minutes -> smallest cohort_id wins (c_lg_1)
-            # p605: Single League cohort with zero player_percentiles rows -> still selected
-            # p606: Only competition cohort (ineligible) + stale row in agg.player_index -> deleted
-            role_rows = [
-                (601, 2025, c_eu_1, "creation", 88, 1, 10, True, run_id),
-                (601, 2025, c_lg_1, "creation", 95, 1, 10, True, run_id),
-                (602, 2025, c_eu_1, "creation", 81, 2, 10, True, run_id),
-                (602, 2025, c_eu_2, "creation", 74, 3, 10, True, run_id),
-                (603, 2025, c_lg_1, "creation", 62, 4, 10, True, run_id),
-                (603, 2025, c_lg_2, "creation", 79, 2, 10, True, run_id),
-                (604, 2025, c_lg_1, "creation", 55, 5, 10, True, run_id),
-                (604, 2025, c_lg_2, "creation", 71, 3, 10, True, run_id),
-                (605, 2025, c_lg_1, "creation", 67, 4, 10, True, run_id),
-                (606, 2025, c_cup, "creation", 90, 1, 10, True, run_id),
-            ]
-            for row in role_rows:
-                x(
-                    """INSERT INTO agg.player_role_scores(player_id, season_id, cohort_id, role_code, score, rank, cohort_size, is_primary, calc_run_id)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                    row,
-                )
-            pct_rows = [
-                (c_lg_1, 601, "xg", 2000),
-                (c_eu_1, 601, "xg", 500),
-                (c_eu_1, 602, "xg", 900),
-                (c_eu_2, 602, "xg", 1400),
-                (c_lg_1, 603, "xg", 600),
-                (c_lg_2, 603, "xg", 1200),
-            ]
-            for cid, pid, mk, mins in pct_rows:
-                x(
-                    """INSERT INTO agg.player_percentiles(cohort_id, player_id, metric_key, value_p90, covered_minutes, percentile, rank)
-                       VALUES (%s,%s,%s,0.5,%s,50,1)""",
-                    (cid, pid, mk, mins),
-                )
-            # Pre-seed stale row for p606 and non-null potential for p605 to test stale delete + potential reset.
-            x(
-                "INSERT INTO agg.player_index(player_id, season_id, vega_index, potential, calc_run_id) VALUES (606, 2025, 50, NULL, %s), (605, 2025, 67, 80, %s)",
-                (run_id, run_id),
-            )
-
-            models.refresh_player_index(self.db, 2025)
-
-            legacy_sql = """
-                WITH minutes AS (
-                  SELECT p.cohort_id, p.player_id, max(p.covered_minutes) AS minutes
-                  FROM agg.player_percentiles p
-                  JOIN agg.cohorts c ON c.id = p.cohort_id
-                  WHERE c.season_id = %(season)s
-                  GROUP BY p.cohort_id, p.player_id
-                )
-                SELECT DISTINCT ON (r.player_id) r.player_id, r.season_id, r.score AS vega_index,
-                  NULL::smallint AS potential, NULL::text AS career_stage
-                FROM agg.player_role_scores r
-                JOIN agg.cohorts c ON c.id = r.cohort_id
-                LEFT JOIN minutes m ON m.cohort_id = r.cohort_id AND m.player_id = r.player_id
-                WHERE r.season_id = %(season)s AND r.is_primary AND c.universe IN ('europe', 'league')
-                ORDER BY r.player_id, (c.universe = 'europe') DESC, m.minutes DESC NULLS LAST, r.cohort_id
-            """
-            actual_sql = "SELECT player_id, season_id, vega_index, potential, career_stage FROM agg.player_index WHERE season_id = %(season)s"
-            self.assertEqual(x(f"({actual_sql}) EXCEPT ALL ({legacy_sql})", {"season": 2025}).fetchall(), [])
-            self.assertEqual(x(f"({legacy_sql}) EXCEPT ALL ({actual_sql})", {"season": 2025}).fetchall(), [])
-            got = x("SELECT player_id, vega_index, potential FROM agg.player_index WHERE season_id=2025 ORDER BY player_id").fetchall()
-            self.assertEqual(got, [(601, 88, None), (602, 74, None), (603, 79, None), (604, 55, None), (605, 67, None)])
-
-            # No-op refresh must preserve xmin and calc_run_id on every unchanged row.
-            before = x("SELECT player_id, xmin::text, calc_run_id FROM agg.player_index WHERE season_id=2025 ORDER BY player_id").fetchall()
-            models.refresh_player_index(self.db, 2025)
-            after = x("SELECT player_id, xmin::text, calc_run_id FROM agg.player_index WHERE season_id=2025 ORDER BY player_id").fetchall()
-            self.assertEqual(before, after, "no-op refresh_player_index must not rewrite unchanged rows")
-
-            # Mutating one player updates only that row.
-            x("UPDATE agg.player_role_scores SET score=72 WHERE player_id=605 AND cohort_id=%s", (c_lg_1,))
-            models.refresh_player_index(self.db, 2025)
-            after_mut = x("SELECT player_id, vega_index, xmin::text FROM agg.player_index WHERE season_id=2025 ORDER BY player_id").fetchall()
-            self.assertEqual([r[2] for r in after_mut[:4]], [r[1] for r in before[:4]])
-            self.assertEqual(after_mut[4][1], 72)
-            self.assertNotEqual(after_mut[4][2], before[4][1])
 
     def test_2_preview_insights_bidirectional_parity_noop_and_opta_gating(self):
         from vega import preview_insights

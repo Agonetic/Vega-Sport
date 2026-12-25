@@ -15,7 +15,6 @@ from urllib.parse import urlparse
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from vega import models
-from vega.models import half_up
 from template_base import fresh
 
 try:
@@ -25,6 +24,11 @@ except ImportError:
 DSN = os.environ.get("VEGA_V2_MODELS_TEST_DSN")
 TEAMS = range(1, 9)
 SQUAD = (("G", 11), ("D", 32), ("D", 33), ("D", 34), ("D", 35), ("M", 62), ("M", 63), ("M", 64), ("M", 65), ("O", 92), ("O", 93))
+
+
+def half_up(value):
+    """Math.round of the site (Python's round() is banker's rounding)."""
+    return int(value + 0.5) if value >= 0 else -int(-value + 0.5)
 
 
 def centile(values, x, direction=1):
@@ -38,9 +42,6 @@ class FormulaTest(unittest.TestCase):
         self.assertEqual((half_up(64.5), half_up(63.9), half_up(2.5)), (65, 64, 3))
         # 18 clubs, 11 below, none equal but the club itself -> 64.
         self.assertEqual(centile(list(range(11)) + [11] + list(range(12, 18)), 11), 64)
-        # Agonetic index example: 0.30×80 + 0.30×60 + 0.15×70 + 0.10×50 + 0.10×40 + 0.05×55 = 64.25 -> 64.
-        phases = {"attack": 80, "defence": 60, "control": 70, "pressing": 50, "finishing": 40, "set_pieces": 55}
-        self.assertEqual(half_up(sum(models.PHASE_WEIGHTS[p] * v for p, v in phases.items())), 64)
 
     def test_generated_labels_migration_is_current(self):
         self.assertEqual((ROOT / "sql" / "015_metric_labels.sql").read_text(encoding="utf-8"), models.definitions_sql())
@@ -2032,8 +2033,12 @@ class ModelsTest(unittest.TestCase):
         runs = dict(self.db.execute("SELECT kind::text, count(*) FROM agg.calc_runs WHERE status='published' GROUP BY 1"))
         self.assertEqual(runs["percentiles"], 10)
         self.assertEqual(self.one("SELECT count(*) FROM agg.calc_runs WHERE status='running'")[0], 0)
+        # Nothing reads these six: a whole season leaves them as they were.
+        self.assertFalse(runs.keys() & {"index", "roles", "similarity"})
+        for table in ("team_index", "player_index", "player_role_scores", "cohort_distributions", "team_similar", "player_similar"):
+            self.assertEqual(self.one(f"SELECT count(*) FROM agg.{table}")[0], 0, table)
 
-    def test_club_percentiles_ranks_and_distributions(self):
+    def test_club_percentiles_ranks_and_size(self):
         cohort = self.cohort("team:2025:cs:1")
         ppm = {t: self.facts["points"][t] / self.facts["matches"][t] for t in TEAMS}
         gapm = {t: self.facts["goals_against"][t] / self.facts["matches"][t] for t in TEAMS}
@@ -2050,43 +2055,7 @@ class ModelsTest(unittest.TestCase):
             )
             self.assertEqual(pct, centile(list(gapm.values()), gapm[team], -1))
             self.assertEqual(rank, 1 + sum(v < gapm[team] for v in gapm.values()))
-        median = sorted(ppm.values())
-        self.assertAlmostEqual(
-            self.one("SELECT p50 FROM agg.cohort_distributions WHERE cohort_id=%s AND metric_key='ppm'", cohort)[0],
-            (median[3] + median[4]) / 2, places=5,
-        )
         self.assertEqual(self.one("SELECT size FROM agg.cohorts WHERE id=%s", cohort)[0], 8)
-
-    def test_club_index_phases_and_positions(self):
-        cohort = self.cohort("team:2025:cs:1")
-        pct = {}
-        for team, key, value in self.db.execute(
-            "SELECT team_id, metric_key, percentile FROM agg.team_percentiles WHERE cohort_id=%s AND percentile IS NOT NULL", (cohort,)
-        ):
-            pct.setdefault(team, {})[key] = value
-        indices = {}
-        for team in TEAMS:
-            phases = {}
-            for phase, keys in models.TEAM_PHASES.items():
-                known = [pct[team][k] for k in keys if k in pct[team]]
-                phases[phase] = half_up(sum(known) / len(known)) if known else None
-            used = {p: w for p, w in models.PHASE_WEIGHTS.items() if phases[p] is not None}
-            indices[team] = half_up(sum(w * phases[p] for p, w in used.items()) / sum(used.values()))
-            row = self.one("SELECT vega_index, attack, defence FROM agg.team_index WHERE cohort_id=%s AND team_id=%s", cohort, team)
-            self.assertEqual(row, (indices[team], phases["attack"], phases["defence"]))
-        for team in TEAMS:
-            self.assertEqual(
-                self.one("SELECT vega_rank FROM agg.team_index WHERE cohort_id=%s AND team_id=%s", cohort, team)[0],
-                1 + sum(v > indices[team] for v in indices.values()),
-            )
-        # Position follows the standings: points, then goal difference, then goals scored.
-        f = self.facts
-        table = {t: (f["points"][t], f["goals_for"][t] - f["goals_against"][t], f["goals_for"][t]) for t in TEAMS}
-        for team in TEAMS:
-            self.assertEqual(
-                self.one("SELECT position FROM agg.team_index WHERE cohort_id=%s AND team_id=%s", cohort, team)[0],
-                1 + sum(v > table[team] for v in table.values()),
-            )
 
     def test_player_percentiles_coverage_and_thresholds(self):
         defenders = self.cohort("player:2025:cs:1:D")
@@ -2113,63 +2082,6 @@ class ModelsTest(unittest.TestCase):
             self.one("SELECT count(*), count(percentile) FROM agg.player_percentiles WHERE cohort_id=%s AND metric_key='saves'", keepers),
             (8, 0),
         )
-
-    def test_roles_player_index_and_similarity(self):
-        defenders = self.cohort("player:2025:cs:1:D")
-        europe = self.cohort("player:2025:europe:D")
-        roles = {r for (r,) in self.db.execute("SELECT DISTINCT role_code FROM agg.player_role_scores WHERE cohort_id=%s", (defenders,))}
-        self.assertEqual(roles, {"recovery", "box_defence", "build_up"})
-        pct = dict(
-            self.db.execute(
-                "SELECT metric_key, percentile FROM agg.player_percentiles WHERE cohort_id=%s AND player_id=101", (defenders,)
-            ).fetchall()
-        )
-        score = self.one("SELECT score FROM agg.player_role_scores WHERE cohort_id=%s AND player_id=101 AND role_code='recovery'", defenders)[0]
-        self.assertEqual(score, half_up((pct["recoveries"] + pct["interceptions"] + pct["tackles"]) / 3))
-        self.assertEqual(
-            self.one("SELECT count(*) FROM agg.player_role_scores WHERE cohort_id=%s AND is_primary", defenders)[0], 32
-        )
-        # Index: the primary role score in the canonical (Europe) cohort.
-        self.assertEqual(
-            self.one("SELECT vega_index, potential FROM agg.player_index WHERE player_id=101 AND season_id=2025"),
-            (self.one("SELECT score FROM agg.player_role_scores WHERE cohort_id=%s AND player_id=101 AND is_primary", europe)[0], None),
-        )
-        # Similarity: 100 − mean percentile gap over the axes both players have.
-        sim, other = self.one(
-            "SELECT similarity, similar_player_id FROM agg.player_similar WHERE cohort_id=%s AND player_id=101 AND rank=1", defenders
-        )
-        mine = {k: v for k, v in pct.items() if k in models.PLAYER_SIMILARITY_AXES and v is not None}
-        theirs = dict(
-            self.db.execute(
-                "SELECT metric_key, percentile FROM agg.player_percentiles WHERE cohort_id=%s AND player_id=%s AND percentile IS NOT NULL",
-                (defenders, other),
-            ).fetchall()
-        )
-        common = [k for k in mine if k in theirs]
-        self.assertAlmostEqual(sim, 100 - sum(abs(mine[k] - theirs[k]) for k in common) / len(common), places=3)
-        self.assertEqual(self.one("SELECT max(rank) FROM agg.team_similar WHERE cohort_id=%s", self.cohort("team:2025:cs:1"))[0], 7)
-
-    def test_two_calculators_write_a_season_s_index_one_after_the_other(self):
-        # Another calculator holds the season's index: this one waits for it (here, gives
-        # up at once) instead of emptying and writing the same rows.
-        from vega.store import connect_local
-
-        other = connect_local(DSN)
-        try:
-            with other.transaction():
-                other.execute("SELECT pg_advisory_xact_lock(92011, 2025)")
-                self.db.execute("SET lock_timeout = '300ms'")
-                try:
-                    with self.assertRaises(psycopg.errors.LockNotAvailable):
-                        models.refresh_player_index(self.db, 2025)
-                finally:
-                    self.db.execute("RESET lock_timeout")
-            before = self.db.execute("SELECT count(*) FROM agg.player_index WHERE season_id=2025").fetchone()[0]
-            models.refresh_player_index(self.db, 2025)
-            self.assertEqual(self.db.execute("SELECT count(*) FROM agg.player_index WHERE season_id=2025").fetchone()[0], before)
-            self.assertGreater(before, 0)
-        finally:
-            other.close()
 
     def test_levels_strength_and_squad(self):
         # A club's level is its season-end Elo: the Elo it carried in plus what the season added.
@@ -2456,18 +2368,34 @@ class ModelsTest(unittest.TestCase):
                 cohorts = [c for (c,) in self.db.execute("SELECT id FROM agg.cohorts WHERE entity_type = %s ORDER BY id", (entity,))]
                 for cohort in cohorts:  # the class's other tests move its statistics
                     models.refresh_cohort(self.db, cohort)
+                rows_of = "SELECT ctid, xmin::text, xmax::text, * FROM agg.cohorts ORDER BY id"
                 before, kept = self.db.execute(values).fetchall(), self.db.execute(versions).fetchall()
+                held = self.db.execute(rows_of).fetchall()
                 self.assertGreater(len(before), 20)
+                models.ensure_cohorts(self.db, 1)
                 for cohort in cohorts:
                     models.refresh_cohort(self.db, cohort)
                 self.assertEqual(self.db.execute(versions).fetchall(), kept, "nothing moved: nothing written, nothing locked")
+                self.assertEqual(self.db.execute(rows_of).fetchall(), held, "nor the cohort's own row")
                 key, value = ("player_id", "value_p90") if entity == "player" else ("team_id", "value")
                 table = f"agg.{entity}_percentiles"
                 self.db.execute(f"UPDATE {table} SET percentile = 1, {value} = {value} + 1 WHERE metric_key = 'goals' OR {key} % 4 = 1")
                 self.db.execute(f"DELETE FROM {table} WHERE {key} % 4 = 2")
                 self.db.execute(f"INSERT INTO {table}(cohort_id, {key}, metric_key, {value}) SELECT DISTINCT cohort_id, {key}, 'gone', 1.0 FROM {table}")
+                run = self.one("SELECT max(id) FROM agg.calc_runs")[0]
                 for cohort in cohorts:
                     models.refresh_cohort(self.db, cohort)
+                self.assertEqual(self.db.execute(values).fetchall(), before)
+                self.assertGreater(self.one("SELECT min(calc_run_id) FROM agg.cohorts WHERE entity_type = %s", entity)[0], run)
+                # Rows that only leave are a move too, and a size that is wrong is written again.
+                size = self.one("SELECT size FROM agg.cohorts WHERE id = %s", cohorts[0])[0]
+                self.db.execute(f"INSERT INTO {table}(cohort_id, {key}, metric_key, {value}) SELECT %s, max({key}), 'gone', 1.0 FROM {table}", (cohorts[0],))
+                models.refresh_cohort(self.db, cohorts[0])
+                moved = self.one("SELECT calc_run_id FROM agg.cohorts WHERE id = %s", cohorts[0])[0]
+                self.assertEqual(moved, self.one("SELECT max(id) FROM agg.calc_runs")[0])
+                self.db.execute("UPDATE agg.cohorts SET size = size + 1 WHERE id = %s", (cohorts[0],))
+                models.refresh_cohort(self.db, cohorts[0])
+                self.assertEqual(self.one("SELECT size FROM agg.cohorts WHERE id = %s", cohorts[0])[0], size)
                 self.assertEqual(self.db.execute(values).fetchall(), before)
 
     def test_a_pass_reads_an_edition_s_position_groups_once(self):
@@ -2521,16 +2449,15 @@ class ModelsTest(unittest.TestCase):
         """FAILURE_MODES §18 (VI-26): due at the earlier of 10 minutes after the last mark and 60 minutes
         after the first mark not yet refreshed."""
         conn = self._in_one_transaction()
-        real_refresh, real_index = models.refresh_cohort, models.refresh_player_index
+        real_refresh = models.refresh_cohort
         refreshed, remark = [], set()
 
         def refresh(c, cohort):
             refreshed.append(cohort)
             if cohort in remark:  # marked again while it is refreshed (§18e)
                 models.mark_cohort(c, cohort)
-            return {"season": 2025}
 
-        models.refresh_cohort, models.refresh_player_index = refresh, lambda c, season: None
+        models.refresh_cohort = refresh
         try:
             x = conn.execute
             one = lambda sql, *a: x(sql, a).fetchone()
@@ -2593,7 +2520,7 @@ class ModelsTest(unittest.TestCase):
                 (1, len(cohorts) - 1, len(cohorts)),
             )
         finally:
-            models.refresh_cohort, models.refresh_player_index = real_refresh, real_index
+            models.refresh_cohort = real_refresh
             conn.rollback()
             conn.close()
 
@@ -2614,7 +2541,12 @@ class ModelsTest(unittest.TestCase):
         try:
             x = conn.execute
             team, europe = self.cohort("team:2025:cs:1"), self.cohort("team:2025:europe")
-            before = dict(x("SELECT id, calc_run_id FROM agg.cohorts WHERE id = ANY(%s)", ([team, europe],)).fetchall())
+
+            def last_runs():  # agg.cohorts names the run that last moved a row: a recalculation is seen in its runs
+                return dict(x("""SELECT c.id, max(r.id) FROM agg.cohorts c JOIN agg.calc_runs r ON r.kind = 'percentiles' AND r.cohort_definition = c.key
+                                 WHERE c.id = ANY(%s) GROUP BY 1""", ([team, europe],)).fetchall())
+
+            before = last_runs()
             x("DELETE FROM ops.dirty_scopes WHERE scope_kind='cohort'")
             models.mark_cohort(conn, europe)
             for m in range(70):
@@ -2625,7 +2557,7 @@ class ModelsTest(unittest.TestCase):
                 models.mark_cohort(conn, team)
                 models.process_cohorts(conn)
             self.assertEqual(timeline, [(10, europe), (60, team)], timeline)
-            after = dict(x("SELECT id, calc_run_id FROM agg.cohorts WHERE id = ANY(%s)", ([team, europe],)).fetchall())
+            after = last_runs()
             self.assertNotEqual(after[team], before[team])
             self.assertNotEqual(after[europe], before[europe])
             self.assertEqual(

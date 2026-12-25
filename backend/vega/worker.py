@@ -2608,8 +2608,6 @@ REPORT_QUERIES = (
              ('agg.cohorts', (SELECT count(*) FROM agg.cohorts)),
              ('agg.team_percentiles', (SELECT count(*) FROM agg.team_percentiles)),
              ('agg.player_percentiles', (SELECT count(*) FROM agg.player_percentiles)),
-             ('agg.team_index', (SELECT count(*) FROM agg.team_index)),
-             ('agg.player_role_scores', (SELECT count(*) FROM agg.player_role_scores)),
              ('agg.team_levels', (SELECT count(*) FROM agg.team_levels)),
              ('ops.dirty_scopes', (SELECT count(*) FROM ops.dirty_scopes)),
              ('ops.data_warnings', (SELECT count(*) FROM ops.data_warnings)),

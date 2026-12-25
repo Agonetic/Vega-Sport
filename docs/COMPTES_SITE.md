@@ -240,7 +240,7 @@ matches come from `/api/read/home-favourites`, a season from its fixtures, its o
 
 | # | What can go wrong | Expected outcome |
 | --- | --- | --- |
-| F1 | A club kept in two lists shows twice, or stays followed after its star is taken off. | One row per kind and id over every list; taking it off removes it from every list; « Annuler » puts the lists back as they were, order included. |
+| F1 | A club kept in two lists shows twice, or stays followed after its star is taken off. | One row per kind and id over every list; taking it off removes it from every list; « Annuler » puts it back at its place in each of them, and keeps what was starred since. |
 | F2 | A match between two followed clubs is listed twice, or the match of a followed player's club reads as « yours ». | One row per match, both clubs marked. Only a followed club or nation makes a match. |
 | F3 | A club outside the projected leagues shows 0 %, or an empty chart. | Its row keeps the crest and the name, the figures are « – », no chart. |
 | F4 | One slow or failed read blanks the page. | Each part waits and fails alone: the names and stars never depend on a read. |
