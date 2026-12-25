@@ -25,6 +25,15 @@ before(async () => {
   // A5: players without a name; an alias that is in nobody's name.
   await owner.query("UPDATE core.players SET name='' WHERE id IN (30040,30041,30042)");
   await owner.query("INSERT INTO core.entity_names(entity_type,entity_id,name,normalized,kind,source) SELECT 'player',i,'Le Réserviste','le reserviste','alias','vega' FROM generate_series(30100,30104) i");
+  // 2026-12-25 B2: eight players who never left the bench, and a club without a name.
+  await owner.query("INSERT INTO core.players(id,name) SELECT i,'Banc '||i FROM generate_series(33001,33008) i");
+  await owner.query(`INSERT INTO core.lineup_players(season_id,match_id,team_id,player_id,is_starter)
+    SELECT 2025,m.id,CASE WHEN i%2=0 THEN m.home_team_id ELSE m.away_team_id END,i,false FROM generate_series(33001,33008) i JOIN core.matches m ON m.id IN(300000+i%100,300400+i%100) AND m.status='finished'`);
+  await owner.query("UPDATE core.teams SET name='' WHERE id=31039");
+  await owner.query("SELECT agg.refresh_player_list(31000),agg.refresh_player_list(31001)");
+  await owner.query(`INSERT INTO agg.player_grade_editions(season_id,competition_season_id,player_id,grade_count,grade_minutes,zm_sum)
+    SELECT 2025,m.competition_season_id,g.player_id,count(*),sum(g.minutes),sum(g.minutes*g.z) FROM agg.player_match_grades g JOIN core.matches m ON m.id=g.match_id
+    WHERE g.match_id BETWEEN 300001 AND 301200 AND g.minutes>=20 GROUP BY 2,3 ON CONFLICT DO NOTHING`);
   await owner.query("ANALYZE core.players; ANALYZE core.entity_names");
   finished = (await owner.query("SELECT id FROM core.matches WHERE season_id=2025 AND status='finished' ORDER BY id")).rows.map((r) => r.id);
   reader = createReader(process.env.VEGA_V2_API_NODE_TEST_DSN, { role: "vega_read", max: 4 });
@@ -163,9 +172,53 @@ test("A8: with any other condition, the search keeps from its answer the players
   }
 });
 
+// The season's rows (no condition on the matches): docs/audits/2026-12-25/FAILURE_MODES_ENTITY_READS.md, part B.
+const ROWS = [["minutes=0", false], ["minutes=1", true]], identity = (players) => players.map((p) => [p.id, p.matches]);
+test("2026-12-25 B1-B3: one word on the season's rows: the players whose text holds it, on every page", { skip }, async () => {
+  const words = ["egal", "reserviste", "31005", "31012", "31039", "ligue", "large", "joueur", "banc", "33003", "7", "la", "b", "%", "_", "zzzz"], benched = [];
+  for (const [minutes, played] of ROWS) {
+    const everyone = await plain("TRUE", played);
+    for (const word of words) {
+      const wanted = identity(everyone.filter((r) => fold(r.text).includes(word))), last = Math.max(1, Math.ceil(wanted.length / LIMIT));
+      for (const page of new Set([1, 2, last])) {
+        const answer = await ask(`${minutes}&limit=${LIMIT}&page=${page}&q=${encodeURIComponent(word)}`);
+        assert.ok(answer.statements.some((s) => /players:rollup/.test(s.sql)), "the season's rows");
+        assert.deepEqual([answer.total, identity(answer.players)], [wanted.length, wanted.slice((page - 1) * LIMIT, page * LIMIT)], `${minutes}, ${word}, page ${page}`);
+      }
+      if (!played && /^310/.test(word)) benched.push(...everyone.filter((r) => r.matches === 0 && r.text.startsWith("Banc") && r.text.includes(word)));
+    }
+  }
+  assert.ok(benched.length > 0, "a club found by a player who did not play for it");
+});
+test("2026-12-25 B4: one word with an order, a position, a club or a threshold: the same players as the list without it", { skip }, async () => {
+  const texts = new Map((await plain("TRUE", false)).map((r) => [r.id, fold(r.text)]));
+  for (const more of ["sort=goals&basis=total", "sort=score", "ranking=goals", "sort=name&minutes=0", "group=O", "stats=goals:1", "gmin=60", "teams=t_w31005,t_w31006"]) {
+    const all = await everyPage(more);
+    for (const word of ["egal", "31005", "la", "banc"]) {
+      const everyone = all.filter((p) => texts.get(p.id).includes(word)), page = await ask(`${more}&limit=20&page=2&q=${word}`);
+      assert.deepEqual([page.total, page.players], [everyone.length, everyone.slice(20, 40)], `${more}, ${word}: every field`);
+    }
+  }
+});
+test("2026-12-25 C1, C2: clubs asked with a condition: their players, with all the matches kept", { skip }, async () => {
+  const CLUBS = "(31005,31006)";
+  for (const state of ["half", "all"]) {
+    await reach(state);
+    for (const [filter, where] of FILTERS) {
+      const theirs = new Set((await owner.query(`SELECT DISTINCT k.public_id id FROM api.player_appearances a JOIN api.player_keys k USING(player_id)
+        WHERE a.season_id=2025 AND a.status='finished' AND a.minutes>0 AND a.team_id IN${CLUBS} AND ${where}`)).rows.map((r) => r.id));
+      const wanted = (await plain(where, !filter.includes("minutes=0"))).filter((r) => theirs.has(r.id));
+      assert.ok(wanted.length > 20 || filter.startsWith("from"), `${filter}: ${wanted.length}`);
+      const answer = await ask(`${filter}&limit=${LIMIT}&teams=t_w31005,t_w31006`);
+      assert.deepEqual([answer.total, identity(answer.players)], [wanted.length, wanted.slice(0, LIMIT).map((r) => [r.id, r.matches])], `${filter}, ${state}`);
+      assert.deepEqual(identity(await everyPage(`${filter}&teams=t_w31005,t_w31006`)), wanted.map((r) => [r.id, r.matches]), `${filter}, ${state}, whole`);
+    }
+  }
+});
+
 /** The real statement's plan, on an eighth of production's memory: its nodes, and what it wrote to disk. */
-async function plan(query, memory = "512kB") {
-  const { sql, values, options } = (await ask(query)).statements.find((s) => /facts AS/.test(s.sql));
+async function plan(query, memory = "512kB", statement = /facts AS/) {
+  const { sql, values, options } = (await ask(query)).statements.find((s) => statement.test(s.sql));
   await owner.query("BEGIN; SET LOCAL ROLE vega_read; SET LOCAL search_path=api; SET LOCAL jit=off; SET LOCAL max_parallel_workers_per_gather=0; SET LOCAL enable_seqscan=off; SET LOCAL work_mem='" + memory + "'");
   try {
     for (const name of options?.plan ?? []) await owner.query(`SET LOCAL ${PLANNER_SETTINGS[name]}`);
@@ -199,4 +252,36 @@ test("B4: two letters: the page's appearances alone are read whole, the season's
   assert.ok(reads.length >= 2 && reads.length <= 4, `${reads.length} reads`);
   const whole = reads.filter((n) => n["Node Type"] !== "Index Only Scan");
   assert.ok(whole.reduce((sum, n) => sum + n["Actual Rows"] * n["Actual Loops"], 0) <= LIMIT * 30, "only the page's appearances are read whole");
+});
+
+const rowsOf = (nodes, relation) => scans(nodes, relation).reduce((sum, n) => sum + n["Actual Loops"] * (n["Actual Rows"] + (n["Rows Removed by Filter"] ?? 0)), 0);
+test("2026-12-25 B5: one word reads the rows of the players who have it, not the season's", { skip }, async () => {
+  const season = Number((await owner.query("SELECT count(*) n FROM api.player_list_editions WHERE season_id=2025")).rows[0].n);
+  for (const word of ["33003", "31012", "zzzz"]) {
+    const { nodes, temp } = await plan(`minutes=0&limit=${LIMIT}&q=${word}`, "4MB", /players:rollup/), reads = scans(nodes, "player_list_editions").filter((n) => n["Node Type"] !== "Index Only Scan");
+    const read = reads.reduce((sum, n) => sum + n["Actual Loops"] * (n["Actual Rows"] + (n["Rows Removed by Filter"] ?? 0)), 0);
+    assert.equal(temp, 0, word);
+    assert.ok(read < season / 4, `${word}: ${read} rows of the ${season} of the season`);
+  }
+});
+test("2026-12-25 B6: a word hundreds have, in an order that ties them: the players found are read as a list, never once per tied player", { skip }, async () => {
+  for (const order of ["sort=goals&direction=asc", "sort=matches&direction=asc"]) {
+    const { nodes } = await plan(`minutes=1&limit=${LIMIT}&q=ligue&basis=total&${order}`, "4MB", /players:rollup/), found = nodes.filter((n) => n["CTE Name"] === "filtered");
+    assert.ok(found.some((n) => n["Actual Rows"] > 1000), "hundreds of players found");
+    assert.ok(found.every((n) => n["Actual Loops"] <= 1), `${order}: the list read ${Math.max(...found.map((n) => n["Actual Loops"]))} times`);
+  }
+});
+test("2026-12-25 C3: clubs asked with a condition: the appearances of their players alone", { skip }, async () => {
+  await reach("all");
+  await vacuum(owner, "agg.dated_player_facts");
+  const { nodes, temp } = await plan(`venue=home&limit=${LIMIT}&teams=t_w31005`), season = Number((await owner.query("SELECT count(*) n FROM api.player_appearances a WHERE season_id=2025 AND " + HOME)).rows[0].n);
+  assert.equal(temp, 0);
+  assert.ok(cte(nodes, "facts")["Actual Rows"] < season / 4, `${cte(nodes, "facts")["Actual Rows"]} of ${season} appearances kept`);
+});
+test("2026-12-25 C4: a page of the whole selection keeps its players' appearances alone", { skip }, async () => {
+  await reach("all");
+  await vacuum(owner, "agg.dated_player_facts");
+  const { nodes } = await plan("from=2025-07-05&to=2025-09-20&whole=1&page=1", "4MB"), kept = cte(nodes, "page_facts");
+  assert.ok(kept, "the page's appearances are kept apart");
+  assert.equal(cte(nodes, "facts"), undefined, "the season's are not copied");
 });
