@@ -47,6 +47,10 @@ Architecture: native multi-provider ingestion directly into `core.*` and `ops.*`
 
 ## 4. Full A + B + C + D Ingestion, Windowing, Idempotency & Resumability
 
+Since 25 December 2026 the nightly load compares each recent match with what the base holds and writes only those that
+differ (`docs/FAILURE_MODES_NIGHTLY_COLLECTION.md`). Where a mode below says that it rewrites the last 60 days, the rows are
+still worked out from the files every night: what the mode asks of them is true of the comparison too.
+
 | ID | Failure mode / Edge case | Expected outcome |
 | --- | --- | --- |
 | PN-20 | Season window boundary (`< 2021/22` historical rows vs `>= 2021/22` eligible rows) | Rows strictly before Vega season `2021/2022` (`season_id < 2021`, or undated qualifiers/friendlies before `2021-01-01`) are skipped; `2021/2022` through current season are ingested completely. Calendar-year leagues (`2021` -> `2021/2022`) and tournament exceptions (`Euro 2020` in 2021 -> `2020/2021` excluded; `AFCON 2021` in 2022 -> `2021/2022` included) follow `vega.seasons.sporting_season`. |
@@ -394,9 +398,10 @@ Without a raw file, some halves have no answer in any PannaData file (section 21
 - **PN-179**. The reports share the reader's pace, pauses and stops: never a second process, never a request while it is refused. They come after the players' own pages within a priority. A list or a report whose form changed writes nothing.
 - **PN-180**. A report names the own goals that no shot nor figure does. Our goal is one when an own goal of the report fits its scorer's side and its clock and no ordinary goal does. It is then a known own goal of section 22: believed only if the goals give the score.
 - **PN-181**. A competition's list can miss a match: a play-off under another code, a cup whose code is unknown. Once the lists of its competition have been read, the match is looked for in the list of one of its clubs, all competitions together, when that club is known. The rules of PN-173 decide there too. A competition without a known code goes there at once; one that is missing from the table of codes is never asked for.
-- **PN-182**. The shots file keeps the order of play, and the clock starts again at 45. When it steps back once among a match's shots from 45 to 57, those before the step are in the first half and the others in the second (77,294 right, 2 wrong). Two steps or none: no answer. By event id the same rule is wrong one time in nine: never sort first. The base numbers its shots by minute, so the order is read in the file, at each load, for the whole history. It fills unknown halves only.
+- **PN-182**. The shots file keeps the order of play, and the clock starts again at 45. When it steps back once among a match's shots from 45 to 57, those before the step are in the first half and the others in the second (77,294 right, 2 wrong). Two steps or none: no answer. By event id the same rule is wrong one time in nine: never sort first. The base numbers its shots by minute, so the order is read in the file, at each load, for the whole history. It fills unknown halves only. The loader of the shots applies it first to the matches it writes, before it compares them with the base (25 December 2026).
 - **PN-183**. The provider can refuse by not answering at all (24 December 2026, after some 450 requests in 35 minutes from one address). Five requests in a row without an answer are a refusal: the reader pauses, as after a 429.
 - **PN-184**. A deploy must not start some 17,000 requests by itself, and a run of them can get the whole reader refused, the players' pages included. `V2_TM_REPORTS_PER_HOUR` is the most lists and reports asked for in an hour. Unset or 0, none is queued nor read. At the limit the reader goes on with its other pages.
+- **PN-199**. The setting belongs to the task that runs the reader, `vega-v2-worker`, alone: on another task it would do nothing and read as if the reports were on. It stays at 100 an hour or less: the provider stopped answering at some 450 requests in 35 minutes from one address (PN-183), and the players' pages stop with it.
 
 ## 25. The shoot-out, and extra time without a goal
 

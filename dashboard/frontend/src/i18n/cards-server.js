@@ -43,7 +43,7 @@ const CARDS = Object.freeze({
     competition: "Compétition",
     venueDate: "Lieu / Date",
     vegaAnalysis: "Analyse Agonetic",
-    dataAsOf: "{n}/6 · données au {date}",
+    dataAsOf: "{n}/{count} · données au {date}",
     reportTitles: {
       player: [
         "Le joueur",
@@ -105,7 +105,7 @@ const CARDS = Object.freeze({
     competition: "Competition",
     venueDate: "Venue / Date",
     vegaAnalysis: "Agonetic Analysis",
-    dataAsOf: "{n}/6 · data as of {date}",
+    dataAsOf: "{n}/{count} · data as of {date}",
     reportTitles: {
       player: [
         "The player",
@@ -167,7 +167,7 @@ const CARDS = Object.freeze({
     competition: "Competición",
     venueDate: "Estadio / Fecha",
     vegaAnalysis: "Análisis Agonetic",
-    dataAsOf: "{n}/6 · datos al {date}",
+    dataAsOf: "{n}/{count} · datos al {date}",
     reportTitles: {
       player: [
         "El jugador",
@@ -229,7 +229,7 @@ const CARDS = Object.freeze({
     competition: "Wettbewerb",
     venueDate: "Stadion / Datum",
     vegaAnalysis: "Agonetic-Analyse",
-    dataAsOf: "{n}/6 · Stand {date}",
+    dataAsOf: "{n}/{count} · Stand {date}",
     reportTitles: {
       player: [
         "Der Spieler",
@@ -291,7 +291,7 @@ const CARDS = Object.freeze({
     competition: "Competizione",
     venueDate: "Stadio / Data",
     vegaAnalysis: "Analisi Agonetic",
-    dataAsOf: "{n}/6 · dati al {date}",
+    dataAsOf: "{n}/{count} · dati al {date}",
     reportTitles: {
       player: [
         "Il giocatore",
@@ -353,7 +353,7 @@ const CARDS = Object.freeze({
     competition: "Competitie",
     venueDate: "Stadion / Datum",
     vegaAnalysis: "Agonetic-analyse",
-    dataAsOf: "{n}/6 · gegevens op {date}",
+    dataAsOf: "{n}/{count} · gegevens op {date}",
     reportTitles: {
       player: [
         "De speler",
@@ -415,7 +415,7 @@ const CARDS = Object.freeze({
     competition: "Competição",
     venueDate: "Estádio / Data",
     vegaAnalysis: "Análise Agonetic",
-    dataAsOf: "{n}/6 · dados em {date}",
+    dataAsOf: "{n}/{count} · dados em {date}",
     reportTitles: {
       player: [
         "O jogador",
@@ -477,7 +477,7 @@ const CARDS = Object.freeze({
     competition: "Турнир",
     venueDate: "Стадион / Дата",
     vegaAnalysis: "Анализ Agonetic",
-    dataAsOf: "{n}/6 · данные на {date}",
+    dataAsOf: "{n}/{count} · данные на {date}",
     reportTitles: {
       player: [
         "Игрок",
@@ -1749,6 +1749,22 @@ export function cardDate(iso, lang = DEFAULT_LANGUAGE) {
   })
     .format(new Date(`${iso.slice(0, 10)}T00:00:00Z`))
     .replace(/[\u00a0\u2009\u202f]/g, " ");
+}
+
+/**
+ * What stands for the score of a match to come: its hour in Paris, the time zone of every page kept for all, or its
+ * day alone when the hour is not set (midnight UTC, services/match-nav.js).
+ */
+export function cardKickoff({ date, time }, lang = DEFAULT_LANGUAGE) {
+  const at = new Date(time || NaN);
+  if (Number.isNaN(at.getTime()) || /T00:00/.test(time))
+    return cardDate(date, lang);
+  const hour = new Intl.DateTimeFormat(localeOf(lang), {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Europe/Paris",
+  }).format(at);
+  return `${hour} (Paris)`.replace(/[\u00a0\u2009\u202f]/g, " ");
 }
 
 export function requestCardLanguage(request) {

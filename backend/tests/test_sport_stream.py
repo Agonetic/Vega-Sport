@@ -1,14 +1,22 @@
 """Private live E2E. No stale score, wrong team, duplicate fixture, stale prior,
 unsupported period, malformed packet, late issuance or unobserved halftime stats.
 A transient failure cannot block the next job or turn into a permanent rejection.
+A finished match the source does not have yet is listed, but never asks the models again.
 """
 
+import contextlib
 from datetime import UTC, datetime, timedelta
+import importlib.util
+import io
+import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
 
 from test_ml_modal import FIXTURE, ROW, PINS
+from vega import ml_modal, sport_lineup
 from vega import sport_stream as stream
 from vega.ml_modal import receive, drain
 
@@ -71,7 +79,7 @@ class Stream(unittest.TestCase):
         if model == "matchnet":
             self.assertNotIn("forecast", data)
             self.assertNotIn("home_score", data["fixture"])
-            out.update(grid=[[1.0]], registered=False, completed=0)
+            out.update(grid=[[1.0]], registered=False, completed=len(data["completed"]))
         else:
             out.update(wdl=[0.4, 0.4, 0.2], phase=data["phase"])
         return dict(output=out)
@@ -192,6 +200,90 @@ class Stream(unittest.TestCase):
             self.assertNotEqual(first["calendar"], revised["calendar"])
         self.assertEqual(stream.reconcile(source, [])["history"], [])
         self.assertEqual(len(source["history"]), 1)
+
+    def played(self):
+        """One result the source has, and one finished match it does not have yet."""
+        game = dict(
+            F,
+            id="m_done",
+            date="2026-12-13",
+            status="finished",
+            score_home=2,
+            score_away=2,
+        )
+        result = dict(
+            R, match_id="done", match_date=game["date"], match_status="Played"
+        )
+        source = dict(
+            STATE,
+            fixtures={"next": R, "done": result},
+            history=[{"match": {"match_id": "done", "match_date": game["date"]}}],
+        )
+        return source, game, dict(game, id="m_awaited", date="2026-12-14")
+
+    def test_only_a_verified_result_asks_the_models_again(self):
+        source, game, awaited = self.played()
+
+        def refresh(prior, *calendar):
+            state = stream.reconcile(source, calendar)
+            row = stream.prematch(F, state, PINS, self.invoke, prior, lambda: NOW)
+            return state, row
+
+        _, first = refresh(None)
+        self.assertEqual((first["completed"], len(self.calls)), (0, 2))
+        state, row = refresh(first, awaited)
+        self.assertEqual(state["missing"], ["m_awaited"])
+        self.assertIs(row, first)
+        self.assertEqual(len(self.calls), 2)
+        _, verified = refresh(first, awaited, game)
+        self.assertNotEqual(verified["key"], first["key"])
+        self.assertEqual((verified["completed"], len(self.calls)), (1, 4))
+        self.assertIs(refresh(verified, game)[1], verified)
+        # The corrected score no longer agrees with the source: the result leaves the inputs.
+        _, corrected = refresh(verified, awaited, dict(game, score_home=1))
+        self.assertNotEqual(corrected["key"], verified["key"])
+        self.assertEqual((corrected["completed"], len(self.calls)), (0, 6))
+
+    def test_a_row_stays_as_issued_through_kickoff(self):
+        # The real scheduled job, offline. One match finishes before kickoff without a
+        # result in the source, another is verified after kickoff.
+        sdk = MagicMock()
+        sdk.is_local.return_value = False
+        sdk.App.return_value.function.side_effect = lambda **kw: lambda f: f
+        worker = Path(__file__).parents[1] / "tools" / "modal_sport.py"
+        spec = importlib.util.spec_from_file_location("offline_roll", worker)
+        app = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, modal=sdk):
+            spec.loader.exec_module(app)
+        app.base = app.source = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        app.datetime = MagicMock(wraps=datetime)
+        app.invoke, app.blend = self.invoke, MagicMock()
+        source, game, awaited = self.played()
+        (app.source / "current.json").write_text(json.dumps(source))
+
+        def roll(now, phase, finished):
+            app.datetime.now.side_effect = lambda tz: now
+
+            def fixtures(first, last, status="played"):
+                return finished if status == "played" else [dict(F, status=phase)]
+
+            with (
+                patch.object(ml_modal, "fixtures", fixtures),
+                patch.object(sport_lineup, "fetch", return_value=None),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                summary = app.roll()
+            return summary["pending_history"], app.read_state("rolling")["rows"][MID]
+
+        _, issued = roll(NOW, "not_started", [])
+        self.assertEqual(
+            roll(NOW + timedelta(minutes=15), "not_started", [awaited]),
+            (["m_awaited"], issued),
+        )
+        self.assertEqual(
+            roll(self.t, "in_play", [awaited, game]), (["m_awaited"], issued)
+        )
+        self.assertEqual(self.calls, ["preview", "update"])
 
     def test_live_grid_and_suspension(self):
         # Never pair an unconditional kickoff grid with new live probabilities.

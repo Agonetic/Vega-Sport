@@ -16,6 +16,7 @@ import {
   formatClock,
   formatShortDate,
   formatLocalizedDate,
+  useVisitorTimeZone,
 } from "../i18n/formatters.js";
 import { localizeCountry } from "../i18n/countries.js";
 import { measuredXg } from "../services/match-gaps.js";
@@ -37,6 +38,7 @@ export function MatchLink({
 }) {
   const f = useFootballData(),
     { t, td, lang, locale } = useI18n(),
+    timeZone = useVisitorTimeZone(),
     m = match.home
       ? {
           ...match,
@@ -50,7 +52,7 @@ export function MatchLink({
   const kickoffValue = match.time_utc || match.timeUtc || m.timeUtc;
   const kickoffTime = kickoffValue ? Date.parse(kickoffValue) : NaN;
   const kickoff = Number.isFinite(kickoffTime)
-    ? formatClock(kickoffTime, locale)
+    ? formatClock(kickoffTime, locale, timeZone)
     : t("calendar.timeTbd");
   const hasCoreScore =
     Number.isFinite(m.home?.score) && Number.isFinite(m.away?.score);

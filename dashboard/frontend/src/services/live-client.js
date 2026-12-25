@@ -620,9 +620,10 @@ function _createSharedConnection({
     "aws-appsync-event-ws",
     "header-" + base64url(JSON.stringify(authorization)),
   ];
+  // One subscription per match (subId → { subId, channel, listeners }), whatever the number of its readers on the page
+  // (RD-4): AppSync bills and sends each subscription its own copy of every message.
   const subscribers = new Map();
-  let subSeq = 0,
-    currentSocket = null,
+  let currentSocket = null,
     acked = false,
     reconnectTimer = null,
     attempt = 0,
@@ -650,6 +651,20 @@ function _createSharedConnection({
       onlineTarget.removeEventListener("online", onOnline);
     }
     onlineBound = false;
+  };
+  /** Every reader still listening, all matches together. */
+  const listening = () =>
+    [...subscribers.values()].flatMap((sub) =>
+      [...sub.listeners].filter((listener) => !listener.closed),
+    );
+  const refuseAll = () => {
+    const listeners = listening();
+    subscribers.clear();
+    for (const listener of listeners) {
+      if (listener.closed) continue;
+      listener.closed = true;
+      listener.onRefused();
+    }
   };
   const closeSocket = (sock, sendUnsubscribes = false) => {
     if (!sock) return;
@@ -729,11 +744,9 @@ function _createSharedConnection({
         if (acked) return;
         acked = true;
         attempt = 0;
-        const activeSubs = [...subscribers.values()];
+        const listeners = listening();
         try {
-          for (const sub of activeSubs) {
-            if (!sub.closed) sendSub(sock, sub);
-          }
+          for (const sub of [...subscribers.values()]) sendSub(sock, sub);
         } catch {
           drop(sock);
           return;
@@ -742,8 +755,8 @@ function _createSharedConnection({
         hasConnectedOnce = true;
         hadFailure = false;
         if (shouldNotify) {
-          for (const sub of activeSubs) {
-            if (!sub.closed) sub.onReconnect();
+          for (const listener of listeners) {
+            if (!listener.closed) listener.onReconnect();
           }
         }
       } else if (data.type === "subscribe_error") {
@@ -758,7 +771,7 @@ function _createSharedConnection({
           if (!sub) return;
           if (subscribers.size > 1) {
             subscribers.delete(data.id);
-            sub.closed = true;
+            for (const listener of sub.listeners) listener.closed = true;
             return;
           }
         }
@@ -769,14 +782,7 @@ function _createSharedConnection({
         detachOnline();
         currentSocket = null;
         closeSocket(sock, false);
-        const activeSubs = [...subscribers.values()];
-        subscribers.clear();
-        for (const s of activeSubs) {
-          if (!s.closed) {
-            s.closed = true;
-            s.onRefused();
-          }
-        }
+        refuseAll();
       } else if (["connection_error", "error"].includes(data.type)) {
         refused = true;
         acked = false;
@@ -785,21 +791,17 @@ function _createSharedConnection({
         detachOnline();
         currentSocket = null;
         closeSocket(sock, false);
-        const activeSubs = [...subscribers.values()];
-        subscribers.clear();
-        for (const sub of activeSubs) {
-          if (!sub.closed) {
-            sub.closed = true;
-            sub.onRefused();
-          }
-        }
+        refuseAll();
       } else if (data.type === "data") {
         const sub = subscribers.get(data.id);
-        if (!sub || sub.closed) return;
-        try {
-          sub.onChange(JSON.parse(data.event));
-        } catch {
-          /* a change that is not JSON is ignored; the next full read repairs the state */
+        if (!sub) return;
+        for (const listener of [...sub.listeners]) {
+          if (listener.closed) continue;
+          try {
+            listener.onChange(JSON.parse(data.event));
+          } catch {
+            /* a change that is not JSON is ignored; the next full read repairs the state */
+          }
         }
       }
     };
@@ -819,22 +821,16 @@ function _createSharedConnection({
 
   const conn = {
     add(id, onChange, { onRefused, onReconnect }) {
-      const baseId = `live-${id}`;
-      let subId = baseId;
-      while (subscribers.has(subId)) {
-        subSeq += 1;
-        subId = `${baseId}-${subSeq}`;
-      }
+      const subId = `live-${id}`;
+      const listener = { onChange, onRefused, onReconnect, closed: false };
+      const known = subscribers.get(subId);
       // AppSync channel segments take letters, digits and dashes only: m_2fkSwK -> m-2fkSwK.
-      const channel = `/live/match/${id.replace(/_/g, "-")}`;
-      const sub = {
+      const sub = known || {
         subId,
-        channel,
-        onChange,
-        onRefused,
-        onReconnect,
-        closed: false,
+        channel: `/live/match/${id.replace(/_/g, "-")}`,
+        listeners: new Set(),
       };
+      sub.listeners.add(listener);
       subscribers.set(subId, sub);
       if (
         !onlineBound &&
@@ -847,6 +843,7 @@ function _createSharedConnection({
       if (!currentSocket && reconnectTimer === null) {
         connect();
       } else if (
+        !known &&
         currentSocket &&
         acked &&
         currentSocket.readyState !== 2 &&
@@ -859,8 +856,11 @@ function _createSharedConnection({
         }
       }
       return () => {
-        if (sub.closed) return;
-        sub.closed = true;
+        if (listener.closed) return;
+        listener.closed = true;
+        sub.listeners.delete(listener);
+        // The match keeps its subscription while another reader listens to it.
+        if (sub.listeners.size > 0) return;
         if (!subscribers.delete(subId)) return;
         if (subscribers.size > 0) {
           if (currentSocket && acked && currentSocket.readyState === 1) {

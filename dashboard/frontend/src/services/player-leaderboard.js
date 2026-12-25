@@ -51,7 +51,11 @@ export const PLAYER_RANKINGS = {
     label: "Efficaces",
     sort: { key: "finishingDelta", direction: "desc" },
     columns: ["finishingDelta", "goals", "xg"],
-    eligible: (_totals, row) => finishingSample(row)?.goals >= 4,
+    // Goals beside a total of 0 xG are goals whose xG was not measured (the API's rule too).
+    eligible: (_totals, row) => {
+      const sample = finishingSample(row);
+      return sample?.goals >= 4 && sample.xg > 0;
+    },
     compare: (a, b) => finishingGap(b) - finishingGap(a),
   },
   wasteful: {
@@ -79,7 +83,9 @@ export function playerDirectoryRanking(
 // Explorer and Indices were replaced by Remplaçant (VI-39); « En forme » became the « Forme »
 // filter of Performances (VI-40): their old links open Performances.
 export const playerDirectoryView = (value) =>
-  ["finds", "compare", "replace", "lists"].includes(value) ? value : "table";
+  ["finds", "compare", "transfer", "replace", "lists"].includes(value)
+    ? value
+    : "table";
 
 export const MINUTE_THRESHOLDS = [0, 270, 450, 900];
 export const playerMinuteThreshold = (value) =>

@@ -26,14 +26,13 @@
   display: flex;
   align-items: center;
 }
-/* Equal side columns keep the week centred with or without live and saved filters. */
+/* The sides hold their buttons whole, then share the rest evenly: the week is centred where there is room, and no
+   button ever lies on its arrows. */
 .calendar-head {
-  --side: 230px;
   display: grid;
-  grid-template-columns: minmax(var(--side), 1fr) minmax(0, 500px) minmax(
-      var(--side),
-      1fr
-    );
+  grid-template-columns:
+    minmax(max-content, 1fr) minmax(0, 500px)
+    minmax(max-content, 1fr);
   align-items: center;
   gap: 10px;
   min-height: 60px;
@@ -544,13 +543,33 @@
     scroll-snap-align: start;
   }
 }
+@container week (max-width: 66px) {
+  .calendar-day {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 1440px) {
+  .calendar-actions:has(.calendar-today, .calendar-live-filter)
+    .calendar-day-summary {
+    display: none;
+  }
+}
+@media (max-width: 1320px) {
+  .calendar-page .calendar-today span {
+    display: none;
+  }
+  .calendar-page .calendar-today {
+    width: 32px;
+    padding: 0;
+  }
+}
 @media (max-width: 1240px) {
   .calendar-page
     .calendar-bar
     .settings-picker:first-child
     .home-settings-segment
     > :not(.icon:first-child),
-  .calendar-page .calendar-today span {
+  .calendar-live-title {
     display: none;
   }
   .calendar-page
@@ -563,7 +582,7 @@
   .calendar-page .calendar-bar .home-settings-segment {
     padding-inline: 6px;
   }
-  .calendar-page .calendar-today {
+  .calendar-page :is(.calendar-analysis, .calendar-record) {
     width: 32px;
     padding: 0;
   }
@@ -571,9 +590,18 @@
     max-width: 124px;
   }
 }
+/* « Aujourd’hui » comes with another week: its place is kept, so that the arrow stays under the finger. */
+@media (max-width: 1000px) {
+  .calendar-actions {
+    --slot: 32px;
+    min-width: calc(4 * var(--slot) + 24px);
+  }
+  .calendar-day-summary {
+    display: none;
+  }
+}
 @media (max-width: 950px) {
   .calendar-head {
-    --side: 170px;
     gap: 7px;
   }
   .calendar-bar .home-settings-segment > span {
@@ -583,9 +611,6 @@
     gap: 4px;
     padding-inline: 5px;
   }
-  .calendar-actions:has(.calendar-live-filter) .calendar-day-summary {
-    display: none;
-  }
 }
 @media (max-width: 900px) {
   .calendar-board {
@@ -594,20 +619,19 @@
 }
 @media (max-width: 800px) {
   .calendar-head {
-    --side: 96px;
     gap: 6px;
     min-height: 54px;
   }
   .calendar-actions {
-    gap: 5px;
+    --slot: var(--pill-segment-h);
+    gap: 4px;
+    min-width: calc(4 * var(--slot) + 12px);
   }
   .calendar-page
     .calendar-bar
     .settings-picker
     .home-settings-segment
-    > :not(.icon:first-child),
-  .calendar-live-title,
-  .calendar-actions:has(.calendar-today) .calendar-day-summary {
+    > :not(.icon:first-child) {
     display: none;
   }
   .calendar-page .calendar-bar .home-settings-segment,
@@ -615,16 +639,13 @@
     justify-content: center;
     padding: 0;
     height: var(--pill-segment-h);
-    width: var(--pill-segment-h);
+    width: var(--slot, var(--pill-segment-h));
   }
   .calendar-page .calendar-actions .calendar-live-filter {
     width: auto;
     padding-inline: 5px;
     gap: 3px;
     font-size: 11px;
-  }
-  .calendar-day-summary {
-    font-size: 10.5px;
   }
   .calendar-arrow {
     width: 20px;
@@ -635,8 +656,10 @@
 }
 @media (max-width: 640px) {
   .calendar-head {
-    --side: 89px;
     gap: 5px;
+  }
+  .calendar-actions {
+    --slot: 27px;
   }
   .calendar-page .calendar-bar .home-settings-segment {
     width: 27px;
@@ -687,11 +710,6 @@
     font-size: 11px;
   }
 }
-@media (min-width: 381px) and (max-width: 800px) {
-  .calendar-head:lang(nl) {
-    --side: 110px;
-  }
-}
 @media (max-width: 380px) {
   .calendar-group-fold {
     gap: 4px;
@@ -700,14 +718,14 @@
     padding-inline: 3px;
   }
   .calendar-head {
-    --side: 80px;
     gap: 4px;
+  }
+  .calendar-actions {
+    --slot: 24px;
+    gap: 3px;
   }
   .calendar-page .calendar-bar .home-settings-segment {
     width: 24px;
-  }
-  .calendar-day-summary {
-    display: none;
   }
   .calendar-day {
     font-size: 10px;

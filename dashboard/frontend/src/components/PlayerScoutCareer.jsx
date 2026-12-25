@@ -412,6 +412,7 @@ export default function PlayerScoutCareer({
         <VegaIndexHistory id={id} />
         <PlayerMarketValueCard
           key={id}
+          id={id}
           values={values}
           transfers={transfers.value}
           transfersPending={transfers.loading}

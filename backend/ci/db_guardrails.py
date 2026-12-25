@@ -17,7 +17,7 @@ Enforces the rules documented in `backend/AGENTS.md`:
     W2  Every `INSERT INTO agg.* ... ON CONFLICT ... DO UPDATE SET` must guard updates with
         `WHERE ... IS DISTINCT FROM` (or `_distinct_guard(...)`) to avoid no-op MVCC churn.
     W3  Every query reading a partitioned `core.*` table must constrain `season_id` in its own CTE/UNION scope.
-    W4  `probable._refresh_watermarks()` must not use `GROUP BY` (streaming scalar aggregates only).
+    W4  `probable._sheets_signature()` must not use `GROUP BY` (streaming scalar aggregates only).
     W5  `models.refresh_player_index()` must stay tie-only on `agg.player_percentiles`, `process_cohorts()` must skip
         `team` cohorts, and `core.opta_lineup_details` probes must gate on `match_source = 'opta'`.
     W6  `Store._save_matches_once()` must gate `self._dirty(...)` on `moved` / `linked_opta_match` / `finished` / `awarded`.
@@ -1318,16 +1318,16 @@ def check_calc_sql_text(path_label: str, source: str) -> list[Violation]:
 
 def check_probable_source(path_label: str, source: str) -> list[Violation]:
     violations: list[Violation] = []
-    fn = _find_function_node(ast.parse(source), "_refresh_watermarks")
-    if fn is None:
-        return violations
+    fn = _find_function_node(ast.parse(source), "_sheets_signature")
+    if fn is None:  # renamed or gone: the rule must follow the function, not pass for want of one
+        return [Violation("W4", path_label, "`_sheets_signature()` was not found: name here the function that hashes the inputs.")]
     for lit in _extract_python_sql_literals(fn):
         if re.search(r"\bGROUP\s+BY\b", strip_sql_comments(lit.text), re.I):
             violations.append(
                 Violation(
                     "W4",
                     path_label,
-                    "`_refresh_watermarks()` must not use `GROUP BY` (spills temp blocks on 180k+ groups); use streaming scalar aggregates.",
+                    "`_sheets_signature()` must not use `GROUP BY` (spills temp blocks on 180k+ groups); use streaming scalar aggregates.",
                 )
             )
     return violations

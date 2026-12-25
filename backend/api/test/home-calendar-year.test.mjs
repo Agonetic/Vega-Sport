@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { context, skip } from "./context.mjs";
 import { createHandler } from "../src/handler.mjs";
-import { homeReadQuery, seasonAhead } from "../src/routes/home.mjs";
+import { createHomeReadRoute, homeReadQuery, seasonAhead } from "../src/routes/home.mjs";
 import { EUROPE_FOCUS } from "../../../dashboard/shared/competition-scope.js";
 
 const FEBRUARY = Date.parse("2026-02-11T12:00:00Z");
@@ -200,6 +200,121 @@ test("B6 no temporary block, and the two seasons' partitions only", { skip }, as
     assert.deepEqual([...read].sort(), ["2025", "2026"]);
   } finally {
     await owner.query("RESET ROLE");
+  }
+});
+
+// docs/audits/2026-12-25/FAILURE_MODES_HOME_READ.md, A1 and A2: the lists of the statement rewritten to be estimated right, each
+// beside the text it replaced (1f1eaabf), on the parameters of the statement itself.
+const REPLACED = ({ pin, ids, inProgress, instant, ahead }) => ({
+  last_finished: ["kickoff", `SELECT m.kickoff FROM api.season_finished_matches m WHERE ${pin("m")} AND m.competition_season_id=ANY(${ids}) AND m.kickoff<=${instant}
+    ORDER BY m.kickoff DESC,m.match_id LIMIT 1`],
+  grade_leaders: ["player_id", `SELECT e.player_id FROM api.player_grade_editions e WHERE ${pin("e")} AND e.competition_season_id=ANY(${inProgress}) GROUP BY e.player_id
+    HAVING sum(e.grade_minutes)>=(SELECT graded_min FROM grade_minimum) AND EXISTS(SELECT 1 FROM season_stats sp WHERE sp.player_id=e.player_id)
+    ORDER BY (100/(1+power(10,-(sum(e.grade_zm)/sum(e.grade_minutes))/4.0))) DESC,e.player_id LIMIT 10`],
+  week_apps: ["season_id,match_id,player_id,league_id,day,kickoff_at,grade_z", `SELECT g.season_id,g.match_id,g.player_id,w.league_id,w.day,w.kickoff_at,g.grade_z
+    FROM api.home_weekly_grades g JOIN weekly w ON w.season_id=g.season_id AND w.match_id=g.match_id WHERE ${pin("g")} AND g.match_id=ANY(ARRAY(SELECT match_id FROM weekly))`],
+  prev_week_apps: ["season_id,match_id,player_id,league_id,day,kickoff_at,grade_z", `SELECT g.season_id,g.match_id,g.player_id,w.league_id,w.day,w.kickoff_at,g.grade_z
+    FROM prev_need pn JOIN prev_weekly w ON pn.need_potw JOIN api.home_weekly_grades g ON ${pin("g")} AND g.season_id=w.season_id AND g.match_id=w.match_id
+    WHERE g.match_id=ANY(ARRAY(SELECT match_id FROM prev_weekly WHERE (SELECT need_potw FROM prev_need)))`],
+  leader_apps: ["season_id,player_id,date,kickoff_at,match_id,team_id,league_id", `SELECT a.season_id,a.player_id,m.day AS date,m.kickoff_at,a.match_id,a.team_id,se.league_id
+    FROM leader_raw a JOIN api.home_match_dates m ON m.season_id=a.season_id AND m.match_id=a.match_id JOIN scope_editions se ON se.competition_season_id=m.competition_season_id
+    WHERE ${pin("m")} AND m.competition_season_id=ANY(${ids}) AND m.match_id=ANY(ARRAY(SELECT DISTINCT match_id FROM leader_raw))`],
+  champions_stages: ["stage,finished", `SELECT btrim(regexp_replace(regexp_replace(lower(regexp_replace(normalize(coalesce(m.round_name,''),NFD),'[\u0300-\u036f]','','g')),'[-–—]',' ','g'),'[[:space:]]+',' ','g')) stage,
+    (m.status='finished') finished FROM api.home_match_meta m WHERE ${pin("m")}
+    AND m.competition_season_id=ANY(ARRAY(SELECT se.competition_season_id FROM scope_editions se WHERE se.league_id='l_0bfbkO'${ahead ? ` AND se.competition_season_id=ANY(${inProgress})` : ""}))`],
+  shown_fixtures: ["season_id,match_id,id", `SELECT f.season_id,f.match_id,f.id FROM api.fixtures f WHERE ${pin("f")} AND f.match_id=ANY(ARRAY(SELECT match_id FROM upcoming_picked UNION SELECT match_id FROM billboard_picked))
+    UNION SELECT f.season_id,f.match_id,f.id FROM api.fixtures f WHERE ${pin("f")} AND (f.season_id,f.match_id) IN (SELECT season_id,match_id FROM record_keys)`],
+  selected_appearances: ["season_id,match_id,player_id,match_key,appearance_id,player_key,team_key,minutes,goals", `SELECT a.season_id,a.match_id,a.player_id,fx.id match_key,fx.id||':'||coalesce(pi.player_id,'p_v'||lpad(a.player_id::text,7,'0')) appearance_id,
+    coalesce(pi.player_id,'p_v'||lpad(a.player_id::text,7,'0')) player_key,ti.team_id team_key,a.minutes,a.goals
+    FROM api.player_appearances a JOIN api.fixtures fx ON fx.season_id=a.season_id AND fx.match_id=a.match_id
+    LEFT JOIN api.player_identities pi ON pi.player_key=a.player_id LEFT JOIN api.team_identities ti ON ti.team_key=a.team_id
+    WHERE ${pin("a")} AND ${pin("fx")} AND (a.season_id,a.match_id,a.player_id) IN (SELECT season_id,match_id,player_id FROM potw UNION SELECT season_id,match_id,player_id FROM other_performances
+     UNION SELECT season_id,match_id,player_id FROM best_featured UNION SELECT season_id,match_id,player_id FROM recent_performances)`],
+});
+/** Each rewritten list against its former text, EXCEPT ALL both ways: [{ name, n, lost, added }]. */
+async function replaced({ sql, values }) {
+  const season = /\be\.season_id=(?:ANY\((\$\d+)::smallint\[\]\)|(\$\d+)::smallint) AND e\.competition_season_id=ANY\((\$\d+::int\[\])\)/.exec(sql),
+    ahead = Boolean(season[1]);
+  const lists = REPLACED({
+    ahead, ids: /\bm\.competition_season_id=ANY\((\$\d+::int\[\])\)/.exec(sql)[1], inProgress: season[3], instant: /\$\d+::timestamptz/.exec(sql)[0],
+    pin: (alias) => (ahead ? `${alias}.season_id=ANY(${season[1]}::smallint[])` : `${alias}.season_id=${season[2]}::smallint`),
+  });
+  const end = sql.lastIndexOf("\nSELECT publication.*,");
+  assert.ok(end > 0);
+  // An archive has no week before the last one: its statement names no such list.
+  const names = Object.keys(lists).filter((name) => sql.includes(`${name} AS `));
+  const less = (columns, from, other) => `(SELECT count(*)::int FROM (SELECT ${columns} FROM ${from} EXCEPT ALL SELECT ${columns} FROM ${other}) x)`;
+  const { rows } = await owner.query(
+    `${sql.slice(0, end)},${names.map((name) => `replaced_${name} AS (${lists[name][1]})`).join(",")}, answer AS (${sql.slice(end)})
+     ${names.map((name) => `SELECT '${name}' AS name,(SELECT count(*)::int FROM ${name}) n,${less(lists[name][0], `replaced_${name}`, name)} lost,${less(lists[name][0], name, `replaced_${name}`)} added`).join(" UNION ALL ")}
+     UNION ALL SELECT 'answer',count(*)::int,0,0 FROM answer`,
+    values,
+  );
+  return rows;
+}
+
+test("HR-A1 HR-A2 each rewritten list keeps the rows of the text it replaced, over one season and over two", { skip }, async () => {
+  const WEDNESDAY = FEBRUARY, MONDAY = Date.parse("2026-02-16T08:00:00Z");
+  const seen = {};
+  await owner.query("BEGIN");
+  try {
+    // What the seeds above lack: season grades past the minimum, a week before the last one with graded players, and a Champions League.
+    await owner.query(`INSERT INTO agg.player_grade_editions(season_id,competition_season_id,player_id,grade_minutes,grade_count,zm_sum)
+      VALUES (2025,9711,9801,900,10,1800),(2026,9712,9801,900,10,2100),(2025,9713,9802,900,10,900) ON CONFLICT DO NOTHING`);
+    await owner.query("INSERT INTO core.competitions(id,name,country_code,kind) VALUES (9704,'Ligue des champions (essai)','AUT','cup')");
+    await owner.query(`INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('competition','pitchapi','l_0bfbkO',9704) ON CONFLICT DO NOTHING`);
+    await owner.query(`INSERT INTO core.competition_seasons(id,competition_id,season_id,native_label,is_current) VALUES (9716,9704,2025,'2025/2026',true)`);
+    await owner.query(`INSERT INTO core.matches(id,competition_season_id,season_id,source,status,home_team_id,away_team_id,home_score,away_score,match_date,kickoff_at)
+      VALUES (9771,9716,2025,'pitchapi','finished',1,3,2,1,'2026-02-03','2026-02-03T20:00Z'),(9772,9716,2025,'pitchapi','not_started',3,1,NULL,NULL,'2026-02-17','2026-02-17T20:00Z')`);
+    await owner.query("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('match','pitchapi','m_cy9771',9771),('match','pitchapi','m_cy9772',9772)");
+    for (const [now, leagues, more] of [
+      [WEDNESDAY, "all", ""], [WEDNESDAY, "l_Brazil,l_Colomb", ""], [MONDAY, "all", ""], [WEDNESDAY, "all", "&archive=1"], [WEDNESDAY, "l_3FJFUl", ""], [WEDNESDAY, "none", ""],
+      [Date.parse("2025-12-10T12:00:00Z"), "all", ""], [Date.parse("2026-06-30T21:59:00Z"), "all", ""], [Date.parse("2026-07-01T00:01:00Z"), "all", ""],
+    ]) {
+      // On the transaction's own connection: the reader's does not see its rows.
+      const statements = [];
+      const read = async (sql, values) => (statements.push({ sql, values }), (await owner.query(sql, values)).rows);
+      const url = `https://api.test${home(leagues, more)}`;
+      assert.equal((await createHomeReadRoute(read, () => now)(new Request(url), "/api/read/home", new URL(url).searchParams)).status, 200);
+      for (const { name, n, lost, added } of await replaced(main({ statements }))) {
+        assert.deepEqual([lost, added], [0, 0], `${name}, ${leagues}${more} on ${new Date(now).toISOString()}: rows lost, rows added`);
+        seen[name] = Math.max(seen[name] || 0, n);
+      }
+    }
+  } finally {
+    await owner.query("ROLLBACK");
+  }
+  for (const [name, n] of Object.entries(seen)) assert.ok(n > 0, `${name}: no row in any of these homes, nothing was compared`);
+});
+
+test("HR-C8 the homes kept ready across the two seasons' window, 1 July and the season's opening are the live ones", { skip }, async () => {
+  let now = 0;
+  const handle = createHandler({ read: context.reader.read, clock: () => now, opsKey: "k", versions: { strict: true } });
+  const ask = async (path, headers = {}) => {
+    const response = await handle(new Request("https://api.test" + path, { headers }));
+    return { text: await response.text(), etag: response.headers.get("etag"), source: response.headers.get("x-vega-home") };
+  };
+  const seasons = new Set();
+  let before = null;
+  try {
+    for (const instant of ["2025-12-19T12:00Z", "2025-12-20T12:00Z", "2026-02-11T12:00Z", "2026-06-30T21:59Z", "2026-06-30T22:01Z", "2026-07-31T12:00Z", "2026-08-01T12:00Z", "2026-08-15T19:00Z"]) {
+      now = Date.parse(instant);
+      const { defaultSeason } = JSON.parse((await ask("/api/dashboard/manifest")).text),
+        path = `/api/read/home?season=${defaultSeason}&leagues=all`;
+      seasons.add(defaultSeason);
+      const live = await ask(path);
+      // The home kept the time before is another day's: never served for this one.
+      assert.equal(live.source, null, instant);
+      const kept = JSON.parse((await ask("/api/ops/home-snapshots/0", { "x-vega-ops-key": "k" })).text);
+      await owner.query("INSERT INTO agg.home_snapshots VALUES ($1,$2,$3,$4,$4,$5) ON CONFLICT (scope_key,form) DO UPDATE SET version=$3,read_at=$4,validated_at=$4,body=$5", [kept.key, kept.form, kept.version, kept.at, kept.body]);
+      const served = await ask(path);
+      assert.deepEqual([served.source, served.etag, served.text], ["kept", live.etag, live.text], instant);
+      assert.notEqual(served.etag, before);
+      before = served.etag;
+    }
+    assert.deepEqual([...seasons], ["2025/2026", "2026/2027"]);
+  } finally {
+    await owner.query("TRUNCATE agg.home_snapshots");
   }
 });
 

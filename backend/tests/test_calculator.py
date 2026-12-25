@@ -1,6 +1,6 @@
 """Season aggregates on a hand-built league whose every expected value is known."""
 
-import math, os, sys, unittest
+import math, os, re, sys, unittest
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -272,11 +272,25 @@ class ApiViewTest(CalculatorTest):
         renamed = (ROOT / "sql" / "049_rating_names.sql").read_text(encoding="utf-8")
         self.assertEqual(renamed, api_schema.rating_rename_sql())
 
+    @staticmethod
+    def views_the_migrations_define(schema):
+        """The views of `schema` after every migration, read in their files' text: created, less those dropped by name since."""
+        found = set()
+        for path in sorted((ROOT / "sql").glob("*.sql")):
+            text = re.sub(r"/\*.*?\*/|--[^\n]*", " ", path.read_text(encoding="utf-8"), flags=re.S)
+            for verb, names in re.findall(r"\b(CREATE|DROP)\s+(?:OR\s+REPLACE\s+)?VIEW\s+(?:IF\s+EXISTS\s+)?([^;(]*)", text, flags=re.I):
+                if verb.upper() == "CREATE":
+                    found.update(re.findall(rf"^{schema}\.\w+", names))
+                else:
+                    found.difference_update(re.findall(rf"\b{schema}\.\w+", names))
+        return found
+
     def test_every_view_answers(self):
         views = [r[0] for r in self.db.execute(
             "SELECT table_schema||'.'||table_name FROM information_schema.views WHERE table_schema IN ('api','ops') ORDER BY 1"
         )]
-        self.assertEqual(len([v for v in views if v.startswith("api.")]), 236)  # 21 + 5 read API (016) + 3 players (019) + media (020) + 4 matches (021) + 2 (022) + cards (023) + 3 search (024) + 4 archives (025) + 4 rankings (026) + 4 Wikidata (027) + 2 cups (028) + honours (029) + 19 match details and profiles (031) + 2 power rankings (032) + cup tables (035) + power roles (037) + season keys (039) + 12 status page (043) + 2 home settings (044) + home leaders (046) + edition keys (047) + home player rows (048) + presence (053) + 2 performance peers (055) + player match keys (057) + 2 archive seasons (058) + 3 player list (060) + match keys (066) + power role counts (069) + 2 league strength (073) + 3 forecasts (076) + schedule forecasts (078) + pass partners (079) + 3 profile vectors (081) + 2 substitutions (082) + halves and pass edges (083) + 5 in-play (086) + 2 returns (087) + 2 breakouts (088) + action values (089) + 3 line-ups (090) + line-up forecasts (091) + pressing rows and keepers' shots (092) + match grades (099) + team age minutes (100) + player fact coverage (104) + confirmed contracts and market values (106) + grade editions (107) + 3 league rounds (109) + match odds (111) + league fates (112) + provider reader progress (114) + player injuries and injury reads (116) + cup stage odds (122) + team style centiles (123) + cup round opponents (124) + cup team groups (125) + match scoring (132) + player transfers and transfer reads (135) + half coverage (137_half_metric_coverage) + 5 World Cup match reads (138_worldcup_match_reads) + 2 archive details (140_football_data) + archive match aliases (143) + grade status (155) + 8 players page reads (161) + team fit (162) + 2 player levels (167) + home rules v2 (171) + international goals (172) + 4 absences: player suspensions and suspension reads, team absence players, team absences (174) + 2 Ballon d'Or race reads (175) + 2 probable line-ups (176) + 2 match absences: match absence players, match absences (181) + 2 replacement filter views: player replacement ages, player replacement values (190) + 4 site-speed views: season finished matches, dirty editions, edition table form, club season directory (191) + the forecasts kept (194) + 3 home read views: home match meta, home graded appearances, home player names (199) + cup match detail fixtures (200) + 5 cold-cache home read views: home match dates, home window matches, home team names, home team profiles, home weekly grades (201) + opta xMetrics (207) + 9 lean Read API hotpath key/metadata views (215) + home_forecast_log (216) + 2 lean player/club views: match_player_summary, club_directory_sides (217) + 3 lean home views: home_leader_matches, home_finishing_stats, home_player_played (218) + match_highlights (219) + match_forecast_terms (231) + match_analysis_actions and match_analysis_history (244) + 4 dated player inputs (248) + 2 dated projection views (249) + merged players (252) + the forecasts' times (253) + players' fuller names (258)
+        # By name, from the migrations themselves: a view one of them lost (a DROP … CASCADE) or that no file defines is named here.
+        self.assertEqual({v for v in views if v.startswith("api.")}, self.views_the_migrations_define("api"))
         # The ops views one by one (FAILURE_MODES_OPTIMISATIONS.md GH171-o): freshness, backlog and coverage gaps (012),
         # live reliability (042), the statements' statistics (179), the private identity guards (247), the approved key corrections (251).
         self.assertEqual(
@@ -341,3 +355,40 @@ class ApiViewTest(CalculatorTest):
             [(3, "sportscore"), (1, "sportscore"), (2, "sportscore")],
         )
         self.db.execute("DELETE FROM core.standings_official")
+
+    def test_the_points_a_league_took_from_a_club(self):
+        """forecast.DEDUCTIONS: read off the official table alone, and only one that can be trusted."""
+        from vega.forecast import DEDUCTIONS
+
+        # Alpha: 2 wins, 6 points, 2 taken; Bravo a draw, 1 point; Charlie a win and a draw, 4 points.
+        table = [(1, 1, 2, 2, 0, 0, 4), (3, 2, 2, 1, 1, 0, 4), (2, 3, 2, 0, 1, 1, 1)]
+
+        def taken(rows, *, group=None, stage=None, source="sportscore"):
+            self.db.execute("DELETE FROM core.standings_official")
+            for team, position, played, won, drawn, lost, points in rows:
+                self.db.execute(
+                    """INSERT INTO core.standings_official(competition_season_id, stage, group_name, team_id, position, played, won, drawn, lost,
+                         points, source, as_of) VALUES (1, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())""",
+                    (stage, group, team, position, played, won, drawn, lost, points, source),
+                )
+            return self.db.execute(DEDUCTIONS, ([1],)).fetchall()
+
+        def but(team, **changes):
+            fields = ("team", "position", "played", "won", "drawn", "lost", "points")
+            return [tuple({**dict(zip(fields, row)), **changes}.values()) if row[0] == team else row for row in table]
+
+        try:
+            self.assertEqual(taken(table), [(1, 1, 2)])
+            self.assertEqual(taken(but(1, points=6)), [])  # nothing taken
+            self.assertEqual(taken(but(1, points=7)), [])  # points given (a shoot-out won): no deduction
+            self.assertEqual(taken(but(3, points=2)), [])  # two clubs of three: another way to count points
+            self.assertEqual(taken(but(1, played=3)), [])  # a row that contradicts itself
+            self.assertEqual(taken(but(1, points=None)), [])
+            self.assertEqual(taken(table[:2]), [])  # one club of two
+            self.assertEqual(taken(but(2, position=2)), [])  # one place, two totals
+            self.assertEqual(taken(but(2, position=5)), [])  # a table short of rows
+            self.assertEqual(taken(table, group="East"), [])
+            self.assertEqual(taken(table, stage="playoffs"), [])
+            self.assertEqual(self.db.execute(DEDUCTIONS, ([],)).fetchall(), [])
+        finally:
+            self.db.execute("DELETE FROM core.standings_official")

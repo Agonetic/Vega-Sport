@@ -1,54 +1,34 @@
-# Failure modes: the reads that end at the 8-second limit when the disk answers
+# Failure modes: the directory at the 8-second limit when the disk answers
 
-Written before the code (25 December 2026). Tests: `backend/api/test/home-cold-reads.test.mjs`, `backend/tests/test_index_only_tables.py`,
-`backend/tests/test_dated_players.py`, `backend/api/test/data-versions.test.mjs` (E), `backend/api/test/{db,players-rollup,player-form}.test.mjs` (F). Measurements: [`preuves/cold-reads.md`](preuves/cold-reads.md).
+Written before the code (25 December 2026). Tests: `backend/tests/test_index_only_tables.py` (C), `backend/tests/test_dated_players.py` (D),
+`backend/api/test/data-versions.test.mjs` (E), `backend/api/test/{db,players-rollup,player-form}.test.mjs` (F). Measurements:
+[`preuves/cold-reads.md`](preuves/cold-reads.md). The home page, which met the same limit that night, has its own document:
+[`FAILURE_MODES_HOME_READ.md`](FAILURE_MODES_HOME_READ.md) (the letters A and B are left out here).
 
-In the night of 25 December, the home page with every competition answered 503 at 01:38, in 8.1 s at 02:00, 503 at 02:10, in 0.8 s at 02:24, 503 at
-02:28 (UTC). The player directory's "home matches" of 2025/2026 answered 503 twice in a row. The same requests take a few hundred milliseconds once
-their data is in memory: what differs is the number of pages the disk gives, up to 1.8 ms each. Three causes, found on a local base of production's
-size:
+On 25 December the player directory's "home matches" of 2025/2026 answered 503 twice in a row, the players by goals took 7 s and the players in form
+7 s, then 503. The same requests take a few hundred milliseconds once their data is in memory: what differs is the number of pages the disk gives,
+and whether they are asked for together. Three causes, found on a local base of production's size:
 
-1. The home joins the week's matches to the week's grades as two lists. The planner expects one match, then looks each graded player up by his
-   identifier and reads all his season: 130,000 page reads, 7,400 of them from the disk, for the 625 results of a week.
-2. An index answers alone only for the pages `VACUUM` marked visible to all. Every match played rewrites its players' rows in the two widest tables,
+1. An index answers alone only for the pages `VACUUM` marked visible to all. Every match played rewrites its players' rows in the two widest tables,
    three and twelve rows a page. The automatic `VACUUM` waits for 2 % of the table, several days of matches; under 2 % of the pages, it leaves them
-   unmarked, to spare the indexes. After a weekend (7,300 rows corrected) the home reads 5,900 pages more. `agg.dated_player_facts` had no setting:
-   20 % of its rows.
-3. The directory's filters read prepared appearances, one row a player and match. The matches of before the preparation (migration 249) are prepared by
-   a command, a season and a window at a time; until then their four sources are read: 30,000 pages for a past season.
+   unmarked, to spare the indexes. After a weekend (7,300 rows corrected) the home reads 6,200 pages more.
+2. The directory's filters read prepared appearances, one row a player and match. The matches of before the preparation (migration 249) are prepared by
+   a command, a season and a window at a time; until then their four sources are read: 23,000 pages for a past season, and as much again in
+   temporary files.
+3. Over every competition, a season's rows are read through an index, one page after the other (F).
 
 Production was read from outside only: the times above, not its plans nor the state of its tables. That past seasons were never prepared there is
-the likely cause of the directory's errors, not a fact established.
-
-## A. The same answers
-
-- **A1.** The home of any scope, season, day or archive, one season or two: the same body, byte for byte.
-- **A2.** An appearance in the week's matches counts on its minutes of today (`core.player_match_stats`), not on those of its grade: sixty or more.
-- **A3.** A player with two matches in the week keeps his best one; a tie is settled as before.
-- **A4.** A leader's last match and club are those of the chosen competitions.
-- **A5.** The Champions League's stages are read in its own edition, and in the season in progress when the home reads two.
-
-## B. What the home may read
-
-- **B1.** The week's grades: the appearances of the week's matches, not their players' season.
-- **B2.** The previous week, when this one has no performance to show: the same.
-- **B3.** A leader's match is found by its key: no comparison of every appearance with every match (1.2 million for one page).
-- **B4.** The Champions League's stages: its matches, not the season's index.
-- **B5.** Whatever the planner expects: no list of matches it could size wrongly decides the plan.
-- **B6.** Two statements on a cold miss, one on a 304, no temporary block (backend/AGENTS.md, A3).
-- **B7.** The season's grades: those of the leaders shown. The home also worked out the ten best grades of the season, and read these players'
-  matches, for a board no answer has carried since the compact cards (`presentHome`): a third of the leaders' matches.
+the likely cause of the errors of "home matches", not a fact established.
 
 ## C. The pages an index-only read needs
 
 - **C1.** A few rows rewritten on few pages: the next `VACUUM` marks them all again. This is what the automatic one runs, with no option.
-- **C2.** At most 500 rewritten rows wait for it in `agg.player_season_stats`, `agg.player_list_editions` and `agg.player_grade_editions`, 10,000 in
-  `agg.dated_player_facts` (a match's thirty rows hold together), whatever the table's size.
-- **C3.** Rows only added count too: the appearances of the last weeks.
+- **C2.** At most 500 rewritten rows wait for it in `agg.player_season_stats`, `agg.player_list_editions` and `agg.player_grade_editions`, whatever the
+  table's size. (`agg.dated_player_facts` and the grades have the 1 % of migration 265.)
 - **C4.** The settings of before stay: fill factor, statistics.
 - **C5.** Existing tables: the migration is not `vega:online`. Its lock lets reads and writes go on.
-- **C6.** No new index that no read can use: since PostgreSQL 17 a read loses the condition `x IS NOT NULL` on a column that is never null, and a
-  partial index that has it is out of reach.
+- **C6.** No index that no read can use: since PostgreSQL 17 a read loses the condition `x IS NOT NULL` on a column that is never null, and a partial
+  index that has it is out of reach. One was (201); migration 269 replaced it.
 
 ## D. The matches nobody queued
 
@@ -75,8 +55,8 @@ the likely cause of the directory's errors, not a fact established.
 ## F. A whole season over every competition
 
 Production prices a page read alone as one read in a row (`random_page_cost` 1.1), which suits the pages of a few rows. For the season's rows of
-every competition the planner then walks an index: 5,000 pages, asked from the disk one after the other. The players by goals took 7.1 s in
-production on 25 December, the players in form 7.1 s, a search for « a » 8.0 s, for a limit of 8.
+every competition the planner then walks an index: 5,000 pages, asked from the disk one after the other. In production on 25 December the players by
+goals took 7.1 s, then 5.7 s in the afternoon, the players in form 7.1 s, then 503 at the limit of 8.
 
 - **F1.** The directory read on the season's rows and the players in form, over every competition: read in groups of pages, asked for ahead.
 - **F2.** Chosen competitions, one match, the filters on the appearances: planned as before.
@@ -87,9 +67,8 @@ production on 25 December, the players in form 7.1 s, a search for « a » 8.0 s
 
 ## Not covered
 
-- The first read of a filter over a whole past season still takes its pages from the disk: about 7,000, instead of 30,000 and as many temporary
-  ones. It may still end at the limit once; the next ones are fast. Grouped reads (F) would not change it: its time goes to an index read alone,
-  which PostgreSQL 18 does not ask for ahead.
-- `core.player_match_stats` keeps the default settings: 250 pages more for the home after three weeks without `VACUUM`.
-- `agg.player_match_grades_home_week` (201) can serve no read (C6): 39 MB here, written with every grade. Its removal waits for every reader of the
-  table and would hold the next ones meanwhile, up to the three seconds after which the Deploy fails: `DROP INDEX CONCURRENTLY`, by hand, on a quiet day.
+- The first read of a filter over a whole past season still takes its pages from the disk: about 7,000, instead of 23,000 and the temporary files. It
+  may still end at the limit once; the next ones are fast. Grouped reads (F) would not change it: its time goes to an index read alone, which
+  PostgreSQL 18 does not ask for ahead.
+- A search of one or two letters over every competition: 10 s on the slow disk of the measures, with or without F. Most of the season's players have
+  the letter, and their names are looked up one by one.

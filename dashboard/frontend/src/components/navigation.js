@@ -50,7 +50,14 @@ export const SECTIONS = [
     items: [
       link("players", "Tous les joueurs"),
       view("finds", "players", { playersView: "finds" }, "Pépites"),
+      view(
+        "replace",
+        "players",
+        { playersView: "replace" },
+        "Trouver un remplaçant",
+      ),
       view("compare", "players", { playersView: "compare" }, "Comparer"),
+      view("transfer", "players", { playersView: "transfer" }, "S’il signe là"),
       { ...link("player-ranking"), icon: "medal" },
     ],
   },

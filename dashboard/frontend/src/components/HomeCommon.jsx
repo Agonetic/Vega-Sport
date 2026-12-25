@@ -1,6 +1,6 @@
 import React from "react";
 import { number } from "../services/format.js";
-import { parisDay } from "../services/fixtures.js";
+import { FIXTURE_TIME_ZONE, zonedDay } from "../services/fixtures.js";
 import { minuteOf } from "../services/match-clock.js";
 import { formatOrdinal, languageMeta } from "../i18n/engine.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
@@ -42,10 +42,16 @@ export const shortDay = (day, lang = "fr") =>
     ? dayFormatFor(lang).format(new Date(day.slice(0, 10) + "T12:00:00Z"))
     : "";
 /** "Aujourd’hui", "Demain" or the weekday of a kickoff, in Paris time. */
-export function relativeDay(time, now, lang = "fr", t) {
-  const day = parisDay(time),
-    today = parisDay(now),
-    tomorrow = parisDay(now + 864e5);
+export function relativeDay(
+  time,
+  now,
+  lang = "fr",
+  t,
+  timeZone = FIXTURE_TIME_ZONE,
+) {
+  const day = zonedDay(time, timeZone),
+    today = zonedDay(now, timeZone),
+    tomorrow = zonedDay(now + 864e5, timeZone);
   if (day === today) return t ? t("common.today") : "Aujourd’hui";
   if (day === tomorrow) return t ? t("common.tomorrow") : "Demain";
   return weekdayFormatFor(lang).format(new Date(day + "T12:00:00Z"));

@@ -83,7 +83,7 @@ export function localizePositionBucket(position, t) {
   return translated && translated !== key ? translated : position;
 }
 
-/** Localized account plan label matching `services/account-messages.js` `planLabel`. */
+/** Localized account plan label. */
 export function localizePlanLabel(level, t) {
   if (!t)
     return level >= 4
@@ -216,17 +216,16 @@ export function localizeSyncNote(sync, syncOn, t) {
 
 /** Maps known French error strings thrown by immutable services to localized copy. */
 export function localizeServiceError(error, t) {
-  const msg =
-    typeof error === "string"
-      ? error
-      : error?.message
-        ? String(error.message)
-        : "";
+  const msg = String(
+    (typeof error === "string" ? error : error?.message) || "",
+  ).trim();
   if (!msg || !t) return msg;
-  const httpMatch = /^Données indisponibles \(HTTP (\d+)\)$/.exec(msg.trim());
+  const httpMatch = /^Données indisponibles \(HTTP (\d+)\)$/.exec(msg);
   if (httpMatch)
     return t("errors.dataUnavailableHttp", { status: httpMatch[1] });
-  switch (msg.trim()) {
+  // The browser's own words, in English: no network in Chrome, Safari and Firefox, then a read that lasted too long.
+  if (/fetch|load failed|timed? ?out/i.test(msg)) return t("errors.loadFailed");
+  switch (msg) {
     case "Données momentanément indisponibles.":
       return t("errors.dataTempUnavailable");
     case "Trop de lectures en attente. Réessayez dans un instant.":

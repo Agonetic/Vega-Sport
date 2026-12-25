@@ -1,0 +1,849 @@
+/* « S'il signe là » (src/components/tools/Transfer.jsx). Read when the tool opens: it weighs nothing on the other pages. `--home` and `--away`: the two clubs' colours, from their crests. */
+:root [data-tool="transfer"] {
+  --tr-off: color-mix(in srgb, var(--ink) 17%, transparent);
+  --tr-line: color-mix(in srgb, var(--ink) 11%, transparent);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+  font-size: 13px;
+}
+:root [data-tool="transfer"] > * {
+  width: 100%;
+}
+:root [data-tool="transfer"] > .tool-ask {
+  flex: 1;
+  width: auto;
+  padding: 0;
+  font: 500 40px/1 var(--account-serif);
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+:root [data-tool="transfer"] > .tool-ask:after {
+  content: "";
+  display: inline-block;
+  width: 0.15em;
+  height: 0.15em;
+  margin-left: 0.07em;
+  border-radius: 50%;
+  background: currentColor;
+}
+:root [data-tool="transfer"] > .sb-tip {
+  width: auto;
+}
+:root [data-tool="transfer"] :is(h3, h4, p, dl, dd) {
+  margin: 0;
+}
+:root [data-tool="transfer"] .crest {
+  object-fit: contain;
+}
+
+/* The transfer, chosen: the player, the club, the price. */
+:root .tr-bar {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 24px;
+  background: var(--surface);
+}
+:root [data-tool="transfer"] > .tr-bar {
+  width: auto;
+}
+:root .tr-bar > span {
+  color: var(--muted);
+}
+:root .tr-bar button[aria-haspopup] {
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 20px;
+  background: none;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink-strong);
+}
+:root .tr-bar button[aria-haspopup] strong {
+  font: inherit;
+}
+:root .tr-bar button[aria-haspopup]:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+:root .tr-bar button[aria-haspopup] small {
+  display: none;
+}
+:root .tr-bar > a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 40px;
+  padding: 0 14px 0 6px;
+  border-radius: 20px;
+  font-weight: 550;
+  color: var(--ink-strong);
+  text-decoration: none;
+}
+:root .tr-bar > a:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+:root .tr-bar .tool-range {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 40px;
+  padding: 0 16px 0 14px;
+  border-left: 1px solid var(--tr-line);
+}
+:root .tr-bar .tool-range > span {
+  gap: 10px;
+  white-space: nowrap;
+}
+:root .tr-bar .tool-range b {
+  min-width: 84px;
+}
+:root .tr-bar .tool-range input {
+  width: 160px;
+  --an-a: var(--ink-strong);
+}
+
+:root .tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+:root .tr-card {
+  position: relative;
+  min-width: 0;
+  padding: 22px 24px;
+  border-radius: 22px;
+  background: var(--surface);
+}
+:root .tr-card > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  margin-bottom: 16px;
+}
+:root .tr-card h3,
+:root .tr-card h4 {
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink-strong);
+}
+:root .tr-card strong,
+:root .tr-card b {
+  color: var(--ink-strong);
+}
+:root .tr-card small {
+  color: var(--muted);
+  font-size: 12px;
+}
+:root .tr-card output {
+  color: var(--ink-strong);
+  font-weight: 600;
+}
+:root .tr-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 7px;
+  color: var(--muted);
+}
+:root .tr-key i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--tr-off);
+}
+:root .tr-key i:not(:first-child) {
+  margin-left: 9px;
+}
+:root .tr-key i[data-mark="b"] {
+  background: var(--away);
+}
+:root .tr-key i[data-mark="x"] {
+  background: var(--ink-strong);
+}
+:root .tr-key i[data-mark="o"] {
+  border: 2px solid var(--muted);
+  background: none;
+}
+:root .tr-key i[data-mark="w"] {
+  width: 26px;
+  height: 8px;
+  border-radius: 9px;
+  background: var(--away);
+  opacity: 0.32;
+}
+
+/* The map: the transfer on the left, the clubs on the right. */
+:root .tr-map {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 14px;
+}
+:root .tr-map > :first-child {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 26px 22px 20px;
+  text-align: center;
+}
+:root .tr-map > :first-child:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(
+    120% 60% at 50% 0,
+    color-mix(in oklab, var(--away) 44%, transparent),
+    transparent 78%
+  );
+}
+:root .tr-duo {
+  position: relative;
+}
+:root .tr-card .tr-duo .face,
+:root .tr-card .tr-mid .face {
+  width: 132px;
+  height: 132px;
+  background: color-mix(in oklab, var(--away) 30%, var(--surface));
+}
+:root .tr-card .tr-duo .crest {
+  position: absolute;
+  right: -20px;
+  bottom: -4px;
+  width: 56px;
+  height: 56px;
+}
+:root .tr-map > :first-child > strong {
+  margin-top: 12px;
+  font-size: 17px;
+}
+:root .tr-map > :first-child > output,
+:root .tr-mid > output {
+  font-size: 92px;
+  line-height: 0.98;
+  font-weight: 700;
+  letter-spacing: -0.065em;
+}
+:root .tr-card output > small {
+  margin-left: 0.08em;
+  font-size: 0.46em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: inherit;
+}
+:root .tr-map > :first-child > output {
+  margin-top: 8px;
+}
+:root .tr-map > :first-child > p {
+  margin-bottom: 14px;
+  font-size: 15px;
+  font-weight: 500;
+}
+:root .tr-map > :first-child > .tr-seasons,
+:root .tr-map > :first-child > .tr-stats {
+  width: 100%;
+}
+:root .tr-map > :first-child > .tr-stats {
+  margin: 8px 0 14px;
+  text-align: left;
+}
+:root .tr-map > :first-child .tr-stats > div {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 38px;
+}
+:root .tr-map > :first-child .tr-stats > div > div {
+  display: none;
+}
+:root .tr-map > :first-child > button {
+  width: 100%;
+  height: 42px;
+  margin-top: auto;
+  border: 0;
+  border-radius: 21px;
+  background: var(--ink-strong);
+  color: var(--bg);
+  font-weight: 600;
+  cursor: pointer;
+}
+:root .tr-map > :last-child {
+  display: flex;
+  flex-direction: column;
+}
+:root .tr-plot {
+  position: relative;
+  flex: 1;
+  min-height: 640px;
+}
+:root .tr-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+:root .tr-plot text,
+:root .tr-seasons text {
+  fill: var(--muted);
+  font-size: 12px;
+}
+:root .tr-plot text[data-axis] {
+  fill: var(--ink-strong);
+  font-weight: 550;
+}
+:root .tr-plot path,
+:root .tr-seasons path {
+  fill: none;
+  stroke: var(--tr-line);
+}
+:root .tr-plot path[stroke-dasharray],
+:root .tr-seasons path[stroke-dasharray] {
+  stroke: var(--muted);
+}
+:root .tr-plot button {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  transition: transform 0.45s cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+:root .tr-plot button .crest {
+  width: 28px;
+  height: 28px;
+  transition: scale 0.15s;
+}
+:root .tr-plot button:hover {
+  z-index: 3;
+}
+:root .tr-plot button:hover .crest {
+  scale: 1.3;
+}
+:root .tr-plot button[aria-pressed="true"] {
+  z-index: 4;
+  width: 62px;
+  height: 62px;
+  margin: -31px 0 0 -31px;
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--away);
+}
+:root .tr-plot button[aria-pressed="true"] .crest {
+  width: 42px;
+  height: 42px;
+  scale: 1;
+}
+
+/* A hundred seasons. */
+:root .tr-seasons svg {
+  display: block;
+  overflow: visible;
+}
+:root .tr-seasons circle {
+  fill: var(--tr-off);
+  transition:
+    transform 0.45s cubic-bezier(0.3, 0.8, 0.3, 1),
+    fill 0.3s;
+}
+:root .tr-seasons circle[data-on="true"] {
+  fill: var(--away);
+}
+:root .tr-seasons text[data-n] {
+  fill: var(--ink-strong);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+:root .tr-seasons text[data-n="on"] {
+  fill: var(--away);
+}
+:root .tr-card h4 {
+  display: none;
+  margin: 18px 0 6px;
+}
+:root .tr-near {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  padding-top: 8px;
+  text-align: center;
+}
+:root .tr-near > div {
+  display: flex;
+  flex-direction: column;
+}
+:root .tr-near > div > * {
+  padding: 0 4px;
+}
+:root .tr-near output {
+  margin-top: auto;
+  padding-top: 3px;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--muted);
+}
+:root .tr-near [data-on="true"] output {
+  color: var(--away);
+}
+
+/* The poster: a club, a chance, a club, as a match's score. */
+:root .tr-back {
+  justify-self: start;
+  height: 32px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+:root .tr-poster {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  min-height: 392px;
+  padding: 0;
+  overflow: hidden;
+  isolation: isolate;
+}
+:root .tr-poster:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(
+      62% 120% at 4% 40%,
+      color-mix(in oklab, var(--home) 34%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      70% 130% at 98% 46%,
+      color-mix(in oklab, var(--away) 48%, transparent),
+      transparent 74%
+    );
+}
+:root .tr-poster > .crest {
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  left: -7%;
+  width: auto;
+  height: 150%;
+  aspect-ratio: 1;
+  opacity: 0.07;
+  translate: 0 -50%;
+}
+:root .tr-poster > .crest + .crest {
+  left: auto;
+  right: -6%;
+}
+:root .tr-side,
+:root .tr-mid {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+:root .tr-side {
+  gap: 8px;
+  padding: 28px 16px;
+}
+:root .tr-side .crest {
+  width: 112px;
+  height: 112px;
+}
+:root .tr-side strong {
+  font-size: 22px;
+  line-height: 1.15;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+:root .tr-card dl {
+  display: flex;
+  gap: 26px;
+}
+:root .tr-card dl > div {
+  display: grid;
+}
+:root .tr-card dt {
+  order: 2;
+  font-size: 12px;
+  color: var(--muted);
+}
+:root .tr-card dd {
+  font-size: 22px;
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink-strong);
+}
+:root .tr-side dl {
+  margin-top: 8px;
+}
+:root .tr-mid {
+  width: 430px;
+  padding: 24px 10px 26px;
+}
+:root .tr-mid .face + p {
+  margin: 10px 0 2px;
+  font-size: 15px;
+  color: var(--muted);
+}
+:root .tr-mid > output {
+  font-size: 124px;
+}
+:root .tr-mid > output + p {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+:root .tr-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 14px;
+}
+:root .tr-two > div {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+:root .tr-stats > div {
+  display: grid;
+  grid-template-columns: 178px minmax(0, 1fr) 116px;
+  align-items: center;
+  gap: 18px;
+  min-height: 46px;
+}
+:root .tr-stats > div + div {
+  border-top: 1px solid var(--tr-line);
+}
+:root .tr-stats span {
+  font-weight: 500;
+}
+:root .tr-stats output {
+  text-align: right;
+  font-weight: 400;
+  color: var(--muted);
+}
+:root .tr-stats output b {
+  margin-left: 6px;
+  font-size: 16px;
+  font-weight: 650;
+}
+:root .tr-stats > div > div {
+  position: relative;
+  height: 26px;
+}
+:root .tr-stats > div > div:before {
+  content: "";
+  position: absolute;
+  inset: 12px 0 auto;
+  height: 2px;
+  background: var(--tr-line);
+}
+:root .tr-stats :is(s, i, div > b) {
+  position: absolute;
+  top: 50%;
+  transition:
+    left 0.4s,
+    width 0.4s;
+}
+:root .tr-stats s {
+  height: 12px;
+  margin-top: -6px;
+  border-radius: 9px;
+  background: var(--away);
+  opacity: 0.3;
+}
+:root .tr-stats :is(i, div > b) {
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+}
+:root .tr-stats i {
+  border: 2px solid var(--muted);
+  background: var(--surface);
+}
+:root .tr-stats div > b {
+  background: var(--away);
+}
+
+:root .tr-record {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+:root .tr-record > div {
+  flex: 1;
+  display: flex;
+  gap: 14px;
+  min-height: 170px;
+}
+:root .tr-record > div > div {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+:root .tr-record > div i {
+  flex: 1;
+  padding-top: 7px;
+  border-radius: 7px 7px 3px 3px;
+  background: var(--tr-off);
+  font: 600 12px/1 inherit;
+  font-style: normal;
+  text-align: center;
+  color: var(--ink-strong);
+}
+:root .tr-record > div i + i {
+  background: var(--ink-strong);
+  color: var(--bg);
+}
+:root .tr-record > small {
+  margin-top: 12px;
+}
+
+:root .tr-else button {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 132px) minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 12px;
+  width: calc(100% + 20px);
+  height: 36px;
+  margin: 0 -10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+:root .tr-else button:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+:root .tr-else button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--ink) 11%, transparent);
+}
+:root .tr-else .crest {
+  width: 24px;
+  height: 24px;
+}
+:root .tr-else b,
+:root .tr-past :is(b, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root .tr-else b {
+  font-weight: 550;
+}
+:root .tr-else span {
+  height: 6px;
+  border-radius: 9px;
+  background: var(--tr-line);
+  overflow: hidden;
+}
+:root .tr-else i {
+  display: block;
+  height: 100%;
+  border-radius: 9px;
+  background: var(--muted);
+}
+:root .tr-else [aria-pressed="true"] i {
+  background: var(--away);
+}
+:root .tr-else output {
+  text-align: right;
+}
+
+:root .tr-past {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+:root .tr-past article {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+:root .tr-past .crest {
+  width: 30px;
+  height: 30px;
+}
+:root .tr-past article > div > * {
+  display: block;
+}
+:root .tr-past dl {
+  grid-column: 1/-1;
+  gap: 18px;
+}
+
+@media (max-width: 1100px) {
+  :root .tr-map,
+  :root .tr-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :root .tr-map > :first-child {
+    order: 2;
+  }
+  :root .tr-past {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  :root .tr-plot {
+    min-height: 520px;
+  }
+}
+@media (max-width: 720px) {
+  :root [data-tool="transfer"] {
+    font-size: 14px;
+  }
+  :root [data-tool="transfer"] > .tool-ask {
+    flex: none;
+    width: 100%;
+    font-size: 36px;
+  }
+  :root [data-tool="transfer"] > .tr-bar {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  :root .tr-bar > :is(div, a) {
+    flex: 1;
+    min-width: 0;
+  }
+  :root .tr-bar > span {
+    display: none;
+  }
+  :root .tr-bar button[aria-haspopup] {
+    width: 100%;
+  }
+  :root .tr-bar .tool-range {
+    width: 100%;
+    border-left: 0;
+    border-top: 1px solid var(--tr-line);
+  }
+  :root .tr-bar .tool-range input {
+    flex: 1;
+    width: auto;
+  }
+  :root .tr-card {
+    padding: 16px;
+    border-radius: 20px;
+  }
+  :root .tr-map > :last-child {
+    padding: 14px 12px 10px;
+  }
+  :root .tr-plot {
+    min-height: 470px;
+  }
+  :root .tr-plot button {
+    width: 28px;
+    height: 28px;
+    margin: -14px 0 0 -14px;
+  }
+  :root .tr-plot button .crest {
+    width: 22px;
+    height: 22px;
+  }
+  :root .tr-plot button[aria-pressed="true"] {
+    width: 50px;
+    height: 50px;
+    margin: -25px 0 0 -25px;
+  }
+  :root .tr-plot button[aria-pressed="true"] .crest {
+    width: 34px;
+    height: 34px;
+  }
+  :root .tr-card h4 {
+    display: block;
+  }
+  :root .tr-near {
+    grid-auto-flow: row;
+    padding: 0;
+    text-align: left;
+  }
+  :root .tr-near > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 7px 0;
+  }
+  :root .tr-near > div > * {
+    padding: 0;
+  }
+  :root .tr-near output {
+    grid-area: 1/2 / span 3;
+    margin: 0;
+  }
+  :root .tr-poster {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0;
+  }
+  :root .tr-mid {
+    grid-area: 1/1 / auto / span 2;
+    width: auto;
+    padding: 20px 10px 4px;
+  }
+  :root .tr-mid > output {
+    font-size: 104px;
+  }
+  :root .tr-side {
+    align-self: start;
+    padding: 12px 8px 20px;
+  }
+  :root .tr-side .crest {
+    width: 56px;
+    height: 56px;
+  }
+  :root .tr-side strong {
+    font-size: 17px;
+  }
+  :root .tr-side dl {
+    gap: 14px;
+  }
+  :root .tr-side dd {
+    font-size: 18px;
+  }
+  :root .tr-stats > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 12px;
+    padding: 9px 0 7px;
+  }
+  :root .tr-stats > div > div {
+    grid-area: 2/1 / auto / span 2;
+  }
+  :root .tr-record > div {
+    gap: 8px;
+  }
+  :root .tr-past {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :root .tr-past article:nth-child(n + 5) {
+    display: none;
+  }
+}

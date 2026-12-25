@@ -105,7 +105,12 @@ function Table({ rows }) {
                     className="standings-points"
                     title={
                       r.deduction
-                        ? td("comp.hist.pointsDeducted", { count: r.deduction })
+                        ? td(
+                            pluralKey("comp.hist.pointsDeducted", r.deduction),
+                            {
+                              count: r.deduction,
+                            },
+                          )
                         : undefined
                     }
                   >

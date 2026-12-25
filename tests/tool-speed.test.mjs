@@ -15,6 +15,7 @@ import * as findsList from "../dashboard/frontend/src/services/finds-list.js";
 import * as stylesList from "../dashboard/frontend/src/services/styles-list.js";
 import { EUROPE_FOCUS } from "../dashboard/shared/competition-scope.js";
 import { PROFILES, rate } from "../dashboard/frontend/src/services/finds.js";
+import { compileSource } from "./support/compile.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url)),
   site = path.join(root, "dashboard/frontend");
@@ -48,6 +49,7 @@ test("SP-1 a tool's address gets the page made for its view", async () => {
     ["/joueurs?playersView=finds", "/loc/fr/joueurs/v/finds"],
     ["/joueurs?season=2026%2F2027&focus=europe&playersView=finds&poste=M", "/loc/fr/joueurs/v/finds"],
     ["/joueurs/?playersView=compare", "/loc/fr/joueurs/v/compare"],
+    ["/joueurs?playersView=transfer&joueur=p_0pG7uM&vue=affiche", "/loc/fr/joueurs/v/transfer"],
     ["/joueurs?duel=p_0pG7uM,p_217YMB", "/loc/fr/joueurs/v/compare"],
     ["/joueurs?duel=p_0pG7uM", "/loc/fr/joueurs/v/compare"],
     ["/clubs?clubsView=styles", "/loc/fr/clubs/v/styles"],
@@ -98,10 +100,7 @@ test("SP-3 the internal address never shows", async () => {
 
 /** club-scout.js with its real code; the reads answer when the test says so. */
 function clubScout(readCompactPages) {
-  const requireLocal = createRequire(path.join(root, "dashboard/package.json")),
-    babel = requireLocal("next/dist/compiled/babel/core"),
-    preset = requireLocal("next/dist/compiled/babel/preset-react"),
-    commonjs = requireLocal("next/dist/compiled/babel/plugin-transform-modules-commonjs");
+  const requireLocal = createRequire(path.join(root, "dashboard/package.json"));
   const stubs = {
     react: requireLocal("react"),
     "../hooks/FootballContext.jsx": { useFootball: () => null },
@@ -117,7 +116,7 @@ function clubScout(readCompactPages) {
     if (cache.has(file)) return cache.get(file).exports;
     const mod = { exports: {} };
     cache.set(file, mod);
-    const { code } = babel.transformSync(fs.readFileSync(file, "utf8"), { presets: [[preset, { runtime: "classic" }]], plugins: [commonjs], babelrc: false, configFile: false, filename: file });
+    const code = compileSource(fs.readFileSync(file, "utf8"), file);
     const local = (name) => stubs[name] || (name.startsWith(".") ? load(path.resolve(path.dirname(file), name)) : requireLocal(name));
     vm.runInThisContext(`(function(require,module,exports){${code}\n})`, { filename: file })(local, mod, mod.exports);
     return mod.exports;

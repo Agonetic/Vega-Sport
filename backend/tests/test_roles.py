@@ -168,7 +168,7 @@ class RolesTest(unittest.TestCase):
             self.db.execute("UPDATE ops.publication SET generation = 0, source_version = 0")
 
     def test_collect_keeps_what_its_migrations_wrote_and_no_more(self):
-        """017 gives the collector every new table of core and ops by default: a narrower GRANT alone takes nothing back (265)."""
+        """017 gives the collector every new table of core and ops by default: a narrower GRANT alone takes nothing back (276)."""
         everything = {"SELECT", "INSERT", "UPDATE", "DELETE"}
         # Whole-table rights, then the columns it may correct (None: all of them).
         meant = {

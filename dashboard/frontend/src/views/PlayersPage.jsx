@@ -35,6 +35,7 @@ import {
   cohortGroupParams,
   compactGeneration,
   compactQuery,
+  compactScope,
   playerReadParams,
 } from "../services/compact-reads.js";
 import {
@@ -127,6 +128,7 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
         prev.key === next.key &&
         prev.minTotalMinutes === next.minTotalMinutes &&
         prev.waitingLevel === next.waitingLevel &&
+        prev.apart === next.apart &&
         sameTeams
       )
         return prev;
@@ -404,6 +406,9 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
         }
       : {}),
   });
+  // A women's club player's peers play in her competitions, none of them the men's the directory opens on.
+  if (cohortHints.apart && radarLeagues?.length)
+    cohortParams.leagues = compactScope(radarLeagues);
   const subjectGroup = subject?.role?.group;
   if (overview) {
     Object.assign(cohortParams, radarGroup);

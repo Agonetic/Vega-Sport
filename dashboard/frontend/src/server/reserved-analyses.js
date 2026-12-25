@@ -61,7 +61,10 @@ const isRow = (row) =>
   isId(row[1]) &&
   row.slice(2).every(isFigure);
 
-/** Each kind: the feature of the grid that opens it, its question read and checked (null: refused), its calculation. */
+/**
+ * Each kind: the feature of the grid that opens it, its question read and checked (null: refused), its calculation, and
+ * the longest question it takes when it is not MAX_BODY.
+ */
 const KINDS = {
   "match-plan": {
     feature: "matchPlan",
@@ -111,12 +114,14 @@ const KINDS = {
   },
   "similar-profiles": {
     feature: "similar",
+    // Every player of a position in all competitions: 7,274 defenders in 2025/2026, 564 KB.
+    maxBody: 2 * 1024 * 1024,
     read({ keys, target, rows } = {}) {
       return isId(target) &&
         listOf(keys, 60, (key) => typeof key === "string") &&
         listOf(
           rows,
-          6000,
+          15_000,
           (row) =>
             Array.isArray(row) &&
             row.length === keys.length + 1 &&
@@ -183,17 +188,17 @@ export async function handleReservedAnalysis(
   if (request.method !== "POST") return refuse("METHOD_NOT_ALLOWED");
   if (!JSON_TYPE.test(request.headers.get("content-type") ?? ""))
     return refuse("INVALID_REQUEST");
-  const { feature, read, answer } = KINDS[kind];
+  const { feature, read, answer, maxBody = MAX_BODY } = KINDS[kind];
   if (mode === "on") {
     const { level: minimumLevel } = FEATURES[feature];
     const level = await levelOf(request, account);
     if (typeof level === "string") return refuse(level, { minimumLevel });
     if (level < minimumLevel) return refuse("LEVEL_REQUIRED", { minimumLevel });
   }
-  if (Number(request.headers.get("content-length")) > MAX_BODY)
+  if (Number(request.headers.get("content-length")) > maxBody)
     return refuse("BODY_TOO_LARGE");
   const text = await request.text();
-  if (text.length > MAX_BODY) return refuse("BODY_TOO_LARGE");
+  if (text.length > maxBody) return refuse("BODY_TOO_LARGE");
   let question;
   try {
     question = read(JSON.parse(text) ?? undefined);

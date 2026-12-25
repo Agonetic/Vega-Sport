@@ -5,6 +5,7 @@ import {
   supportsCompactRead,
 } from "../services/compact-reads.js";
 import { actorReadKey, actorReadParams } from "../services/actor-reads.js";
+import { slimBootstrapManifest } from "../services/bootstrap-manifest.js";
 import {
   normalizePlayerLevel,
   playerLevelKey,
@@ -17,6 +18,7 @@ import { finishedAppearances } from "../services/season-player.js";
 import { API_ORIGIN } from "../api-origin.js";
 import { edgeKeyHeaders } from "./api-edge-key.js";
 import { runWithDeadline } from "./bootstrap-deadline.js";
+import { KEPT_GRACE_MS, pageReader, pageReads } from "./page-read.js";
 import { currentSeason, gradeOf } from "./report-data.js";
 
 const origin = process.env.NEXT_PUBLIC_API_ORIGIN || API_ORIGIN;
@@ -38,18 +40,12 @@ export function resolveEntityId(kind, value) {
   return re && re.test(raw) ? raw : null;
 }
 
-async function serverJson(path, { revalidate = 60, signal, onHeaders } = {}) {
-  const response = await fetch(origin + path, {
-    next: { revalidate },
-    headers: { Accept: "application/json", ...edgeKeyHeaders() },
-    signal: signal || AbortSignal.timeout(BOOTSTRAP_BUDGET_MS),
-  });
-  if (response.status === 404) return null;
-  if (!response.ok)
-    throw new Error(`Initial entity data unavailable (${response.status})`);
-  onHeaders?.(response.headers);
-  return response.json();
-}
+const serverJson = pageReader({
+  origin,
+  headers: edgeKeyHeaders,
+  budgetMs: BOOTSTRAP_BUDGET_MS,
+  revalidate: 60,
+});
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const sum = (rows, key) => rows.reduce((t, r) => t + (num(r?.[key]) ?? 0), 0);
@@ -345,17 +341,18 @@ export async function prepareEntityBootstrap(
     ? search.get("season")
     : null;
   const optimisticSeason = requestedSeason || currentSeason(new Date(now));
+  const { read: readJson, madeAt } = pageReads(fetchJson, now);
   try {
-    return await runWithDeadline(
+    const made = await runWithDeadline(
       async (budget) => {
         if (kind === "match") {
           // 1-RTT parallel fetch: manifest and match summary have zero sequential dependency.
           const [manifest, summary] = await Promise.all([
-            fetchJson("/api/dashboard/manifest", {
+            readJson("/api/dashboard/manifest", {
               revalidate: 60,
               signal: budget,
             }),
-            fetchJson(`/api/matches/${encodeURIComponent(id)}/summary`, {
+            readJson(`/api/matches/${encodeURIComponent(id)}/summary`, {
               revalidate: 60,
               signal: budget,
             }),
@@ -373,7 +370,8 @@ export async function prepareEntityBootstrap(
             manifest.seasons?.some((entry) => entry.id === value),
           );
           const resources = {
-            manifest,
+            // The details of the match's own season and of those after it (services/bootstrap-manifest.js).
+            manifest: slimBootstrapManifest(manifest, { activeSeason: season }),
             [matchResourceKey(manifest, "summary", id)]: match,
           };
           return {
@@ -383,7 +381,6 @@ export async function prepareEntityBootstrap(
               season: seo.season || season || manifest.defaultSeason,
             },
             now,
-            createdAt: now,
             entityReady: {
               kind: "match",
               id,
@@ -403,12 +400,12 @@ export async function prepareEntityBootstrap(
           detail: "summary",
           limit: 100,
         });
-        const manifestPromise = fetchJson("/api/dashboard/manifest", {
+        const manifestPromise = readJson("/api/dashboard/manifest", {
           revalidate: 60,
           signal: budget,
         });
         const optimisticReadPromise = quiet(
-          fetchJson(`/api/read/${kind}?${optimisticQuery}`, {
+          readJson(`/api/read/${kind}?${optimisticQuery}`, {
             revalidate: 60,
             signal: budget,
           }),
@@ -417,7 +414,7 @@ export async function prepareEntityBootstrap(
         const resourceTimes = {};
         const readPlayer = (key, path) =>
           quiet(
-            fetchJson(path, {
+            readJson(path, {
               revalidate: 300,
               signal: budget,
               onHeaders(headers) {
@@ -444,7 +441,7 @@ export async function prepareEntityBootstrap(
               ]
             : [
                 quiet(
-                  fetchJson(
+                  readJson(
                     `/api/rankings/power?${compactQuery({ kind: "clubs", season: optimisticSeason, limit: 200 })}`,
                     { revalidate: 300, signal: budget },
                   ),
@@ -479,7 +476,7 @@ export async function prepareEntityBootstrap(
         const read =
           exactQuery === optimisticQuery && optimisticRead?.data
             ? optimisticRead
-            : await fetchJson(`/api/read/${kind}?${exactQuery}`, {
+            : await readJson(`/api/read/${kind}?${exactQuery}`, {
                 revalidate: 60,
                 signal: budget,
               });
@@ -503,7 +500,7 @@ export async function prepareEntityBootstrap(
               if (read.meta?.version)
                 nextParams.set("v", String(read.meta.version));
               return quiet(
-                fetchJson(`/api/read/${kind}?${nextParams.toString()}`, {
+                readJson(`/api/read/${kind}?${nextParams.toString()}`, {
                   revalidate: 60,
                   signal: budget,
                 }),
@@ -520,7 +517,12 @@ export async function prepareEntityBootstrap(
           }
         }
 
-        const resources = { manifest };
+        const resources = {
+          manifest: slimBootstrapManifest(manifest, {
+            activeSeason: season,
+            keepClubCountries: kind === "club",
+          }),
+        };
         let summarySource = read.data;
         if (complete) {
           const merged = mergeActorPages({ pages, meta }, manifest, season);
@@ -561,7 +563,6 @@ export async function prepareEntityBootstrap(
             resourceTimes,
             state: { page: ENTITY_PAGE.player, season },
             now,
-            createdAt: now,
             entityReady: { kind: "player", id, season, seo },
             media: mergedMedia,
           };
@@ -572,7 +573,7 @@ export async function prepareEntityBootstrap(
           season === optimisticSeason
             ? optimisticPowerList
             : await quiet(
-                fetchJson(
+                readJson(
                   `/api/rankings/power?${compactQuery({ kind: "clubs", season, limit: 200 })}`,
                   { revalidate: 300, signal: budget },
                 ),
@@ -599,14 +600,15 @@ export async function prepareEntityBootstrap(
           resources,
           state: { page: ENTITY_PAGE.club, season },
           now,
-          createdAt: now,
           entityReady: { kind: "club", id, season, seo },
           media: mergedMedia,
         };
       },
       effectiveTimeout,
       null,
+      { graceMs: KEPT_GRACE_MS },
     );
+    return made && { ...made, createdAt: madeAt() };
   } catch {
     return null;
   }

@@ -752,6 +752,75 @@ class ProjectionReplays248Test(unittest.TestCase):
                 self.assertEqual(list(zip(home, away)), expected)
 
 
+class DeductionRefreshTest(unittest.TestCase):
+    """The points a league took from a club are off what is replayed."""
+
+    @staticmethod
+    def projected(taken):
+        from contextlib import contextmanager, nullcontext
+        from datetime import datetime, timedelta, timezone
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        now = datetime(2026, 12, 7, 10, 0, tzinfo=timezone.utc)
+        observed = [(1500.0 + (i % 5) * 20, 1500.0, False, i % 3, i % 2, 1 + i % 8, 1 + (i + 3) % 8, None, None, 10, now.date() - timedelta(days=i))
+                    for i in range(240)]
+        # A league of eight: club 1 won, four matches to play; the cup-like league phase (edition 300) is never deducted.
+        season_rows = [(1, 100, 1, 2, False, "finished", 2, 0, True, True, now - timedelta(days=9), False, 10, False)]
+        season_rows += [(2 + k, 100, h, h + 1, False, "not_started", None, None, True, True, now + timedelta(days=30), False, 10, False)
+                        for k, h in enumerate((1, 3, 5, 7))]
+        asked, written = [], {}
+
+        class Conn:
+            @contextmanager
+            def transaction(self):
+                yield
+
+            def cursor(self):
+                return SimpleNamespace(copy=lambda sql: nullcontext(SimpleNamespace(write_row=lambda row: None)))
+
+            def execute(self, sql, params=None):
+                s, rows = " ".join(sql.split()), []
+                if sql is forecast.DEDUCTIONS:
+                    asked.append(params)
+                    rows = taken
+                elif "FROM core.matches m JOIN agg.team_elo eh" in s and "th.is_national IS TRUE" not in s:
+                    rows = observed
+                elif "FROM core.matches m JOIN core.competition_seasons cs" in s and "WHERE m.season_id = %s" in s:
+                    rows = season_rows
+                elif "FROM agg.team_power" in s:
+                    rows = [(team, 1500.0) for team in range(1, 9)]
+                elif s == "SELECT now()":
+                    rows = [(now,)]
+                elif "INSERT INTO agg.forecast_models" in s:
+                    rows = [(77,)]
+                elif "INSERT INTO agg.season_projections" in s:
+                    edition, team, _, played, points, projected, _ = params
+                    written[(edition, team)] = (played, points, projected)
+                return SimpleNamespace(fetchall=lambda: list(rows), fetchone=lambda: rows[0] if rows else None)
+
+        with patch.object(forecast, "MIN_FIT", 20), \
+             patch("vega.sources.identity.pairs", return_value=([],)), \
+             patch("vega.rounds.open_league_matches", return_value=frozenset()):
+            forecast.refresh(Conn(), 2026)
+        return asked, written
+
+    def test_a_projection_starts_from_the_official_points(self):
+        asked, counted = self.projected([])
+        self.assertEqual(asked, [([100],)])
+        self.assertEqual(counted[(100, 1)][:2], (1, 3))
+        _, official = self.projected([(100, 1, 4)])
+        self.assertEqual(official[(100, 1)][:2], (1, -1))  # a total can be below zero
+        self.assertAlmostEqual(official[(100, 1)][2], counted[(100, 1)][2] - 4, places=9)  # the same replays, four points less
+        for team in range(2, 9):
+            self.assertEqual(official[(100, team)], counted[(100, team)])
+
+    def test_the_points_taken_leave_the_goals_and_the_matches(self):
+        table = {1: (39, 40, 20, 22), 2: (30, 25, 25, 22)}
+        self.assertEqual(forecast.deducted(table, {1: 4, 9: 3}), {1: (35, 40, 20, 22), 2: (30, 25, 25, 22)})
+        self.assertEqual(forecast.deducted(table, {}), table)
+
+
 class ProbableLineupShiftRefreshTest(unittest.TestCase):
     def test_refresh_executes_probable_lineup_shift_with_lineup_rate_and_keeps_form_separate(self):
         from contextlib import contextmanager

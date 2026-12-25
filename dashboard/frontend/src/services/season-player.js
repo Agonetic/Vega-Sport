@@ -1,5 +1,5 @@
 import { filterAppearances, isNumber, normalizeText } from "../model.js";
-import { percentile, positionOf } from "./player-profile.js";
+import { positionOf } from "./player-profile.js";
 import { playerSearchAliases } from "./player-aliases.js";
 import { GRADE_SEASON_MINUTES, gradeOf } from "./grades.js";
 
@@ -396,66 +396,4 @@ export function seasonMetric(profile, key, mode = "total") {
         ? (90 * stat.sum) / stat.minutes
         : stat.sum;
   return { value, count: stat.count, minutes: stat.minutes };
-}
-
-/** Incremental so a large season never blocks the initial player card. */
-export function createSeasonPeerBuilder(rows, target) {
-  const keys = [
-    ...new Set(
-      seasonSections(target.role?.group).flatMap((section) => section.keys),
-    ),
-  ];
-  const players = new Map();
-  let index = 0;
-  return {
-    step(size = 1000) {
-      const end = Math.min(index + size, rows.length);
-      while (index < end) {
-        const row = rows[index++];
-        if (!row.playerId || !isNumber(row.minutes) || row.minutes <= 0)
-          continue;
-        let acc = players.get(row.playerId);
-        if (!acc) players.set(row.playerId, (acc = accumulator(row.playerId)));
-        addAppearance(acc, row);
-      }
-      return index >= rows.length;
-    },
-    result() {
-      const values = Object.fromEntries(keys.map((key) => [key, []]));
-      let peers = 0;
-      for (const acc of players.values()) {
-        const profile = finish(acc);
-        if (
-          profile.minutes < MIN_SEASON_MINUTES ||
-          profile.role?.group !== target.role?.group
-        )
-          continue;
-        peers++;
-        for (const key of keys) {
-          const metric = seasonMetric(profile, key, "per90");
-          if (
-            isNumber(metric.value) &&
-            metric.minutes >= MIN_SEASON_MINUTES &&
-            metric.minutes === profile.minutes
-          )
-            values[key].push(metric.value);
-        }
-      }
-      const metrics = {};
-      for (const key of keys) {
-        const own = seasonMetric(target, key, "per90");
-        const distribution = values[key].sort((a, b) => a - b);
-        metrics[key] = {
-          peers: distribution.length,
-          percentile:
-            own.minutes >= MIN_SEASON_MINUTES &&
-            own.minutes === target.minutes &&
-            distribution.length >= MIN_SEASON_PEERS
-              ? percentile(distribution, own.value)
-              : null,
-        };
-      }
-      return { peers, metrics };
-    },
-  };
 }

@@ -19,23 +19,7 @@
   background: var(--surface);
   --mq-gap: var(--surface);
 }
-.railSection {
-  padding: 16px;
-  border-top: 1px solid var(--border);
-}
-.railSection:first-child {
-  border-top: 0;
-}
-.railSection:empty {
-  display: none;
-}
 /* Back to the previous page, at the top of the rail (as on a club's). */
-.railBack {
-  margin: 12px 16px 0;
-}
-.railBack + .identity {
-  padding-top: 10px;
-}
 .identity {
   display: grid;
   justify-items: center;
@@ -51,22 +35,6 @@
   height: var(--media-96);
   flex-basis: var(--media-96);
   border-radius: 50%;
-}
-.portraitCrest {
-  position: absolute;
-  right: -4px;
-  bottom: 0;
-  display: grid;
-  place-items: center;
-  width: var(--media-32);
-  height: var(--media-32);
-  border-radius: 50%;
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--border);
-}
-.portraitCrest :global(.crest) {
-  width: var(--media-24);
-  height: var(--media-24);
 }
 .rail .identity :global(.player-profile-name) {
   margin: 0;
@@ -173,18 +141,8 @@
 .rail :global(.player-trophy-shelf) {
   flex: none;
 }
-.chipLink,
-.nationLink {
+.chipLink {
   text-decoration: none;
-}
-.nationLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: inherit;
-}
-.nationLink:hover {
-  color: var(--accent);
 }
 .chipLink:hover {
   background: var(--surface-raised);
@@ -423,20 +381,6 @@
   grid-column: 1 / -1;
 }
 
-.traitGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-.panel .traitGrid h4 {
-  margin: 0 0 8px;
-  color: var(--muted);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
 .distRows {
   display: grid;
 }
@@ -594,8 +538,7 @@
   .layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .cols2,
-  .traitGrid {
+  .cols2 {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -681,11 +624,6 @@
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 16px;
 }
-.grid3 {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
 /* Strengths, weaknesses, the scout's reading and the play profile on one row. */
 .grid4 {
   display: grid;
@@ -693,9 +631,6 @@
   gap: 16px;
 }
 /* The six skill scores on one line. */
-.skills.skillsLine {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-}
 .stack {
   display: grid;
   align-content: start;
@@ -725,6 +660,9 @@
   gap: 10px;
   color: inherit;
   text-decoration: none;
+}
+.partners a:hover {
+  color: var(--accent-dark);
 }
 .partnerText {
   display: grid;
@@ -997,19 +935,14 @@
   .kpis {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .grid3,
   .grid4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 1050px) {
   .grid2,
-  .grid3,
   .profileGrid {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .skills.skillsLine {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (max-width: 640px) {
@@ -1072,17 +1005,6 @@ h2.similarTitle {
   font-size: var(--text-lg);
   font-weight: 600;
 }
-p.similarIntro {
-  margin: 3px 0 0;
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.similarGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  gap: 12px;
-  margin-bottom: 28px;
-}
 .similar {
   display: grid;
   align-content: start;
@@ -1124,19 +1046,6 @@ p.similarIntro {
   font-size: var(--text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.similarScore {
-  display: grid;
-  text-align: right;
-}
-.similarScore b {
-  color: var(--ink-strong);
-  font-size: 20px;
-  font-weight: 700;
-}
-.similarScore small {
-  color: var(--muted);
-  font-size: var(--text-2xs);
 }
 .similarMeta {
   display: flex;
@@ -1225,7 +1134,6 @@ p.similarIntro {
   color: var(--ps-blue);
   font: inherit;
   border: 0;
-  cursor: pointer;
 }
 .quickPicks button:hover {
   text-decoration: underline;
@@ -1440,12 +1348,6 @@ p.similarIntro {
 .tableHead {
   padding: 14px 16px 10px;
 }
-.tableHead h3 {
-  margin: 0;
-  color: var(--ink-strong);
-  font-size: 14px;
-  font-weight: 600;
-}
 
 /* Career and market (C) */
 .kpiStrip {
@@ -1551,7 +1453,6 @@ p.similarIntro {
 /* Side-by-side cards end level: each card is a column whose last block takes
    the spare height and spreads its rows, so no card ends on an empty band. */
 .grid2 > .card,
-.grid3 > .card,
 .grid4 > .card,
 .grid2 > .stack > .card:last-child,
 .cols2 > .panel {
@@ -1559,7 +1460,6 @@ p.similarIntro {
   flex-direction: column;
 }
 .grid2 > .card > :last-child,
-.grid3 > .card > :last-child,
 .grid4 > .card > :last-child,
 .grid2 > .stack > .card:last-child > :last-child {
   flex: 1 1 auto;
@@ -1675,10 +1575,6 @@ p.similarIntro {
   gap: 22px;
   padding: 0;
   text-align: left;
-}
-.head .portraitCrest {
-  background: var(--veil);
-  box-shadow: 0 0 0 2px var(--veil);
 }
 .who {
   display: grid;

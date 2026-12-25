@@ -1,0 +1,435 @@
+{
+ "after_extra_time": [
+  {
+   "after_extra_time": [
+    2,
+    2
+   ],
+   "at_90": [
+    1,
+    1
+   ],
+   "evidence": [
+    "https://www.espn.com/soccer/match/_/gameId/401907263"
+   ],
+   "provider_keys": [
+    "NED_CUP_knvb-beker:2026/2027:2026-09-02|HVV Hollandia|RKSV Halsteren"
+   ],
+   "shoot_out": [
+    3,
+    5
+   ]
+  },
+  {
+   "after_extra_time": [
+    2,
+    2
+   ],
+   "at_90": [
+    1,
+    1
+   ],
+   "evidence": [
+    "https://www.espn.com/soccer/match/_/gameId/401909255"
+   ],
+   "provider_keys": [
+    "NED_CUP_knvb-beker:2026/2027:2026-09-02|Hoogeveen|SVZW Wierden",
+    "NED_CUP_knvb-beker:2026/2027:2026-09-02|Hoogeveen|Sport Vereniging Zwaluwen Wierden"
+   ],
+   "shoot_out": [
+    4,
+    3
+   ]
+  },
+  {
+   "after_extra_time": [
+    2,
+    2
+   ],
+   "at_90": [
+    1,
+    1
+   ],
+   "evidence": [
+    "https://www.espn.com/soccer/match/_/gameId/401907265"
+   ],
+   "provider_keys": [
+    "NED_CUP_knvb-beker:2026/2027:2026-09-02|VV Staphorst|UNA"
+   ],
+   "shoot_out": [
+    6,
+    5
+   ]
+  },
+  {
+   "after_extra_time": [
+    3,
+    2
+   ],
+   "at_90": [
+    2,
+    2
+   ],
+   "evidence": [
+    "https://www.espn.com/soccer/match/_/gameId/401909232"
+   ],
+   "provider_keys": [
+    "NED_CUP_knvb-beker:2026/2027:2026-09-02|TOGB|Katwijk",
+    "NED_CUP_knvb-beker:2026/2027:2026-09-02|Tot Ons Genoegen Berkel|VV Katwijk"
+   ],
+   "shoot_out": null
+  },
+  {
+   "after_extra_time": [
+    4,
+    4
+   ],
+   "at_90": [
+    2,
+    2
+   ],
+   "evidence": [
+    "https://www.espn.com/soccer/match/_/gameId/401916453"
+   ],
+   "provider_keys": [
+    "NED_CUP_knvb-beker:2026/2027:2026-09-23|JOS Watergraafsmeer|TEC VV",
+    "NED_CUP_knvb-beker:2026/2027:2026-09-23|Watergraafsmeer|TEC"
+   ],
+   "shoot_out": [
+    4,
+    3
+   ]
+  },
+  {
+   "after_extra_time": [
+    2,
+    3
+   ],
+   "at_90": [
+    2,
+    2
+   ],
+   "evidence": [
+    "https://www.espn.com/soccer/match/_/gameId/401906012"
+   ],
+   "provider_keys": [
+    "POR_CUP_taca-de-portugal:2026/2027:2026-08-29|Malveira|Mafra"
+   ],
+   "shoot_out": null
+  },
+  {
+   "after_extra_time": [
+    1,
+    3
+   ],
+   "at_90": [
+    1,
+    1
+   ],
+   "evidence": [
+    "https://www.espn.com/soccer/match/_/gameId/401909816",
+    "https://www.ojogo.pt/futebol/artigo/confira-os-resultados-da-primeira-eliminatoria-da-taca-de-portugal/18121595"
+   ],
+   "provider_keys": [
+    "POR_CUP_taca-de-portugal:2026/2027:2026-08-30|Nogueirense|Naval 1893"
+   ],
+   "shoot_out": null
+  },
+  {
+   "after_extra_time": [
+    1,
+    0
+   ],
+   "at_90": [
+    0,
+    0
+   ],
+   "evidence": [
+    "https://www.ojogo.pt/futebol/artigo/confira-os-resultados-da-primeira-eliminatoria-da-taca-de-portugal/18121595"
+   ],
+   "provider_keys": [
+    "POR_CUP_taca-de-portugal:2026/2027:2026-08-30|Oliveira Hospital|Sourense"
+   ],
+   "shoot_out": null
+  },
+  {
+   "after_extra_time": [
+    2,
+    2
+   ],
+   "at_90": [
+    1,
+    1
+   ],
+   "evidence": [
+    "https://www.espn.com/soccer/match/_/gameId/401906001"
+   ],
+   "provider_keys": [
+    "POR_CUP_taca-de-portugal:2026/2027:2026-08-30|Rebordosa|FC Alpendorada"
+   ],
+   "shoot_out": [
+    4,
+    5
+   ]
+  },
+  {
+   "after_extra_time": [
+    2,
+    2
+   ],
+   "at_90": [
+    1,
+    1
+   ],
+   "evidence": [
+    "https://www.espn.com/soccer/match/_/gameId/401915578"
+   ],
+   "provider_keys": [
+    "POR_CUP_taca-de-portugal:2026/2027:2026-09-19|Mafra|Tirsense"
+   ],
+   "shoot_out": [
+    4,
+    3
+   ]
+  },
+  {
+   "after_extra_time": [
+    1,
+    0
+   ],
+   "at_90": [
+    0,
+    0
+   ],
+   "evidence": [
+    "https://www.abola.pt/noticias/taca-de-portugal-olhanense-do-historico-cajuda-aumenta-contigente-distrital-na-rainha-2026092019320307639"
+   ],
+   "provider_keys": [
+    "POR_CUP_taca-de-portugal:2026/2027:2026-09-20|Olhanense|Portel"
+   ],
+   "shoot_out": null
+  },
+  {
+   "after_extra_time": [
+    3,
+    2
+   ],
+   "at_90": [
+    1,
+    1
+   ],
+   "evidence": [
+    "https://www.abola.pt/noticias/taca-de-portugal-olhanense-do-historico-cajuda-aumenta-contigente-distrital-na-rainha-2026092019320307639"
+   ],
+   "provider_keys": [
+    "POR_CUP_taca-de-portugal:2026/2027:2026-09-20|Oliveira Hospital|Juv. Evora"
+   ],
+   "shoot_out": null
+  },
+  {
+   "after_extra_time": [
+    1,
+    2
+   ],
+   "at_90": [
+    1,
+    1
+   ],
+   "evidence": [
+    "https://www.abola.pt/noticias/taca-de-portugal-olhanense-do-historico-cajuda-aumenta-contigente-distrital-na-rainha-2026092019320307639"
+   ],
+   "provider_keys": [
+    "POR_CUP_taca-de-portugal:2026/2027:2026-09-20|Serpa|Louletano"
+   ],
+   "shoot_out": null
+  },
+  {
+   "after_extra_time": [
+    3,
+    2
+   ],
+   "at_90": [
+    2,
+    2
+   ],
+   "evidence": [
+    "https://www.espn.com/soccer/match/_/gameId/401920561"
+   ],
+   "provider_keys": [
+    "SCO_CUP_scottish-cup:2026/2027:2026-10-03|Bo'ness United|Irvine Meadow",
+    "SCO_CUP_scottish-cup:2026/2027:2026-10-03|Bo'ness United|Irvine Meadow XI"
+   ],
+   "shoot_out": null
+  },
+  {
+   "after_extra_time": [
+    2,
+    2
+   ],
+   "at_90": [
+    2,
+    2
+   ],
+   "evidence": [
+    "https://www.espn.com/soccer/match/_/gameId/401920554"
+   ],
+   "provider_keys": [
+    "SCO_CUP_scottish-cup:2026/2027:2026-10-03|Brechin|Buckie Thistle",
+    "SCO_CUP_scottish-cup:2026/2027:2026-10-03|Brechin City|Buckie Thistle"
+   ],
+   "shoot_out": [
+    4,
+    2
+   ]
+  },
+  {
+   "after_extra_time": [
+    3,
+    1
+   ],
+   "at_90": [
+    1,
+    1
+   ],
+   "evidence": [
+    "https://www.espn.com/soccer/match/_/gameId/401921115"
+   ],
+   "provider_keys": [
+    "SCO_CUP_scottish-cup:2026/2027:2026-10-03|Tranent|Turriff Utd",
+    "SCO_CUP_scottish-cup:2026/2027:2026-10-03|Tranent Juniors|Turriff United"
+   ],
+   "shoot_out": null
+  },
+  {
+   "after_extra_time": [
+    3,
+    2
+   ],
+   "at_90": [
+    2,
+    2
+   ],
+   "evidence": [
+    "https://www.espn.com/soccer/match/_/gameId/401924410"
+   ],
+   "provider_keys": [
+    "POR_CUP_taca-de-portugal:2026/2027:2026-10-18|Mafra|Santa Clara"
+   ],
+   "shoot_out": null
+  },
+  {
+   "after_extra_time": [
+    2,
+    2
+   ],
+   "at_90": [
+    1,
+    1
+   ],
+   "evidence": [
+    "https://www.cray-wanderers.com/cray-wanderers-2-bedford-town-2-fa-cup-4th-qr-replay-cray-win-4-3-on-pens-20-10-26-match-report/"
+   ],
+   "provider_keys": [
+    "ENG_CUP_fa-cup:2026/2027:2026-10-20|Cray Wanderers|Bedford"
+   ],
+   "shoot_out": [
+    4,
+    3
+   ]
+  },
+  {
+   "after_extra_time": [
+    4,
+    3
+   ],
+   "at_90": [
+    3,
+    3
+   ],
+   "evidence": [
+    "https://www.espn.com/soccer/match/_/gameId/401928433"
+   ],
+   "provider_keys": [
+    "SCO_CUP_scottish-cup:2026/2027:2026-10-24|Troon|Caledonian Braves",
+    "SCO_CUP_scottish-cup:2026/2027:2026-10-24|Troon FC|Caledonian Braves"
+   ],
+   "shoot_out": null
+  },
+  {
+   "after_extra_time": [
+    0,
+    1
+   ],
+   "at_90": [
+    0,
+    0
+   ],
+   "evidence": [
+    "https://adfafe.pt/ad-fafe-vence-em-pacos-e-avanca-na-taca/",
+    "https://expressodefafe.pt/ad-fafe-vence-pacos-de-ferreira-no-prolongamento-e-segue-em-frente-na-taca-de-portugal/"
+   ],
+   "provider_keys": [
+    "POR_CUP_taca-de-portugal:2026/2027:2026-08-29|Pacos Ferreira|AD Fafe"
+   ],
+   "shoot_out": null
+  },
+  {
+   "after_extra_time": [
+    1,
+    3
+   ],
+   "at_90": [
+    1,
+    1
+   ],
+   "evidence": [
+    "https://www.espn.com/soccer/match/_/gameId/401920555"
+   ],
+   "provider_keys": [
+    "SCO_CUP_scottish-cup:2026/2027:2026-10-03|Newton Stewart|Johnstone Burgh",
+    "SCO_CUP_scottish-cup:2026/2027:2026-10-03|Newton Stewart|Johnstone Burgh FC"
+   ],
+   "shoot_out": null
+  },
+  {
+   "after_extra_time": [
+    3,
+    3
+   ],
+   "at_90": [
+    3,
+    2
+   ],
+   "evidence": [
+    "https://www.espn.com/soccer/match/_/gameId/401918758",
+    "https://diariodeavisos.elespanol.com/2026/10/partido-guimar/"
+   ],
+   "provider_keys": [
+    "ESP_CUP_copa-del-rey:2026/2027:2026-10-11|Atlético Unión Güímar|Sporting Hortaleza"
+   ],
+   "shoot_out": null
+  }
+ ],
+ "results": [
+  {
+   "evidence": [
+    "https://www.sportytrader.com/resultat-direct/cleethorpes-town-quorn-8667725/ (read on 25 December 2026: finished, 2-3)"
+   ],
+   "left_window": "inside",
+   "provider_key": "ENG_7_northern-premier-league:2026/2027:2026-11-28|Cleethorpes|Quorn",
+   "published_in": {
+    "commit": "a210fd80ce1d09189d86ec6e70d80308469d4deb",
+    "committed_at": "2026-11-29T06:44:56Z",
+    "path": "data/ENG_7_northern-premier-league/results_2627.csv"
+   },
+   "round": "21",
+   "score": [
+    2,
+    3
+   ]
+  }
+ ],
+ "schema": 1,
+ "scope": "open-matchday 2026/2027: results the source published, then dropped inside its window, reviewed one by one (docs/audits/2026-12-25/FAILURE_MODES_FROZEN_CUPS.md, C); and cup ties whose final score Opta does not have (FAILURE_MODES_EXTRA_TIME_DOUBLES.md)",
+ "source": "https://github.com/oladeeayo/open-matchday"
+}

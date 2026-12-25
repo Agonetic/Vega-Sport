@@ -66,6 +66,7 @@ import tarfile
 import tempfile
 import threading
 import time
+from urllib.parse import urlsplit, urlunsplit
 
 HERE = Path(__file__).resolve()
 NAMES = ("aws", "docker", "python3", "node", "npm", "gh")
@@ -1139,9 +1140,54 @@ def migrate(state, image, command):
         param = state["params"].get(f"/vega/v2/password-{role}")
         if param:
             env[f"V2_{role.upper()}_PASSWORD"] = param["Value"]
+    dsn = state["migrate"]["dsn"]
+    # The first replay of these files from this starting point is kept as a template; a later one starts from its copy.
+    # The real command runs either way: on a copy it checks every recorded checksum, applies nothing and sets the logins.
+    template = migrated_template(tree, dsn, command, env) if state["migrate"].get("memo", True) else None
+    memo = "off" if template is None else "hit" if copy_base(dsn, template, into_template=False) else "miss"
     done = subprocess.run([state["python"], "-m", "vega.migrate", *command], cwd=Path(tree) / "backend", env=env,
                           capture_output=True, text=True, timeout=600)
-    return {"exit": done.returncode, "output": done.stdout + done.stderr}
+    if memo == "miss" and done.returncode == 0:
+        copy_base(dsn, template, into_template=True)
+    return {"exit": done.returncode, "output": done.stdout + done.stderr, "memo": memo}
+
+
+def migrated_template(tree, dsn, command, env):
+    """The name of the template a successful migrate of `tree` leaves, from where the base of `dsn` stands now.
+
+    Its key is all that decides the result: the migrating code and every file it applies, the command, the logins given,
+    and what the base records as applied. It begins as the base's own name does, so that the suite drops it with them."""
+    import psycopg
+
+    seen = hashlib.sha256(json.dumps([command, sorted(k for k in env if k.endswith("_PASSWORD"))]).encode())
+    backend = Path(tree) / "backend"
+    for part in ("vega", "sql", "account/sql", "panna/sql"):
+        for path in sorted((backend / part).rglob("*")):
+            if path.is_file() and "__pycache__" not in path.parts:
+                seen.update(f"{path.relative_to(backend)}\0".encode() + hashlib.sha256(path.read_bytes()).digest())
+    with psycopg.connect(dsn, autocommit=True) as db:
+        for table, what in (("ops.schema_migrations", "version, encode(checksum, 'hex')"), ("account_admin.applied", "name, sha256"),
+                            ("panna_admin.applied", "name, sha256")):
+            held = db.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0]
+            seen.update(json.dumps([table, held and db.execute(f"SELECT {what} FROM {table} ORDER BY 1").fetchall()]).encode())
+    name = urlsplit(dsn).path.lstrip("/")
+    return f"{re.sub(r'_s[0-9]+$', '', name)}_smemo_{seen.hexdigest()[:12]}"
+
+
+def copy_base(dsn, template, into_template):
+    """The base of `dsn` made again from `template` (False when there is none yet), or the template made from it."""
+    import psycopg
+
+    name = urlsplit(dsn).path.lstrip("/")
+    with psycopg.connect(urlunsplit(urlsplit(dsn)._replace(path="/postgres")), autocommit=True) as admin:
+        if into_template:
+            admin.execute(f'CREATE DATABASE "{template}" TEMPLATE "{name}"')
+            return True
+        if not admin.execute("SELECT 1 FROM pg_database WHERE datname = %s", (template,)).fetchone():
+            return False
+        admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
+        admin.execute(f'CREATE DATABASE "{name}" TEMPLATE "{template}"')
+        return True
 
 
 # --- docker, python3, node, npm ---------------------------------------------------------------------------------------

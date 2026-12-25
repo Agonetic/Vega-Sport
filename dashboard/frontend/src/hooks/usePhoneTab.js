@@ -3,10 +3,16 @@ import { usePathname, useSearchParams } from "next/navigation";
 import React, { Suspense, useEffect, useState } from "react";
 import { publicPathname, routeEntitySegment } from "../services/route-data.js";
 import { pageIdentity } from "../services/back-navigation.js";
-import { isRootPage, subscribeTab, visit } from "../services/tab-memory.js";
+import {
+  isRootPage,
+  isTabPlace,
+  subscribeTab,
+  visit,
+} from "../services/tab-memory.js";
 import { currentSection } from "../components/navigation.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { useEntityRoute } from "./useEntityRoute.js";
+import { useStaticRender } from "./useStaticRender.js";
 
 /* Set by the browser's back and forward buttons, read by the next page's visit. */
 let traversed = false;
@@ -101,7 +107,10 @@ export function usePhoneTab() {
   const entity =
     Boolean(routeEntitySegment(internal)) || (entityRoute && search === null);
   const section = toPhoneSection(currentSection(path));
-  const root = !entity && isRootPage(path, search || "");
+  // A competition's or a nation's own page says its id in the query it was made with (listing-route.jsx): without it,
+  // the server drew the list's segments above the page, taken away once the address was read.
+  const madeWith = useStaticRender()?.query;
+  const root = !entity && isRootPage(path, search ?? String(madeWith || ""));
   const [active, setActive] = useState(section || "overview");
   const [visitInfo, setVisitInfo] = useState({
     count: 0,
@@ -135,7 +144,16 @@ export function usePhoneTab() {
     });
     const entryKey = historyEntryKey(url, back);
     setActive(
-      visit({ lang, url, section, root, traversed: back, external, entryKey }),
+      visit({
+        lang,
+        url,
+        section,
+        root,
+        traversed: back,
+        external,
+        kept: isTabPlace(path, section),
+        entryKey,
+      }),
     );
     setVisitInfo((prev) => ({
       count: prev.count + 1,
@@ -143,7 +161,7 @@ export function usePhoneTab() {
       entryKey,
       traversed: back,
     }));
-  }, [lang, internal, search, section, root]);
+  }, [lang, internal, search, section, root, path]);
   const watcher = (
     <Suspense fallback={null}>
       <SearchWatcher onChange={setSearch} />

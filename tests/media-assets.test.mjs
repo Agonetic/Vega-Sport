@@ -9,6 +9,7 @@ import { createPublicApiTransport } from "../dashboard/frontend/src/services/pub
 import { apiUrl } from "../dashboard/frontend/src/data-url.js";
 import { defaultI18nStub, resolveI18nStub } from "./support/render-component.mjs";
 import * as i18nEngine from "../dashboard/frontend/src/i18n/engine.js";
+import { compileSource } from "./support/compile.mjs";
 
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 const source =
@@ -23,15 +24,12 @@ async function imageComponent(
     component = "ApiImage",
     transport = createPublicApiTransport(),
     nativeImage = {},
+    hydrated = () => true,
+    resolved = "",
   } = {},
 ) {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const requireLocal = createRequire(path.join(root, "dashboard/package.json"));
-  const babel = requireLocal("next/dist/compiled/babel/core"),
-    preset = requireLocal("next/dist/compiled/babel/preset-react"),
-    commonjs = requireLocal(
-      "next/dist/compiled/babel/plugin-transform-modules-commonjs",
-    );
   const filename = path.join(
     root,
     `dashboard/frontend/src/components/${component === "Media" ? "UI" : component}.jsx`,
@@ -107,8 +105,9 @@ async function imageComponent(
     "../services/resolved-media.js": { safeResolvedMedia: () => "" },
     "./MediaContext.jsx": {
       safeResolvedMedia: () => "",
-      useResolvedMedia: () => "",
+      useResolvedMedia: () => resolved,
     },
+    "../hooks/useStaticRender.js": { useHydrated: hydrated },
     "./DirectMediaImage.jsx": { __esModule: true, default: () => null },
     "./Icon.jsx": { __esModule: true, default: () => null },
     // The phone fold is off in these renders: a card renders as it always did.
@@ -129,13 +128,7 @@ async function imageComponent(
     "../i18n/I18nProvider.jsx": defaultI18nStub,
     "../i18n/engine.js": i18nEngine,
   };
-  const code = babel.transformSync(await fs.readFile(filename, "utf8"), {
-    presets: [[preset, { runtime: "classic" }]],
-    plugins: [commonjs],
-    babelrc: false,
-    configFile: false,
-    filename,
-  }).code;
+  const code = compileSource(await fs.readFile(filename, "utf8"), filename);
   const mod = { exports: {} };
   vm.runInThisContext("(function(require,module,exports){" + code + "\n})", {
     filename,
@@ -671,6 +664,52 @@ test("Media shows its neutral shell, not initials, until image load has decoded"
       assert.equal(ready.props.children[1].props.className, "imageReady");
     },
     { component: "Media" },
+  );
+});
+
+// The address of a copy, as useResolvedMedia gives it.
+const COPY = "https://media.example/copy.webp";
+
+test("IM-1 IM-2 an image of the served page shows without waiting for React, one drawn later once decoded", async () => {
+  const props = {
+    name: "Paris Club",
+    url: "https://cdn.pitchapi.dev/first.webp",
+  };
+  let started = false;
+  await imageComponent(
+    async ({ render, commit }) => {
+      const served = render(props);
+      commit();
+      assert.equal(served.props.children[1].props.src, COPY);
+      assert.equal(served.props.children[1].props.className, "imageReady");
+      assert.equal(served.props["data-media-state"], "loading");
+      // React has started, the image is still on its way: it does not go away.
+      started = true;
+      assert.equal(
+        render(props).props.children[1].props.className,
+        "imageReady",
+      );
+      commit();
+      // The copy is missing: the next address waits for its image, as before.
+      render(props).props.children[1].props.onError();
+      const next = render(props).props.children[1].props;
+      assert.notEqual(next.src, COPY);
+      assert.equal(next.className, "imagePending");
+    },
+    { component: "Media", hydrated: () => started, resolved: COPY },
+  );
+  await imageComponent(
+    async ({ render, commit }) => {
+      const later = render(props);
+      commit();
+      assert.equal(later.props.children[1].props.className, "imagePending");
+      later.props.children[1].props.onLoad();
+      assert.equal(
+        render(props).props.children[1].props.className,
+        "imageReady",
+      );
+    },
+    { component: "Media", resolved: COPY },
   );
 });
 

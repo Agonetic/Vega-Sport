@@ -13,35 +13,6 @@ async function matchEvents(client, match, signal) {
   return Array.isArray(data?.events) ? data : null;
 }
 
-export async function loadDiscipline(
-  client,
-  matches,
-  id,
-  concurrency = 3,
-  { signal } = {},
-) {
-  let index = 0;
-  const results = new Array(matches.length);
-  async function worker() {
-    while (index < matches.length) {
-      signal?.throwIfAborted();
-      const current = index++;
-      const match = matches[current];
-      try {
-        results[current] = await matchEvents(client, match, signal);
-      } catch (error) {
-        if (signal?.aborted) throw signal.reason || error;
-        results[current] = null;
-      }
-    }
-  }
-  await Promise.all(
-    Array.from({ length: Math.min(concurrency, matches.length) }, worker),
-  );
-  signal?.throwIfAborted();
-  return summarizeDiscipline(id, results);
-}
-
 /** Per-match cards are present only when the event sheet is available. */
 export async function loadDisciplineByMatch(
   client,

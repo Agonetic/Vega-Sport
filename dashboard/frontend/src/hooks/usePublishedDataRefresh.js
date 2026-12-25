@@ -7,14 +7,19 @@ import { parisDay } from "../services/fixtures.js";
 // already-loaded values. This clock contains no user or publication data.
 const publicationClock = {
   lastCheck: Date.now(),
+  checked: false,
   day: parisDay(Date.now()),
   pending: false,
 };
 
-/** One subscription in FootballProvider refreshes published data for every page. */
+/**
+ * One subscription in FootballProvider refreshes published data for every page. `madeAt`: when the data shown were made.
+ * Until a first check, they count from there and not from the page's opening: its HTML may come from the edge's cache.
+ */
 export default function usePublishedDataRefresh(
   refreshManifest,
   enabled = true,
+  madeAt = null,
 ) {
   const refresh = useRef(refreshManifest),
     state = useRef(publicationClock);
@@ -29,6 +34,15 @@ export default function usePublishedDataRefresh(
       clockStep = 60_000;
     let stopped = false,
       timer;
+    const made = madeAt?.();
+    if (
+      !state.current.checked &&
+      Number.isFinite(made) &&
+      made < state.current.lastCheck
+    ) {
+      state.current.lastCheck = made;
+      state.current.day = parisDay(made);
+    }
     const arm = () => {
       if (stopped) return;
       window.clearTimeout(timer);
@@ -56,6 +70,7 @@ export default function usePublishedDataRefresh(
         return;
       }
       state.current.pending = true;
+      state.current.checked = true;
       state.current.lastCheck = now;
       state.current.day = day;
       try {

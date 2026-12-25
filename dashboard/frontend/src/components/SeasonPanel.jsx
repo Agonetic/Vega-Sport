@@ -2,7 +2,7 @@
 import React, { useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useI18n } from "../i18n/I18nProvider.jsx";
-import { formatOrdinal } from "../i18n/engine.js";
+import { formatOrdinal, pluralKey } from "../i18n/engine.js";
 import { normalizeText } from "../services/format.js";
 import {
   outcomes,
@@ -310,6 +310,13 @@ function Solo({
               percent(share),
             ])}
           />
+        )}
+        {club.deducted > 0 && (
+          <p className="sb-note">
+            {td(pluralKey("comp.hist.pointsDeducted", club.deducted), {
+              count: club.deducted,
+            })}
+          </p>
         )}
         {club.modelPoints != null && (
           <p className="sb-note">

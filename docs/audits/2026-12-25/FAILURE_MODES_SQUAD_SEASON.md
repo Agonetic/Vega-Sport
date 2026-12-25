@@ -1,6 +1,6 @@
 # Failure modes: the value of a club's squad, and the season in progress
 
-Written before the code, 25 December 2026. Migration 266, `api.club_squad`. Tests: `backend/tests/test_p0_match_engine.py`
+Written before the code, 25 December 2026. Migration 277, `api.club_squad`. Tests: `backend/tests/test_p0_match_engine.py`
 (`test_me7c…`).
 
 A club's page shows its squad as Transfermarkt gives it now (value, 18 most valued, age, size) for the season in progress. For a
@@ -42,27 +42,25 @@ What is a league is what `agg.league_levels` holds, as in the functions beside t
 (« Suomen Cup ») counts as a league. In the catalogue of 25 December, none of those closes a season still being played: the national cups filed by
 calendar year (Finland, New Zealand) are those of countries whose league is too.
 
-## A season that is over: the same value, without reading the whole season
+## What does not change
 
-204 read every player row of the season (380,000 on the scale base) to value one league, and wrote 6,000 to 8,000 temporary
-blocks: that is what every club's page did since the first 2027 edition. 266 reads the matches of the league's clubs.
+277 is the text of migration 263 with another `is_live`. How a season that is over is valued, and that it reads the matches of the
+league's clubs alone, are 263's (I1 to I5, `docs/audits/2026-12-25/FAILURE_MODES_ENTITY_READS.md`, `backend/tests/test_entity_reads.py`).
+Those tests compare 263 with the former function, for which any later season closed the ones before: in their invented football every
+league now had a one-year label, which closes nothing here. One of its two leagues is therefore over two years.
 
-| | Case | Expected |
-|---|---|---|
-| B1 | any club, any season that is over | the same row as 208's function, both ways (`EXCEPT ALL`): a player seen in a cup counts, one without a minute does not, nor a match not finished |
-| B2 | a season with many other leagues | no temporary block; only the rows of these clubs' matches |
-| B3 | a row whose club did not play the match (an error of a source) | no longer counted, as in the grades |
+Nor does the date a season is valued at change: 30 June, for a league that ends in December.
 
-Not changed: the date a season is valued at, 30 June, for a league that ends in December.
+Measured on the scale base with squads, 1.3 million values and one 2027 edition (nothing in memory, the settings of the read API; the
+middle one of nine clubs):
 
-Measured on the scale base with squads, 1.3 million values and one 2027 edition (cache empty, the settings of the read API):
+| | Read from the disk | Pages touched | Temporary | Time |
+|---|---|---|---|---|
+| Season in progress, 263 | 3,201 blocks | 7,790 | 0 | 62 ms |
+| Season in progress, 277 | 81 | 527 | 0 | 5 ms |
+| Season over, 263 | 3,427 | 8,915 | 0 | 52 ms |
+| Season over, 277 | 3,417 | 8,951 | 0 | 53 ms |
 
-| | Read from the disk | Temporary | Time |
-|---|---|---|---|
-| Season in progress, 208 | 2,464 blocks | 349 | 99 ms |
-| Season in progress, 266 | 574 | 0 | 17 ms |
-| Season over, 208 | 3,071 | 453 | 130 ms |
-| Season over, 266 | 1,894 | 0 | 39 ms |
-
-878 pairs (season, club) over 2021, 2023 and 2025, 246 of them with a value: the same rows before and after. Not measured in
-production, where this answer took 1.0 to 2.6 s on 25 December.
+The season in progress costs less because it is no longer worked out from the appearances: the squad is read. 878 pairs (season, club)
+over 2021, 2023 and 2025, 246 of them with a value: the same rows from both. In production, this answer took 1.0 to 2.6 s on the night
+of 25 December, then 0.9 s in the afternoon, once 263 was there, with the figures of a season that is over still.

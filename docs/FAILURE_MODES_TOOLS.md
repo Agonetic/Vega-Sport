@@ -75,8 +75,9 @@ Seven style axes, the club page's own, standardised within each league, on the t
 - **LK-1. A tool that forgets where one came from.** Opened from a club or a match, it opens on that club or that match.
 - **LK-2. A view that cannot be shared.** What is chosen is written in the address; what is left at its default is not. The site's other parameters are kept.
 - **LK-3. A broken address.** A number that is not one, or past its bounds, gives the default. An unknown club, player or match gives the tool's own choice, never an empty page.
-- **LK-4. A slider that floods the history.** The address is replaced, not pushed, once the hand has stopped: Safari refuses more than 100 changes in 30 seconds.
+- **LK-4. A slider that floods the history.** The address is replaced, not pushed, once the hand has stopped: Safari refuses more than 100 changes in 10 seconds. Seen on 25 December 2026: « Intervalle », on the analyses of a match, wrote at each step; one drag and Safari showed « This page couldn’t load ».
 - **LK-5. A link that leads nowhere.** Leagues outside the five studied have no link to a tool that ignores them.
+- **LK-8. The address of the page just left.** Seen on 24 December 2026: from a second club's page, the map opened on the default club, then took the club out of the address. Next writes the new address after the tool's first render: the tool reads it again before anything is painted (`tests/tool-state-react.test.mjs`).
 - **LK-7. A link that names nobody.** Seen on 24 December 2026: pressed before the squad was read, « Recruter » asked for the player « null ». The way in waits for the player.
 - **LK-6. Settings left behind.** Leaving a tool for another view of the same page takes its own parameters out of the address, and only those.
 
@@ -139,3 +140,4 @@ Reproduced in production on 24 December 2026 by cutting one request at a time: �
 - **CN-6. « No estimate » for « no connection ».** « Recruter » said that nobody could be estimated when a read had failed. It says so only when the model answered.
 - **CN-7. « Réessayer » that cannot work.** When the tool's own code does not come, the site's error page takes over; its button must bring the page back once the connection is there.
 - **CN-8. A figure worked out on half of the matches.** « Fiabilité » took a failed read of last season for a player without one, and showed other figures without a word. Only an answer of the API says that he has none.
+- **CN-9. The menus go with the page.** Seen on 25 December 2026: when a page's first read failed, one line and « Réessayer » were left on an empty screen, in English when the connection was cut. The site's header and footer stay around the notice (`hooks/FootballContext.jsx`, `components/LoadingPage.jsx`), and the browser's own words are not shown.

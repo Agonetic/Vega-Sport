@@ -154,11 +154,6 @@ select optgroup {
   gap: 8px 12px;
   padding-top: 10px;
 }
-.data-sequence-count,
-.data-record-index {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
 .source-metric-groups {
   columns: 2;
   column-gap: 40px;
@@ -719,17 +714,6 @@ select optgroup {
   /* Narrow phones: the two row actions stack, so the first statistic still
      shows beside the names. */
 }
-.chart-pending {
-  aspect-ratio: 640 / 340;
-  border-radius: var(--radius);
-  background: var(--surface-subtle);
-}
-
-.page-heading > .heading-actions:has(.home-filter-button) {
-  flex: 0 1 auto;
-  width: auto;
-  min-width: 0;
-}
 
 /* One home competition control, with presets and custom selection together. */
 .pc-club > span:first-child:not(.crest) {
@@ -771,19 +755,5 @@ a.match-player-row {
   }
   .modal-footer {
     padding: 12px 16px;
-  }
-  .archive-select {
-    align-items: flex-start;
-    gap: 8px;
-  }
-  .archive-select label {
-    width: 100%;
-  }
-  .archive-select select {
-    min-width: 0;
-    flex: 1;
-  }
-  .archive-select > span {
-    padding-top: 8px;
   }
 }

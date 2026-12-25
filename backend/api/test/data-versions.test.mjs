@@ -520,7 +520,7 @@ test("GH137A-y: a request its parameters already refuse is refused before any st
   const REFUSED = [
     ["/api/rankings/power?kind=players&season=bad", 400], ["/api/rankings/power?season=2025/2026&x=1", 400], ["/api/rankings/index?x=1", 400],
     ["/api/rankings/edition?kind=bad&edition=2026", 400], ["/api/rankings/level/player?season=2025/2026&player=bad", 400],
-    ["/api/forecasts/live?match=1", 400], ["/api/forecasts/swap?season=2025/2026&out=p_aaaab1&in=p_aaaab1", 400],
+    ["/api/forecasts/live?match=1", 400], ["/api/forecasts/signing?player=bad", 400], ["/api/forecasts/swap?season=2025/2026&out=p_aaaab1&in=p_aaaab1", 400],
     ["/api/players/p_aaaab1?x=1", 400], ["/api/players/p_aaaab1/similar?season=bad", 400], ["/api/players/p_aaaab1/similar?season=2025/2026&limit=999", 400],
     ["/api/teams/t_aaaaa1/similar?season=2025/2026&league=bad", 400], ["/api/teams/t_aaaaa1/absences?x=1", 400], ["/api/competitions?x=1", 400],
     ["/api/cups/edition?competition=l_3FJFUl", 400], ["/api/cup-snapshot?kind=bad&competition=l_3FJFUl&season=2025", 400], ["/api/cup-index?kind=worker", 404],

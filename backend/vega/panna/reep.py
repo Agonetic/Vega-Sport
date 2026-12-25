@@ -44,7 +44,6 @@ from .catalog import is_transient_download_error, normalize_country_code
 REEP_BASE_URL = "https://data.reep.football"
 REEP_USER_AGENT = "vega-sport-panna-sync/1.0"
 REEP_RELEASE_STAMP = "2026-11-23.1"
-REEP_RELEASE_KEY = "releases/2026-11-23.1/release.json"
 REEP_RELEASE_JSON_SHA256 = "7ca74fef0fad78304cd2aeaa1f6e7230e0cccc9001de217ca65427f7eaf85271"
 REEP_RELEASE_JSON_MAX_BYTES = 1024 * 1024  # 1 MiB ceiling for release.json / latest.json
 REEP_REQUIRED_FILES = (
@@ -102,7 +101,6 @@ _LAST_REEP_LOAD_STATE: dict[str, object] = {"status": "idle", "stamp": None, "er
 
 _REEP_INDEX_CACHE_LOCK = threading.Lock()
 _REEP_INDEX_CACHE: dict[str, object] | None = None
-_REEP_INDEX_CACHE_STATS: dict[str, int] = {"hits": 0, "delta_hits": 0, "misses": 0}
 
 
 def reset_last_reep_load_state() -> None:
@@ -123,17 +121,11 @@ def get_last_reep_load_state() -> dict[str, object]:
 
 
 def clear_reep_index_cache() -> None:
-    """Evict the single-entry cached ReepIndex (frees memory & resets cache stats, P1-9)."""
+    """Evict the single-entry cached ReepIndex (frees memory, P1-9)."""
     global _REEP_INDEX_CACHE
     with _REEP_INDEX_CACHE_LOCK:
         _REEP_INDEX_CACHE = None
-        _REEP_INDEX_CACHE_STATS.update(hits=0, delta_hits=0, misses=0)
 
-
-def get_reep_index_cache_stats() -> dict[str, int]:
-    """Return single-entry ReepIndex cache hit/delta/miss counters (P1-9)."""
-    with _REEP_INDEX_CACHE_LOCK:
-        return dict(_REEP_INDEX_CACHE_STATS)
 
 REEP_ATTRIBUTION = {
     "source": "reep",
@@ -1900,7 +1892,6 @@ def _build_reep_index_impl(
             cached_cands: dict[str, dict[str, set[str]] | None] = cached["cands"]  # type: ignore[assignment]
             all_full_cached = all(cached_cands.get(et) is None for et in valid_ets)
             if all_full_cached:
-                _REEP_INDEX_CACHE_STATS["hits"] += 1
                 if candidate_keys is None:
                     return cached_idx
                 return _project_from_full_index(cached_idx, candidate_keys, valid_ets)
@@ -1935,7 +1926,6 @@ def _build_reep_index_impl(
                         delta_by_et[et] = et_delta
 
                 if not delta_by_et and not missing_full_ets:
-                    _REEP_INDEX_CACHE_STATS["hits"] += 1
                     if subset_hit:
                         return _project_from_full_index(cached_idx, candidate_keys, valid_ets)
                     return cached_idx
@@ -2022,7 +2012,6 @@ def _build_reep_index_impl(
                         "index": new_idx,
                         "cands": new_cands,
                     }
-                    _REEP_INDEX_CACHE_STATS["delta_hits"] += 1
                     if subset_hit:
                         return _project_from_full_index(new_idx, candidate_keys, valid_ets)
                     return new_idx
@@ -2107,7 +2096,6 @@ def _build_reep_index_impl(
             "cands": cached_cands_store,
             "redirects": (valid_redirects, invalid_redirect_sources, redirect_stats),
         }
-        _REEP_INDEX_CACHE_STATS["misses"] += 1
 
     gc.collect()
     return idx

@@ -18,6 +18,12 @@ import {
 const cache = createResourceCache({ onRead: recordAcceptanceCacheRead });
 const unavailable = Object.freeze({ loading: true });
 const COMPACT_COHORT_LIMIT = 4;
+/**
+ * How long (ms) a component's failed read stands for the components mounted after it. A block kept back while its
+ * read runs is mounted by the read's end, and asks for the same read: after a failure, each asked again at once,
+ * which took the block away, and so on, some forty times a second (FAILURE_MODES.md § 95).
+ */
+const FAILURE_STANDS_MS = 2000;
 export async function json(url, options) {
   const response = await publicApiFetch(apiUrl(url), options);
   if (!response.ok) {
@@ -48,6 +54,10 @@ export function seedBootstrapResources(bootstrap) {
   }
   if (bootstrap.media)
     acceptMediaPayload("/api/read/home", { media: bootstrap.media });
+}
+/** When a resource's value was made: its answer's time, or the page's own for a value its HTML brought. */
+export function resourceTime(key) {
+  return cache.updatedAt(key);
 }
 /** Returns an already-resolved resource without initiating a request. */
 export function cachedResource(key) {
@@ -185,7 +195,10 @@ export function useResource(key, loader, enabled = true) {
     const read =
       loaderRef.current.key === key ? loaderRef.current.loader : loader;
     // Capture the function before the cache schedules its Promise microtask.
-    return cache.load(key, read, { force: true });
+    return cache.load(key, read, {
+      force: true,
+      keepError: FAILURE_STANDS_MS,
+    });
   }, [key, enabled]);
   const retry = useCallback(() => revalidate().catch(() => {}), [revalidate]);
   useEffect(() => {
@@ -194,7 +207,7 @@ export function useResource(key, loader, enabled = true) {
       if (document.visibilityState === "hidden") return;
       const read =
         loaderRef.current.key === key ? loaderRef.current.loader : loader;
-      cache.load(key, read).catch(() => {});
+      cache.load(key, read, { keepError: FAILURE_STANDS_MS }).catch(() => {});
     };
     refreshIfStale();
     window.addEventListener("focus", refreshIfStale);

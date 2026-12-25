@@ -1,7 +1,6 @@
 {
-  "regions": [
-    "cle1"
-  ],
+  "regions": ["cle1"],
+  "ignoreCommand": "bash vercel-ignore.sh || exit 1",
   "git": {
     "deploymentEnabled": {
       "main": true

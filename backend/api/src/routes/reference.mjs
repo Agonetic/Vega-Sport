@@ -72,7 +72,8 @@ export async function standingsBody(read, competition, season) {
   // one whose stored ranks contradict themselves (159, FAILURE_MODES.md §43.1).
   // The league's editions by their key, then the rows of the one kept: named by the
   // league's public id, which the view computes for each row, the tables of every edition
-  // of the base were built before one was kept (0.15 s on 11 November 2026).
+  // of the base were built before one was kept (0.15 s on 11 November 2026). The season is asked of the key:
+  // the row says the same, but once its edition's whole table is built, and the league's other seasons were built for that.
   const rows = await read(
     `WITH edition AS (
        SELECT k.competition_season_id FROM api.edition_keys k
@@ -82,7 +83,7 @@ export async function standingsBody(read, competition, season) {
          UNION ALL
          SELECT x.season,x.native_label,x.is_current FROM api.standings_withheld(k.competition_season_id) x
          LIMIT 1) s
-       WHERE k.league_id=$1 AND ($2::text IS NULL OR s.season=$2 OR s.native_label=$2)
+       WHERE k.league_id=$1 AND ($2::text IS NULL OR k.season=$2 OR k.native_label=$2)
        ORDER BY coalesce(s.is_current,false) DESC,s.season DESC LIMIT 1)
      SELECT r.* FROM api.standing_rows r WHERE r.competition_season_id=(SELECT competition_season_id FROM edition)
      ORDER BY CASE r.stage WHEN 'playoffs' THEN 0 WHEN 'clausura' THEN 1 WHEN 'regular' THEN 2 WHEN 'apertura' THEN 3 ELSE 4 END,

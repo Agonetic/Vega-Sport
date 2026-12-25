@@ -188,7 +188,7 @@ async function flush() {
   });
 }
 
-async function mountHook(liveClientStub, fn) {
+async function mountHook(liveClientStub, fn, file = "hooks/useLiveMatch.js") {
   const prev = {
     window: globalThis.window,
     document: globalThis.document,
@@ -208,7 +208,7 @@ async function mountHook(liveClientStub, fn) {
   globalThis.setInterval = clock.setInterval;
   globalThis.clearInterval = clock.clearInterval;
 
-  const { default: useLiveMatch } = await compile("hooks/useLiveMatch.js", {
+  const { default: useLiveMatch } = await compile(file, {
     react: React,
     "../services/live-client.js": liveClientStub,
   });
@@ -1250,3 +1250,43 @@ test("L8e: default useLiveMatch preserves MatchDetail family-by-family handoff; 
     assert.equal(corrUnsub, 1, "settles cleanly once corrected rev 5 arrives");
   });
 });
+
+// docs/FAILURE_MODES_SITE_SPEED.md, RD-3. With the live off (or its settings out of reach) each turn is a request.
+for (const [file, watched] of [
+  ["hooks/useLiveMatch.js", "m_live01"],
+  ["hooks/useLiveScores.js", ["m_live01"]],
+])
+  test(`${file}: a hidden tab does not ask for the live's settings, and asks at once when it is seen again`, async () => {
+    let asked = 0;
+    const stub = { ...realLiveClient, peekLiveConfig: () => null, loadLiveConfig: async () => ((asked += 1), null) };
+    await mountHook(
+      stub,
+      async ({ render, unmount, clock, doc }) => {
+        const turn = async (state) => {
+          doc.visibilityState = state;
+          await React.act(async () => doc.emit("visibilitychange"));
+        };
+        await render(watched, true);
+        await flush();
+        assert.equal(asked, 1);
+        await clock.advanceBy(30_000);
+        assert.equal(asked, 2);
+        // A quick look elsewhere changes nothing.
+        await turn("hidden");
+        await turn("visible");
+        assert.equal(asked, 2);
+        await turn("hidden");
+        await clock.advanceBy(300_000);
+        assert.equal(asked, 2);
+        await turn("visible");
+        assert.equal(asked, 3);
+        await clock.advanceBy(30_000);
+        assert.equal(asked, 4);
+        await unmount();
+        await turn("visible");
+        await clock.advanceBy(60_000);
+        assert.equal(asked, 4);
+      },
+      file,
+    );
+  });

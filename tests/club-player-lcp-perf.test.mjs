@@ -6,16 +6,12 @@ import vm from "node:vm";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import * as publications from "../dashboard/frontend/src/services/publication-change.js";
+import { compileSource } from "./support/compile.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const requireLocal = createRequire(path.join(root, "dashboard/package.json"));
 const React = requireLocal("react");
 const { renderToStaticMarkup } = requireLocal("react-dom/server");
-const babel = requireLocal("next/dist/compiled/babel/core");
-const preset = requireLocal("next/dist/compiled/babel/preset-react");
-const commonjs = requireLocal(
-  "next/dist/compiled/babel/plugin-transform-modules-commonjs",
-);
 const SERVICES = path.join(root, "dashboard/frontend/src/services");
 const COMPONENTS = path.join(root, "dashboard/frontend/src/components");
 
@@ -271,13 +267,7 @@ function loadClubScoutEnv({ apiFetch, context, hooks }) {
     if (cache.has(file)) return cache.get(file).exports;
     const mod = { exports: {} };
     cache.set(file, mod);
-    const code = babel.transformSync(fs.readFileSync(file, "utf8"), {
-      presets: [[preset, { runtime: "classic" }]],
-      plugins: [commonjs],
-      babelrc: false,
-      configFile: false,
-      filename: file,
-    }).code;
+    const code = compileSource(fs.readFileSync(file, "utf8"), file);
     const own = stubs[path.basename(file)] || {};
     vm.runInThisContext(
       "(function(require,module,exports,process){" + code + "\n})",
@@ -505,9 +495,9 @@ test("useEuropeLevels falls back to /api/clubs/europe when europeLoad has not st
   assert.ok(requests.includes("/api/clubs/europe"));
 });
 
-// A stale manifest must recover once without leaking the API's pagination error.
-// A second refusal must stop, and a ?v= link must neither drop its pin nor reuse
-// the implicit read's recovered value, even if the manifest key is identical.
+// The levels' read names no publication (docs/FAILURE_MODES_SITE_SPEED.md, SL-3): named, it was refused once a newer one
+// was out, read again, and never found in the distribution's cache. A ?v= link must neither drop its pin nor reuse the
+// value of the ordinary read, even if the manifest key is identical.
 function levelProbe(t, responses) {
   const calls = [], slots = [];
   let cursor, refreshes = 0;
@@ -545,46 +535,40 @@ const staleLevels = () => Response.json({
 }, { status: 409 });
 const levelRequest = (generation) => ["/api/clubs/europe", SEASON, generation];
 
-test("player levels recover a stale manifest once and keep explicit links isolated", async (t) => {
+test("player levels name no publication, and keep explicit links isolated", async (t) => {
   const probe = levelProbe(t, [
-    staleLevels(),
     Response.json({ data: { season: SEASON, generation: "30209091", leagues: [], clubs: [], levels: { [CLUB]: 1720 } } }),
     staleLevels(),
   ]);
   const current = await probe.read();
   assert.equal(current.status, "ready");
   assert.equal(current.value.levels.get(CLUB), 1720);
-  assert.deepEqual(probe.calls, [levelRequest(GENERATION), levelRequest(null)]);
-  assert.equal(probe.refreshes(), 1);
+  assert.deepEqual(probe.calls, [levelRequest(null)]);
 
   t.after(publications.holdExplicitPublication(GENERATION));
   const pinned = await probe.read();
   assert.equal(pinned.status, "error");
   assert.equal(pinned.error, publications.PUBLICATION_UNAVAILABLE);
-  assert.deepEqual(probe.calls, [levelRequest(GENERATION), levelRequest(null), levelRequest(GENERATION)]);
-  assert.equal(probe.refreshes(), 1);
+  assert.deepEqual(probe.calls, [levelRequest(null), levelRequest(GENERATION)]);
+  assert.equal(probe.refreshes(), 0);
 });
 
-test("player levels stop after a failed recovery, without exposing the API's paging text", async (t) => {
-  for (const second of [staleLevels(), Response.json({}, { status: 503 })]) {
-    const probe = levelProbe(t, [staleLevels(), second]);
-    const result = await probe.read();
-    assert.equal(result.status, "error");
-    assert.doesNotMatch(result.error, /Rechargez|actualisées/);
-    assert.equal(typeof result.retry, "function");
-    assert.deepEqual(probe.calls, [levelRequest(GENERATION), levelRequest(null)]);
-    assert.equal(probe.refreshes(), 1);
-  }
+test("player levels stop after a second failure", async (t) => {
+  const probe = levelProbe(t, [Response.json({}, { status: 503 }), Response.json({}, { status: 503 })]);
+  const result = await probe.read();
+  assert.equal(result.status, "error");
+  assert.equal(typeof result.retry, "function");
+  assert.deepEqual(probe.calls, [levelRequest(null), levelRequest(null)]);
 });
 
-test("player levels keep the same generation for ordinary transient failures", async (t) => {
+test("player levels are read again once after an ordinary failure", async (t) => {
   const probe = levelProbe(t, [
     Response.json({}, { status: 503 }),
     Response.json({ data: { season: SEASON, generation: GENERATION, leagues: [], clubs: [], levels: { [CLUB]: 1720 } } }),
   ]);
   const result = await probe.read();
   assert.equal(result.status, "ready");
-  assert.deepEqual(probe.calls, [levelRequest(GENERATION), levelRequest(GENERATION)]);
+  assert.deepEqual(probe.calls, [levelRequest(null), levelRequest(null)]);
   assert.equal(probe.refreshes(), 0);
 });
 
@@ -687,13 +671,7 @@ test("every trophy WebP asset in public/trophies has exact intrinsic dimensions 
 
 test("PlayerLevelStatus returns null while loading (zero CLS above player hero) and keeps error/outside messages", () => {
   const file = path.join(COMPONENTS, "PlayerRanking.jsx");
-  const code = babel.transformSync(fs.readFileSync(file, "utf8"), {
-    presets: [[preset, { runtime: "classic" }]],
-    plugins: [commonjs],
-    babelrc: false,
-    configFile: false,
-    filename: file,
-  }).code;
+  const code = compileSource(fs.readFileSync(file, "utf8"), file);
   const mod = { exports: {} };
   const stubs = {
     react: React,
@@ -772,18 +750,9 @@ test("PlayerLevelStatus returns null while loading (zero CLS above player hero) 
 
 test("PlayerHonours renders explicit width and height attributes on every trophy image", () => {
   const file = path.join(COMPONENTS, "PlayerHonours.jsx");
-  const code = babel.transformSync(fs.readFileSync(file, "utf8"), {
-    presets: [[preset, { runtime: "classic" }]],
-    plugins: [commonjs],
-    babelrc: false,
-    configFile: false,
-    filename: file,
-  }).code;
+  const code = compileSource(fs.readFileSync(file, "utf8"), file);
   const trophyArtMod = { exports: {} };
-  const trophyCode = babel.transformSync(
-    fs.readFileSync(path.join(SERVICES, "trophy-art.js"), "utf8"),
-    { presets: [[preset, { runtime: "classic" }]], plugins: [commonjs], babelrc: false, configFile: false },
-  ).code;
+  const trophyCode = compileSource(fs.readFileSync(path.join(SERVICES, "trophy-art.js"), "utf8"), path.join(SERVICES, "trophy-art.js"));
   vm.runInThisContext("(function(require,module,exports){" + trophyCode + "\n})")(
     requireLocal,
     trophyArtMod,

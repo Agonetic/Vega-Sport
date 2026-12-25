@@ -380,11 +380,6 @@ def _next_utc_midnight(now):
     return datetime(utc_now.year, utc_now.month, utc_now.day, tzinfo=timezone.utc) + timedelta(days=1)
 
 
-def _seconds_until_utc_midnight(now):
-    # R5-P2-4: exact time until 00:00:00Z (never spills 59 s past midnight via max(60.0, ...)!).
-    return max(0.0, (_next_utc_midnight(now) - now.astimezone(timezone.utc)).total_seconds())
-
-
 def _clamp_nonneg_seconds(value, *, cap=86400.0):
     if value is None or isinstance(value, bool):
         return None

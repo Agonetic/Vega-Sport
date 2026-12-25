@@ -15,6 +15,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import useLiveScores from "../hooks/useLiveScores.js";
+import { useStaticQuery, useStaticTime } from "../hooks/useStaticRender.js";
 import { useResource } from "../services/resources.js";
 import {
   isLiveWindow,
@@ -69,7 +70,8 @@ const day = (m, locale, timeZone = "Europe/Paris") =>
     ? formatLocalizedDate(instant(m), locale, {
         day: "numeric",
         month: "short",
-        timeZone,
+        // A date without its time is the same day everywhere.
+        timeZone: m.timeUtc ? timeZone : "UTC",
       })
     : "";
 const shortWeek = (group, locale) =>
@@ -89,7 +91,7 @@ const describe = (m, td, locale, timeZone = "Europe/Paris") =>
 
 function useMatchHref(league, season) {
   const f = useFootballData();
-  const view = useSearchParams().get("view");
+  const view = useStaticQuery(useSearchParams()).get("view");
   return (m, { isLive = false } = {}) =>
     f.href("/matchs/", {
       tab: m.status === "not_started" && !isLive ? "upcoming" : "results",
@@ -102,6 +104,7 @@ function useMatchHref(league, season) {
 
 function Step({ match, href, direction }) {
   const { td, locale } = useI18n();
+  const timeZone = useVisitorTimeZone();
   const previous = direction === "previous";
   if (!match)
     return (
@@ -109,7 +112,7 @@ function Step({ match, href, direction }) {
         <Icon name={previous ? "back" : "arrow"} />
       </span>
     );
-  const label = `${previous ? td("match.prevMatch") : td("match.nextMatch")} : ${describe(match, td, locale)}`;
+  const label = `${previous ? td("match.prevMatch") : td("match.nextMatch")} : ${describe(match, td, locale, timeZone)}`;
   return (
     <Link
       className={s.step}
@@ -150,6 +153,7 @@ function Tile({
   inplayModel = null,
 }) {
   const { t, td, locale } = useI18n();
+  const timeZone = useVisitorTimeZone();
   const isFinished = finished(match);
   const coreScore = played(match);
   const inWindow = now != null ? isLiveWindow(match, now) : true;
@@ -225,7 +229,7 @@ function Tile({
       ? `${match.home.name} ${hasLiveScore ? `${tick.scores[0]}–${tick.scores[1]}${penSuffix}` : td("match.vsWord")} ${match.away.name}, ${tick.clock}`
       : offLabel
         ? `${match.home.name} ${coreScore ? `${match.home.score}–${match.away.score}` : td("match.vsWord")} ${match.away.name}, ${offLabel}`
-        : describe(match, td, locale)) + oddsAriaSuffix;
+        : describe(match, td, locale, timeZone)) + oddsAriaSuffix;
   const tag = roundTag(group, t, td, locale);
   const sep = tag ? " · " : "";
   return (
@@ -258,9 +262,9 @@ function Tile({
             ) : (
               <>
                 {sep}
-                {day(match, locale)}
+                {day(match, locale, timeZone)}
                 {!coreScore && instant(match) && match.timeUtc
-                  ? ` · ${result(match, locale)}`
+                  ? ` · ${result(match, locale, timeZone)}`
                   : ""}
               </>
             )}
@@ -799,7 +803,8 @@ export default function MatchHead({
     () => navPosition(groups, match.id),
     [groups, match.id],
   );
-  const [now, setNow] = useState(() => Date.now());
+  const [clock, setNow] = useState(() => Date.now());
+  const now = useStaticTime(clock);
   const tiles = useMemo(() => windowOf(groups, match.id), [groups, match.id]);
   const allMatches = useMemo(() => groups.flatMap((g) => g.matches), [groups]);
   const liveTileIds = useMemo(

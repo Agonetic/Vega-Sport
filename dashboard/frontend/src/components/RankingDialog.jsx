@@ -60,7 +60,6 @@ export function RankingDialog({
     <Modal
       title={title}
       onClose={onClose}
-      className={s.modal}
       header={
         <div className={s.head}>
           <h2>{title}</h2>

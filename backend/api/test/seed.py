@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests"))
 import tempfile
 
-from template_base import clone, fresh, migrations_key
+from template_base import clone, migrations_key
 
 BACKEND = Path(__file__).resolve().parents[2]
 REPO_ROOT = BACKEND.parent

@@ -24,6 +24,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import { useLiveMatchState } from "../hooks/useLiveMatch.js";
+import { useStaticQuery, useStaticTime } from "../hooks/useStaticRender.js";
 import {
   isLiveWindow,
   isProvisionalFallbackWindow,
@@ -99,6 +100,8 @@ import {
   liveShootout,
   liveStatus,
 } from "../services/match-live.js";
+import { unsetTime } from "../services/match-nav.js";
+import useLeagueSeason from "../hooks/useLeagueSeason.js";
 import {
   LINEUPS_WATCH,
   lineupsBeforeKickoff,
@@ -124,6 +127,7 @@ import {
   useMatchGrades,
 } from "../services/match-grades.js";
 import {
+  NOT_COLLECTED,
   matchReadSource,
   matchResourceKey,
 } from "../services/match-resources.js";
@@ -138,6 +142,7 @@ import { formatOrdinal, pluralKey } from "../i18n/engine.js";
 import {
   formatClock,
   formatShortDate,
+  useVisitorTimeZone,
   localizeCountdown,
   localizeLiveLabel,
   localizeLiveStatus,
@@ -199,7 +204,6 @@ function ShotQuality({ review, payload, period }) {
   );
 }
 
-const NOT_COLLECTED = new Set(["NOT_COLLECTED", "RESOURCE_NOT_FOUND"]);
 function MatchStatistics({ match, review }) {
   const f = useFootball(),
     { t, td } = useI18n(),
@@ -577,7 +581,8 @@ const CORE_TERMINAL_STATUSES = new Set([
 export default function MatchDetail({ match: initialMatch }) {
   const f = useFootball(),
     { t, td, lang, locale } = useI18n(),
-    search = useSearchParams(),
+    // Its page is static: hydrated without the tab its address asks for, and at the time its HTML was made.
+    search = useStaticQuery(useSearchParams()),
     panelId = useId();
   const [refreshedState, setRefreshedState] = useState({
     id: "",
@@ -611,7 +616,8 @@ export default function MatchDetail({ match: initialMatch }) {
   );
   const askedView = search.get("view");
   const requestedView = FORMER_VIEWS[askedView] || askedView;
-  const [now, setNow] = useState(() => Date.now());
+  const [clock, setNow] = useState(() => Date.now());
+  const now = useStaticTime(clock);
   const beforeKickoff = lineupsBeforeKickoff(match, now);
   // Keep live window open while core /summary is pending OR live detail families (events/stats) are still settling
   // so useLiveMatchState stays subscribed until events/stats settle into core (GH #404 / Astra P1).
@@ -1040,10 +1046,16 @@ export default function MatchDetail({ match: initialMatch }) {
     match.status === "canceled" ||
     liveState?.tone === "over" ||
     (liveOver && live?.families?.score === "core");
+  const timeZone = useVisitorTimeZone();
+  // A time not set yet comes as midnight UTC: the season's matches (MatchNav's read) tell it from a real midnight.
+  const season = useLeagueSeason(match.leagueId, match.season, upcoming);
+  const unset =
+    upcoming && unsetTime(match, season.loading ? null : season.matches || []);
   const time =
-    match.timeUtc && !Number.isNaN(Date.parse(match.timeUtc))
-      ? formatClock(match.timeUtc, locale)
+    unset === false && match.timeUtc && !Number.isNaN(Date.parse(match.timeUtc))
+      ? formatClock(match.timeUtc, locale, timeZone)
       : null;
+  const dated = unset === false && match.timeUtc;
   const fromUpcoming =
     ["upcoming", "calendar"].includes(search.get("from")) || upcoming;
   // The calendar (§ 88, the matches read by pages): the way back opens the day the match was chosen on, else its own.
@@ -1232,7 +1244,11 @@ export default function MatchDetail({ match: initialMatch }) {
               name={`${homeName} – ${awayName}`}
               season={seasonLabel(match.season || f.season)}
             />
-            {upcoming && <MatchAlertButton match={match} />}
+            {upcoming && (
+              <MatchAlertButton
+                match={unset === false ? match : { ...match, timeUtc: null }}
+              />
+            )}
           </>
         }
       />
@@ -1298,7 +1314,15 @@ export default function MatchDetail({ match: initialMatch }) {
                 {status}
                 {/* The date in the status line (§ 63.6): the scoreboard has no line above the teams. */}
                 {(match.timeUtc || match.date) && (
-                  <> · {formatShortDate(match.timeUtc || match.date, locale)}</>
+                  <>
+                    {" "}
+                    ·{" "}
+                    {formatShortDate(
+                      dated || match.date,
+                      locale,
+                      dated ? timeZone : "UTC",
+                    )}
+                  </>
                 )}
                 {time && !upcoming && !isOffUnplayed && <> · {time}</>}
               </span>
@@ -1313,7 +1337,12 @@ export default function MatchDetail({ match: initialMatch }) {
                     <strong>{number(liveScore.away)}</strong>
                   </>
                 ) : upcoming ? (
-                  <span className="scoreboard-upcoming">{time || "—"}</span>
+                  <span
+                    className="scoreboard-upcoming"
+                    data-unset={unset ? "" : undefined}
+                  >
+                    {time || (unset ? t("calendar.timeTbd") : "—")}
+                  </span>
                 ) : isOffUnplayed ||
                   (running && live.status === "abandoned" && !liveScore) ? (
                   <span className="scoreboard-upcoming">{time || "—"}</span>

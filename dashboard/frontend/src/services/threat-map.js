@@ -1,3 +1,5 @@
+import { minutesPlayed } from "./match-lens.js";
+
 // Where a match's danger was made, by whom and when, from the actions match-lens.js reads.
 // Threat: how much a pass raises the chance of scoring soon. Failure modes:
 // tests/analysis-pages.test.mjs.
@@ -15,7 +17,10 @@ export const threatMoves = (actions, side, { setPieces = false } = {}) =>
   );
 export const threatTotal = (moves) => moves.reduce((t, e) => t + e.xt, 0);
 
-/** The match cut into windows of `width` minutes: [{from, to, home, away}]. */
+/**
+ * The match cut into windows of `width` minutes: [{from, to, home, away}]. The window that ends a half also holds its
+ * added time: it is brought back to its width, or every match would show a peak at 45 and 90.
+ */
 export function threatBins(lens, { width = 3, setPieces = false } = {}) {
   const count = Math.ceil(lens.length / width);
   const bins = Array.from({ length: count }, (_, i) => ({
@@ -26,6 +31,11 @@ export function threatBins(lens, { width = 3, setPieces = false } = {}) {
   }));
   for (const e of threatMoves(lens.actions, null, { setPieces }))
     bins[round(e.minute / width, count)][e.side] += e.xt;
+  for (const b of bins) {
+    const share = (b.to - b.from) / minutesPlayed(lens, b.from, b.to);
+    b.home *= share;
+    b.away *= share;
+  }
   return bins;
 }
 
@@ -50,25 +60,6 @@ export function threatLedger(moves) {
       b.creates + b.receives - a.creates - a.receives ||
       a.name.localeCompare(b.name),
   );
-}
-
-/** Who finds whom: [{from, to, passes, threat}], the most dangerous first. */
-export function threatLinks(moves) {
-  const links = new Map();
-  for (const e of moves) {
-    if (!e.name || !e.to) continue;
-    const key = e.name + "|" + e.to;
-    const link = links.get(key) ?? {
-      from: e.name,
-      to: e.to,
-      passes: 0,
-      threat: 0,
-    };
-    link.passes++;
-    link.threat += e.xt;
-    links.set(key, link);
-  }
-  return [...links.values()].sort((a, b) => b.threat - a.threat);
 }
 
 /** Passes that start and end in the same areas, drawn as one path: the 26 heaviest. */
@@ -106,15 +97,4 @@ export function threatRoutes(moves, limit = 26) {
     }))
     .sort((a, b) => b.threat - a.threat)
     .slice(0, limit);
-}
-
-/** Threat by the area where the pass arrives: `rows` × `columns` cells, attack to the right. */
-export function threatZones(moves, columns = 12, rows = 8) {
-  const cells = Array(columns * rows).fill(0);
-  for (const e of moves)
-    cells[
-      round(((100 - e.ey) / 100) * rows, rows) * columns +
-        round((e.ex / 100) * columns, columns)
-    ] += e.xt;
-  return cells;
 }

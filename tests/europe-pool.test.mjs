@@ -7,13 +7,11 @@ import path from "node:path";
 import vm from "node:vm";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { compileSource } from "./support/compile.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url)),
   requireLocal = createRequire(path.join(root, "dashboard/package.json")),
-  React = requireLocal("react"),
-  babel = requireLocal("next/dist/compiled/babel/core"),
-  preset = requireLocal("next/dist/compiled/babel/preset-react"),
-  commonjs = requireLocal("next/dist/compiled/babel/plugin-transform-modules-commonjs");
+  React = requireLocal("react");
 
 /** club-scout.js with its real helpers; React, the football context and the fetch helpers stubbed. */
 function loadClubScout(requests) {
@@ -38,13 +36,7 @@ function loadClubScout(requests) {
     if (cache.has(file)) return cache.get(file).exports;
     const mod = { exports: {} };
     cache.set(file, mod);
-    const code = babel.transformSync(fs.readFileSync(file, "utf8"), {
-      presets: [[preset, { runtime: "classic" }]],
-      plugins: [commonjs],
-      babelrc: false,
-      configFile: false,
-      filename: file,
-    }).code;
+    const code = compileSource(fs.readFileSync(file, "utf8"), file);
     vm.runInThisContext("(function(require,module,exports,process){" + code + "\n})", { filename: file })(
       (name) => {
         if (name in stubs && (file.endsWith("club-scout.js") || name === "react")) return stubs[name];
@@ -139,6 +131,30 @@ test("a club's level is its Elo, for pool clubs and the others", async () => {
   // No hand-set calibration with an Elo pool: a club without Elo has no level.
   assert.equal(scout.clubStrength({ id: "t_unknwn", league: LIGUE_1, self: { values: { xg: 2, xga: 0 } } }, pool), null);
   assert.equal(scout.levelPeerClubs(pool, "t_unknwn"), null);
+});
+
+test("a women's club is compared among the women's clubs, never with the pool's", async () => {
+  const scout = loadClubScout([]);
+  const { summarizeEuropeMatches, buildEuropePoolFromSummary } = await import("../dashboard/shared/europe-pool.js");
+  const women = ["t_women1", "t_women2", "t_women3"];
+  const head = { ...POOL, women, levels: { ...POOL.levels, t_women1: 1790, t_women2: 1510, t_women3: 1700 } };
+  for (const pool of [
+    scout.buildEuropeLevels(head),
+    scout.buildEuropePool({ ...head, matches: MATCHES }),
+    buildEuropePoolFromSummary(summarizeEuropeMatches({ ...head, matches: MATCHES })),
+  ]) {
+    assert.deepEqual(women.map((id) => scout.isWomensClub(pool, id)), [true, true, true]);
+    const peers = scout.levelPeerClubs(pool, "t_women1");
+    assert.deepEqual([[...peers.ids], peers.clubs.map((c) => c.strength)], [["t_women1", "t_women3", "t_women2"], [1700, 1510]]);
+    // The men's clubs, in the pool or not, never meet them either.
+    assert.equal(scout.isWomensClub(pool, "t_aaaaa1"), false);
+    assert.ok(![...scout.levelPeerClubs(pool, "t_outsid").ids].some((id) => women.includes(id)));
+    // An opponent's level is still read, for a player's matches against her opponents.
+    assert.equal(scout.clubStrength({ id: "t_women2" }, pool), 1510);
+  }
+  // An API that does not say it yet: as before.
+  assert.equal(scout.isWomensClub(scout.buildEuropeLevels(POOL), "t_women1"), false);
+  assert.equal(scout.isWomensClub(undefined, "t_women1"), false);
 });
 
 test("a player's comparable-level clubs come from the pool's clubs and levels, without a match", async () => {

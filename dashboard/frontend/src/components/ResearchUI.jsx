@@ -2,10 +2,9 @@
 import "../favorites.css";
 import React, { useId, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { createPortal } from "react-dom";
 import { useResearch } from "../hooks/ResearchContext.jsx";
 import { useFootball } from "../hooks/FootballContext.jsx";
-import { SCOUT_METRICS, SCOUTING_VERSION } from "../services/scouting.js";
+import { SCOUT_METRICS } from "../services/scouting.js";
 import {
   comparisonKey,
   playerSelection,
@@ -112,11 +111,19 @@ export function ResearchTabs({
     const row = list.current,
       active = refs.current[selectedIndex];
     if (!row || !active) return;
-    const box = row.getBoundingClientRect(),
-      { left, right } = active.getBoundingClientRect(),
-      edge = parseFloat(getComputedStyle(row).paddingInlineEnd) || 0;
-    if (left < box.left + edge) row.scrollLeft += left - box.left - edge;
-    if (right > box.right - edge) row.scrollLeft += right - box.right + edge;
+    const reveal = () => {
+      const box = row.getBoundingClientRect(),
+        { left, right } = active.getBoundingClientRect(),
+        edge = parseFloat(getComputedStyle(row).paddingInlineEnd) || 0;
+      if (left < box.left + edge) row.scrollLeft += left - box.left - edge;
+      if (right > box.right - edge) row.scrollLeft += right - box.right + edge;
+    };
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    // Again when a tab grows: its lock comes with the account, after the first paint.
+    const observer = new ResizeObserver(reveal);
+    for (const tab of row.children) observer.observe(tab);
+    return () => observer.disconnect();
   }, [selectedIndex, items.length]);
   return (
     <div
@@ -724,36 +731,5 @@ export function ResearchLists({ kind = "players" }) {
         />
       )}
     </section>
-  );
-}
-
-export function ReportButton({ title, context, children }) {
-  const { locale, t } = useI18n();
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button className="button button-secondary" onClick={() => setOpen(true)}>
-        <Icon name="eye" />
-        {t("research.report")}
-      </button>
-      {open &&
-        createPortal(
-          <div className="research-print-root">
-            <Modal title={title} onClose={() => setOpen(false)}>
-              <article className="research-report">
-                <header>
-                  <strong>Agonetic</strong>
-                  <p>{context}</p>
-                  <small>
-                    {new Date().toLocaleDateString(locale)} · {SCOUTING_VERSION}
-                  </small>
-                </header>
-                {children}
-              </article>
-            </Modal>
-          </div>,
-          document.body,
-        )}
-    </>
   );
 }

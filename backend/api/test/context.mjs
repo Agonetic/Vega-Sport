@@ -128,6 +128,12 @@ export function counting() {
   };
 }
 
+/** A list's players as `detail=profile` gives them: of `identity` and `latest`, the club alone. */
+export function profilesAlone(players) {
+  const club = (seen) => seen && { teamId: seen.teamId };
+  return players.map(({ id, profile }) => ({ id, profile: { ...profile, identity: club(profile.identity), latest: club(profile.latest) } }));
+}
+
 export async function get(path, headers = {}) {
   const response = await context.handle(new Request("https://api.test" + path, { headers }));
   heldTag(headers, response);

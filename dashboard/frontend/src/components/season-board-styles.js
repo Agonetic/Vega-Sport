@@ -55,6 +55,7 @@ export const boardStyles = `
 .sb-pick{flex:1;min-width:0;padding:0;border:0;background:none;text-align:left;cursor:pointer}
 .sb-pick span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;color:var(--ink-strong);font-weight:500;line-height:1.15}
 .sb-points{color:var(--ink-strong);font-weight:650;font-size:13px}
+.sb-points sup{position:absolute;line-height:1}
 .sb-soft{color:var(--muted)}
 .sb-key{display:flex;align-items:center;gap:10px;white-space:nowrap}
 .sb-key>*{display:inline-flex;align-items:center;gap:5px;font-weight:400}

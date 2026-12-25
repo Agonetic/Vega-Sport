@@ -21,10 +21,12 @@ import { createDisciplineRoute } from "./routes/discipline.mjs";
 import { createPresenceRoute } from "./routes/presence.mjs";
 import { createPerformanceRoute } from "./routes/performance.mjs";
 import { createActorRoute } from "./routes/actors.mjs";
-import { createHomeFavouritesRoute, createHomeLocalRoute, createHomeReadRoute } from "./routes/home.mjs";
+import { createHomeFavouritesRoute, createHomeLocalRoute, createHomeReadRoute, HOME_KEPT_HEADER } from "./routes/home.mjs";
+import { createHomeSnapshotRoute } from "./routes/home-snapshots.mjs";
 import { createSearchRoute } from "./routes/search.mjs";
 import { createArchiveRoute } from "./routes/archives.mjs";
 import { createRankingRoute } from "./routes/rankings.mjs";
+import { createSigningRoute } from "./routes/signing.mjs";
 import { createSupportRoute } from "./routes/support.mjs";
 import { createCupRoute } from "./routes/cups.mjs";
 import { createNationRoute } from "./routes/nations.mjs";
@@ -76,7 +78,7 @@ export function createHandler({ read: query, mediaBase = null, clock = Date.now,
   // and matchdays keep their own one-statement validators (GH137, GH137M), the standings, the cup editions and the
   // transfers their content tags (GH137A-o).
   const versioned = createDataVersions(read, { ...versions, mediaBase });
-  const routes = [createSystemRoute(read, clock), createOpsRoute(read, { key: opsKey, clock }), createClubReadRoute(read, clock), createPlayerReadRoute(read, { clock }), createMatchRoute(read, { clock }), createMatchDetailRoute(read, { versioned, clock }), createProfileRoute(read, { versioned }), createPlayerFormRoute(read, { versioned }), createPartitionRoute(read), createReferenceRoute(read), createDisciplineRoute(read), createPresenceRoute(read), createPerformanceRoute(read), createActorRoute(read, { clock }), createHomeReadRoute(read, clock), createHomeFavouritesRoute(read, clock), createHomeLocalRoute(read, clock), createSearchRoute(read), createArchiveRoute(read, { versioned }), createArchiveDetailRoute(read, { versioned }), createRankingRoute(read, { versioned }), createSupportRoute(read, { mediaBase, versioned }), createCupRoute(read, { versioned }), createEuropeRoute(read, { clock }), createNationRoute(read, { versioned }), createWorldCupRoute(read, { versioned }), createLeagueHistoryRoute(read)];
+  const routes = [createSystemRoute(read, clock), createOpsRoute(read, { key: opsKey, clock }), createClubReadRoute(read, clock), createPlayerReadRoute(read, { clock }), createMatchRoute(read, { clock }), createMatchDetailRoute(read, { versioned, clock }), createProfileRoute(read, { versioned }), createPlayerFormRoute(read, { versioned }), createPartitionRoute(read), createReferenceRoute(read), createDisciplineRoute(read), createPresenceRoute(read), createPerformanceRoute(read), createActorRoute(read, { clock }), createHomeReadRoute(read, clock), createHomeSnapshotRoute(read, { key: opsKey, clock }), createHomeFavouritesRoute(read, clock), createHomeLocalRoute(read, clock), createSearchRoute(read), createArchiveRoute(read, { versioned }), createArchiveDetailRoute(read, { versioned }), createRankingRoute(read, { versioned }), createSigningRoute(read, { versioned }), createSupportRoute(read, { mediaBase, versioned }), createCupRoute(read, { versioned }), createEuropeRoute(read, { clock }), createNationRoute(read, { versioned }), createWorldCupRoute(read, { versioned }), createLeagueHistoryRoute(read)];
   async function route(req) {
     const url = new URL(req.url),
       path = url.pathname;
@@ -125,8 +127,11 @@ export function createHandler({ read: query, mediaBase = null, clock = Date.now,
     // (`conditional`). The path alone, never the query; its route (`other` for a path no
     // route serves), which alerts.yaml's rule counts the 5xx answers by (GH204).
     // GH140 records each connection opened for the request, including openings on retry.
+    // `kept`: the home answered from its kept copy, or, `late`, from the last one because its live read failed, which
+    // alerts.yaml counts as the 5xx it would have been.
     try {
-      const path = pathOf(req);
+      const path = pathOf(req),
+        kept = response.headers.get(HOME_KEPT_HEADER);
       log?.(JSON.stringify({
         request: "read",
         path,
@@ -140,6 +145,7 @@ export function createHandler({ read: query, mediaBase = null, clock = Date.now,
         reconnect: request.reopens > 0,
         dbOpens: request.opens,
         dbReopens: request.reopens,
+        ...(kept && { kept }),
       }));
     } catch {
       /* a log that fails takes no answer with it */

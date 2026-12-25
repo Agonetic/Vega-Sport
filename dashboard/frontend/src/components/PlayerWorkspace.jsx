@@ -24,6 +24,7 @@ import PlanGate, { LockMark } from "./PlanGate.jsx";
 const PlayerReplacements = lazy(() => import("./PlayerReplacements.jsx"));
 const Finds = lazy(() => import("./tools/Finds.jsx"));
 const PlayerCompare = lazy(() => import("./tools/PlayerCompare.jsx"));
+const Transfer = lazy(() => import("./tools/Transfer.jsx"));
 const phoneQuery = "(max-width: 640px)";
 function listenForPhoneChange(notify) {
   const query = window.matchMedia(phoneQuery);
@@ -45,11 +46,12 @@ export default function PlayerWorkspace({ resource, view, duel, ...props }) {
       <LockMark key="lock" feature="replacements" />,
     ],
     ["compare", t("research.compare")],
+    ["transfer", t("nav.transfer")],
     ...(hasSaved ? [] : [["lists", t("players.myLists")]]),
   ];
   const f = useFootballData();
   // These three read the season only: the directory's filters would promise more.
-  const tool = view === "finds" || view === "compare";
+  const tool = ["finds", "compare", "transfer"].includes(view);
   const seasonOnly = tool || view === "replace";
   const isTable = view === "table";
   const advanced = useState(false);
@@ -114,7 +116,7 @@ export default function PlayerWorkspace({ resource, view, duel, ...props }) {
       </style>
       <h1 className="sr-only">{t("nav.players")}</h1>
       <div className="players-tabs-row" data-secondary-nav="row">
-        {seasonOnly ? (
+        {view === "transfer" ? null : seasonOnly ? (
           <div className="players-bar">
             <SeasonSelect
               value={f.season}
@@ -222,7 +224,13 @@ export default function PlayerWorkspace({ resource, view, duel, ...props }) {
                   />
                 }
               >
-                {view === "finds" ? <Finds /> : <PlayerCompare ids={duel} />}
+                {view === "finds" ? (
+                  <Finds />
+                ) : view === "transfer" ? (
+                  <Transfer />
+                ) : (
+                  <PlayerCompare ids={duel} />
+                )}
               </Suspense>
             )}
             {view === "lists" && <ResearchLists kind="players" />}

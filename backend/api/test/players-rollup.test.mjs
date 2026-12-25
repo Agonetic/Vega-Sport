@@ -315,6 +315,10 @@ test("a player of two editions: clubs, role, identity and unknown minutes", { sk
   assert.deepEqual([by.p_v0000106.name, by.p_v0000106.matches, by.p_v0000106.minutes, by.p_v0000106.profile.latest], ["Joueur", 0, 0, null]);
   assert.deepEqual([by.p_aaaab7.matches, by.p_aaaab7.minutes, by.p_aaaab7.profile.unknownMinutes], [0, null, 1]);
   assert.equal(by.p_aaaab7.profile.identity.id, "m_aaaab3:p_aaaab7");
+  // The profiles alone: the club of the two rows, and still no latest one for who has not played.
+  const alone = (await get("/api/read/players?season=2025/2026&leagues=all&minutes=0&limit=50&detail=profile")).body.data.players;
+  const { identity, latest } = alone.find((p) => p.id === "p_v0000106").profile;
+  assert.deepEqual([identity, latest], [{ teamId: by.p_v0000106.profile.identity.teamId }, null]);
 });
 
 test("a request that filters appearances reads them", { skip }, () => {

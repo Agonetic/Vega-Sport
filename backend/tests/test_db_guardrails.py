@@ -320,8 +320,12 @@ REVOKE ALL ON FUNCTION ops.trg_guard() FROM PUBLIC;
         good_w3_season_only = 'SQL = "SELECT count(*) FROM core.shots WHERE %(sid)s = season_id"'
         self.assertEqual(db_guardrails.check_calc_sql_text("backend/vega/calculator.py", good_w3_season_only), [])
 
-        # W4: GROUP BY in probable._refresh_watermarks
-        bad_w4 = 'def _refresh_watermarks(conn, first):\n    return conn.execute("SELECT team_id, count(*) FROM core.lineup_players GROUP BY team_id")\n'
+        # W4: GROUP BY in probable._sheets_signature
+        bad_w4 = 'def _sheets_signature(conn, first):\n    return conn.execute("SELECT team_id, count(*) FROM core.lineup_players GROUP BY team_id")\n'
+        self.assertIn("W4", {v.rule for v in db_guardrails.check_probable_source("backend/vega/probable.py", bad_w4)})
+        # W4: the function renamed, its rule would pass for want of a function to read
+        self.assertIn("W4", {v.rule for v in db_guardrails.check_probable_source("backend/vega/probable.py", bad_w4.replace("_sheets_signature", "_other"))})
+        bad_w4 = 'def _sheets_signature(conn, first):\n    return conn.execute(f"SELECT team_id, count(*) FROM ({SHEETS}) q GROUP BY team_id")\n'
         self.assertIn("W4", {v.rule for v in db_guardrails.check_probable_source("backend/vega/probable.py", bad_w4)})
 
         # W5: full-season player_percentiles GROUP BY, inverted team exclusion, ungated opta_lineup_details

@@ -1,5 +1,5 @@
 """« Composition probable »: our probable eleven before the provider's line-ups (FAILURE_MODES.md §61, 61a–61m,
-61u–61ad and 61ae–61an, written before these tests).
+61u–61ad, 61ae–61an and 61ar, written before these tests).
 
 probable-v1 is the study's P5 (`etude_onze_probable.py`, `guess()` and the absence rule « B connue »): its self-test's
 cases are ported in GuessTest, and its outputs before probable-v2 are frozen in V1FrozenTest. probable-v2 is the study
@@ -545,6 +545,22 @@ class AbsenceRuleTest(unittest.TestCase):
         got = p.injury_absence([ep(s), ep(s + timedelta(days=5))], s - timedelta(days=1), s + timedelta(days=10))
         self.assertEqual(got["start"], s + timedelta(days=5))
 
+    def test_61ar_a_goalkeeper_only_on_the_bench(self):
+        """He has no appearance to end an old episode: his latest line-up does, and so does a return date passed."""
+        p = probable()
+        s, day = date(2026, 11, 10), date(2026, 11, 28)
+        ep = lambda start, end=None: {"start": start, "end": end, "kind": "injury", "label": "Knee injury"}
+        out = lambda episodes, last_sheet=date(2026, 11, 8): p.bench_absence(episodes, last_sheet, day)
+        self.assertIsNone(out([ep(date(2021, 1, 20), date(2021, 1, 25))]))  # ended long ago (Meslier's, seen on the site)
+        self.assertIsNone(out([ep(date(2021, 1, 20))]))  # no end known, named on a line-up since
+        self.assertIsNone(out([ep(s, day - timedelta(days=1))]))  # back the day before
+        self.assertEqual(out([ep(s, day)])["start"], s)  # expected back on the day: not before it
+        self.assertEqual(out([ep(s)])["start"], s)
+        self.assertIsNone(out([ep(s, day + timedelta(days=20))], last_sheet=date(2026, 11, 22)))  # on the bench since: fit
+        self.assertIsNone(out([]))
+        # The old one goes, the one that keeps him out stays.
+        self.assertEqual(out([ep(date(2021, 1, 20), date(2021, 1, 25)), ep(s, day + timedelta(days=20))])["start"], s)
+
     def test_61f_suspension_rule(self):
         p = probable()
         day, today = date(2026, 11, 28), date(2026, 11, 25)
@@ -785,6 +801,24 @@ class RefreshTest(RefreshBase):
         self.assertAlmostEqual(share, 0.2)
         self.assertEqual(self.absent(), [(103, "injury", "Thigh injury", date(2026, 12, 6), None)])
 
+    def test_61ar_a_bench_goalkeeper_s_old_injury(self):
+        """Production, 25 Dec 2026: 17 of the 43 absent of ten Premier League matches were bench goalkeepers, for injuries ended
+        since 2020. 101 is on the bench of every line-up, the last on 22 Nov, and never came on."""
+        injury = """INSERT INTO core.player_injuries(player_id, kind, label, start_date, end_date, source, as_of)
+                    VALUES (%s, 'injury', %s, %s, %s, 'transfermarkt', '2026-11-24')"""
+        self.scenario([(injury, (101, "Ill", date(2021, 1, 20), date(2021, 1, 25))),
+                       (injury, (100, "Knee injury", date(2026, 11, 24), date(2027, 2, 1)))])
+        self.run_step()
+        # Listed: the first goalkeeper alone. The other takes his place; before, both were out and the side had ten players.
+        self.assertEqual([p for p, *_ in self.absent()], [100])
+        starters = self.starters()
+        self.assertEqual((len(starters), starters[101][0], starters[101][4]), (11, 11, 100))
+        # Injured since his latest line-up: out, with his return.
+        self.db.execute(injury, (101, "Finger injury", date(2026, 11, 24), date(2026, 12, 10)))
+        self.run_step()
+        self.assertEqual({p: (label, back) for p, _, label, back, _ in self.absent()},
+                         {100: ("Knee injury", date(2027, 2, 1)), 101: ("Finger injury", date(2026, 12, 10))})
+
     def test_61f_suspensions_of_the_match_s_competition(self):
         suspension = """INSERT INTO core.player_suspensions(player_id, label, start_date, end_date, matches_missed, matches_possible,
                           competition_code, competition_id, season_year, source, as_of)
@@ -865,6 +899,52 @@ class RefreshTest(RefreshBase):
         self.assertEqual(rows(), first)
         self.assertEqual({k: v[:-1] for k, v in self.sides().items()}, first_sides)
         self.assertEqual({v[-1] for v in self.sides().values()}, {NOW + timedelta(minutes=15)})
+
+    def test_61ap_a_suspensions_page_read_again(self):
+        """The run is skipped while no input changed. Of a suspensions page the calculation only asks whether it was read 45 days
+        ago at most: a page read again with nothing new in it computes nothing again, one that crosses that limit does."""
+        p = probable()
+        self.scenario([("""INSERT INTO core.player_suspensions(player_id, label, start_date, end_date, matches_missed, matches_possible,
+                             competition_code, competition_id, season_year, source, as_of)
+                           VALUES (106, 'Yellow card suspension', '2026-11-22', NULL, 0, 1, 'FR1', %s, 2026, 'transfermarkt', '2026-11-23')""", (L1,))])
+        p.reset_refresh_cache()
+        self.addCleanup(p.reset_refresh_cache)
+        read = lambda player, at: self.db.execute(
+            "UPDATE ops.transfermarkt_reads SET read_at = %s WHERE provider_key = %s AND kind = 'suspensions'", (at, LINKS[player]))
+        stored = lambda: self.db.execute(
+            "SELECT ctid::text, xmin::text, p.* FROM agg.match_probable_lineup_players p ORDER BY match_id, team_id, role, ord").fetchall()
+        minutes = lambda n: NOW + timedelta(minutes=n)
+        self.assertFalse(self.run_step()["skipped"])
+        self.assertEqual([q for q, *_ in self.absent()], [106])
+        before = stored()
+        for player in (106, 107):  # the suspended player, and one with nothing on his page
+            read(player, minutes(10))
+        self.assertTrue(self.run_step(minutes(15))["skipped"])
+        self.assertEqual(stored(), before)
+        # Within the day, the reading's day against the limit (25 Nov less 45 days: 11 Oct): each crossing is computed.
+        limit = datetime(2026, 10, 11, tzinfo=timezone.utc)
+        for n, at, skipped, out in ((30, limit - timedelta(seconds=1), False, []), (45, limit, False, [106]),
+                                    (60, limit + timedelta(hours=23), True, [106]), (75, limit - timedelta(days=5), False, []),
+                                    (90, minutes(85), False, [106]), (105, limit, True, [106])):
+            read(106, at)
+            self.assertEqual((self.run_step(minutes(n))["skipped"], [q for q, *_ in self.absent()]), (skipped, out), at)
+        # Nothing read again: the page grows too old overnight.
+        self.assertFalse(self.run_step(datetime(2026, 11, 26, 0, 5, tzinfo=timezone.utc))["skipped"])
+        self.assertEqual(self.absent(), [])
+
+    def test_61aq_a_sheet_confirmed_late_is_computed_again(self):
+        """Nothing but `confirmed` moves: neither the match's revision nor a line of the sheet. The skip must see it, both ways."""
+        p = probable()
+        self.scenario()
+        p.reset_refresh_cache()
+        self.addCleanup(p.reset_refresh_cache)
+        last = lambda: self.db.execute("SELECT basis_to FROM agg.match_probable_lineups WHERE match_id = %s AND team_id = %s", (TARGET, PSG)).fetchone()[0].day
+        self.assertFalse(self.run_step()["skipped"])
+        self.assertTrue(self.run_step(NOW + timedelta(minutes=15))["skipped"])
+        self.assertEqual(last(), 22)
+        for n, confirmed, day in ((30, True, 24), (45, False, 22), (60, True, 24), (75, None, 22)):
+            self.db.execute("UPDATE core.lineups SET confirmed = %s WHERE match_id = 1014 AND team_id = %s", (confirmed, PSG))
+            self.assertEqual((self.run_step(NOW + timedelta(minutes=n))["skipped"], last()), (False, day), confirmed)
 
     def test_61d_the_read_views(self):
         self.scenario()

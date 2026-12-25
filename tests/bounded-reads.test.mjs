@@ -4,10 +4,7 @@ import {
   searchIdentities,
   hasBoundedSearch,
 } from "../dashboard/frontend/src/services/global-search-client.js";
-import {
-  matchPageFilters,
-  readFixturePage,
-} from "../dashboard/frontend/src/services/match-pages.js";
+import { readFixturePage } from "../dashboard/frontend/src/services/match-pages.js";
 import {
   pagedMatchList,
   seasonVersion,
@@ -187,65 +184,6 @@ test("an expected partition digest stops at its first divergent page", async () 
     /publiées ont changé/,
   );
   assert.equal(calls, 1);
-});
-
-test("result filters request one compact descending page within the exact scope", () => {
-  const all = matchPageFilters({
-    manifest,
-    season: "2026/2027",
-    focus: "all",
-    query: " Paris ",
-  });
-  assert.deepEqual(all, { ...fixtureFilters, q: "Paris" });
-  const europe = matchPageFilters({
-    manifest,
-    season: "2026/2027",
-    focus: "europe",
-  });
-  assert.ok(europe.leagues.includes("l_3FJFUl"));
-  assert.equal(europe.league, undefined);
-  const selected = matchPageFilters({
-    manifest,
-    season: "2026/2027",
-    focus: "europe",
-    league: "l_3FJFUl",
-  });
-  assert.equal(selected.league, "l_3FJFUl");
-  assert.equal(selected.leagues, undefined);
-  assert.equal(
-    matchPageFilters({
-      manifest,
-      season: "2026/2027",
-      focus: "europe",
-      league: "l_other1",
-    }),
-    null,
-  );
-});
-
-test("upcoming pages follow the Paris week, including the UTC day boundary", () => {
-  const filters = matchPageFilters({
-    manifest,
-    season: "2026/2027",
-    focus: "all",
-    upcoming: true,
-    now: Date.parse("2026-11-08T23:30:00Z"),
-  });
-  assert.equal(filters.status, "upcoming");
-  assert.equal(filters.order, "asc");
-  assert.equal(filters.from, "2026-11-08");
-  assert.equal(filters.to, "2026-11-15");
-  assert.equal(
-    matchPageFilters({
-      manifest,
-      season: "2026/2027",
-      focus: "all",
-      upcoming: true,
-      week: "2026-10-01",
-      now: Date.parse("2026-11-08T23:30:00Z"),
-    }),
-    null,
-  );
 });
 
 test("a next cursor does not trigger another fetch until explicitly requested", async () => {
