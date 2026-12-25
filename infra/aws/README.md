@@ -456,10 +456,16 @@ Silence is a failure for the probe, worker, backfill and scheduled daily and Pan
 Migration 249 requires a quiesced deployment. The calculator prepares changed
 matches in short transactions. Reads use current source rows for any match
 that is missing, dirty or has a changed storage generation. A failed page
-stays dirty and retries after a minute. Look for `dated_player_refresh` or
-`dated_player_queue` errors in the worker logs.
+stays dirty and retries after a minute. Look for `dated_player_refresh`,
+`dated_player_queue` or `dated_player_round` errors in the worker logs.
 
-To prepare existing history, override the command on one deployed Panna task
+It also prepares the matches nobody queued: the history, or everything after a
+source table is stored anew. When no correction waits, it goes from the newest
+match down to 2021/22, 64 matches a pass, then again six hours after the end.
+The first round takes about seven hours. `dated_player_round prepared=…` closes
+a round that prepared some.
+
+To prepare a window at once, override the command on one deployed Panna task
 using its calculator credentials. For example, for the first half of 2026/27
 through December 21, use
 
