@@ -632,8 +632,6 @@ def _build_fixture_catalog(root: Path) -> list[dict]:
     DSN and psycopg and pa,
     "set VEGA_V2_PANNADATA_E2E_DSN to a disposable local PostgreSQL 18 database with psycopg + pyarrow",
 )
-
-
 class PannaDataNativeE2ETest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -261,7 +261,6 @@ class StatementStatisticsTest(unittest.TestCase):
 
     @required(CONTAINER is not None and shutil.which("docker") is not None,
               "VEGA_V2_PG_CONTAINER (the local server's container) and docker, to read the server's log")
-
     def test_GH171_l_an_administrator_without_the_secure_mode_is_refused_before_anything_is_sent(self):
         self.assertTrue(self.preloaded, "the server must preload pg_stat_statements, as database.yaml does (ci.yml)")
         since = int(time.time()) - 2
@@ -283,7 +282,6 @@ class StatementStatisticsTest(unittest.TestCase):
 
     @required(CONTAINER is not None and shutil.which("docker") is not None,
               "VEGA_V2_PG_CONTAINER (the local server's container) and docker, to read the server's log")
-
     def test_GH171_m_an_administrator_under_the_group_s_settings_fails_cancels_and_retries_without_a_trace(self):
         self.assertTrue(self.preloaded, "the server must preload pg_stat_statements, as database.yaml does (ci.yml)")
         since = int(time.time()) - 2
@@ -370,7 +368,6 @@ class StatementStatisticsTest(unittest.TestCase):
 
     @required(CONTAINER is not None and shutil.which("docker") is not None,
               "VEGA_V2_PG_CONTAINER (the local server's container) and docker, to read the server's log")
-
     def test_GH171_n_a_superuser_sets_the_secure_mode_for_its_transaction(self):
         self.assertTrue(self.preloaded, "the server must preload pg_stat_statements, as database.yaml does (ci.yml)")
         since = int(time.time()) - 2

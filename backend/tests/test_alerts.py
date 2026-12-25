@@ -207,8 +207,6 @@ process.stdout.write(JSON.stringify(out));
     NODE is not None and (ROOT / "backend/api/node_modules/pg").is_dir(),
     "requires node and backend/api/node_modules to produce the read API's log lines",
 )
-
-
 class FilterPatternTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -101,8 +101,6 @@ ELSEWHERE = """SELECT count(*) FROM pg_shdepend s JOIN pg_database d ON d.oid = 
 
 @required(psycopg is not None and h is not None and local(DSN) and urlparse(DSN).path == "/vega_v2_panna_s1_test",
           "psycopg, pyarrow and VEGA_V2_PANNA_S1_TEST_DSN (local vega_v2_panna_s1_test) are required")
-
-
 class PannaS1Test(unittest.TestCase):
     db = None
 

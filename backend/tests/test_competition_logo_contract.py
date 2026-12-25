@@ -63,8 +63,6 @@ def _sha(body: bytes) -> str:
     DSN and psycopg,
     "requires a disposable local artwork DB (VEGA_V2_ARTWORK_TEST_DSN) and psycopg",
 )
-
-
 class CompetitionLogoAndEditionContractE2ETest(unittest.TestCase):
     """End-to-end DB contract for LG-02, LG-03, LG-04, LG-06."""
 

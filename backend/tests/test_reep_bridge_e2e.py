@@ -176,8 +176,6 @@ def _build_reep_release_dir(
     DSN and psycopg and pa,
     "set VEGA_V2_PANNADATA_E2E_DSN to a disposable local PostgreSQL 18 database with psycopg + pyarrow",
 )
-
-
 class ReepBridgeE2ETest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

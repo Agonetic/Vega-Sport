@@ -208,8 +208,6 @@ class Lot2StaticContractTest(unittest.TestCase):
     DSN and psycopg is not None and pa is not None,
     "Set VEGA_V2_PANNADATA_E2E_DSN with psycopg+pyarrow installed to run Lot 2 PG 18.3 E2E",
 )
-
-
 class Lot2PannaDataPostgresE2ETest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
