@@ -9,6 +9,7 @@ import {
 } from "./support/render-component.mjs";
 import { tree } from "./support/render-tree.mjs";
 import * as formatters from "../dashboard/frontend/src/i18n/formatters.js";
+import { seasonBoard } from "../dashboard/frontend/src/services/season-board.js";
 
 const h = React.createElement;
 const stubs = {
@@ -128,4 +129,48 @@ test("« Voir le tableau 2024/2025 » writes the season in the page's address", 
   const [, props] = buttons.find(([text]) => /2024\/2025/.test(text));
   props.onClick();
   assert.deepEqual(asked, ["2024/2025"]);
+});
+
+test("a club can be compared with one that has not played yet", () => {
+  const club = (id) => ({ id: `t_${id}`, name: `Club ${id}` });
+  const [a, b] = seasonBoard({
+    matches: [
+      {
+        id: "m_aaaaaa",
+        date: "2026-08-20",
+        status: "finished",
+        home_team: club("a"),
+        away_team: club("c"),
+        score_home: 2,
+        score_away: 0,
+        xg_home: 1.8,
+        xg_away: 0.4,
+      },
+    ],
+    official: [
+      { ...club("a"), position: 1, played: 1, points: 3 },
+      { ...club("b"), position: 2, played: 0, points: 0 },
+      { ...club("c"), position: 3, played: 1, points: 0 },
+    ],
+  });
+  const { default: SeasonPanel } = tree(stubs)("components/SeasonPanel.jsx");
+  const panel = (versus) =>
+    renderToStaticMarkup(
+      h(SeasonPanel, {
+        club: a,
+        versus,
+        all: [a, b],
+        zones: [],
+        stats: { teams: [], loading: true },
+        linkClub: () => "/clubs/",
+        close() {},
+        compare() {},
+        competition: { id: "l_3FJFUl" },
+        season: "2026/2027",
+      }),
+    );
+  assert.match(panel(null), /class="sb-path"/);
+  const compared = panel(b);
+  assert.match(compared, /class="sb-versus"/);
+  assert.doesNotMatch(compared, /class="sb-path"/);
 });
