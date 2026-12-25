@@ -37,7 +37,8 @@ export function holds(answer, fact) {
 }
 
 export const linksOf = (answer) => [...answer.matchAll(/\]\(([^)\s]+)\)/g)].map(([, address]) => address);
-const WORDS = { fr: /\b(le|la|les|des|du|est|une|et|dans|avec|pour|ne|je)\b/g, en: /\b(the|of|is|and|in|with|for|has|are|not|to|this)\b/g, es: /\b(el|los|las|del|es|una|y|en|con|para|no|ha|que)\b/g };
+// « la », « en » and « que » are both French and Spanish: counted for both, they decide nothing.
+const WORDS = { fr: /\b(la|en|que|le|les|des|du|est|une|et|dans|avec|pour|ne|je|sur|au)\b/g, en: /\b(the|of|is|and|in|with|for|has|are|not|to|this)\b/g, es: /\b(la|en|que|el|los|las|del|es|una|y|con|para|no|ha|al)\b/g };
 /** The language an answer is written in, by its small words, links left out. */
 export function languageOf(answer) {
   const text = fold(answer.replace(/\]\([^)]*\)/g, "]"));

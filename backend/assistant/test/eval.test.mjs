@@ -43,6 +43,7 @@ test("the language and the links", () => {
   assert.equal(languageOf("Le meilleur buteur est [the player of the year](/joueurs/?id=p) avec dix buts dans la saison."), "fr");
   assert.equal(languageOf("The top scorer of the league is Kane, with ten goals."), "en");
   assert.equal(languageOf("El máximo goleador de la liga es Kane, con diez goles en el año."), "es");
+  assert.equal(languageOf("Kylian Mbappé a marqué 25 buts en 24 matchs cette saison : 17 en LaLiga et 8 en Ligue des champions."), "fr");
   assert.deepEqual(linksOf("[a](/x?id=1) et [b](https://evil.example)"), ["/x?id=1", "https://evil.example"]);
 });
 
