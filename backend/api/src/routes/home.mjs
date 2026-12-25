@@ -203,16 +203,23 @@ export function seasonAhead({ season, leagueIds }, now, { archive = false, every
 // matches alone, the planner took every appearance of those matches (480 rows for 12
 // matches) and compared them to every edition once per fixture: 6.9 s of the 8.2 s the
 // Premier League home of 2026/2027 took on 10 November 2026.
-const appearanceJson = (keys, pin) => `WITH picked AS MATERIALIZED (
-  SELECT a.* FROM api.player_appearances a
+// Over two seasons (`perKey`, seasonAhead), one key at a time (OFFSET 0), each by its primary key: from the lists, the
+// planner read every line-up and statistics row of those players.
+const appearanceJson = (keys, pin, perKey) => `WITH picked AS MATERIALIZED (
+  ${
+    perKey
+      ? `SELECT a.* FROM (${keys}) k CROSS JOIN LATERAL (
+   SELECT x.* FROM api.player_appearances x
+   WHERE ${pin("x")} AND x.season_id=k.season_id AND x.match_id=k.match_id AND x.player_id=k.player_id OFFSET 0) a`
+      : `SELECT a.* FROM api.player_appearances a
   WHERE ${pin("a")} AND a.match_id=ANY(ARRAY(SELECT k.match_id FROM (${keys}) k)) AND a.player_id=ANY(ARRAY(SELECT k.player_id FROM (${keys}) k))
-  AND (a.season_id,a.match_id,a.player_id) IN (${keys}))
-  SELECT a.*,fx.id AS match_key,fx.id||':'||coalesce(pi.player_id,'p_v'||lpad(a.player_id::text,7,'0')) AS appearance_id,
+  AND (a.season_id,a.match_id,a.player_id) IN (${keys})`
+  })
+  SELECT a.*,mk.public_id AS match_key,mk.public_id||':'||coalesce(pi.player_id,'p_v'||lpad(a.player_id::text,7,'0')) AS appearance_id,
   coalesce(pi.player_id,'p_v'||lpad(a.player_id::text,7,'0')) AS player_key,ti.team_id AS team_key
-  FROM picked a JOIN api.fixtures fx ON fx.season_id=a.season_id AND fx.match_id=a.match_id
+  FROM picked a JOIN api.match_keys mk ON mk.match_id=a.match_id
   LEFT JOIN api.player_identities pi ON pi.player_key=a.player_id
-  LEFT JOIN api.team_identities ti ON ti.team_key=a.team_id
-  WHERE ${pin("fx")} AND fx.match_id=ANY(ARRAY(SELECT p.match_id FROM picked p))`;
+  LEFT JOIN api.team_identities ti ON ti.team_key=a.team_id`;
 
 // GH #374: /api/read/home never materializes a full season of api.fixtures (22,000+ rows on leagues=all).
 // last_finished reads api.season_finished_matches, windowed blocks read only the period/live UTC-day match IDs
@@ -229,6 +236,7 @@ export function homeReadQuery(filters, params, now, editions) {
   const season = b(ahead ? [editions.seasonId, ahead.seasonId] : editions.seasonId),
     ids = b(ahead ? [...editions.ids, ...ahead.ids] : editions.ids),
     inProgress = ahead ? b(ahead.inProgress) : ids,
+    seasonIds = ahead ? [b(editions.seasonId), b(ahead.seasonId)] : [season],
     ofSeason = ahead ? ` AND se.competition_season_id=ANY(${inProgress}::int[])` : "",
     recordSeason = ahead ? "f.season_id" : `${season}::smallint`,
     seasonPin = (alias) => (ahead ? `${alias}.season_id=ANY(${season}::smallint[])` : `${alias}.season_id=${season}::smallint`),
@@ -287,9 +295,11 @@ prestige_scope AS MATERIALIZED (
  SELECT EXISTS(SELECT 1 FROM scope_editions se WHERE se.league_id=ANY(${topFive}||${uefa})) has_prestige
 ),`}
 last_finished AS (
- SELECT m.kickoff FROM api.season_finished_matches m
- WHERE ${inScope("m")}${fence} AND m.kickoff<=${instant}
- ORDER BY m.kickoff DESC,m.match_id LIMIT 1
+ -- One season at a time: with both bound together, the order of matches_finished_season_kickoff (season, then kick-off) is
+ -- lost and every result of the two seasons is read to keep one.
+ SELECT f.kickoff FROM (${seasonIds.map((id) => `(SELECT m.kickoff FROM api.season_finished_matches m
+ WHERE m.season_id=${id}::smallint AND m.competition_season_id=ANY(${ids}::int[])${fence} AND m.kickoff<=${instant}
+ ORDER BY m.kickoff DESC,m.match_id LIMIT 1)`).join(" UNION ALL ")}) f ORDER BY f.kickoff DESC LIMIT 1
 ), period AS MATERIALIZED (
  SELECT p.* FROM api.home_period(${instant},(SELECT kickoff FROM last_finished),${filters.archive},${LATEST_WEEK_LOOKBACK_DAYS}) p
 ), window_bounds AS MATERIALIZED (
@@ -499,17 +509,23 @@ dirty AS MATERIALIZED (
  LEFT JOIN finishing_stats fs ON fs.player_id=sp.player_id
 ), grade_minimum AS (SELECT greatest(450,round(coalesce(max(minutes),0)*0.4)) graded_min FROM season_stats),
 grade_leaders AS (
- SELECT e.player_id FROM api.player_grade_editions e WHERE ${seasonPin("e")} AND e.competition_season_id=ANY(${inProgress}::int[])
+ -- OFFSET 0: the index of the scope's editions (player_grade_editions_home_leaders), not the one in the order of the players, whose
+ -- 54 000 rows are then read one by one in the table.
+ SELECT e.player_id FROM (
+  SELECT g.player_id,g.grade_minutes,g.grade_zm FROM api.player_grade_editions g WHERE ${seasonPin("g")} AND g.competition_season_id=ANY(${inProgress}::int[]) OFFSET 0
+ ) e
  GROUP BY e.player_id
  HAVING sum(e.grade_minutes)>=(SELECT graded_min FROM grade_minimum)
  AND EXISTS(SELECT 1 FROM season_stats sp WHERE sp.player_id=e.player_id)
  ORDER BY (100/(1+power(10,-(sum(e.grade_zm)/sum(e.grade_minutes))/4.0))) DESC,e.player_id LIMIT 10
 ), week_apps AS MATERIALIZED (
- -- Covering Index-Only Scan on agg.player_match_grades (api.home_weekly_grades + player_match_grades_home_week, 201):
- -- avoids wide core.player_match_stats heap lookups across all weekly appearances; goals & names join only on shortlist.
+ -- Covering Index-Only Scans on agg.player_match_grades and core.player_match_stats (api.home_weekly_grades, 201), a match at a
+ -- time (OFFSET 0): joined on the whole week at once, the planner looked each of the week's 14 000 grades up one by one.
  SELECT g.season_id,g.match_id,g.player_id,w.league_id,w.day,w.kickoff_at,g.grade_z
- FROM api.home_weekly_grades g JOIN weekly w ON w.season_id=g.season_id AND w.match_id=g.match_id
- WHERE ${seasonPin("g")} AND g.match_id=ANY(ARRAY(SELECT match_id FROM weekly))
+ FROM weekly w CROSS JOIN LATERAL (
+  SELECT h.season_id,h.match_id,h.player_id,h.grade_z FROM api.home_weekly_grades h
+  WHERE ${seasonPin("h")} AND h.season_id=w.season_id AND h.match_id=w.match_id OFFSET 0
+ ) g
 ), weekly_performances AS (
  SELECT DISTINCT ON(a.player_id) a.* FROM week_apps a
  ORDER BY a.player_id,a.grade_z DESC,a.league_id,a.day NULLS LAST,a.kickoff_at NULLS LAST,a.match_id
@@ -651,11 +667,14 @@ grade_leaders AS (
 ), biggest_win AS MATERIALIZED (
  SELECT * FROM biggest_win_curr UNION ALL SELECT * FROM biggest_win_prev
 ), prev_week_apps AS MATERIALIZED (
+ -- A match at a time, as week_apps.
  SELECT g.season_id,g.match_id,g.player_id,w.league_id,w.day,w.kickoff_at,g.grade_z
  FROM prev_need pn
  JOIN prev_weekly w ON pn.need_potw
- JOIN api.home_weekly_grades g ON ${seasonPin("g")} AND g.season_id=w.season_id AND g.match_id=w.match_id
- WHERE g.match_id=ANY(ARRAY(SELECT match_id FROM prev_weekly WHERE (SELECT need_potw FROM prev_need)))
+ CROSS JOIN LATERAL (
+  SELECT h.season_id,h.match_id,h.player_id,h.grade_z FROM api.home_weekly_grades h
+  WHERE ${seasonPin("h")} AND h.season_id=w.season_id AND h.match_id=w.match_id OFFSET 0
+ ) g
 ), prev_weekly_performances AS (
  SELECT DISTINCT ON(a.player_id) a.* FROM prev_week_apps a
  ORDER BY a.player_id,a.grade_z DESC,a.league_id,a.day NULLS LAST,a.kickoff_at NULLS LAST,a.match_id
@@ -720,10 +739,13 @@ grade_leaders AS (
 ), leader_apps AS MATERIALIZED (
  -- Covering Index-Only Scan on matches_season_id_meta_cover (218) joined to materialized scope_editions.
  SELECT a.season_id,a.player_id,m.day AS date,m.kickoff_at,a.match_id,a.team_id,se.league_id
+ -- One season at a time, as last_finished: the covering index begins with the season.
  FROM leader_raw a
- JOIN api.home_match_dates m ON m.season_id=a.season_id AND m.match_id=a.match_id
+ JOIN (${seasonIds.map((id) => `SELECT d.season_id,d.match_id,d.competition_season_id,d.day,d.kickoff_at FROM api.home_match_dates d
+  WHERE d.season_id=${id}::smallint AND d.competition_season_id=ANY(${ids}::int[])${fence}
+  AND d.match_id=ANY(ARRAY(SELECT DISTINCT match_id FROM leader_raw WHERE season_id=${id}::smallint))`).join(" UNION ALL ")}) m
+  ON m.season_id=a.season_id AND m.match_id=a.match_id
  JOIN scope_editions se ON se.competition_season_id=m.competition_season_id
- WHERE ${inScope("m")}${fence} AND m.match_id=ANY(ARRAY(SELECT DISTINCT match_id FROM leader_raw))
 ), recent_performances AS MATERIALIZED (
  SELECT r.*,row_number() OVER(ORDER BY r.date NULLS LAST,r.kickoff_at NULLS LAST,r.match_id) source_order FROM (
   SELECT a.season_id,a.match_id,a.player_id,ga.grade,a.date,a.kickoff_at
@@ -749,7 +771,7 @@ grade_leaders AS (
  i.player_key,i.name,i.image_url,i.team_id,i.team_key,i.team,i.date,i.last_match_id,i.last_match_key
  FROM season_stats p JOIN identities i USING(player_id) LEFT JOIN leader_grades g USING(player_id)
 ), selected_appearances AS MATERIALIZED (${appearanceJson(`SELECT season_id,match_id,player_id FROM potw UNION SELECT season_id,match_id,player_id FROM other_performances
-   UNION SELECT season_id,match_id,player_id FROM best_featured UNION SELECT season_id,match_id,player_id FROM recent_performances`, seasonPin)}
+   UNION SELECT season_id,match_id,player_id FROM best_featured UNION SELECT season_id,match_id,player_id FROM recent_performances`, seasonPin, Boolean(ahead))}
 ), upcoming_candidates AS MATERIALIZED (
  -- The big matches of the next days in the scope, by editorial weight; the favourites'
  -- matches come from the personal read.
@@ -791,12 +813,19 @@ grade_leaders AS (
   SELECT r.*,row_number() OVER(PARTITION BY r.local_day ORDER BY r.importance DESC NULLS LAST,r.kickoff,api.public_id('match',r.match_id)) daily_number
   FROM billboard_ranked r WHERE r.daily_rank<=(SELECT billboard_per_day FROM rules2)
  ) p WHERE p.daily_number<=(SELECT billboard_per_day FROM rules2)
+), record_keys AS MATERIALIZED (
+ SELECT season_id,match_id FROM results UNION SELECT season_id,match_id FROM featured UNION SELECT season_id,match_id FROM biggest_win
+ UNION SELECT season_id,match_id FROM potw UNION SELECT season_id,match_id FROM other_performances
+), shown_fixtures AS MATERIALIZED (
+ -- api.fixtures (18 relations) once, for every match the page shows, ~100 at most (GH374-5): each more reference to the
+ -- view costs a connection about 4 MB while the statement is planned.
+ SELECT f.* FROM api.fixtures f
+ WHERE ${seasonPin("f")} AND f.match_id=ANY(ARRAY(SELECT match_id FROM upcoming_picked UNION SELECT match_id FROM billboard_picked UNION SELECT match_id FROM record_keys))
 ), display_fixtures AS MATERIALIZED (
- -- Full api.fixtures join ONLY on the ~25-35 final displayed upcoming + billboard matches (GH374-5).
  SELECT f.*,f.kickoff_at explicit_time,coalesce(f.kickoff_at,(f.day+time '12:00') AT TIME ZONE 'UTC') kickoff,
  coalesce((f.kickoff_at AT TIME ZONE 'Europe/Paris')::date,f.day) local_day
- FROM api.fixtures f
- WHERE ${seasonPin("f")} AND f.match_id=ANY(ARRAY(SELECT match_id FROM upcoming_picked UNION SELECT match_id FROM billboard_picked))
+ FROM shown_fixtures f
+ WHERE f.match_id=ANY(ARRAY(SELECT match_id FROM upcoming_picked UNION SELECT match_id FROM billboard_picked))
 ), billboard AS MATERIALIZED (
  SELECT f.*,b.importance,extract(epoch FROM f.kickoff)*1000 time_ms,${liveForecastSql("f", "b.forecast")} forecast,b.daily_number
  FROM billboard_picked b JOIN display_fixtures f ON f.match_id=b.match_id
@@ -810,22 +839,23 @@ grade_leaders AS (
  SELECT DISTINCT ON(team_id) * FROM defence_candidates ORDER BY team_id,per_game,clean_sheets DESC,league_id,rank
 ), defences AS (SELECT * FROM distinct_defences ORDER BY per_game,clean_sheets DESC,league_id,rank LIMIT 3),
 champions_stages AS (
+ -- An edition at a time (OFFSET 0): given as a list, its size was guessed and the whole season's matches and rounds were read.
  SELECT btrim(regexp_replace(regexp_replace(${normalizedSql("m.round_name")},'[-–—]',' ','g'),'[[:space:]]+',' ','g')) stage,
- (m.status='finished') finished FROM api.home_match_meta m
- WHERE ${seasonPin("m")}${fence}
- AND m.competition_season_id=ANY(ARRAY(SELECT se.competition_season_id FROM scope_editions se WHERE se.league_id='l_0bfbkO'${ofSeason}))
-), record_keys AS MATERIALIZED (
- SELECT season_id,match_id FROM results UNION SELECT season_id,match_id FROM featured UNION SELECT season_id,match_id FROM biggest_win
- UNION SELECT season_id,match_id FROM potw UNION SELECT season_id,match_id FROM other_performances
+ (m.status='finished') finished
+ FROM scope_editions se CROSS JOIN LATERAL (
+  SELECT x.round_name,x.status FROM api.home_match_meta x
+  WHERE ${seasonPin("x")}${fence} AND x.competition_season_id=se.competition_season_id OFFSET 0
+ ) m
+ WHERE se.league_id='l_0bfbkO'${ofSeason}
 ), records AS (
  -- The cards show a match's sides and state; the featured match alone its shots,
  -- statistics and coverage (homeReadRecord).
- SELECT f.id,${matchRecordColumns({ shots: false, players: false, teamStats: false, season: recordSeason })} FROM api.fixtures f
- WHERE ${seasonPin("f")} AND f.match_id=ANY(ARRAY(SELECT match_id FROM record_keys)) AND (f.season_id,f.match_id) IN (SELECT season_id,match_id FROM record_keys)
+ SELECT f.id,${matchRecordColumns({ shots: false, players: false, teamStats: false, season: recordSeason })} FROM shown_fixtures f
+ WHERE f.match_id=ANY(ARRAY(SELECT match_id FROM record_keys))
  AND f.match_id IS DISTINCT FROM (SELECT match_id FROM featured)
  UNION ALL
- SELECT f.id,${matchRecordColumns({ shots: true, season: recordSeason })} FROM api.fixtures f
- WHERE ${seasonPin("f")} AND f.match_id=(SELECT match_id FROM featured)
+ SELECT f.id,${matchRecordColumns({ shots: true, season: recordSeason })} FROM shown_fixtures f
+ WHERE f.match_id=(SELECT match_id FROM featured)
 )
 SELECT publication.*,
  (SELECT min(change_at) FROM (
@@ -1149,7 +1179,7 @@ export function homeFavouritesQuery(filters, params, now, editions) {
     players = `${b(filters.personalPlayers)}::text[]`;
   // The followed players' ids, given to each read of their appearances as an array (FAILURE_MODES_OPTIMISATIONS.md,
   // GH220): both branches of api.player_appearances (statistics rows, line-up rows without them) take it at their tables
-  // (player_match_stats_player_id_season_id, lineup_players_player_id). Only joined to the list, the line-up branch (an
+  // (player_match_stats_player_season_match, lineup_players_player_season). Only joined to the list, the line-up branch (an
   // anti-join) could not take the id: the view was computed for whole seasons before the join, 14.7 million buffers for
   // one player on a base of 240 000 appearances a season, and 503 after 8 s in production (GH #220). The keys become ids
   // in this statement (followed_players): the ids and the appearances are read in one snapshot.

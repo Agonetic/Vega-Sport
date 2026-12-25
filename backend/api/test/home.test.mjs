@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
-import { context, get, skip, vacuum } from "./context.mjs";
+import { context, counting, get, skip, vacuum } from "./context.mjs";
 
 const home = "/api/read/home?season=2025/2026&leagues=all";
 const favourites = "/api/read/home-favourites?season=2025/2026&leagues=all";
@@ -140,6 +140,7 @@ test("home: the latest played week stays while the new week has no result", { sk
 });
 
 // docs/audits/2026-12-25/FAILURE_MODES_HOME_READ.md, section A.
+const HEAVY = "/api/read/home?season=2025/2026&leagues=l_3FJFUl";
 async function asOwner(run) {
   const client = new pg.Client({ connectionString: process.env.VEGA_V2_API_NODE_TEST_DSN });
   await client.connect();
@@ -149,6 +150,14 @@ async function asOwner(run) {
     await client.end();
   }
 }
+/** The home's main statement, as the route sends it. */
+async function sentStatement(path) {
+  const ask = counting(),
+    { status, statements } = await ask(path);
+  assert.equal(status, 200);
+  return statements.find((sql) => sql.startsWith("/*vega:v2:home*/"));
+}
+
 test("HR-A3 the weekly grades are read from their covering index alone", { skip }, () =>
   asOwner(async (client) => {
     await vacuum(client, "agg.player_match_grades");
@@ -161,3 +170,12 @@ test("HR-A3 the weekly grades are read from their covering index alone", { skip 
     })(rows[0]["QUERY PLAN"][0].Plan);
     assert.deepEqual(read.find(([relation]) => relation === "player_match_grades"), ["player_match_grades", "Index Only Scan", "player_match_grades_match_z"]);
   }));
+
+test("HR-A4 api.fixtures, 18 relations, is planned once for the matches the page shows", { skip }, async () => {
+  for (const path of [home, HEAVY, `${home}&archive=1`]) {
+    const sql = await sentStatement(path);
+    // The other reference is the table of an edition being recomputed (league_sides), which reads its own matches.
+    assert.equal(sql.split(/\bapi\.fixtures\b/).length - 1, 2, path);
+    assert.match(sql, /shown_fixtures AS MATERIALIZED \(/);
+  }
+});
