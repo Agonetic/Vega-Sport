@@ -48,7 +48,7 @@ Run checks from the Agonetic-Sport root. The static checker accepts additional s
    - `PYTHONPATH=backend:backend/tests python3 -m unittest backend/tests/test_db_guardrails.py backend/tests/test_ci_zones.py`
    - `node --test backend/api/test/route-neutrality.test.mjs backend/api/test/gh374-home-scale.test.mjs`
    - `uvx ruff check --select E9,F63,F7,F82 backend/ infra/aws/*.py`
-3. For any refactored or newly added heavy SQL query, add PG 18 DB tests covering:
+3. For any refactored or newly added heavy SQL query, add PG 18 DB tests, run with `python3 backend/ci/run_suites.py <module>`, covering:
    - **Exact parity** (bidirectional `EXCEPT ALL` = empty on refactors — zero silent data or chart loss),
    - **Execution plan** (`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` asserting 0 `Temp Written Blocks`, 0 cross-season partition scans, and bounded row/index scans),
    - **Idempotence** (no-op second run preserves `xmin` and `updated_at`).

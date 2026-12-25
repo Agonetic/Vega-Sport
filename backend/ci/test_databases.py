@@ -128,20 +128,24 @@ def selected(suite="all", part=None):
     return {k: v for k, v in SUITES.items() if k in keys}
 
 
-def main(base, suite="all", part=None):
+def create(base, chosen):
+    """The databases of `chosen` (variable -> name), new and empty on the local server `base`: variable -> address."""
     import psycopg
 
     target = urlparse(base)
     if target.hostname not in ("127.0.0.1", "localhost", "::1"):
         raise SystemExit("test databases are created on a local server only")
-    chosen = selected(suite, part=part)
     root = base.rstrip("/")
     with psycopg.connect(root + "/postgres", autocommit=True) as db:
         for name in chosen.values():
             db.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
             db.execute(f'CREATE DATABASE "{name}"')
-    for key, name in chosen.items():
-        print(f"{key}={root}/{name}")
+    return {key: f"{root}/{name}" for key, name in chosen.items()}
+
+
+def main(base, suite="all", part=None):
+    for key, address in create(base, selected(suite, part=part)).items():
+        print(f"{key}={address}")
 
 
 if __name__ == "__main__":
