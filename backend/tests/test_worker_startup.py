@@ -12,12 +12,13 @@ Failure modes, written before the code:
 - HC4 the kernel cuts a name at 15 characters: the check would compare another word;
 - HC5 the template and the code name two different words, or the command needs a shell or a tool the image has not;
 - HC6 the worker's children, the daily pass or the backfill take the parent's part;
+- HC8 a check made while the modules load, some seconds, finds the name « python » and passes: told healthy before it began;
 - HC7 the template's figures let ECS stop a worker before HC1's delay has passed.
 """
 import os
 from pathlib import Path
 import re
-import shutil
+import runpy
 import signal
 import subprocess
 import sys
@@ -98,10 +99,22 @@ class StartupTest(unittest.TestCase):
         for name in ("DailyTask", "BackfillTask", "MigrationTask", "ArchiveTask", "PannaSyncTask"):
             self.assertNotIn("HealthCheck", resource(name), f"HC6: {name}")
 
+    def test_the_task_s_first_process_says_it_before_its_imports(self):
+        for pid, expected in ((1, [startup.STARTING]), (4321, [])):  # number 1 in its container; a child, or a workstation
+            said = []
+            with self.subTest(pid=pid), patch.object(os, "getpid", return_value=pid), patch.object(sys, "argv", ["worker", "--no-such-option"]), \
+                    patch.object(startup, "say", side_effect=lambda name, *_: said.append((name, "vega.calculator" in sys.modules))), \
+                    patch.dict(sys.modules), patch("sys.stderr"):
+                for name in ("vega.worker", "vega.calculator"):
+                    sys.modules.pop(name, None)
+                with self.assertRaises(SystemExit):
+                    runpy.run_module("vega.worker", run_name="__main__")
+            self.assertEqual(said, [(name, False) for name in expected], "HC8, HC6")
+
     def test_a_child_says_nothing(self):
         for argv in (["--side-work", "media"], ["--side-work", "only"], ["--side-work", "once"], ["--calc-work", "only"], ["--transfermarkt", "only"]):
             env = {"V2_DATABASE_URL": "postgresql://nobody@127.0.0.1:1/none", "PITCHAPI_API_KEY": "pk_test_dummy"}
-            with self.subTest(argv=argv), patch.dict(os.environ, env), patch.object(worker, "Startup") as made, \
+            with self.subTest(argv=argv), patch.dict(os.environ, env), patch.object(startup, "Startup") as made, \
                     patch.object(worker, "keep_running", return_value=True):
                 worker.main(argv)
                 made.assert_not_called()  # HC6

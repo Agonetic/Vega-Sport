@@ -14,12 +14,22 @@ STARTING, STARTED = "vega-starting", "vega-worker"
 ALIVE_SECONDS = 170
 
 
+def say(name, path="/proc/self/comm"):
+    """Give this process a name. False where it has none to write (not Linux): the check then finds the one it was born with."""
+    try:
+        with open(path, "w", encoding="ascii") as handle:
+            handle.write(name)
+        return True
+    except OSError:
+        return False
+
+
 class Startup:
     """Says that the process is starting, until done() or `after` seconds."""
 
     def __init__(self, path="/proc/self/comm", after=ALIVE_SECONDS):
         self._path, self._lock, self._over = path, threading.Lock(), False
-        if self._say(STARTING):
+        if say(STARTING, path):
             timer = threading.Timer(after, self.done)
             timer.daemon = True
             timer.start()
@@ -28,13 +38,4 @@ class Startup:
         with self._lock:
             if not self._over:
                 self._over = True
-                self._say(STARTED)
-
-    def _say(self, name):
-        """False where a process has no such name to write (not Linux): the check then finds the name it was born with."""
-        try:
-            with open(self._path, "w", encoding="ascii") as handle:
-                handle.write(name)
-            return True
-        except OSError:
-            return False
+                say(STARTED, self._path)

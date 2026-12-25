@@ -23,6 +23,12 @@ import sys
 import time
 import traceback
 
+from . import startup
+
+if __name__ == "__main__" and os.getpid() == 1:
+    # The task's first process: said before the modules below, which take some seconds to load there.
+    startup.say(startup.STARTING)
+
 import psycopg
 
 from . import calculator, fixture_results, media, models, planner, profiles, schedule, scope, webhooks
@@ -31,7 +37,6 @@ from .normalize import NormalizedFamily, NormalizationError, normalize_family, n
 from .pilot import DETAILS, safe_code
 from .pitchapi import DbPacer, PitchClient, PitchError
 from .seasons import SPRINTS, provider_edition, vega_edition
-from .startup import Startup
 from .store import CONNECTION, Store, StoreError, connect, connect_local, migrate
 
 DEFAULT_LANES = ("score", "details", "reference")
@@ -2790,7 +2795,7 @@ def main(argv=None):
     signal.signal(signal.SIGTERM, lambda *_: stopping.append(True))
     # The long-running parent alone: its children, and the pass that runs once, are not what the health check looks at.
     child = args.side_work in ("only", "once", "media") or args.calc_work == "only" or args.transfermarkt == "only"
-    startup = None if child else Startup()
+    starting = None if child else startup.Startup()
     client = PitchClient(key, interval=args.interval, max_requests=args.max_requests, stop=lambda: bool(stopping)) if key else None
     results, state = Counter(), {"done": 0, "migrate": args.migrate, "pending_rollups": {}}
     started = time.monotonic()
@@ -2931,7 +2936,7 @@ def main(argv=None):
             worker.calc_process = calc
             worker.calc_enabled = args.calc_work != "off"
             worker.reader_process = reader
-            worker.startup = startup
+            worker.startup = starting
             left = None if args.max_jobs is None else args.max_jobs - state["done"]
             worker.run(max_jobs=left, until_idle=args.until_idle, stop=lambda: bool(stopping))
             if args.report:
