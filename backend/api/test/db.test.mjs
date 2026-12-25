@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { EventEmitter } from "node:events";
 import { createReader } from "../src/db.mjs";
+import { seasonPlan } from "../src/publication.mjs";
 import { gate, lose, standIn, until } from "./pg-stand-in.mjs";
 
 /** A pool that answers each statement with the next outcome of a list. */
@@ -91,6 +92,18 @@ test("a statement with planner settings of its own runs alone in a transaction t
   const plain = fakePool([[{ n: 2 }]]);
   assert.deepEqual(await createReader("postgresql://reader@localhost/base", { Pool: plain.Pool }).read("SELECT 2 AS n", [], { plan: [] }), [{ n: 2 }]);
   assert.deepEqual(plain.state.sent, [["SELECT 2 AS n", []]]);
+});
+
+// A season over every competition (publication.mjs, seasonPlan): both settings, for its own transaction alone.
+test("a whole season's reads are grouped and its sorts kept in memory for its own transaction alone", async () => {
+  const { Pool, state } = fakePool([[], [], [], [{ n: 1 }], [], [{ n: 2 }]]);
+  const reader = createReader("postgresql://reader@localhost/base", { Pool });
+  assert.deepEqual(await reader.read("SELECT 1 AS n", [], seasonPlan({ leagueIds: null })), [{ n: 1 }]);
+  assert.deepEqual(state.sent.map(([sql]) => sql), ["BEGIN", "SET LOCAL random_page_cost = 4", "SET LOCAL work_mem = '16MB'", "SELECT 1 AS n", "COMMIT"]);
+  // Chosen leagues, or none of them: sent alone, as before.
+  assert.equal(seasonPlan({ leagueIds: [] }), undefined);
+  assert.deepEqual(await reader.read("SELECT 2 AS n", [], seasonPlan({ leagueIds: ["l_3FJFUl"] })), [{ n: 2 }]);
+  assert.deepEqual(state.sent.at(-1), ["SELECT 2 AS n", []]);
 });
 
 // A search by text (`q` on /api/fixtures, security review of 23 November 2026): 3 s, not the session's 8, for its own

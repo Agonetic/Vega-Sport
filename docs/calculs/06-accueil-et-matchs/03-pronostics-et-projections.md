@@ -4,10 +4,10 @@ Code : [forecast.py](../../../backend/vega/forecast.py) ; lectures `/api/forecas
 
 ## Le pronostic d'un match
 
-Le modèle lit la **force des deux équipes avant le match** (leur Elo, voir [Classements joueurs](../05-joueurs/05-classements-joueurs.md)), corrigée de leur forme récente pour les matchs des quatorze prochains jours (plus bas) :
+Le modèle lit la **force des deux équipes avant le match** (leur Elo, voir [Classements joueurs](../05-joueurs/05-classements-joueurs.md)), corrigée de leur forme récente, entière pour les matchs des quatorze prochains jours, à 45 % au-delà (plus bas) :
 
 - écart : Δ = (Elo domicile + 60 − Elo extérieur) / 400 ; pas d'avantage du terrain en terrain neutre ;
-- buts : buts domicile ~ Poisson(exp(a_d + b_d Δ)), buts extérieur ~ Poisson(exp(a_e − b_e Δ)) ; les quatre coefficients sont ajustés par maximum de vraisemblance sur tous les matchs de clubs terminés de la base (score à la 90ᵉ minute) ;
+- buts : buts domicile ~ Poisson(exp(a_d + b_d Δ)), buts extérieur ~ Poisson(exp(a_e − b_e Δ)) ; les quatre coefficients sont ajustés par maximum de vraisemblance sur les matchs de championnat terminés de la base (score à la 90ᵉ minute ; depuis le 25 décembre 2026, sans les coupes, voir « Les coefficients viennent des championnats ») ;
 - petits scores : deux lois de Poisson indépendantes donnent trop peu de nuls ; les probabilités de 0-0, 1-0, 0-1 et 1-1 sont corrigées par le facteur de Dixon et Coles (1997), dont le paramètre ρ est ajusté sur les mêmes matchs ;
 - victoire, nul, défaite : sommes sur la grille des scores de 0 à 10 buts ; le score affiché est le plus probable de la grille.
 
@@ -24,6 +24,75 @@ Modèle ajusté sur les 63 560 matchs de clubs des saisons jusqu'à 2025/2026, j
 | Coupes d'Europe (198) | 0,9087 | 1,0425 | 0,5329 | 0,6294 |
 
 Le « taux de base » est la fréquence des trois résultats dans l'historique, la même pour tous les matchs. Calibration de la victoire à domicile : parmi les matchs annoncés entre 50 et 60 % (2 196 matchs, 54,5 % en moyenne), 54,6 % ont été gagnés ; entre 30 et 40 %, 36,0 % pour 35,3 % annoncés ; entre 70 et 80 %, 75,3 % pour 74,0 %. Les nuls sont un peu sous-estimés (24,6 % annoncés, 25,5 % observés). La correction des petits scores change peu (1,0207 contre 1,0212 sans elle).
+
+### Les coefficients viennent des championnats (25 décembre 2026)
+
+Deux pentes, b_d et b_e, disent ce qu'un écart d'Elo vaut en buts. Ajustées sur les championnats, elles sont proches de 0,93. En service le 25 décembre, elles valaient **0,70 et 0,60** : chaque pronostic rapprochait trop les deux clubs.
+
+**La cause.** Depuis le 29 novembre, la base contient les coupes nationales avec leurs tours préliminaires. Un club connu par une coupe seule n'a pas de championnat. Quand la base connaissait son pays, il entrait au niveau des amateurs de ce pays (1 109 points pour la France) ; sinon, à 1500, le niveau de la Ligue 2 : 4 699 clubs sur le site. Deux sortes de matchs disaient alors l'inverse de la vérité, et l'ajustement les lisait avec les autres :
+
+| Matchs lus par l'ajustement | Nombre | Écart moyen | Pentes sur eux seuls |
+| --- | ---: | ---: | --- |
+| Championnats | 89 636 | 99 | 0,92 et 0,92 |
+| Un club de championnat, un club entré à 1500 | 4 474 | 146 | **−0,77 et −0,60** |
+| Un club entré à 1500, un amateur au niveau de son pays | 1 754 | 312 | **0,07 et 0,01** |
+
+Trois effets de bord : le poids de la forme gonflait pour compenser (63 points Elo par but de xG au lieu de 22), le modèle du direct ne trouvait plus que l'équipe qui mène ralentit, et les clubs des petits pays prenaient des points à ces amateurs surcotés (257 chacun en Slovaquie), ce qui élevait leur championnat.
+
+**Ce qui change.**
+
+- Les quatre coefficients et le poids de la forme ne lisent que les championnats. Les coupes continuent de faire bouger l'Elo, la forme de chaque club et les notes d'attaque et de défense.
+- Un club sans championnat ni pays entre au niveau moyen des clubs de **sa première compétition**, ajusté comme le niveau d'un championnat ([Elo et championnats](../08-modeles-agonetic/06-elo-championnats.md)). Les niveaux des championnats sont ajustés avant, sans lui.
+- Quatre coupes que la base appelait « championnats » (coupe de la Ligue portugaise, coupe de Hongrie, ligues des champions d'Océanie et du Golfe) sont des coupes (migration 274).
+- Quand une pente bouge de plus de 10 % d'une nuit à l'autre, les facteurs des compositions et du direct, ajustés sur l'ancienne, sont recalculés la nuit même (`fit_dependents_again`) ; le modèle de « S'il signe là », ajusté sur les niveaux des championnats, l'est le lendemain.
+
+**Mesuré** sur une base locale qui porte les données du site : 138 282 matchs, le pays et le niveau d'entrée de chaque club, les derniers niveaux des championnats. L'ancien code y redonne le site (pentes 0,70 et 0,61, points projetés à 0,02 ± 0,17 près) ; le nouveau donne 0,93 et 0,93 dès la première nuit.
+
+Matchs depuis juillet 2025, niveaux et coefficients ajustés sur ceux d'avant, sans la forme (perte logarithmique, intervalle à 95 % par jour de match ; trois issues au hasard : 1,0986). « Après » comprend le poids des coupes, plus bas. En juillet 2025 les anciennes pentes valaient encore 0,82 et 0,71 : l'écart d'aujourd'hui est plus grand que celui-ci.
+
+| Matchs | Nombre | Avant | Après | Écart |
+| --- | ---: | ---: | ---: | --- |
+| Championnats | 23 450 | 1,0149 | 1,0124 | −0,0025 [−0,0032 ; −0,0019] |
+| Coupe nationale, deux clubs de championnat | 972 | 0,9215 | 0,9214 | −0,0001 [−0,0055 ; +0,0059] |
+| Coupe nationale, un club amateur | 1 403 | 0,9922 | **0,6748** | −0,3174 [−0,3599 ; −0,2682] |
+| Coupe nationale, deux clubs amateurs | 5 035 | 1,1077 | 1,0628 | −0,0449 [−0,0627 ; −0,0251] |
+| Coupes d'Europe | 1 705 | 0,9772 | **0,9379** | −0,0393 [−0,0522 ; −0,0274] |
+| Autres coupes continentales | 1 169 | 0,9703 | 0,9537 | −0,0166 [−0,0264 ; −0,0060] |
+
+Un favori annoncé entre 80 et 90 % gagnait 69 fois sur 100 ; il gagne maintenant 84 fois sur 100, pour 84 % annoncés. Au-delà de 95 %, le nouveau pronostic est un peu trop sûr : 97 % annoncés, 95 % gagnés (128 matchs).
+
+Sur les pronostics **réellement publiés** depuis le 29 novembre, forme et compositions comprises, contre le nouveau calcul sans l'une ni les autres :
+
+| Matchs | Nombre | Publié | Nouveau | Écart |
+| --- | ---: | ---: | ---: | --- |
+| Championnats | 1 102 | 0,9972 | 0,9947 | −0,0025 [−0,0088 ; +0,0045] |
+| Coupes nationales | 120 | 0,8918 | **0,8413** | −0,0505 [−0,0980 ; −0,0138] |
+| Coupes continentales | 128 | 0,9505 | 0,9339 | −0,0166 [−0,0407 ; +0,0100] |
+
+Dans les quatorze jours, les pronostics de championnat n'étaient donc pas visiblement trop timides : la forme gonflée compensait. Le défaut se voyait au-delà de quatorze jours, dans les projections et dans les coupes.
+
+**Les classements bougent aussi.** Les championnats des petits pays redescendent (Slovaquie 1506 → 1320, Tchéquie 1554 → 1465, Danemark 1585 → 1508) et leurs clubs avec eux. Les coupes d'Europe leur donnent raison : l'écart entre les points obtenus par les clubs de 39 championnats et les points attendus passe de 0,88 à 0,52 écart-type. Les dix premiers clubs restent les dix premiers.
+
+Cas d'échec et tests : [FAILURE_MODES.md, § 97](../09-audit-2026-11/FAILURE_MODES.md).
+
+### Entre deux championnats, l'Elo parle davantage (25 décembre 2026)
+
+Le pronostic publié mélange à parts égales l'Elo et les notes d'attaque et de défense. Ces notes se comparent bien à l'intérieur d'un championnat, où tout le monde joue tout le monde. D'un championnat à l'autre, elles ne tiennent que par quelques matchs : elles ignorent presque l'écart de niveau que l'Elo, lui, mesure. À parts égales, elles rapprochaient les deux clubs : Lille – Slovan Bratislava était annoncé 41 / 27 / 32.
+
+Dans un match de coupe, les notes d'attaque et de défense pèsent donc **un quart** (`AD_CROSS_WEIGHT`) quand les deux clubs ne jouent pas dans le même championnat, ou quand un seul des deux en a un. Le championnat d'un club est celui de son dernier match de championnat. Entre deux clubs du même championnat, ou deux clubs sans championnat, elles gardent la moitié, comme dans tous les matchs de championnat. La phase de ligue des coupes d'Europe est rejouée avec les mêmes poids.
+
+Poids choisi sur 2023/2024 et 2024/2025, forces et coefficients d'avant chaque saison, puis vérifié depuis juillet 2025 :
+
+| Matchs de coupe | Réglage | Vérification |
+| --- | --- | --- |
+| Deux championnats, ou un seul club de championnat | −0,0113 [−0,0173 ; −0,0042] (2 292) | −0,0154 [−0,0207 ; −0,0106] (3 041) |
+| dont coupes d'Europe, deux championnats | −0,0127 [−0,0201 ; −0,0055] (1 157) | −0,0121 [−0,0178 ; −0,0059] (1 316) |
+| Même championnat (poids gardé) | +0,0026 (969) | +0,0049 (769) |
+| Deux clubs sans championnat (poids gardé) | +0,0097 (770) | +0,0045 (1 609) |
+
+Entre deux divisions d'un même pays, la mesure ne tranche pas : −0,0112 sur 45 matchs, puis +0,0045 sur 187.
+
+Lille – Slovan Bratislava devient 67 / 20 / 13, Arsenal – Sabah 93 / 5 / 2 (79 / 14 / 7 avant). Aucun match de championnat ne change. Cas d'échec et tests : [FAILURE_MODES.md, § 99](../09-audit-2026-11/FAILURE_MODES.md).
 
 ### Face aux cotes de clôture (28 novembre 2026)
 
@@ -52,7 +121,7 @@ Depuis le 5 décembre 2026 (PR #415) puis le 8 décembre (PR #485), les buts att
 - la cible d'un match est 0,45 × ses buts + 0,55 × ses xG quand la base a ses xG, ses buts sinon ;
 - ce modèle a son propre ρ pour les petits scores, ajusté sur les buts réels.
 
-Le pronostic publié est le **mélange géométrique à parts égales** des deux : buts attendus = (ceux de l'Elo)^0,5 × (ceux du modèle attaque/défense)^0,5, bornés entre 0,05 et 6, et la grille des scores est tracée avec le ρ du modèle attaque/défense. Un club qui a moins de cinq matchs dans l'ajustement garde le pronostic de l'Elo seul, avec le ρ de l'Elo. Les sélections passent par le même mélange, avec un modèle attaque/défense ajusté sur les matchs de sélections, sans xG. La forme (plus bas) et la composition probable déplacent ensuite ces buts attendus comme elles déplaçaient ceux de l'Elo : × exp(pente × écart).
+Le pronostic publié est le **mélange géométrique à parts égales** des deux : buts attendus = (ceux de l'Elo)^0,5 × (ceux du modèle attaque/défense)^0,5 (depuis le 25 décembre 2026, 0,75 et 0,25 dans un match de coupe entre deux championnats, plus haut), bornés entre 0,05 et 6, et la grille des scores est tracée avec le ρ du modèle attaque/défense. Un club qui a moins de cinq matchs dans l'ajustement garde le pronostic de l'Elo seul, avec le ρ de l'Elo. Les sélections passent par le même mélange, avec un modèle attaque/défense ajusté sur les matchs de sélections, sans xG. La forme (plus bas) et la composition probable déplacent ensuite ces buts attendus comme elles déplaçaient ceux de l'Elo : × exp(pente × écart).
 
 Mesures de la PR #485, non refaites ici : sur 5 519 matchs de clubs non vus (trois fenêtres de trente jours, octobre 2025, janvier et mars 2026), la perte logarithmique du résultat passe de 1,0108 à 1,0062 et le RPS de 0,20826 à 0,20750 face à la version du 5 décembre.
 
@@ -75,9 +144,13 @@ L'Elo suit les buts. Un club dont les occasions valent mieux que les résultats 
 - x : la moyenne de sa différence de xG par match ;
 - l : la moyenne de sa différence de buts moins cette différence de xG (ce que ses résultats doivent à autre chose qu'à ses occasions).
 
-L'écart du pronostic devient Δ′ = Δ + F_xG × (x_domicile − x_extérieur) + F_l × (l_domicile − l_extérieur). Les deux coefficients sont ajustés par maximum de vraisemblance sur les matchs terminés où les deux clubs ont une forme, les quatre coefficients du pronostic tenus tels quels. La forme d'un club, en points Elo, est 400 × (F_xG × x + F_l × l) ; elle est écrite à côté de chaque pronostic (`home_form`, `away_form`) et la route `/api/forecasts/match` la rend (`form`). La carte « Probabilités » dit alors que le pronostic lit aussi les dix derniers matchs.
+L'écart du pronostic devient Δ′ = Δ + F_xG × (x_domicile − x_extérieur) + F_l × (l_domicile − l_extérieur). Les deux coefficients sont ajustés par maximum de vraisemblance sur les matchs de championnat terminés où les deux clubs ont une forme, les quatre coefficients du pronostic tenus tels quels. La forme d'un club, en points Elo, est 400 × (F_xG × x + F_l × l) ; elle est écrite à côté de chaque pronostic (`home_form`, `away_form`) et la route `/api/forecasts/match` la rend (`form`). La carte « Probabilités » dit alors que le pronostic lit aussi les dix derniers matchs.
 
-La forme ne compte que pour les matchs qui se jouent **dans les quatorze jours** ; plus loin, et dans la projection d'un championnat, les forces seules (la projection a été vérifiée ainsi, et une forme vieille de dix matchs n'annonce plus rien, voir ci-dessous).
+La forme compte entière pour les matchs qui se jouent **dans les quatorze jours**. Plus loin, et dans toute projection de clubs (championnat, coupe européenne, coupe nationale), elle compte pour **45 %** (`FORM_AHEAD`) depuis le 25 décembre 2026 ; avant, pour rien.
+
+### La forme au-delà de quatorze jours (25 décembre 2026)
+
+Une forme lue dix matchs plus tôt n'annonçait presque plus rien au 14 novembre (ci-dessous). La question a été reprise avec `forecast-v4` : 0,45 choisi sur 2020/2021 à 2022/2023, puis lu une fois sur les matchs de 2023/2024 à 2025/2026 vus de plus de quatorze jours avant (14 579 matchs, intervalle par championnat-saison) : −0,00112 [−0,00156 ; −0,00067] de perte logarithmique. Sur les saisons de réglage, −0,00064 [−0,00157 ; +0,00024]. Le gain est petit et du même signe partout. Les compositions probables, elles, ne comptent toujours que dans les quatorze jours.
 
 ### Vérification (14 novembre 2026)
 
@@ -150,9 +223,44 @@ Le journal part vide : il se jugera quand quelques centaines de matchs y seront 
 
 ## La projection d'un championnat
 
-Pour chaque championnat national en cours (au moins 8 clubs, tours réguliers seulement) : le classement actuel, points retirés par la ligue compris (ceux du classement officiel), puis les matchs restants **rejoués 10 000 fois** avec les lois ci-dessus. Chaque simulation classe les clubs aux points, à la différence de buts puis aux buts marqués ; la projection donne à chaque club ses points moyens en fin de saison et la part des simulations où il finit à chaque place (titre = première place).
+Pour chaque championnat national en cours (au moins 8 clubs, tours réguliers seulement) : le classement actuel, points retirés par la ligue compris (ceux du classement officiel), puis les matchs restants **rejoués 10 000 fois** avec les lois ci-dessus, chaque club à sa force plus 45 % de sa forme. Chaque simulation classe les clubs aux points, à la différence de buts puis aux buts marqués ; la projection donne à chaque club ses points moyens en fin de saison et la part des simulations où il finit à chaque place (titre = première place).
 
-La force d'un club n'est pas connue exactement et bougera d'ici la fin de saison : chaque simulation décale chaque force d'un tirage d'une loi normale d'écart-type **90 points Elo × √(part de ses matchs restant à jouer)**. Sans ce décalage, un leader de novembre était champion à 99,9 %.
+La force d'un club n'est pas connue exactement et bougera d'ici la fin de saison : chaque simulation décale chaque force d'un tirage d'une loi normale d'écart-type **45 points Elo × √(part de ses matchs restant à jouer)** (90 jusqu'au 25 décembre 2026). Sans ce décalage, un leader de novembre était champion à 99,9 %.
+
+### Deux corrections (25 décembre 2026)
+
+Cas d'échec et tests : [FAILURE_MODES.md, § 98](../09-audit-2026-11/FAILURE_MODES.md).
+
+**L'incertitude était deux fois trop grande.** Les 90 points avaient été choisis le 14 novembre avec le modèle d'alors, sur une date de départ par saison. Refait avec `forecast-v4`, six dates de départ par saison : la variance des points réels autour des points projetés n'était que 58 % de la variance annoncée. Entre 40 et 50 points, elle vaut 100 %.
+
+**La forme compte**, à 45 % (plus haut).
+
+Réglages choisis sur 2020/2021 à 2022/2023, puis lus une seule fois sur 48 championnats-saisons de 2023/2024 à 2025/2026 (5 610 couples club-départ ; RPS du rang final, intervalle par championnat-saison) :
+
+| | 90 points, sans forme | 45 points et forme | Écart |
+| --- | ---: | ---: | --- |
+| RPS du rang final | 0,07444 | **0,07289** | −0,00155 [−0,00206 ; −0,00099] |
+| Titre (perte logarithmique) | 0,0693 | **0,0633** | |
+| Quatre premiers | 0,1872 | **0,1797** | |
+| Trois derniers | 0,2203 | **0,2173** | |
+
+La forme seule fait −0,00058 [−0,00082 ; −0,00034] de cet écart. Sur les phases de ligue européennes de 2024/2025 et 2025/2026, 45 points contre 90 : −0,00051 [−0,00100 ; +0,00001] ; la même valeur sert donc à toutes les projections de clubs. Une part d'incertitude qui ne s'éteint pas en fin de saison et un départage par confrontations directes ont été essayés : rien de mesurable.
+
+Avant la première journée, un départ que le réglage n'avait pas vu, la règle reste meilleure que l'ancienne (RPS −0,0022 puis −0,0018, 98 championnats-saisons), mais un peu trop sûre d'elle : la variance réelle vaut 110 puis 123 % de celle annoncée.
+
+Ce que cela change à l'écran, avec les coefficients corrigés plus haut (site du 25 décembre, puis le nouveau calcul sur les mêmes matchs) :
+
+| | Avant | Après |
+| --- | ---: | ---: |
+| Bayern Munich champion | 54 % | 66 % |
+| Arsenal champion | 69 % | 76 % |
+| Inter champion | 47 % | 59 % |
+| Paris Saint-Germain champion | 97 % | 99,6 % |
+| Southampton dans les quatre premiers | 58 % | 42 % |
+| Petrolul Ploiești dans les six premiers | 46 % | 7 % |
+| CFR Cluj dans les trois derniers | 1 % | 33 % |
+
+Sur 43 championnats, la chance du favori passe de 69 à 73 % en moyenne. La Ligue des nations garde 90 points, qui n'y ont pas été mesurés.
 
 ### Ce que la version 3 change (25 novembre 2026)
 
@@ -193,9 +301,9 @@ Chaque projection (championnat, coupe européenne, coupe nationale, Ligue des na
 
 Un championnat se rejoue d'un bloc (`_league_replays`, avec numpy) : mêmes générateurs que la version 3, lus dans le même ordre, et mêmes scores tirés (`_draw_scores` refait `draw_score` sur des tableaux). À nombre de rejeux égal, la projection est donc la même, nombre pour nombre ; seul le temps de calcul change. La phase de ligue et le tableau d'une coupe européenne, une coupe nationale et la Ligue des nations gardent leur code, avec dix fois plus de rejeux. Cas d'échec et tests : [FAILURE_MODES.md, « Projections à 10 000 rejeux au-dessus de forecast-v3 (PR #248) »](../09-audit-2026-11/FAILURE_MODES.md).
 
-### Vérification sur des saisons passées
+### Vérification sur des saisons passées (version 2)
 
-Cette vérification date de la version 2 ; elle n'a pas été refaite avec la loi de la version 3.
+Cette vérification est celle du 14 novembre, avec le modèle d'alors et une seule date de départ par saison ; celle du 25 décembre la remplace (« Deux corrections »).
 
 Les 55 saisons de championnat complètes de 2024/2025 et 2025/2026 (12 clubs ou plus), rejouées depuis leur mi-parcours avec un modèle ajusté sur les saisons précédentes ; perte logarithmique de trois événements par club :
 
@@ -207,7 +315,7 @@ Les 55 saisons de championnat complètes de 2024/2025 et 2025/2026 (12 clubs ou 
 | **90** | 0,0965 | **0,2406** | **0,2529** |
 | 130 | 0,0987 | 0,2479 | 0,2605 |
 
-90 points donnent la plus petite perte au total. À cette valeur, parmi les clubs annoncés champions entre 60 et 80 % (15 clubs, 68 % en moyenne), 73 % l'ont été.
+90 points donnaient alors la plus petite perte au total. À cette valeur, parmi les clubs annoncés champions entre 60 et 80 % (15 clubs, 68 % en moyenne), 73 % l'ont été.
 
 ## La projection d'une coupe européenne
 
@@ -333,7 +441,7 @@ Code : `knockout_projections` et `simulate_knockout` dans [forecast.py](../../..
 - les demi-finales se jouent en deux matchs là où la coupe le prévoit (Coupe de la Ligue anglaise, Coupe d'Italie, Coupe du Roi, Coupe du Portugal) ;
 - la finale se joue sur terrain neutre.
 
-Comme pour les coupes européennes, une prolongation vaut un tiers de match et les tirs au but se jouent à 50/50 ; les deux codes partagent les mêmes règles de match (`_knockout_play`). La force d'un club peut bouger jusqu'au 30 juin : 90 points Elo × √(part de l'année qui reste), comme pour un championnat.
+Comme pour les coupes européennes, une prolongation vaut un tiers de match et les tirs au but se jouent à 50/50 ; les deux codes partagent les mêmes règles de match (`_knockout_play`). La force d'un club peut bouger jusqu'au 30 juin : 45 points Elo × √(part de l'année qui reste), et sa forme compte à 45 %, comme pour un championnat.
 
 **Ce qui n'est pas modélisé :**
 
@@ -388,7 +496,7 @@ Code : `nations_projections`, `simulate_nations` et `uefa_order` dans [forecast.
 
 **Quelles éditions.** La Ligue A (lue chez OpenLigaDB) et les Ligues B à D (lues chez International Results), à partir de 2026/2027. Chaque groupe se joue en aller-retour : une manche ni jouée ni annoncée est un match qui reste à jouer (International Results ne donne pas les matchs à venir). Une édition dont une sélection n'a pas d'Elo attend, comme une coupe.
 
-**Le calcul.** Les matchs restants sont rejoués 10 000 fois d'après l'Elo de chaque sélection ; sa force peut bouger jusqu'au 30 juin (90 points × √(part de l'année qui reste)). Chaque groupe est classé comme l'UEFA le fait, et comme le classement du site :
+**Le calcul.** Les matchs restants sont rejoués 10 000 fois d'après l'Elo de chaque sélection ; sa force peut bouger jusqu'au 30 juin (90 points × √(part de l'année qui reste), `NATION_SPREAD` : les 45 points des clubs n'ont pas été mesurés sur des sélections). Chaque groupe est classé comme l'UEFA le fait, et comme le classement du site :
 
 1. les points ;
 2. entre sélections à égalité : points, différence de buts et buts de leurs matchs entre elles, repris entre celles qui restent à égalité ;
@@ -437,7 +545,7 @@ La fiche d'un match joué trace « Probabilité de victoire » : les chances de 
 - les buts encore à venir de chaque équipe suivent une loi de Poisson de moyenne `λ × R(minute) × facteur d'expulsion`, où `λ` est le nombre de buts attendus du pronostic d'avant-match (le pronostic publié, voir la fin de cette liste) ;
 - `R(minute)` est la part des buts d'un match marqués après cette minute, lue sur les buts de la base par quart d'heure, les buts d'après la 90e minute comptés à part et étalés sur 8 minutes de temps additionnel ;
 - une équipe réduite à dix marque `down` fois son rythme et son adversaire `up` fois, les deux mesurés sur ce que les équipes marquent après un carton rouge, rapportés à ce qu'elles marquent à onze contre onze ;
-- **à partir de la 60ᵉ minute** (version 2, 14 novembre 2026), une équipe qui mène marque `ahead` = 1 − t fois son rythme et une équipe menée `behind` = 1 + t fois ; t est le nombre, de 0 à 0,4 par pas de 0,025, qui rend les résultats des matchs de la base les plus probables, lus aux 60ᵉ, 75ᵉ et 85ᵉ minutes sur 5 000 matchs. Un score à égalité ne change aucun rythme ;
+- **à partir de la 60ᵉ minute** (version 2, 14 novembre 2026), une équipe qui mène marque `ahead` = 1 − t fois son rythme et une équipe menée `behind` = 1 + t fois ; t est le nombre, de 0 à 0,4 par pas de 0,025, qui rend les résultats des matchs de championnat de la base les plus probables, lus aux 60ᵉ, 75ᵉ et 85ᵉ minutes sur 5 000 matchs. Un score à égalité ne change aucun rythme ;
 - le score final est le score du moment plus ces buts ; les petits scores finaux gardent la correction du pronostic, si bien qu'au coup d'envoi les trois probabilités sont celles du pronostic.
 
 Les buts attendus de départ et le ρ sont ceux du pronostic publié (depuis le 10 décembre 2026) : celui relu avec les compositions confirmées quand il existe, sinon le pronostic du match, sinon le pronostic gardé une fois le match joué. Un match qui n'a aucun des trois part comme avant des deux Elo d'avant le match et des coefficients de l'Elo.
@@ -470,7 +578,7 @@ Facteurs ajustés sur 21 626 matchs de 2025/2026 (t = 0,15 : 0,85 et 1,15), jug�
 | Annoncé, version 2 | 0,646 | 0,678 | 0,728 | 0,777 | 0,852 | 0,910 |
 | Joué | 0,654 | 0,686 | 0,730 | 0,780 | 0,853 | 0,910 |
 
-L'écart de 3 à 5 points est ramené à moins d'un point à chaque minute. Ajustés sur les deux saisons, comme en production, les facteurs sont 0,90 et 1,10. Ils sont gardés jusqu'à ce que la base ait 10 % de matchs en plus (leur recherche prend une dizaine de secondes).
+L'écart de 3 à 5 points est ramené à moins d'un point à chaque minute. Ajustés sur les deux saisons, comme en production, les facteurs sont 0,90 et 1,10. Ils sont gardés jusqu'à ce que la base ait 10 % de matchs en plus (leur recherche prend une dizaine de secondes), ou qu'une pente du pronostic bouge de plus de 10 %.
 
 Deux essais écartés. Deux facteurs libres au lieu d'un : les résultats ne les distinguent pas (0,85 et 1,10, 0,95 et 1,10 ou 1,15 et 1,20 donnent presque la même vraisemblance). Les facteurs appliqués dès le coup d'envoi : les minutes 15 à 30 étaient moins bien annoncées qu'avec la version 1.
 
@@ -497,7 +605,9 @@ Le niveau des adversaires ne dit rien du club lui-même : deux clubs au même ca
 - Une projection attend encore la fin de la journée tout en lisant les forces du jour (constat 7 de l'audit du 17 novembre).
 - Les coupes nationales et les compétitions internationales autres que les trois coupes européennes ne sont pas projetées (voir « Les coupes nationales et les clubs sans Elo »).
 - Les forces de deux championnats hors de l'échelle commune ne se comparent pas ; cela ne gêne pas un championnat national, dont tous les clubs sont sur la même échelle.
-- La forme récente et les compositions ne déplacent que le pronostic d'un match ; la projection d'un championnat et les points attendus de la colonne « Adv. à venir » au-delà de quatorze jours lisent les forces seules.
+- Les compositions ne déplacent que le pronostic d'un match des quatorze jours ; la projection et les points attendus de la colonne « Adv. à venir » lisent les forces et la forme.
+- Une sanction n'est lue que dans le classement officiel de SportScore : une ligue qu'il ne couvre pas, ou une décision qu'il n'a pas encore reprise, laisse la projection partir des seuls résultats.
+- Entre clubs de deux championnats, les pronostics restent un peu timides : en coupe, un favori annoncé entre 60 et 70 % (65 % en moyenne) a gagné 71 fois sur 100 depuis juillet 2025 (669 matchs). Étirer encore l'écart ne gagnerait presque rien (−0,0006 de perte logarithmique).
 - Calculé avec les modèles quotidiens de la saison (après l'Elo) : au plus tard une fois par jour, et dans l'heure qui suit un match terminé.
 
 ## Les cotes des bookmakers

@@ -59,6 +59,9 @@ Parameters:
     Default: ''
     AllowedPattern: '([^<>@]+ <[^<>@ ]+@[a-z0-9.-]+>)?'
     Description: 'Their sender, on a domain verified at Resend, e.g. Vega Sport <hello@agonetic.com>; SSM /vega/v2/mail-from'
+Conditions:
+  # Payments are open: deploy.sh gives the four settings of Stripe and Resend together, or none.
+  Payments: !Not [!Equals [!Ref StripeSecretKey, '']]
 Resources:
   FrontLogs:
     Type: AWS::Logs::LogGroup
@@ -213,6 +216,113 @@ Resources:
       Action: lambda:InvokeFunction
       Principal: events.amazonaws.com
       SourceArn: !GetAtt DailyMails.Arn
+  # --- Alarms (docs/audits/2026-12-25/FAILURE_MODES_ACCOUNT_ALARMS.md; infra/aws/README.md, Alerts) ---
+  # On the topic of alerts.yaml, deployed just before. Here and not there: the filters need the log group above.
+  FailuresAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: vega-v2-account-5xx
+      AlarmDescription: The account API answered 5 errors (5xx) or more over a trailing hour. Sign-in, favourites or payments fail
+      Namespace: AWS/Lambda
+      MetricName: Url5xxCount
+      Dimensions: [{Name: FunctionName, Value: !Ref Front}]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue vega-v2-alerts-topic]
+      OKActions: [!ImportValue vega-v2-alerts-topic]
+  # The filters read the lines of the front (src/front.mjs, src/stripe.mjs) inside the runtime's JSON, where a quote is
+  # written \". No default value: a figure is sent, and billed, only when a line is met.
+  # What Stripe or the person tries again: an event refused, a 502 (Stripe or Neon did not do it), a payment page while the
+  # base is down, settings that close the payments.
+  PaymentFailuresFilter:
+    Type: AWS::Logs::MetricFilter
+    Condition: Payments
+    Properties:
+      LogGroupName: !Ref FrontLogs
+      FilterPattern: '%/account/stripe\W+status\W+[45]|status\W+502\W+ms|checkout\W+status\W+50[03]|portal\W+status\W+50[03]|withdraw\W+status\W+50[03]|payments\x20closed%'
+      MetricTransformations:
+        - {MetricNamespace: Vega/Account, MetricName: PaymentFailures, MetricValue: '1', Unit: Count}
+  PaymentFailuresAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Payments
+    Properties:
+      AlarmName: vega-v2-account-payments
+      AlarmDescription: Two failures or more over a trailing 24 hours among payments, Stripe's events and account deletions
+      Namespace: Vega/Account
+      MetricName: PaymentFailures
+      Statistic: Sum
+      Period: 86400
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 2
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue vega-v2-alerts-topic]
+      OKActions: [!ImportValue vega-v2-alerts-topic]
+  # What nobody tries again before the next morning, or ever: an e-mail not sent, a subscription the daily run could not
+  # write, a refund Stripe refuses for good (400 to 404), or its note that an e-mail left.
+  LeftUndoneFilter:
+    Type: AWS::Logs::MetricFilter
+    Condition: Payments
+    Properties:
+      LogGroupName: !Ref FrontLogs
+      FilterPattern: '%not_sent|unwritten\W+[1-9]|POST\x20refunds\W+status\W+40[0-4]|POST\x20subscriptions\W+status\W+40[0-4]%'
+      MetricTransformations:
+        - {MetricNamespace: Vega/Account, MetricName: LeftUndone, MetricValue: '1', Unit: Count}
+  # Two days in one window: the same failure every morning is one e-mail, not one a day. CloudWatch then looks once an hour.
+  LeftUndoneAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Payments
+    Properties:
+      AlarmName: vega-v2-account-left-undone
+      AlarmDescription: An e-mail, a refund or a subscription was left undone within the last two days. It waits for the next morning, or for somebody
+      Namespace: Vega/Account
+      MetricName: LeftUndone
+      Statistic: Sum
+      Period: 172800
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue vega-v2-alerts-topic]
+      OKActions: [!ImportValue vega-v2-alerts-topic]
+  DailyRunsFilter:
+    Type: AWS::Logs::MetricFilter
+    Condition: Payments
+    Properties:
+      LogGroupName: !Ref FrontLogs
+      FilterPattern: '%daily\W+subscriptions%'
+      MetricTransformations:
+        - {MetricNamespace: Vega/Account, MetricName: DailyRuns, MetricValue: '1', Unit: Count}
+  DailyRunMissingAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Payments
+    # cfn-lint 1.43.0 (CI) does not know WarmUpConfiguration; the schema of us-east-2 has it (read 25 December 2026).
+    Metadata: {cfn-lint: {config: {ignore_checks: [E3002]}}}
+    Properties:
+      AlarmName: vega-v2-account-daily-missing
+      AlarmDescription: The daily run of subscriptions (08:00 UTC) has not finished for 28 hours. No reminder is sent, no lost event repaired
+      Namespace: Vega/Account
+      MetricName: DailyRuns
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 28
+      DatapointsToAlarm: 28
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      # Made between two runs, it has seen none yet: it starts to look once a run has had the time to come.
+      WarmUpConfiguration:
+        WarmUpPeriodDurationInMinutes: 1680
+        OnlyStartEvaluatingAfterWarmUpPeriodEnds: true
+      AlarmActions: [!ImportValue vega-v2-alerts-topic]
+      OKActions: [!ImportValue vega-v2-alerts-topic]
 Outputs:
   # https://<id>.lambda-url.us-east-2.on.aws/ : the site's ACCOUNT_API_ORIGIN (without the slash), a server-side variable.
   FrontUrl: {Value: !GetAtt FrontUrl.FunctionUrl, Export: {Name: vega-v2-account-url}}

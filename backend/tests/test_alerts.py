@@ -338,20 +338,23 @@ class AlertsTest(unittest.TestCase):
         # GH #459 (FM-ST-1 & FM-ST-2): fail-closed severity tiering. Every alarm defaults to critical
         # (ALARM + OK to vega-v2-alerts); only the explicit WARNING_DASHBOARD_ONLY_ALARMS set omits SNS
         # actions and stays on the vega-v2 CloudWatch Dashboard.
+        # The account's alarms live in its own stack, beside the log group their filters read: they import the topic.
+        imported = {"account.yaml": "[!ImportValue vega-v2-alerts-topic]"}
         seen_warning = set()
         for name, body in templates().items():
             for alarm, block in alarms(body).items():
                 alarm_name = prop(block, "AlarmName")
                 with self.subTest(template=name, alarm=alarm, alarm_name=alarm_name):
-                    self.assertIn("AWS::SNS::Topic", [kind for kind, _ in resources(body).values()])
+                    self.assertIn("AWS::SNS::Topic", [kind for kind, _ in resources(self.alerts if name in imported else body).values()])
+                    topic_ref = imported.get(name, "[!Ref Topic]")
                     if alarm_name in WARNING_DASHBOARD_ONLY_ALARMS:
                         self.assertEqual(name, ALERTS.name, f"warning alarm {alarm_name} must live in alerts.yaml (dashboard stack)")
                         self.assertIsNone(prop(block, "AlarmActions"), f"warning alarm {alarm_name} must not email on ALARM")
                         self.assertIsNone(prop(block, "OKActions"), f"warning alarm {alarm_name} must not email on OK")
                         seen_warning.add(alarm_name)
                     else:
-                        self.assertEqual(prop(block, "AlarmActions"), "[!Ref Topic]")
-                        self.assertEqual(prop(block, "OKActions"), None if alarm_name in EVENT_ONLY_ALARMS else "[!Ref Topic]")
+                        self.assertEqual(prop(block, "AlarmActions"), topic_ref)
+                        self.assertEqual(prop(block, "OKActions"), None if alarm_name in EVENT_ONLY_ALARMS else topic_ref)
         self.assertEqual(seen_warning, WARNING_DASHBOARD_ONLY_ALARMS, "stale or missing warning alarm name in allowlist")
         for body in (self.alerts, self.edge):
             topic = resources(body)["Topic"][1]
@@ -491,7 +494,7 @@ class AlertsTest(unittest.TestCase):
         self.assertIn("::add-mask::b@example.net", masked)
 
     def test_no_alarm_sounds_on_a_handful_of_requests(self):
-        for body in (self.alerts, self.edge):
+        for body in templates().values():
             for alarm, block in alarms(body).items():
                 with self.subTest(alarm=alarm):
                     if prop(block, "AlarmName") == "vega-v2-panna-sync-identity-degraded":
@@ -507,6 +510,7 @@ class AlertsTest(unittest.TestCase):
                                 "vega-v2-backfill-down",
                                 "vega-v2-daily-missing-success",
                                 "vega-v2-panna-sync-missing-success",
+                                "vega-v2-account-daily-missing",
                             },
                         )
         rate = alarm_named(self.edge, "vega-v2-api-edge-5xx")
@@ -838,9 +842,10 @@ def alarm_periods(block):
 
 
 def alarm_transitions_1m(alarm, minute_values, threshold_override=None):
-    """Exact 1-minute CloudWatch sliding-window evaluator for standard-resolution alarms (Period >= 60,
-    Period * EvaluationPeriods <= 86400). At every minute t, CloudWatch buckets the trailing EvaluationPeriods
-    disjoint windows of width Period seconds and enters ALARM when at least DatapointsToAlarm breach Threshold.
+    """Exact 1-minute CloudWatch sliding-window evaluator for standard-resolution alarms (Period >= 60). At every
+    minute t, CloudWatch buckets the trailing EvaluationPeriods disjoint windows of width Period seconds and enters
+    ALARM when at least DatapointsToAlarm breach Threshold. A multi-day alarm (Period * EvaluationPeriods > 86400) is
+    looked at once an hour, on the hours already over: the series then starts at the top of one.
     Supports Statistic (Average/Minimum/Maximum/Sum), ExtendedStatistic (pNN), and INSIGHT_RULE_METRIC Sum."""
     periods = alarm_periods(alarm)
     assert len(set(periods)) == 1, f"expected uniform Period, got {periods}"
@@ -849,7 +854,8 @@ def alarm_transitions_1m(alarm, minute_values, threshold_override=None):
     period_m = period_s // 60
     n = int(prop(alarm, "EvaluationPeriods"))
     m = int(prop(alarm, "DatapointsToAlarm") or n)
-    assert period_s * n <= 86400, f"evaluation span {period_s * n}s exceeds 24h (switches CloudWatch off 1-min cadence)"
+    assert period_s * n <= 604800, f"evaluation span {period_s * n}s exceeds the seven days CloudWatch takes"
+    step = 1 if period_s * n <= 86400 else 60
     cmp_fn = COMPARE[prop(alarm, "ComparisonOperator")]
     stat = prop(alarm, "Statistic")
     ext_stat = prop(alarm, "ExtendedStatistic")
@@ -875,7 +881,7 @@ def alarm_transitions_1m(alarm, minute_values, threshold_override=None):
     assert init_breaches < m, "a scenario opens on a calm baseline: the alarm must start in OK"
 
     state, transitions = "OK", []
-    for end in range(span, len(minute_values) + 1):
+    for end in range(span, len(minute_values) + 1, step):
         breaches = sum(
             1 for k in range(n)
             if cmp_fn(agg_fn(minute_values[end - (k + 1) * period_m:end - k * period_m]), threshold)
@@ -1082,15 +1088,16 @@ class AntiFlapAndLiveFreshnessTest(unittest.TestCase):
         self.assertLessEqual(len(emails), 2, f"modulo-5 ghost echo detected: {emails}")
 
     def test_GH450_i_systemic_anti_flap_invariant_across_all_alert_templates(self):
-        # FM-10: Systemic contract across alerts.yaml and alerts-edge.yaml preventing future modulo-5 regressions.
+        # FM-10: Systemic contract across every template that holds an alarm, preventing future modulo-5 regressions.
         heartbeats = {
             "vega-v2-api-unreachable",
             "vega-v2-worker-down",
             "vega-v2-backfill-down",
             "vega-v2-daily-missing-success",
             "vega-v2-panna-sync-missing-success",
+            "vega-v2-account-daily-missing",
         }
-        for body in (self.alerts, self.edge):
+        for body in templates().values():
             for logical_id, block in alarms(body).items():
                 name = prop(block, "AlarmName")
                 periods = alarm_periods(block)

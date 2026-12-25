@@ -181,5 +181,21 @@ export function createReader(connectionString, { max = 4, timeoutMs = 8000, role
  * fixture of its scope through a LIKE no index serves: a stranger sending new words each
  * time holds a connection 3 s at most, not 8 (security review of 23 November 2026).
  * Lower only: backend/AGENTS.md A3 forbids raising the read API's timeout.
+ *
+ * groupedReads: a page read alone is priced four times one read in a row, PostgreSQL's
+ * default. Production's 1.1 (infra/aws/database.yaml) suits the pages of a few rows; over
+ * every competition the planner then walked a whole season through an index, 5,000 pages
+ * from the disk one after the other. A bitmap reads the same pages in groups, asked for
+ * ahead: with nothing in memory, on a disk of 1.3 ms a read, the players by goals took
+ * 3.0 s instead of 10.0 on 25 December 2026, the players in form 2.8 instead of 18.4
+ * (docs/audits/2026-12-25/FAILURE_MODES_COLD_READS.md, F).
+ *
+ * sortMemory: 16 MB for a sort, not 4: grouped rows come unsorted, and sorting a season's
+ * would otherwise write temporary files.
  */
-export const PLANNER_SETTINGS = { hashJoins: "enable_nestloop = off", searchTimeout: "statement_timeout = 3000" };
+export const PLANNER_SETTINGS = {
+  hashJoins: "enable_nestloop = off",
+  searchTimeout: "statement_timeout = 3000",
+  groupedReads: "random_page_cost = 4",
+  sortMemory: "work_mem = '16MB'",
+};

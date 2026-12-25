@@ -19,7 +19,8 @@
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
-import { get, skip } from "./context.mjs";
+import { createHandler } from "../src/handler.mjs";
+import { context, get, skip } from "./context.mjs";
 
 const grade = (z) => Math.round(1000 / (1 + 10 ** (-z / 4))) / 10;
 
@@ -154,4 +155,18 @@ test("malformed parameters are refused", { skip }, async () => {
   const { response, body } = await get("/api/player-form?season=2030/2031");
   assert.equal(response.status, 200);
   assert.deepEqual([body.data.up, body.data.down, body.data.minutes], [[], [], []]);
+});
+
+// Over every competition, a season's matches are read in groups of pages (db.mjs, PLANNER_SETTINGS.groupedReads): one after the
+// other, its two statements were 7 s in production on 25 December 2026, for a limit of 8.
+test("every competition's matches are read in groups of pages, chosen ones as usual", { skip }, async () => {
+  const sent = [];
+  const handle = createHandler({ clock: () => context.now, read: (sql, values, options) => (sent.push([sql, options?.plan ?? null]), context.reader.read(sql, values, options)) });
+  const plans = async (leagues) => {
+    sent.length = 0;
+    assert.equal((await handle(new Request(`https://api.test/api/player-form?season=2025/2026${leagues}`))).status, 200);
+    return sent.filter(([sql]) => /api\.player_form_(?:grades|minutes)/.test(sql)).map(([, plan]) => plan);
+  };
+  assert.deepEqual(await plans(""), [["groupedReads", "sortMemory"], ["groupedReads", "sortMemory"]]);
+  assert.deepEqual(await plans("&leagues=l_3FJFUl,l_9ligu2"), [null, null]);
 });

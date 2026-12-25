@@ -49,6 +49,9 @@ export function parseReadScope(params) {
   return { season, leagueIds };
 }
 
+/** What a statement over every competition of a season asks of the planner (db.mjs, PLANNER_SETTINGS); chosen leagues: nothing. */
+export const seasonPlan = (scope) => (scope.leagueIds === null ? { plan: ["groupedReads", "sortMemory"] } : undefined);
+
 /** `alias` must expose `season` (Agonetic label) and `league_id` (public competition id);
  * with `seasonId`, also `season_id`: the season's id is pinned, so only its partitions
  * are read (the appearance reads). */

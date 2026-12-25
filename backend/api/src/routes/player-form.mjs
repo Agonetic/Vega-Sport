@@ -16,7 +16,7 @@
  */
 import { reject, validateParams } from "../http.mjs";
 import { createDataVersions } from "../data-versions.mjs";
-import { bindValue, idScopeWhere, parseReadScope, resolveEditions } from "../publication.mjs";
+import { bindValue, idScopeWhere, parseReadScope, resolveEditions, seasonPlan } from "../publication.mjs";
 import { ROLE_LABEL } from "./rankings.mjs";
 
 export const FORM_LIMIT = 50, FORM_DEFAULT = 20, FORM_WINDOW_MINUTES = 225, FORM_RECENT_DAYS = 30,
@@ -66,7 +66,7 @@ async function form(read, params) {
         FROM ${alias} JOIN api.player_identities c ON c.player_key=${alias}.player_key
         LEFT JOIN api.player_season_roles r ON r.season_id=${season}::smallint AND r.player_key=${alias}.player_key
         LEFT JOIN api.team_identities tc ON tc.team_key=${alias}.team_key`;
-      return read(build({ bind, inScope, asOf, card }), values);
+      return read(build({ bind, inScope, asOf, card }), values, seasonPlan(scope));
     };
     const [rows, minutes] = await Promise.all([
       statement(({ bind, inScope, asOf, card }) =>

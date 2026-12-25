@@ -684,7 +684,7 @@ class Vague2WorkerOptimisationsTest(unittest.TestCase):
             c.fetch("/leagues")
         self.assertEqual(err.exception.code, "STOPPED")
 
-        # Parity + speed on 2000 players for team_fit.cohort_centiles
+        # M9: parity + speed on 2000 players for team_fit.cohort_centiles
         rows = [("central_midfielder" if i % 2 == 0 else "centre_back", float((i * 17) % 100)) for i in range(2000)]
         t0 = time.monotonic()
         res = team_fit.cohort_centiles(rows)

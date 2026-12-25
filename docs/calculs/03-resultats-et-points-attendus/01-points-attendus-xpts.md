@@ -89,3 +89,5 @@ Lecture proposée par le site : un écart positif durable signale une finition o
 Depuis le 17 novembre 2026 (VI-22), les écarts « points − xPts » de la carte d'identité, de la carte « Résultats et attendus », du classement aux points attendus et du tableau européen comparent les points et les xPts des mêmes matchs. Avant, ils soustrayaient `xptsTotal` (matchs avec xG) aux points de **tous** les matchs. Le classement garde les points de tous les matchs ; la cellule xPts et l'écart disent, en info-bulle, sur combien de matchs ils reposent.
 
 Côté base, l'index des clubs (`models._team_index`, colonne `agg.team_index.xpts_position`) range encore les xPts sur les totaux même quand la couverture est inégale. Aucune route ne lit cette position stockée : N7 n'est corrigé que sur le site. C'est une limite du producteur, consignée ici, pas une correction du serveur. `api.match_xpts` appelle la loi une fois par ligne (une seule fonction lue dans le plan ; étape 5, sans changement des valeurs, ni gain de vitesse revendiqué).
+
+Depuis le 25 décembre 2026, le worker ne calcule plus cet index, que rien ne lisait : `agg.team_index` garde ses dernières lignes.

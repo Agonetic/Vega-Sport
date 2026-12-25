@@ -88,17 +88,18 @@ const ANSWERS = [
   "/api/cups/index", "/api/cup-index?kind=supplemental", "/api/cup-snapshot?kind=native&competition=l_3FJFUl&season=2025/2026",
   "/api/cup-snapshot?kind=standings&competition=l_3FJFUl&season=2025/2026",
   "/api/player-honours?id=p_aaaab1", "/api/club-facts?club=t_aaaaa1", "/api/coach-portrait?name=coach%20un", "/api/stadium?club=t_aaaaa1",
-  "/api/players/p_aaaab1", "/api/teams/t_aaaaa1", "/api/competitions", "/api/players/facts-coverage", "/api/player-market-values?id=p_aaaab2",
+  "/api/players/p_aaaab1", "/api/teams/t_aaaaa1", "/api/competitions", "/api/player-market-values?id=p_aaaab2",
   "/api/players/p_aaaab1/partners?season=2025/2026", "/api/players/p_aaaab1/similar?season=2025/2026", "/api/players/p_aaaab2/return",
   "/api/players/p_aaaab1/halves?season=2025/2026", "/api/players/p_aaaab1/actions?season=2025/2026", "/api/players/p_aaaab1/style?season=2025/2026",
   "/api/teams/t_aaaaa1/age-profile?season=2025/2026", "/api/teams/t_aaaaa1/depth?season=2025/2026", "/api/teams/t_aaaaa1/passing?season=2025/2026", "/api/teams/t_aaaaa1/substitutions?season=2025/2026",
-  "/api/nations?season=2025%2F2026", "/api/player-form?season=2025/2026", "/api/matches/m_aaaaa1/players/display", MATCH_PLAYERS,
+  "/api/nations?season=2025%2F2026", "/api/nations/lines?season=2025/2026&nations=t_aaaaa1", "/api/player-form?season=2025/2026", "/api/matches/m_aaaaa1/players/display", MATCH_PLAYERS,
 ];
 const ERRORS = [
   ["/api/rankings/power?kind=players&season=bad", 400], ["/api/rankings/power?season=2030/2031", 404], ["/api/players/p_zzzzzz", 404],
   ["/api/standings?competition=l_zzzzzz", 404], ["/api/matchdays?competition=l_3FJFUl", 400], ["/api/worldcup/matches?edition=1974", 404],
   ["/api/archives/details?match=r:nowhere:1", 404], ["/api/nations/t_zzzzzz?season=2025/2026", 404], ["/api/rankings/index?x=1", 400],
   ["/api/league-history?competition=l_3FJFUl&season=2015/2016", 404], ["/api/matches/m_aaaaa6/players/display", 404], ["/api/matches/m_aaaaa6/players", 404],
+  ["/api/players/facts-coverage", 404],
 ];
 
 test("GH137A-a, b: every answer of the manifest, then its tag: 304 in one statement, the version, on a fresh handler", { skip }, async () => {

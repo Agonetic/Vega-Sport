@@ -219,11 +219,20 @@ const rewrite = (matches) => owner.query("UPDATE agg.dated_player_facts SET minu
 test("D1: a few dead rows do not keep their pages out of the index-only read", { skip }, async () => {
   await reach("all");
   await vacuum(owner, "agg.dated_player_facts");
-  await rewrite(2);
-  for (let i = 0; i < 2; i += 1) await owner.query("VACUUM (ANALYZE) agg.dated_player_facts");
-  assert.ok(await hidden() > 0, "VACUUM alone leaves them out");
-  await vacuum(owner, "agg.dated_player_facts");
-  assert.equal(await hidden(), 0);
+  const passes = async () => {
+    await rewrite(2);
+    for (let i = 0; i < 2; i += 1) await owner.query("VACUUM (ANALYZE) agg.dated_player_facts");
+    return hidden();
+  };
+  // The table's own setting (275), which the automatic VACUUM reads too.
+  assert.equal(await passes(), 0);
+  // Without it they stay out, however often it passes.
+  await owner.query("ALTER TABLE agg.dated_player_facts SET (vacuum_index_cleanup=auto)");
+  try {
+    assert.ok(await passes() > 0, "VACUUM alone leaves them out");
+  } finally {
+    await owner.query("ALTER TABLE agg.dated_player_facts SET (vacuum_index_cleanup=on)");
+  }
 });
 
 test("D2, D3: another session's snapshot is waited for, and named when it stays", { skip }, async () => {

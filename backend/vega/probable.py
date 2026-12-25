@@ -658,7 +658,6 @@ JOIN core.lineup_players lp ON lp.season_id = %s::smallint AND lp.match_id = w.m
 LEFT JOIN core.player_match_stats s ON s.season_id = %s::smallint AND s.match_id = lp.match_id AND s.player_id = lp.player_id
 LEFT JOIN core.opta_lineup_details d ON d.season_id = lp.season_id AND d.match_id = lp.match_id
   AND d.team_id = lp.team_id AND d.player_id = lp.player_id"""
-LATEST_CLUBS_CHUNK = 150
 _LAST_REFRESH = {}
 
 
@@ -717,15 +716,20 @@ SELECT u.player_id, u.label, u.start_date, u.end_date, u.competition_id,
 FROM core.player_suspensions u
 WHERE u.player_id = ANY(%s) AND u.source = 'transfermarkt' AND u.absent_since IS NULL AND NOT {_QUARANTINED.format("u.player_id")}"""
 # A player's latest line-up with a club (a national team's does not count), of a match kicked off before now. Only from
-# the first day of the windows he came in: he has a line-up there, so his latest is not before it.
+# the first day of the windows he came in: he has a line-up there, so his latest is not before it. The matches since
+# `oldest`, the first of those days, are listed first, then their sheets read by match (SP-2): joined straight away, the
+# sheets of every season asked are read, player by player or whole. `oldest` is a value, not a subselect, which would
+# hide from the planner how few these matches are.
 LATEST_CLUBS = f"""
+WITH recent AS MATERIALIZED (
+  SELECT m.id, m.season_id, {_AT} AS at, {_DAY} AS day FROM core.matches m
+  WHERE m.season_id >= %(first)s AND {_DAY} >= %(oldest)s AND {_AT} < %(now)s)
 SELECT DISTINCT ON (lp.player_id) lp.player_id, lp.team_id
-FROM unnest(%(players)s::integer[], %(player_since)s::date[]) AS w(player_id, since)
-JOIN core.lineup_players lp ON lp.player_id = w.player_id AND lp.season_id >= %(first)s
-JOIN core.matches m ON m.id = lp.match_id AND m.season_id = lp.season_id
+FROM recent r
+JOIN core.lineup_players lp ON lp.season_id = r.season_id AND lp.match_id = r.id
+JOIN unnest(%(players)s::integer[], %(player_since)s::date[]) AS w(player_id, since) ON w.player_id = lp.player_id AND r.day >= w.since
 JOIN core.teams t ON t.id = lp.team_id AND t.is_national IS NOT TRUE
-WHERE {_AT} < %(now)s AND {_DAY} >= w.since
-ORDER BY lp.player_id, {_AT} DESC, m.id DESC"""
+ORDER BY lp.player_id, r.at DESC, r.id DESC"""
 # A club's current Transfermarkt squad, as api.team_absence_players reads it: the latest season held, its members not
 # marked absent, the club's link current and not in quarantine; with the day it was read.
 SQUADS = """
@@ -886,7 +890,7 @@ def _scope(histories):
                  sorted(set(players) | {p for h in histories.values() for e in h for p in e.starters}))
 
 
-def _facts(conn, now, targets, scope, latest_clubs_chunk=LATEST_CLUBS_CHUNK):
+def _facts(conn, now, targets, scope):
     """What the run reads besides the windows: the clubs' leagues, the players' roles, appearances, absences and clubs."""
     first = (now - LOOKBACK).year - 1
     five = five_clubs(conn, {t.team_id for t in targets}, {year_of(t.day) for t in targets})
@@ -901,10 +905,9 @@ def _facts(conn, now, targets, scope, latest_clubs_chunk=LATEST_CLUBS_CHUNK):
         suspensions[p].append({"kind": "suspension", "label": label, "start": start, "end": end, "competition_id": competition,
                                "remaining": remaining, "read_on": read_at.astimezone(now.tzinfo).date() if read_at else None})
     latest_club = {}
-    step = max(1, int(latest_clubs_chunk or LATEST_CLUBS_CHUNK))
-    for at in range(0, len(scope.players), step):
-        latest_club.update(conn.execute(LATEST_CLUBS, {"players": scope.players[at:at + step], "player_since": scope.player_since[at:at + step],
-                                                       "now": now, "first": first}).fetchall())
+    if scope.players:
+        latest_club = dict(conn.execute(LATEST_CLUBS, {"players": scope.players, "player_since": scope.player_since,
+                                                       "oldest": min(scope.player_since), "now": now, "first": first}).fetchall())
     squads, squad_read = defaultdict(set), {}
     for team, key, read_on in conn.execute(SQUADS, (scope.teams,)).fetchall():
         squads[team].add(key)
@@ -970,7 +973,7 @@ def _sides(targets, histories, facts, today, method):
     return out
 
 
-def compute(conn, now, method=METHOD, *, latest_clubs_chunk=LATEST_CLUBS_CHUNK):
+def compute(conn, now, method=METHOD):
     """Every side in scope: [(Target, window, result of predict by `method`)]. Reads only."""
     targets = _targets(conn, now)
     if not targets:
@@ -979,7 +982,7 @@ def compute(conn, now, method=METHOD, *, latest_clubs_chunk=LATEST_CLUBS_CHUNK):
     targets = [t for t in targets if t.team_id in histories]
     if not targets:
         return []
-    return _sides(targets, histories, _facts(conn, now, targets, _scope(histories), latest_clubs_chunk), now.date(), method)
+    return _sides(targets, histories, _facts(conn, now, targets, _scope(histories)), now.date(), method)
 
 
 def _output_integrity(conn):

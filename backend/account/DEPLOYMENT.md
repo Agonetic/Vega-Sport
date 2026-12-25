@@ -50,6 +50,7 @@ own permissions. It is deployed by the owner; the Deploy only reads its output.
 | `vega-v2-account-store` | Node 24 arm64, **in the VPC** (security group `vega-v2-account-sg`), no URL. The only code with a connection to schema `account` (login `vega_v2_account`, group `vega_account`, one connection per copy). Reserved concurrency 8. 256 MB, 10 s. |
 | Roles | The front's role may invoke the store (`lambda:InvokeFunction` on its ARN) and write its log; the store's role writes its log and manages its ENIs. No other role of the stack can invoke the store. Account administrators still can (IAM in one account cannot exclude them). |
 | Log groups | `/aws/lambda/vega-v2-account-front`, `/aws/lambda/vega-v2-account-store`, 14 days. One line per request or command; never a token, an account id, an IP or a body. |
+| Alarms | `vega-v2-account-5xx`, and once Stripe is connected `vega-v2-account-payments`, `vega-v2-account-left-undone` and `vega-v2-account-daily-missing`: e-mails to the topic `vega-v2-alerts` (`infra/aws/README.md`, Alerts, says what to do for each). |
 
 Parameters: `FrontReleaseKey`, `StoreReleaseKey` (`releases/v2-account/<sha256>.zip`),
 `AccountDatabaseUrl` (NoEcho), `NeonAuthUrl`, `SiteOrigins`, `PassKeys` (NoEcho), `PassKeyCurrent`,
@@ -326,10 +327,20 @@ rm /tmp/stripe-key /tmp/resend-key stripe-webhook-secret.txt; unset STRIPE_SECRE
 
 **4. The Deploy** (`all`). Its log shows `account: payments open in Stripe's test mode`.
 
-**4b. Three settings of the Stripe account**, which the script does not change (names read on docs.stripe.com, 24 Dec 2026).
-Billing, Revenue recovery, Retries: when recovery fails, « Cancel the subscription ». Billing, Revenue recovery: Stripe's own
-e-mails about failed payments off, since the account API sends its own in 8 languages. Settings, Business, Customer emails,
-Payments: « Successful payments » on (the receipt of each payment).
+**4b. Seven settings of the Stripe account**, which the script does not change (names read on docs.stripe.com, 24 Dec 2026).
+
+- Billing, Revenue recovery, Retries: when recovery fails, « Cancel the subscription ».
+- Billing, Revenue recovery, Emails: « Send emails when card payments fail » off, since the account API sends its own in 8
+  languages.
+- Settings, Billing, Subscriptions and emails: « Send a Stripe-hosted link for customers to confirm their payments when
+  required » on. A bank may ask for 3-D Secure at a renewal, and the person answers on that link. Never sent in test mode.
+- The same page, « Manage disputed payments »: « Cancel the subscription immediately without prorating » (cards only, about an
+  hour later). A disputed payment cannot be refunded, and a subscription that goes on can be disputed again.
+- Settings, Payment methods: those that take days to confirm a payment off (SEPA Direct Debit, Pay by Bank). The account API
+  knows a payment made or refused, not one on its way.
+- Settings, Business, Customer emails, Payments: « Successful payments » on (the receipt of each payment).
+- Settings, Business, Business details, Public details: the legal business name, an address and an e-mail for support, and the
+  privacy policy (`https://app.agonetic.com/confidentialite`). Stripe sends no receipt without them, nor in test mode.
 
 **5. The test.** `/offres` exists only while `VEGA_PAYWALL=on` (section 6): turn it on for the time of the test. With an
 account that is not a founder's, buy Plus with the card `4242 4242 4242 4242`, any date to come, any code. Then: the page says
