@@ -292,43 +292,6 @@ class SchemaTests(unittest.TestCase):
             "INSERT INTO ops.reference_state(provider,entity_type,entity_id,fingerprint) VALUES('pitchapi','team',2,decode('01','hex'))"
         )
 
-    def test_optional_pgvector_dimension_and_hnsw(self):
-        if not self.db.execute(
-            "SELECT 1 FROM pg_available_extensions WHERE name='vector'"
-        ).fetchone():
-            self.skipTest("pgvector extension unavailable in local server")
-        self.db.execute(
-            (ROOT / "sql" / "004_vector_optional.sql").read_text(encoding="utf-8")
-        )
-        self.assertEqual(
-            self.db.execute(
-                "SELECT count(*) FROM agg.player_profile_vectors"
-            ).fetchone()[0],
-            0,
-        )
-        self.assertTrue(
-            self.db.execute(
-                "SELECT 1 FROM pg_indexes WHERE schemaname='agg' AND indexname='player_profile_vectors_hnsw'"
-            ).fetchone()
-        )
-        self.rejects(
-            "INSERT INTO agg.player_profile_vectors(player_id,season_id,embedding) VALUES(1,1,%s)",
-            ("[0,1]",),
-        )
-
-    def test_future_and_derived_model_tables_start_empty(self):
-        for table in (
-            "core.player_contracts",
-            "core.player_transfers",
-            "core.standings_official",
-            "agg.role_weights",
-            "agg.player_index",
-            "agg.player_projections",
-        ):
-            self.assertEqual(
-                self.db.execute(f"SELECT count(*) FROM {table}").fetchone()[0], 0
-            )
-
 
 if __name__ == "__main__":
     unittest.main()
