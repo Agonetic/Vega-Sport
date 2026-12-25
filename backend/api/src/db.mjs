@@ -41,6 +41,8 @@ export function createReader(connectionString, { max = 4, timeoutMs = 8000, role
     // pg defaults to 10 s which caused 30–75 ms reconnects after short pauses).
     idleTimeoutMillis: 360_000,
     keepAlive: true,
+    // The statements of one checkout are sent together, without waiting for each answer (`transaction`, below).
+    pipeline: true,
     // RDS: TLS verified against the bundled regional CA, never disabled.
     ...(ca && { ssl: { ca, rejectUnauthorized: true } }),
     // jit=off: the reads' plans are costly enough to trigger JIT, whose compile time was
@@ -135,17 +137,16 @@ export function createReader(connectionString, { max = 4, timeoutMs = 8000, role
         );
       }),
     );
+  // One round trip for the whole transaction (`pipeline`, above), as for a statement alone: asked one after the other,
+  // its settings would cost three more. Each is answered on its own: after one the base refuses, the statement does not
+  // run and the COMMIT already sent rolls back. The first failure is the cause of those behind it.
   const transaction = async (client, sql, values, settings) => {
-    try {
-      await client.query("BEGIN");
-      for (const name of settings) await client.query(`SET LOCAL ${PLANNER_SETTINGS[name]}`);
-      const { rows } = await client.query(sql, values);
-      await client.query("COMMIT");
-      return rows;
-    } catch (error) {
-      await client.query("ROLLBACK").catch(() => {});
-      throw error;
-    }
+    const sent = ["BEGIN", ...settings.map((name) => `SET LOCAL ${PLANNER_SETTINGS[name]}`)].map((text) => client.query(text));
+    const statement = client.query(sql, values);
+    const answers = await Promise.allSettled([...sent, statement, client.query("COMMIT")]);
+    const failed = answers.find(({ status }) => status === "rejected");
+    if (failed) throw failed.reason;
+    return (await statement).rows;
   };
   return {
     /** `plan`: names of PLANNER_SETTINGS the statement is planned with. `opened(first)`:
@@ -197,6 +198,11 @@ export function createReader(connectionString, { max = 4, timeoutMs = 8000, role
  *
  * sortMemory: 16 MB for a sort, not 4: grouped rows come unsorted, and sorting a season's
  * would otherwise write temporary files.
+ *
+ * writtenJoins: the joins are made in the order the statement and its views write them. The planner otherwise compares
+ * the orders of up to eight tables at a time, again at each request: for a page of the calendar, 20 to 60 ms spent
+ * choosing how to make lookups by key that took 6 (25 December 2026). Only where the written order is the good one, the
+ * matches first and then what each of them names: the home's statement took ten times longer that way.
  */
 export const PLANNER_SETTINGS = {
   hashJoins: "enable_nestloop = off",
@@ -204,4 +210,5 @@ export const PLANNER_SETTINGS = {
   groupedReads: "random_page_cost = 4",
   bitmapReads: "enable_indexscan = off",
   sortMemory: "work_mem = '16MB'",
+  writtenJoins: "join_collapse_limit = 1",
 };
