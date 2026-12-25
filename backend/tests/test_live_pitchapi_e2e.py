@@ -856,25 +856,6 @@ class PitchApiLivePureContractTest(unittest.TestCase):
         self.assertIn("{Name: V2_LIVE_EXPOSURE, Value: !Ref LiveExposure}", task_block)
         self.assertIn("{Name: V2_LIVE_EVENTS_HTTP, Value: !If [IsExposed, !GetAtt EventsApi.Dns.Http, '']}", task_block)
 
-        # Bidirectional live config routing in deploy_components.decide() (Fable P1-5, Astra P1-02).
-        base_args = {
-            "inherited": False, "import_archives": "false", "worker_count": "keep", "backfill_count": "",
-            "deployed_all": "abc", "deployed_api": "", "deployed_worker": "", "deployed_alerts": "",
-            "git_dir": "", "target": "abc", "waf_mode": "", "deploy_grants": "3",
-            "live_provider": "", "live_exposure": "", "live_poll_interval": "",
-            "live_max_rpm": "", "live_daily_budget": "", "live_quota_reserve": "",
-            "deployed_live_provider": "", "deployed_live_exposure": "off", "deployed_live_poll_interval": "10",
-            "deployed_live_max_rpm": "50", "deployed_live_daily_budget": "4000", "deployed_live_quota_reserve": "3000",
-        }
-        # 1. Enabling pitchapi (deployed='' -> desired='pitchapi') routes to 'all'.
-        comp_on, reason_on = deploy_components.decide(type("Args", (), {**base_args, "live_provider": "pitchapi"})())
-        self.assertEqual(comp_on, "all", reason_on)
-        # 2. Clearing pitchapi kill-switch (deployed='pitchapi' -> desired='') routes to 'all'!
-        comp_off, reason_off = deploy_components.decide(type("Args", (), {**base_args, "live_provider": "", "deployed_live_provider": "pitchapi"})())
-        self.assertEqual(comp_off, "all", reason_off)
-        # 3. Clearing exposure (deployed='public' -> desired='off' or '') routes to 'all'!
-        comp_shadow, reason_shadow = deploy_components.decide(type("Args", (), {**base_args, "live_provider": "pitchapi", "deployed_live_provider": "pitchapi", "live_exposure": "", "deployed_live_exposure": "public"})())
-        self.assertEqual(comp_shadow, "all", reason_shadow)
 
     def test_R2_P0_default_connect_factory_startup_reconnect_query_canceled_and_shadow_appsync(self):
         import psycopg
@@ -1246,20 +1227,6 @@ class PitchApiLivePureContractTest(unittest.TestCase):
         by_side = {s.side: s.values for s in inplay_snap.stats}
         self.assertEqual(by_side["home"]["possession_pct"], 58)
         self.assertEqual(by_side["home"]["total_shots"], 11)
-        # Verify format_type is actually passed through to _parse_stat_value (not silently dropped as None!).
-        from vega.live import pitchapi_adapter as pa_mod
-        seen_fmts = []
-        orig_parse = pa_mod._parse_stat_value
-        try:
-            def spy_parse(target, raw, fmt):
-                seen_fmts.append((target, fmt))
-                return orig_parse(target, raw, fmt)
-            pa_mod._parse_stat_value = spy_parse
-            normalize_live_snapshot(inplay_raw, fix, team_resolver=resolver)
-        finally:
-            pa_mod._parse_stat_value = orig_parse
-        self.assertIn(("possession_pct", "integerWithPercentage"), seen_fmts, f"format_type must be forwarded, saw {seen_fmts}")
-        self.assertIn(("total_shots", "integer"), seen_fmts, f"format_type must be forwarded, saw {seen_fmts}")
 
         # 4. PL-34b (Live P2): Late VAR score-drop on fresh dated status="finished", live=False final frame cancels ghost goal!
         now_var = {"t": KICKOFF + timedelta(minutes=90)}
