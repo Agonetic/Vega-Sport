@@ -9943,6 +9943,22 @@ def _execute_match_merges(
                         sql.SQL("UPDATE core.{t} SET match_id = NULL WHERE match_id = %s").format(t=sql.Identifier(aux_tbl)),
                         (d_mid,),
                     )
+                # The highlights go with the loser (ON DELETE CASCADE) and are looked for again for a week only.
+                cur.execute(
+                    """UPDATE core.match_highlights d SET match_id = %s
+                       WHERE d.match_id = %s
+                         AND NOT EXISTS (
+                           SELECT 1 FROM core.match_highlights c
+                           WHERE c.match_id = %s
+                             AND (c.channel_key = d.channel_key OR (c.platform = d.platform AND c.video_id = d.video_id))
+                         )""",
+                    (c_mid, d_mid, c_mid),
+                )
+                cur.execute(
+                    """UPDATE core.market_odds SET match_id = %s
+                       WHERE match_id = %s AND NOT EXISTS (SELECT 1 FROM core.market_odds WHERE match_id = %s)""",
+                    (c_mid, d_mid, c_mid),
+                )
                 cur.execute(
                     "INSERT INTO core.match_coverage(season_id, match_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
                     (sid, c_mid),
