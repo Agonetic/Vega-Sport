@@ -434,11 +434,6 @@ def transfer_history(data):
     return list(moves.values())
 
 
-def parse_transfers(data):
-    """The transfers of a history, pending ones included (marked); none for no response."""
-    return [] if data is None else transfer_history(data)
-
-
 def injury_kind(label):
     """injury for a physical label, illness for an illness, None for anything else."""
     text = label or ""

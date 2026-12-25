@@ -63,7 +63,7 @@ class PureTest(unittest.TestCase):
         self.assertEqual(values, [(date(2025, 1, 1), 2000000, "418")])
         with self.assertRaises(tm.Failed):
             tm.parse_values({"history": "nothing"})
-        transfers = tm.parse_transfers({"history": {"pending": [], "terminated": [
+        transfers = tm.transfer_history({"history": {"pending": [], "terminated": [
             {"id": 1, "transferSource": {"clubId": 3524}, "transferDestination": {"clubId": 583}, "typeDetails": {"type": "STANDARD"},
              "details": {"date": "2017-08-31T00:00:00", "fee": {"value": 180000000}, "season": {"display": "17/18"}}},
             {"id": 2, "transferSource": {"clubId": 583}, "transferDestination": {"clubId": 418}, "typeDetails": {"type": "STANDARD"},
@@ -75,7 +75,6 @@ class PureTest(unittest.TestCase):
         # correction to a free transfer from applying (FAILURE_MODES.md §20, case 20l).
         self.assertEqual([(t["key"], t["kind"], t["fee"], t["from"], t["to"], t["pending"]) for t in transfers],
                          [("1", "transfer", 180000000, "3524", "583", False), ("2", "free", 0, "583", "418", False), ("3", "loan", None, "1", "2", True)])
-        self.assertEqual(tm.parse_transfers(None), [])
         injuries = tm.parse_injuries({"injuries": [
             {"seasonId": 2025, "name": "Hamstring injury", "start": "2026-03-01", "end": "2026-03-20", "missedGamesCount": 4},
             {"seasonId": 2024, "name": "Ill", "start": "2025-01-10", "durationDetails": {"days": 6}},
