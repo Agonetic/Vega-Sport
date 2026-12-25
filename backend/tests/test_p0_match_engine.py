@@ -321,6 +321,137 @@ class TestME7DatabaseAndViewsE2E(unittest.TestCase):
         self.assertEqual(hist[0], 45000000)
         self.assertEqual(hist[1], date(2025, 5, 1))
 
+    def test_me7c_another_league_s_calendar_year_does_not_close_a_club_s_season(self):
+        # docs/audits/2026-12-25/FAILURE_MODES_SQUAD_SEASON.md. Clubs 11 and 12 play in France, 13 in Colombia, 14 in Mexico; 15 plays
+        # two cups and no league. Each has a squad worth 100 now, and one player seen on the pitch, worth 40.
+        x = self.db.execute
+        x("SELECT core.ensure_season_partitions(2026::smallint)")
+        x("""INSERT INTO core.competitions(id, name, kind) VALUES (21, 'Ligue 2', 'league'), (22, 'Primera A', 'league'), (23, 'Liga MX', 'league'),
+             (24, 'Champions Cup', 'cup'), (25, 'National Cup', 'cup')""")
+        x("""INSERT INTO agg.league_levels(competition_id, entry_level, level, teams, links, linked, run_id)
+             SELECT id, 1500, 1500, 2, 1, true, 1 FROM core.competitions WHERE id IN (21, 22, 23)""")
+        x("""INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label) VALUES (209, 21, 2024, '2024/2025'),
+             (210, 21, 2025, '2025/2026'), (220, 22, 2025, '2025'), (230, 23, 2025, '2025-2026'), (240, 24, 2025, '2025'), (250, 25, 2025, '2025')""")
+        for club in range(11, 17):
+            x("INSERT INTO core.teams(id, name, is_national) VALUES (%s, %s, false)", (club, f"Club {club}"))
+            x("INSERT INTO core.players(id, name, birth_date) VALUES (%s, %s, '2000-01-01')", (1000 + club, f"Player {club}"))
+            x("INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id) VALUES ('team', 'transfermarkt', %s, %s)", (str(9000 + club), club))
+            x("""INSERT INTO core.provider_clubs(provider, provider_key, name, read_on, squad_value_eur, squad_size)
+                 VALUES ('transfermarkt', %s, 'Club', '2025-12-24', %s, 25)""", (str(9000 + club), 100_000_000 + club))
+            x("INSERT INTO core.player_market_values(player_id, valued_at, value_eur, source, as_of) VALUES (%s, '2024-12-01', 40000000, 'transfermarkt', '2025-12-02')", (1000 + club,))
+        played = [(7100, 209, 2024, 16, 12), (7101, 210, 2025, 11, 12), (7102, 220, 2025, 13, 12), (7103, 230, 2025, 14, 12), (7104, 240, 2025, 15, 14), (7105, 250, 2025, 15, 12), (7106, 250, 2025, 13, 12)]
+        for match, edition, season, home, away in played:
+            x("""INSERT INTO core.matches(id, competition_season_id, season_id, source, status, home_team_id, away_team_id, home_score, away_score, match_date)
+                 VALUES (%s, %s, %s, 'pitchapi', 'finished', %s, %s, 1, 0, '2025-05-01')""", (match, edition, season, home, away))
+            x("INSERT INTO core.player_match_stats(season_id, match_id, team_id, player_id, minutes_played) VALUES (%s, %s, %s, %s, 90)", (season, match, home, 1000 + home))
+
+        def squad(season, club):
+            row = x("SELECT squad_value_eur, league_rank, league_clubs FROM api.club_squad(%s::smallint, %s)", (season, club)).fetchone()
+            return row and ({100_000_000 + club: "now", 40_000_000: "seen"}[row[0]], *row[1:])
+
+        def next_edition(edition, competition, label, archive=None):
+            x("INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label, archive_key) VALUES (%s, %s, 2026, %s, %s)",
+              (edition, competition, label, archive))
+
+        def to_come(edition, home, away):
+            x("""INSERT INTO core.matches(id, competition_season_id, season_id, source, status, home_team_id, away_team_id, match_date)
+                 VALUES (%s, %s, 2026, 'pitchapi', 'not_started', %s, %s, '2026-02-01')""", (edition + 7000, edition, home, away))
+
+        everyone = (11, 12, 13, 14, 15)
+        before = {club: squad(2025, club) for club in everyone}
+        self.assertEqual([row[0] for row in before.values()], ["now"] * 5)
+        self.assertEqual(before[11][1:], (2, 2))
+        # A3: the calendar-year league has its next edition. Its 2025 is over, whatever the cup of club 13 does; A1: nobody else's is.
+        next_edition(221, 22, "2026")
+        to_come(221, 13, 12)
+        self.assertEqual({club: squad(2025, club) for club in everyone if club != 13}, {club: row for club, row in before.items() if club != 13})
+        self.assertEqual((squad(2025, 13)[0], squad(2026, 13)[0]), ("seen", "now"))
+        # A4 and A5: the continental cup has its next edition. The league decides for the Mexican club, and the other club still has a cup.
+        next_edition(241, 24, "2026")
+        to_come(241, 14, 15)
+        self.assertEqual((squad(2025, 14)[0], squad(2025, 15)[0]), ("now", "now"))
+        next_edition(251, 25, "2026")
+        self.assertEqual((squad(2025, 15)[0], squad(2026, 15)[0]), ("seen", "now"))
+        # A6, A7 and A9: a season to come, one before the club's first match, one of a club that has played no other since.
+        self.assertEqual(squad(2026, 11), ("now", None, None))
+        self.assertIsNone(squad(2024, 11))
+        self.assertEqual(squad(2024, 16)[0], "seen")
+        # A8, then A2: an edition of the archives changes nothing; a season over two years closes the one before, for all.
+        next_edition(211, 21, "2026/2027", archive="archive:ligue-2:2026")
+        self.assertEqual(squad(2025, 11), before[11])
+        x("UPDATE core.competition_seasons SET archive_key = NULL WHERE id = 211")
+        self.assertEqual((squad(2025, 11)[0], squad(2025, 14)[0], squad(2026, 11)[0]), ("seen", "seen", "now"))
+
+    def test_me7e_a_season_that_is_over_is_valued_the_same_without_reading_it_whole(self):
+        # B1 to B3: 208's function beside today's, over random leagues of 2024, then what each reads.
+        x, rng = self.db.execute, random.Random(266)
+        x("INSERT INTO core.competitions(id, name, kind) VALUES (31, 'League A', 'league'), (32, 'League B', 'league'), (33, 'Cup', 'cup')")
+        x("INSERT INTO agg.league_levels(competition_id, entry_level, level, teams, links, linked, run_id) VALUES (31, 1500, 1500, 6, 1, true, 1), (32, 1500, 1500, 60, 1, true, 1)")
+        x("""INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label) VALUES
+             (310, 31, 2024, '2024/2025'), (320, 32, 2024, '2024/2025'), (330, 33, 2024, '2024/2025'), (311, 31, 2025, '2025/2026')""")
+        league = {31: range(3000, 3006), 32: range(3100, 3160)}
+        x("INSERT INTO core.teams(id, name, is_national) SELECT id, 'T' || id, false FROM unnest(%s::int[]) id", ([*league[31], *league[32]],))
+        squads = {club: [30_000 + (club - 3000) * 30 + n for n in range(24)] for clubs in league.values() for club in clubs}
+        # Seen in the cup alone and on the pitch for no minute (club 3001), and in the postponed match alone (3000 and 3001).
+        cup, unused, postponed = 39_001, 39_002, {3000: 39_003, 3001: 39_004}
+        players = [p for squad in squads.values() for p in squad] + [cup, unused, *postponed.values()]
+        x("INSERT INTO core.players(id, name, birth_date) SELECT id, 'P' || id, CASE WHEN mod(id, 11) <> 0 THEN date '1995-01-01' + mod(id, 3000) END FROM unnest(%s::int[]) id", (players,))
+        x("""INSERT INTO core.player_market_values(player_id, valued_at, value_eur, source, as_of)
+             SELECT id, day, 100000 * (1 + mod(id * 7 + extract(month FROM day)::int, 90)), 'transfermarkt', day + 1
+             FROM unnest(%s::int[]) id CROSS JOIN (VALUES (date '2024-10-01'), ('2025-06-01'), ('2025-10-01')) d(day) WHERE mod(id, 13) <> 0""", (players,))
+        match = 80_000
+        fixtures = [(310, h, a, "finished") for h in league[31] for a in league[31] if h != a] + [(320, h, a, "finished") for h in league[32] for a in league[32] if h != a and (h + a) % 3]
+        fixtures += [(330, 3001 + n % 5, rng.choice(league[32]), "finished") for n in range(12)] + [(310, 3000, 3001, "postponed")]
+        rows, stats = [], []
+        for edition, home, away, status in fixtures:
+            match += 1
+            rows.append((match, edition, 2024, "pitchapi", status, home, away, date(2024, 9, 1)))
+            for club in (home, away):
+                stats += [(2024, match, club, player, rng.choice((None, 0, 12, 90, 90))) for player in rng.sample(squads[club], 14)]
+                if edition == 330 and club == 3001:
+                    stats.append((2024, match, club, cup, 90))
+                if status == "postponed":
+                    stats.append((2024, match, club, postponed[club], 90))
+        stats.append((2024, 80_001, 3001, unused, 0))
+        with self.db.cursor() as cur:
+            with cur.copy("COPY core.matches(id, competition_season_id, season_id, source, status, home_team_id, away_team_id, match_date) FROM STDIN") as copy:
+                for row in rows:
+                    copy.write_row(row)
+            with cur.copy("COPY core.player_match_stats(season_id, match_id, team_id, player_id, minutes_played) FROM STDIN") as copy:
+                for row in stats:
+                    copy.write_row(row)
+        x("ANALYZE core.matches, core.player_match_stats, core.player_market_values, core.players, core.competition_seasons")
+        source = (ROOT / "sql" / "208_codex_p0_phase1_fixes.sql").read_text()
+        start = source.index("CREATE OR REPLACE FUNCTION api.club_squad(")
+        x(source[start:source.index("$$;\n", start) + 4].replace("api.club_squad(", "api.club_squad_208(", 1))
+        try:
+            both = """WITH clubs AS (SELECT unnest(%s::int[]) AS club), a AS (SELECT club, r.* FROM clubs, api.club_squad_208(2024::smallint, club) r),
+                      b AS (SELECT club, r.* FROM clubs, api.club_squad(2024::smallint, club) r)
+                      SELECT 'before' AS side, q.* FROM (TABLE a EXCEPT ALL TABLE b) q UNION ALL SELECT 'after', q.* FROM (TABLE b EXCEPT ALL TABLE a) q"""
+            asked = [*league[31], *league[32][:12]]
+            self.assertEqual(x("SELECT count(*) FROM unnest(%s::int[]) club, api.club_squad(2024::smallint, club) r WHERE r.squad_size BETWEEN 15 AND 25", (asked,)).fetchone()[0], len(asked))
+            self.assertEqual(x(both, (asked,)).fetchall(), [])
+            self.assertEqual(x("SELECT squad_size FROM api.club_squad(2024::smallint, 3001)").fetchone()[0], 25)  # 24, and the one of the cup
+            # B2: the small league is valued without a temporary file, from its own matches.
+            body = x("SELECT prosrc FROM pg_proc WHERE oid = 'api.club_squad(smallint, integer)'::regprocedure").fetchone()[0]
+            plan = x("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + body.replace("season_key", "2024::smallint").replace("club_key", "3000")).fetchone()[0][0]["Plan"]
+            nodes = [plan]
+            for node in nodes:
+                nodes += node.get("Plans", [])
+            self.assertEqual(plan["Temp Written Blocks"], 0)
+            read = sum(n["Actual Rows"] * n["Actual Loops"] for n in nodes if n.get("Relation Name", "").startswith("player_match_stats"))
+            own = sum(1 for _, m, club, _, _ in stats if club in league[31] or m > 80_000 + len(fixtures) - 13)
+            self.assertLessEqual(read, 2 * own + 500)
+            self.assertGreater(len(stats), 20 * own)
+            # B3: a row whose club did not play the match, one of its league.
+            size = "SELECT squad_size FROM api.club_squad{}(2024::smallint, 3005)"
+            former, now = x(size.format("_208")).fetchone()[0], x(size.format("")).fetchone()[0]
+            x("INSERT INTO core.players(id, name) VALUES (39999, 'Stranger')")
+            x("INSERT INTO core.player_match_stats(season_id, match_id, team_id, player_id, minutes_played) VALUES (2024, 80001, 3005, 39999, 90)")
+            self.assertEqual((x(size.format("_208")).fetchone()[0], x(size.format("")).fetchone()[0]), (former + 1, now))
+        finally:
+            x("DROP FUNCTION api.club_squad_208(smallint, integer)")
+
     def test_me2a_me7d_inplay_events_and_finished_guards_in_sql(self):
         x = self.db.execute
         x("""INSERT INTO core.matches(id, competition_season_id, season_id, source, status, home_team_id, away_team_id, home_score, away_score, match_date)
