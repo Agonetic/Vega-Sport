@@ -895,9 +895,10 @@ def alarm_periods(block):
 
 
 def alarm_transitions_1m(alarm, minute_values, threshold_override=None):
-    """Exact 1-minute CloudWatch sliding-window evaluator for standard-resolution alarms (Period >= 60,
-    Period * EvaluationPeriods <= 86400). At every minute t, CloudWatch buckets the trailing EvaluationPeriods
-    disjoint windows of width Period seconds and enters ALARM when at least DatapointsToAlarm breach Threshold.
+    """Exact 1-minute CloudWatch sliding-window evaluator for standard-resolution alarms (Period >= 60). At every
+    minute t, CloudWatch buckets the trailing EvaluationPeriods disjoint windows of width Period seconds and enters
+    ALARM when at least DatapointsToAlarm breach Threshold. A multi-day alarm (Period * EvaluationPeriods > 86400) is
+    looked at once an hour, on the hours already over: the series then starts at the top of one.
     Supports Statistic (Average/Minimum/Maximum/Sum), ExtendedStatistic (pNN), and INSIGHT_RULE_METRIC Sum."""
     periods = alarm_periods(alarm)
     assert len(set(periods)) == 1, f"expected uniform Period, got {periods}"
@@ -906,7 +907,8 @@ def alarm_transitions_1m(alarm, minute_values, threshold_override=None):
     period_m = period_s // 60
     n = int(prop(alarm, "EvaluationPeriods"))
     m = int(prop(alarm, "DatapointsToAlarm") or n)
-    assert period_s * n <= 86400, f"evaluation span {period_s * n}s exceeds 24h (switches CloudWatch off 1-min cadence)"
+    assert period_s * n <= 604800, f"evaluation span {period_s * n}s exceeds the seven days CloudWatch takes"
+    step = 1 if period_s * n <= 86400 else 60
     cmp_fn = COMPARE[prop(alarm, "ComparisonOperator")]
     stat = prop(alarm, "Statistic")
     ext_stat = prop(alarm, "ExtendedStatistic")
@@ -932,7 +934,7 @@ def alarm_transitions_1m(alarm, minute_values, threshold_override=None):
     assert init_breaches < m, "a scenario opens on a calm baseline: the alarm must start in OK"
 
     state, transitions = "OK", []
-    for end in range(span, len(minute_values) + 1):
+    for end in range(span, len(minute_values) + 1, step):
         breaches = sum(
             1 for k in range(n)
             if cmp_fn(agg_fn(minute_values[end - (k + 1) * period_m:end - k * period_m]), threshold)
