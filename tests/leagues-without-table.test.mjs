@@ -18,7 +18,7 @@ const index = (results, fixtures, folder = "BUL_1_efbet-liga") => ({
 test("C1 a league and its empty twin are listed once", () => {
   const catalog = [NORWAY, UAE, TWIN];
   assert.deepEqual(listedCompetitions(catalog).map((c) => c.id), ["l_0uqFK8", "l_0aEfof"]);
-  assert.deepEqual(globalCompetitionCatalog(catalog, null, []).filter((c) => /UAE|Pro League/.test(c.name)).map((c) => c.id), ["l_0aEfof"]);
+  assert.deepEqual(globalCompetitionCatalog(catalog, null).filter((c) => /UAE|Pro League/.test(c.name)).map((c) => c.id), ["l_0aEfof"]);
   assert.deepEqual(listedCompetitions([NORWAY, TWIN]).map((c) => c.id), ["l_0uqFK8", "l_v0000337"], "alone in an older season, it stays");
 });
 
