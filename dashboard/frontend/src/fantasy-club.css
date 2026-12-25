@@ -471,16 +471,27 @@ button.fc-pill:hover {
   border-radius: 50%;
   background: var(--fc-mute);
 }
-.fc-dot[data-live] {
+.fc-dot[data-live],
+.fc-dot[data-live]::after {
   background: var(--fc-neg);
+}
+/* The halo grows by transform, as on the home (home.css): a growing box-shadow is repainted at every frame. */
+.fc-dot[data-live]::after {
+  content: "";
+  display: block;
+  height: 100%;
+  border-radius: 50%;
+  opacity: 0;
   animation: fc-pulse 1.6s ease-out infinite;
 }
 @keyframes fc-pulse {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--fc-neg) 55%, transparent);
+    opacity: 0.55;
+    transform: none;
   }
   100% {
-    box-shadow: 0 0 0 7px transparent;
+    opacity: 0;
+    transform: scale(3);
   }
 }
 .fc-av {
