@@ -28,7 +28,7 @@ Run checks from the Agonetic-Sport root. The static checker accepts additional s
   - Gate `core.opta_lineup_details` probes on `match_source = 'opta'` so PitchAPI-only editions perform 0 probes.
   - Deduplicate keys (`slot_map`) before evaluating PL/pgSQL functions (`core.tactical_slot`, `core.opta_position_id`), taking `SELECT DISTINCT` directly over the exact normalized join keys so `0` vs `NULL` can never fan out.
   - Keep `models.refresh_player_index` tie-only on `agg.player_percentiles` (never full-season `GROUP BY`) and skip `refresh_player_index` for `team` cohorts.
-- **Zero temp-file disk spills (`W4`)**: Never `GROUP BY` 100k+ rows solely to hash or count inputs (e.g. `probable._refresh_watermarks`); use single-row streaming scalar aggregates (`count(*)`, `count(*) FILTER (...)`, `bit_xor(hashtext(...))`) that run in O(1) memory with 0 `Temp Written Blocks`.
+- **Zero temp-file disk spills (`W4`)**: Never `GROUP BY` 100k+ rows solely to hash or count inputs (e.g. `probable._sheets_signature`); use single-row streaming scalar aggregates (`count(*)`, `count(*) FILTER (...)`, `bit_xor(hashtext(...))`) that run in O(1) memory with 0 `Temp Written Blocks`.
 - **Dirty-queue discipline (`W6`)**: Do NOT enqueue `ops.dirty_scopes` (`competition_season`) for non-finished fixture changes (`not_started`, `kickoff_at` reschedules, `postponed`, `in_play` live scores) in `Store.save_matches()`. Still bump `ops.resource_versions` (`match`, `competition_season`, `home`, `team`) so `ops.dirty_editions` and ETags update immediately.
 
 ---

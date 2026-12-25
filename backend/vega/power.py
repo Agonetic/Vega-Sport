@@ -65,6 +65,7 @@ need stakes-weighted contributions and minutes by role, independently of a playe
 """
 
 from collections import defaultdict
+import functools
 import json
 import re
 from datetime import date, timedelta
@@ -1645,6 +1646,7 @@ def parse_formation(formation):
     return []
 
 
+@functools.lru_cache(maxsize=4096)
 def role_of(formation, pos, top):
     """The role of a starter's slot, read with his team's formation and its highest slot.
 
