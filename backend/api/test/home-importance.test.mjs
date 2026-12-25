@@ -15,7 +15,8 @@
 // I1  a fixed list of clubs decides the order (v1's flaw) → v2 reads no list: two unknown clubs of a strong league
 //     outrank two unknown clubs of a weaker one, by their league's level.
 // I2  a side without an Elo makes the score NULL (and the match drops out or sorts last at random) → the side takes its
-//     league's level; with nothing known the level term is 0 and the balance 0.5: I = 0.5, never NULL.
+//     league's level, in a cup too, whatever the league's kind (NULL for the provider's); with nothing known the level
+//     term is 0 and the balance 0.5: I = 0.5, never NULL.
 // I3  the stakes drift from power.py (two copies of 1.15, one edited) → the values are rows of one migration, and a
 //     drift test (backend/tests/test_home_importance.py; and here, the round classification against power.round_of)
 //     compares them with power.py.
@@ -64,7 +65,7 @@ const league = (n) => "l_v" + String(n).padStart(7, "0");
 // Competitions: (id, name, country, kind, PitchAPI key or null, league level or null).
 const COMPETITIONS = [
   [980001, "Champions League", "UEFA", "cup", "l_0bfbkO", null],
-  [980002, "Ligue 2", "FRA", "league", null, 1500],
+  [980002, "Ligue 2", "FRA", null, null, 1500],
   [980003, "Série A", "BRA", "league", null, null],
   [980004, "World Cup", "WORLD", "international", "l_1XLtP0", null],
 ];
@@ -102,6 +103,8 @@ const MATCHES = [
   [980020, 980002, 980011, 980012, "2025-09-14T19:00:00Z", "2025-09-14", "not_started"],
   // I6, I7: a World Cup match between two national teams, on neutral ground.
   [980021, 980004, 980060, 980061, "2025-09-09T18:00:00Z", "2025-09-09", "not_started", null, ["Group A", "group"], true],
+  // I2: two Ligue 2 clubs without an Elo, in a cup without a level.
+  [980022, 980001, 980011, 980012, "2025-09-09T17:00:00Z", "2025-09-09", "not_started"],
 ];
 // Expected importances (rounded to 2 decimals), from the formula above:
 const W = {
@@ -109,6 +112,8 @@ const W = {
   [id(980001)]: 6.52,
   // I1, I2: neither side has an Elo: Ligue 2's level, 1500 each: level 1, balance from the home advantage alone.
   [id(980002)]: 1.83, [id(980007)]: 1.83, [id(980019)]: 1.83,
+  // I2: the same two clubs in the Champions League: 1.15 × 1 + the same balance.
+  [id(980022)]: 1.98,
   // I2: nothing known (Série A has no level): 0 + 0.5.
   [id(980003)]: 0.5,
   // The seed's m5 (Union Sud 1500 – Olympique Été 1700, finished on 5 Sep) and m6 (Racing 1650 – Stade Nord 1550, its
@@ -179,7 +184,7 @@ test("billboard: yesterday to today + 3 in Paris days, eight a day, day then imp
   // B7: the bounds used, yesterday → today + 3.
   assert.deepEqual(body.data.billboardWindow, { start: "2025-09-05", end: "2025-09-09" });
   // B1, B2, B4: 5 Sep (m5, 980005 at 00:30 Paris, 980004), 6 Sep (m6, 980009 in play), 7 Sep (the final, Ligue 2,
-  // Série A; not the postponed one), 8 Sep (eight of nine), 9 Sep (the World Cup; not 980007, 10 Sep in Paris).
+  // Série A; not the postponed one), 8 Sep (eight of nine), 9 Sep (the World Cup, the two Ligue 2 clubs' cup match; not 980007, 10 Sep in Paris).
   assert.deepEqual(
     weights(b),
     [
@@ -187,7 +192,7 @@ test("billboard: yesterday to today + 3 in Paris days, eight a day, day then imp
       ["m_aaaaa6", 2.73], [id(980009), 1.31],
       [id(980001), 6.52], [id(980002), 1.83], [id(980003), 0.5],
       ...[8, 7, 6, 5, 4, 3, 2, 1].map((i) => [id(980010 + i), W[id(980010 + i)]]),
-      [id(980021), 5.27],
+      [id(980021), 5.27], [id(980022), 1.98],
     ],
   );
   assert.deepEqual([...new Set(b.map((r) => r.day))], ["2025-09-05", "2025-09-06", "2025-09-07", "2025-09-08", "2025-09-09"]);
