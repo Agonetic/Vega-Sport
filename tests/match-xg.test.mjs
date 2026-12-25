@@ -99,3 +99,23 @@ test("XG-1 and XG-5 « Menace » gives the team figure over the whole match, the
   assert.equal(await threatXg(""), "0.62 – 0.31");
   assert.equal(await threatXg("period=second"), "0.40 – 0.20");
 });
+
+test("XG-3 the summary's shots and same-minute chances name the measure they give", async () => {
+  const [clock, shots, forecasts] = await Promise.all(["match-clock", "match-shots", "forecasts"].map((file) => src(`services/${file}.js`)));
+  const text = { "../services/match-summary.js": summary, "../services/match-clock.js": clock, "../services/match-shots.js": shots, "../services/forecasts.js": forecasts, "../services/format.js": { number: (n, digits) => n.toFixed(digits) } };
+  const parts = { "./HomeCommon.jsx": { clubLabel: (name) => name, shotMinute: (row) => `${row.minute}′` }, "./UI.jsx": { Media: () => null, Modal: () => null }, "./Icon.jsx": () => null };
+  const Shots = await compile("components/MatchSummaryShots.jsx", { ...text, ...parts });
+  const { MatchStory } = await compile("components/MatchSummaryTrends.jsx", {
+    ...text, ...parts, "./MatchSummaryShots.jsx": Shots, "./Hint.jsx": { Hint: () => null }, "./MatchMomentum.jsx": () => null, "../hooks/useBoxWidth.js": () => [null, 710],
+    "./MatchWinProbability.jsx": { __esModule: true, default: () => null, spreadChips: (at) => at }, "../hooks/useMatchSection.js": () => ({ data: null }), "../services/match-momentum.js": { momentumPanels: () => null },
+  });
+  const names = (xg) => {
+    const review = read(match([...SHOTS, shot("a", 10, xg, 0.15, { id: "again" })]));
+    const windowed = summary.shotWindow(review, "all", review.xgModel), active = windowed.rows[0], draw = (part, props) => renderToStaticMarkup(React.createElement(part, { match: review.match, review, windowed, active, period: "all", pick: () => {}, ...props }));
+    const story = draw(MatchStory, { periods: [], hasVega: review.xgModel === "vega", hasRaw: true, mode: review.xgModel, goalChanges: new Map() });
+    const burst = draw(Shots.Moment, { changes: new Map() }).match(/ms-burst.*?· (.*?) ?<span>/)[1];
+    return [story.match(/data-shot="again".*?<title>.*? · ([^·]*?)<\/title>/)[1], burst];
+  };
+  assert.deepEqual(names(null), ["0.150 xG Agonetic", "0.35 xG Agonetic"]);
+  assert.deepEqual(names(0.25), ["0.250 xG", "0.75 xG"]);
+});
