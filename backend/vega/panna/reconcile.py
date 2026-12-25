@@ -3137,7 +3137,8 @@ def reconcile_matches(
             cur.execute(
                 """INSERT INTO ops.family_provenance(match_id, family, provider, updated_at)
                    SELECT m, 'summary'::ops.fetch_family, 'opta'::core.provider, now() FROM unnest(%s::integer[]) AS m
-                   ON CONFLICT (match_id, family) DO UPDATE SET provider='opta', updated_at=now()""",
+                   ON CONFLICT (match_id, family) DO UPDATE SET provider='opta', updated_at=now()
+                   WHERE ops.family_provenance.provider IS DISTINCT FROM 'opta'""",
                 (mids_list,),
             )
         if team_seasons_pairs:
