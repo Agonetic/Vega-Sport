@@ -24,6 +24,9 @@ The results file is a sliding window: a result it drops by its left edge stays a
 results it published then dropped, attested in open_matchday_history (Git history of the source,
 organizer proofs), are created once when the base does not hold them; an organizer's final
 prevails over a contradicting line (FAILURE_MODES.md §41).
+
+In a folder that copies a league of Opta's (COPIES_OPTA), a match Opta holds is Opta's: the files do not write it, drop it or
+give it a second time (docs/audits/2026-12-25/FAILURE_MODES_COPIED_LEAGUES_REFUSED.md). A refused folder has its line in the log.
 """
 
 from collections import defaultdict
@@ -65,6 +68,9 @@ COPIES_OPTA = {
     "BIH_1_wwin-liga": "Bosnian_Premier", "BUL_1_efbet-liga": "Bulgarian_First_League", "HUN_1_nb-i": "NB_I",
     "MKD_1_1-mfl": "Macedonian_First", "UKR_1_premier-league": "Ukrainian_Premier_League",
 }
+# The results of a copied league a whole file can lack inside its window, which Opta has (one of 87 on 25 December 2026): this
+# number, or this share. More is a truncated file.
+LACKING = (2, 0.1)
 # Clubs the source writes two ways (its results one way, its fixtures and cups another; reviewed 17 Nov 2026 over
 # every Scottish folder): one club, under the full name its league tables use. Read otherwise, each spelling was a club
 # of its own: phantom rows in a table, a fixture without a forecast, a cup the projection could not rate.
@@ -241,6 +247,33 @@ def reschedules(conn, before, snap, preserved):
     return moved, ambiguous
 
 
+def _of_opta(conn, folder, edition, league, before, snap, cup_key):
+    """What Opta holds in a folder that copies a league of its own: ({key: stored match} left to the files, {key in the files:
+    key stored} of the rows that are Opta's matches, {key stored} of the results the files dropped and the league has from Opta).
+    Refused when the files name none of the results stored, or lack more of them inside their window than a source withdraws
+    (LACKING): Opta's no longer reach the guard."""
+    key = COPIES_OPTA[folder]
+    before, held = opta_leagues.split(before)
+    theirs = opta_leagues.told(key, held, before, snap)
+    before = fixture_identity.by_observed_date(conn, before, {k: row for k, row in snap.items() if k not in theirs})
+    kept = {k: m for k, m in before.items() if m["status"] == "finished" and k not in snap}
+    if kept and league is not None:
+        known = opta_leagues.in_league(conn, key, edition, league)
+        kept = {k: m for k, m in kept.items() if m["id"] in known}
+        theirs.update(opta_leagues.told(key, kept, before, {k: row for k, row in snap.items() if k not in theirs}))
+    else:
+        kept = {}
+    results = {k: m for k, m in (held | before).items() if m["status"] == "finished"}
+    named = theirs.keys() | snap.keys() | set(theirs.values())
+    start = min((row["date"] for row in snap.values() if row["status"] == "finished"), default="")
+    window = [k for k, m in results.items() if (m["match_date"] or "") >= start]
+    gone = sorted(k for k in window if k not in named)
+    if results and (named.isdisjoint(results) or len(gone) > max(LACKING[0], LACKING[1] * len(window))):
+        raise SourceError("SNAPSHOT_DROPS_RESULT", f"{cup_key}: {len(gone)} of the {len(window)} results kept in its window are not in the "
+                                                   f"snapshot: {', '.join(gone[:5])}")
+    return before, theirs, set(kept)
+
+
 def save(conn, folder, name, season, results, fixtures, now, *, declared_results=None, report=None):
     """Write one competition's complete reported window; return the matches the edition holds.
 
@@ -263,10 +296,17 @@ def save(conn, folder, name, season, results, fixtures, now, *, declared_results
     league = opta_leagues.edition(conn, COPIES_OPTA.get(folder), label)
     if league is not None:
         before.update(snapshot.stored(conn, "open_matchday", league))
-    before = fixture_identity.by_observed_date(conn, before, snap)
+    whole, theirs, kept = snap, {}, set()
+    if folder in COPIES_OPTA:
+        before, theirs, kept = _of_opta(conn, folder, stored and stored[0], league, before, snap, cup_key)
+        snap = {key: row for key, row in whole.items() if key not in theirs}
+    else:
+        before = fixture_identity.by_observed_date(conn, before, snap)
     attested = open_matchday_history.for_edition(folder, season)
     # The results left by the window's left edge and the attested results the base holds stay as stored (§41).
-    preserved = open_matchday_history.retained(conn, stored and stored[0], before, snap, attested, declared_results)
+    preserved = kept | open_matchday_history.retained(
+        conn, stored and stored[0], {key: m for key, m in before.items() if key not in kept}, whole, attested, declared_results,
+        any(whole[key]["status"] == "finished" for key in theirs))
     status = {key: row["status"] for key, row in snap.items()}
     status.update(dict.fromkeys(preserved, "finished"))
     snapshot.guard("open_matchday", before, status, cup_key)
@@ -304,14 +344,15 @@ def save(conn, folder, name, season, results, fixtures, now, *, declared_results
     snapshot.guard("open_matchday", elsewhere, status, cup_key)
     before.update(elsewhere)
     changes = 0
-    reserved = {before[key]["archive_position"] for key in preserved}
+    # Of a copied league, the results that left the window go to the league: the place they had is free.
+    reserved = {before[key]["archive_position"] for key in (preserved if league is None else kept)}
     position = 0
-    for key, row in snap.items():
+    for key, row in whole.items():
+        if key in theirs:
+            position += 1  # the others keep their place in the copy
+            continue
         found = before.get(key)
         in_league = league is not None and found is not None and found["competition_season_id"] == league
-        if in_league and any(provider == "opta" and current for provider, _, current in found["keys"]):
-            position += 1  # the others keep their place in the copy
-            continue  # Opta's match, in Opta's edition
         if key in preserved:
             home, away = found["home_team_id"], found["away_team_id"]
             # A previously attested result can gain optional data without moving
@@ -379,7 +420,7 @@ def save(conn, folder, name, season, results, fixtures, now, *, declared_results
         changes += opta_leagues.settle(conn, COPIES_OPTA[folder], edition, league, now.date(), report)
     if changes:
         conn.execute("UPDATE core.competition_seasons SET cup_updated_at=%s WHERE id=%s", (now, edition))
-    return len(status) + len(created)
+    return len(status) + len(theirs) + len(created)
 
 
 def held(conn, folder, season):
@@ -488,8 +529,10 @@ def run(conn, get, scope, now):
                     unmatched += 1
         except SourceError as error:
             # This competition is not written now (its files unreadable, or not the complete snapshot that
-            # keeps its results): its edition stays as it was; the others go on.
+            # keeps its results): its edition stays as it was; the others go on. The scope is ok all the same, so the
+            # log says which folder is not.
             unmatched += 1
+            print(f"source=open_matchday scope={scope} folder={folder} outcome=refused error={error.code}", flush=True)
             if error.detail is not None:
                 cup_key = f"open-matchday:{folder}:{season}"
                 edition = conn.execute("SELECT id FROM core.competition_seasons WHERE cup_key = %s", (cup_key,)).fetchone()
