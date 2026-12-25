@@ -56,9 +56,9 @@ def lines(text):
 
 
 def attestations():
-    """{provider key: entry} of both attestation files: the 35-result ledger and the published results (§41)."""
+    """{provider key: entry} of the attestation files: the 35-result ledger, the published results (§41) and the reviewed ones."""
     out = {}
-    for name in ("open_matchday_history.json", "open_matchday_published.json"):
+    for name in ("open_matchday_history.json", "open_matchday_published.json", "open_matchday_reviewed.json"):
         for row in json.loads((DATA / name).read_bytes())["results"]:
             assert row["provider_key"] not in out, row["provider_key"]
             out[row["provider_key"]] = row
@@ -331,12 +331,12 @@ class AttestedTest(WindowBase):
         self.assertEqual(self.read({POL1: "\n".join([head, *without]) + "\n"}, {POL1: fixtures}), ("ok", 0, 1))
         self.assertEqual(self.failures()[-1][0], "ATTESTED_HISTORY_CONFLICT")
 
-    def test_41r_both_attestation_files_are_pinned(self):
+    def test_41r_the_attestation_files_are_pinned(self):
         import importlib
         from vega.sources import open_matchday_history
 
         self.assertEqual(dict(open_matchday_history.RESULTS), ATTESTED)  # red: the ledger alone
-        for name in ("open_matchday_history.json", "open_matchday_published.json"):
+        for name in ("open_matchday_history.json", "open_matchday_published.json", "open_matchday_reviewed.json"):
             with self.subTest(name=name):
                 original = (DATA / name).read_bytes()
                 real = Path.read_bytes

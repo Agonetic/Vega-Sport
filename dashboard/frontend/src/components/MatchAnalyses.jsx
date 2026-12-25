@@ -561,7 +561,10 @@ export default function MatchAnalyses({
     activity,
   } = useMatchAnalysis(match, review);
   const params = useSearchParams();
-  const query = Object.fromEntries(params.entries());
+  // The part of the match being asked for. The address follows once the hand has stopped: Safari throws past 100
+  // changes in 10 seconds, and the page went down with it (FAILURE_MODES_TOOLS.md, LK-4).
+  const [asked, setAsked] = useState(null);
+  const query = { ...Object.fromEntries(params.entries()), ...asked };
   function change(values) {
     const url = new URL(window.location.href);
     for (const [key, value] of Object.entries(values)) {
@@ -570,6 +573,10 @@ export default function MatchAnalyses({
     }
     window.history.replaceState(null, "", url);
   }
+  useEffect(() => {
+    const timer = asked && setTimeout(() => change(asked), 400);
+    return () => clearTimeout(timer);
+  }, [asked]);
   // The first view's code comes along with the match's data, not after it.
   useEffect(() => {
     loadViews().catch(() => {});
@@ -779,7 +786,7 @@ export default function MatchAnalyses({
           {...{ layers, layer, lens, range, match }}
           onLayer={(layer) => change({ layer, finish: null })}
           onRange={({ mode, lo, hi }) =>
-            change({
+            setAsked({
               period: mode === "all" ? null : mode,
               lo: mode === "custom" ? lo : null,
               hi: mode === "custom" ? hi : null,
@@ -841,7 +848,7 @@ export default function MatchAnalyses({
             {...{ match, lens, view, networks, images }}
             range={{ lo: view.lo, hi: view.hi }}
             onRange={({ lo, hi }) =>
-              change(
+              setAsked(
                 lo <= 0 && hi >= lens.length
                   ? { period: null, lo: null, hi: null }
                   : { period: "custom", lo, hi },

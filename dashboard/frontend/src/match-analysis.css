@@ -1041,3 +1041,61 @@
     min-height: 40px;
   }
 }
+/* « Intervalle » of an analysis: two sliders over one track. Stronger than the site's text fields (styles.css), whose
+   box hid the first handle. */
+.vx-range {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.vx-range > div {
+  width: clamp(128px, 18vw, 290px);
+  position: relative;
+  height: 3px;
+  background: linear-gradient(
+    to right,
+    var(--ms-line) var(--lo),
+    var(--ms-blue) var(--lo) var(--hi),
+    var(--ms-line) var(--hi)
+  );
+}
+.vx-range input[type="range"]:is(*, :focus-visible) {
+  position: absolute;
+  inset: -9px 0 auto;
+  appearance: none;
+  width: 100%;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+.vx-range input::-webkit-slider-thumb {
+  appearance: none;
+  border-radius: 50%;
+  height: 14px;
+  width: 14px;
+  cursor: grab;
+  background: var(--ink-strong);
+  pointer-events: auto;
+}
+.vx-range input::-moz-range-thumb {
+  height: 14px;
+  width: 14px;
+  cursor: grab;
+  pointer-events: auto;
+}
+.vx-range input:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--ms-blue);
+  outline-offset: 2px;
+}
+@media (max-width: 700px) {
+  .vx-range {
+    width: 100%;
+  }
+  .vx-range > div {
+    flex: 1;
+  }
+}
