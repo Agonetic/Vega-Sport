@@ -13,7 +13,6 @@ import { EntityRouteContext } from "../src/hooks/useEntityRoute.js";
 import { ResearchProvider } from "../src/hooks/ResearchContext.jsx";
 import {
   publicPathname,
-  routeEntitySegment,
   routeExists,
   routeNeedsSeason,
 } from "../src/services/route-data.js";
@@ -31,7 +30,6 @@ import * as shared from "../src/shared-modules.js";
 
 export const sharedModules = shared;
 
-const ENTITY_BOOTSTRAPPED_PATHS = new Set(["/joueurs", "/clubs", "/matchs"]);
 const DIRECTORY_BOOTSTRAPPED_PATHS = new Set([
   "/power-ranking",
   "/classement-joueurs",
@@ -42,7 +40,7 @@ const DIRECTORY_BOOTSTRAPPED_PATHS = new Set([
   "/joueurs",
 ]);
 
-function routeHasServerBootstrap(rawPathname, params) {
+function routeHasServerBootstrap(rawPathname) {
   if (
     /^\/loc\/[a-z]{2}\/(?:home-shell|(?:joueurs|clubs|matchs)\/s)(?:\/|$)/.test(
       rawPathname || "",
@@ -53,14 +51,7 @@ function routeHasServerBootstrap(rawPathname, params) {
   const normalized = publicPathname(rawPathname);
   if (normalized === "/") return true;
   if (DIRECTORY_BOOTSTRAPPED_PATHS.has(normalized)) return true;
-  if (normalized === "/matchs") return true;
-  if (
-    ENTITY_BOOTSTRAPPED_PATHS.has(normalized) &&
-    (Boolean(params?.get("id")) || Boolean(routeEntitySegment(rawPathname)?.id))
-  ) {
-    return true;
-  }
-  return false;
+  return normalized === "/matchs";
 }
 
 /**
@@ -198,7 +189,7 @@ function DataProviders({
 }) {
   const params = useStaticQuery(useSearchParams());
   const deferToPageBootstrap =
-    persistent && routeHasServerBootstrap(rawPathname || pathname, params);
+    persistent && routeHasServerBootstrap(rawPathname || pathname);
   return (
     <ResourceBootstrap bootstrap={bootstrap}>
       <MediaProvider media={bootstrap?.media}>
