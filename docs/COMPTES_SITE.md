@@ -253,6 +253,7 @@ matches come from `/api/read/home-favourites`, a season from its fixtures, its o
 | F11 | An address from before (`#securite`, `#abonnement`, `#notifications`, `#assistants`, `#favoris`, `#parametres`) opens the wrong place. | The same content, in « Réglages » or « Suivi », its top under the header. |
 | F12 | The search adds something already followed, or adds in silence. | It is marked as followed; choosing it again takes it off. |
 | F13 | The points shown are the sum of the results, while the league took some away (Marseille: 27 won, 26 official). | The rank and the points of the official table; without one, neither is shown. |
+| F14 | « Afficher les N autres » reads three answers for every player at once: 264 for 100 players, the end of the list after 6 s, and past some 90 players the browser's queue is full, so the rest shows « – » for good. | The first six rows, which the three figures of the top need, are read at once; a further row is read when it comes near the screen (200 px), its grades first, and gives its place up when it is scrolled past. What it read stays. The best grade of the top is then that of the rows seen. |
 
 ## 13. The sign-in screen (`tests/replay-scene.test.mjs`, E2E `tests/e2e/accounts-redesign.e2e.mjs`)
 
