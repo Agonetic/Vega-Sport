@@ -2622,11 +2622,11 @@ class Ingestor:
                                 mutated.append(tomb)
                                 soft_removed = True
 
-            # 5b. Cards & Substitutions: NEVER set is_cancelled=True! Track absences by DISTINCT fetched_at ISO (Fable P1-2)!
+            # 5b. Cards, substitutions & shoot-out kicks (no score of the match tells a kick's correction): NEVER set is_cancelled=True! Track absences by DISTINCT fetched_at ISO (Fable P1-2)!
             if can_check_card_disappearance:
                 frame_iso = _iso(snap.fetched_at)
                 for st in unmatched_stored:
-                    if st["event_type"] in GOAL_TYPES:
+                    if st["event_type"] in GOAL_TYPES and st.get("period") != "penalties":
                         continue
                     key = (match, st["seq"])
                     seen_frames = self._absence_frames.setdefault(key, set())
