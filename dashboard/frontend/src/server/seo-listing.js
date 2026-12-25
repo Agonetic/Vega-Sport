@@ -96,7 +96,7 @@ const LISTING_COPY = Object.freeze({
     plainDesc: (n) => `${n}: calendário e resultados, temporada a temporada.`,
     nationTitle: (n) => `${n} — Seleção nacional: jogos e resultados`,
     nationDesc: (n) =>
-      `${n}: jogos, resultados, ranking Elo e percurso em torneios da seleção.`,
+      `${n}: jogos, resultados, ranking Elo e campanhas da seleção em torneios.`,
   },
   ru: {
     tableTitle: (n) => `${n} — таблица, матчи и результаты`,

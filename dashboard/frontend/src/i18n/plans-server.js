@@ -1291,7 +1291,7 @@ const COPY = {
         "Os momentos da partida e os números das duas equipes",
       ],
       chances: [
-        "Oportunidades",
+        "Chances",
         "Mapa de chutes, gols esperados (xG) e placar merecido",
       ],
       turns: ["Viradas", "O que cada gol mudou nas chances de vitória"],
@@ -1339,7 +1339,7 @@ const COPY = {
         "Estatísticas avançadas",
         "Cada número diante dos jogadores da mesma posição",
       ],
-      reliability: ["Fiabilidade", "O que valem seus números sem a sorte"],
+      reliability: ["Confiabilidade", "O que valem seus números sem a sorte"],
       compare: ["Comparação", "Vários jogadores ou temporadas lado a lado"],
       career: [
         "Carreira e mercado",

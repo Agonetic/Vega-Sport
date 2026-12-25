@@ -385,6 +385,37 @@ test("I18N-10: all 7 static glossary JSON files have 100% key parity, clean pros
   }
 });
 
+// The site says « pt-BR »: a word that only Portugal uses (« golos », « época », « baliza ») must not come back.
+const EUROPEAN_PORTUGUESE =
+  /(?<!\p{L})(?:(?:auto)?golos?|épocas?|equipas?|jornadas?|remat(?:es?|ar|ador(?:es)?)|guarda-redes|balizas?|penált(?:is?|y)|fora de jogo|suplentes?|bola corrida|pontapé de saída|quartos de final|fiabilidade|registos?|contactos?|controlo|interceç(?:ão|ões)|receç(?:ão|ões)|perspetivas?|utilizador(?:es)?|ficheiros?|palavras?-passe|telemóve(?:l|is)|ecrãs?|percentage(?:m|ns)|secç(?:ão|ões)|adeptos?|hipóteses|grelhas?|partilh\p{L}+|demasiado|até ao|para lá do|face (?:aos?|a|às?))(?!\p{L})/iu;
+test("I18N-13: the Portuguese of the site is Brazilian, and a defender is not a centre-back", async () => {
+  const pack = (name) =>
+    JSON.parse(readFileSync(path.join(ROOT, `dashboard/frontend/public/i18n/${name}/pt.json`), "utf8"));
+  const { cardCopy } = await import("../dashboard/frontend/src/i18n/cards-server.js");
+  const { plansCopy } = await import("../dashboard/frontend/src/i18n/plans-server.js");
+  const { orderCopy, withdrawalCopy } = await import("../dashboard/frontend/src/i18n/subscription-server.js");
+  const { wikiCopy } = await import("../dashboard/frontend/src/i18n/wiki-server.js");
+  const texts = {
+    ...Object.fromEntries(["core", "extra", "details", "tools", "glossary"].map((name) => [name, pack(name)])),
+    cards: cardCopy("pt"),
+    plans: plansCopy("pt"),
+    order: orderCopy("pt"),
+    withdrawal: withdrawalCopy("pt"),
+    wiki: wikiCopy("pt"),
+  };
+  const found = [];
+  const read = (key, value) => {
+    // The glossary's keys are French words: only what is shown is read.
+    if (typeof value === "string") {
+      const word = value.match(EUROPEAN_PORTUGUESE);
+      if (word) found.push(`${key}: ${word[0]}`);
+    } else for (const [k, v] of Object.entries(value || {})) read(`${key}.${k}`, v);
+  };
+  read("pt", texts);
+  assert.deepEqual(found, []);
+  assert.equal(texts.core["positions.D"], "Defensor");
+});
+
 // Failure modes & expected outcomes for the zero-bloat detail i18n namespace (Lot B3b):
 //  D1 details-fr.js and all 7 public/i18n/details/{en,es,de,it,nl,pt,ru}.json files must exist,
 //     parse as flat string dictionaries, and share 100% identical key and {placeholder} sets.

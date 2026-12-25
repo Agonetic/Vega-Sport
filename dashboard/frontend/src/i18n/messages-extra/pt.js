@@ -200,7 +200,7 @@ export default {
   "account.danger.activeSubscriptionCopy":
     "Há uma assinatura ativa. Cancele-a primeiro em “Gerenciar minha assinatura”, na parte Plano.",
   "account.danger.endingSubscriptionCopy":
-    "A sua assinatura está cancelada, mas continua aberta até {date}. Excluir a conta agora termina a assinatura, sem reembolso, e apaga as suas preferências e favoritos. Esta ação não pode ser desfeita.",
+    "Sua assinatura está cancelada, mas continua ativa até {date}. Excluir a conta agora encerra a assinatura, sem reembolso, e apaga suas preferências e favoritos. Essa ação não pode ser desfeita.",
   "account.security.passwordTitle": "Senha",
   "account.security.oauthOnlyNote":
     "Você entra com o Google; não há uma senha Agonetic definida nesta conta.",
@@ -236,15 +236,15 @@ export default {
     "O primeiro pagamento é feito no fim do teste.",
   "account.billing.banner.canceling.title": "Assinatura cancelada",
   "account.billing.banner.canceling.copyWithDate":
-    "Mantém o acesso até {date}; depois disso, nada mais será cobrado.",
+    "Você mantém o acesso até {date}; depois disso, nada mais será cobrado.",
   "account.billing.banner.canceling.copy":
-    "Mantém o acesso até ao fim do período pago.",
+    "Você mantém o acesso até o fim do período pago.",
   "account.billing.banner.past_due.title": "Pagamento recusado",
   "account.billing.banner.past_due.copy":
     "Atualize o cartão em “Gerenciar minha assinatura” para manter seu plano.",
   "account.billing.banner.past_due.copyWithDate":
     "Atualize o cartão em “Gerenciar minha assinatura” para manter seu plano.",
-  "account.billing.ended": "A sua assinatura terminou em {date}.",
+  "account.billing.ended": "Sua assinatura terminou em {date}.",
   "account.billing.status.free": "Grátis",
   "account.billing.status.active": "Ativa",
   "account.billing.status.trialing": "Teste",
