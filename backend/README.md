@@ -26,7 +26,7 @@ Le [compte rendu de validation](VERIFICATION.md) contient les preuves : tests, p
 - un match encore « non commencé » six heures après son coup d'envoi et qu'aucune surveillance ne suit (elle s'est arrêtée après une semaine, ou le match n'a jamais été vu dans un calendrier de son jour) : son résumé une fois par jour. Le fournisseur répond par une nouvelle date, qui relance la surveillance, ou par la même, et le match est noté `score_never_final` ;
 - les compositions 48 h avant le match, 50 et 25 minutes avant le coup d'envoi (le onze confirmé corrige le pronostic) et au coup d'envoi, le h2h une fois avant le match ;
 - au statut `finished`, les 12 familles de détail, puis la correction à +24 h, qui refait les détails si le fournisseur a changé le match ;
-- le catalogue, les compétitions actives et leurs calendriers chaque semaine, les profils à la première apparition puis chaque mois.
+- le catalogue, les compétitions actives et leurs calendriers chaque semaine, les profils à la première apparition puis chaque mois (ce qui revient chaque semaine ou chaque mois est cherché tous les quarts d'heure).
 
 Le worker prend les travaux dans l'ordre score, détails, référentiel (le backfill a sa propre tâche, dont le planificateur ajoute au plus 2 000 travaux par minute et aucun tant que sa file en contient déjà 2 000). Il écrit `core` dans la même transaction que l'acquittement, puis recalcule.
 
