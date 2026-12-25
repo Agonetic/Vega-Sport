@@ -717,6 +717,7 @@ class WorkflowTest(unittest.TestCase):
         for flag in (
             "-c shared_preload_libraries=pg_stat_statements",
             "-c fsync=off",
+            "-c jit=off",
             "-c full_page_writes=off",
             "-c checkpoint_timeout=1h",
         ):
