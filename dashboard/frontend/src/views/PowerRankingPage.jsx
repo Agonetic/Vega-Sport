@@ -691,13 +691,9 @@ function NationsTab({ season }) {
     <NationsRankingView
       key={season}
       rows={rankedRows}
-      paged
-      ranked
-      showTop3
       loading={nations.loading && !data}
       error={nations.error}
       onRetry={nations.retry}
-      emptyMessage={t("ranking.noSeasonRanking")}
       title={t("ranking.nationsTitle")}
       countLabel={countLabel}
     />

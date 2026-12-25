@@ -18,7 +18,7 @@ import {
   MEDIA_SIZES,
 } from "../services/format.js";
 /** Keep the same space for later list rows, including flags drawn as CSS backgrounds. */
-export function NearbyImage({ children, className, size }) {
+function NearbyImage({ children, className, size }) {
   const [ref, nearby] = useImageIntent(true, true, "400px 480px");
   return nearby ? (
     children
