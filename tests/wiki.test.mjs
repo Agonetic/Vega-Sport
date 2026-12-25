@@ -19,6 +19,8 @@ import {
   splitHighlightSegments,
 } from "../dashboard/frontend/src/services/wiki-search.js";
 
+import { React, compile, renderToStaticMarkup } from "./support/render-component.mjs";
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 test("WIKI-1: catalog has unique IDs, valid categories, valid related links, and complete FR/EN content", () => {
@@ -152,3 +154,74 @@ test("WIKI-5: links and searches from before the brand's new name still find the
   assert.equal(filterWikiEntries(entries, { query: "score vega" })[0].id, "score-agonetic");
   assert.equal(currentWikiTerm("Las Vegas"), "Las Vegas");
 });
+
+/** The wiki page in a browser at `address`: its state is kept from one drawing to the next, and its effects run. */
+async function openWiki(t, address, writeText) {
+  const { hash, search, origin } = new URL(address, "https://site.example");
+  const quiet = { addEventListener() {}, removeEventListener() {} };
+  const visited = [];
+  const own = {
+    window: { ...quiet, location: { hash, search, origin }, history: { replaceState: (_state, _title, to) => visited.push(to) }, requestAnimationFrame() {} },
+    document: { ...quiet, getElementById: () => null, querySelectorAll: () => [] },
+    navigator: { clipboard: writeText && { writeText } },
+  };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const [name, value] of Object.entries(own)) {
+    const before = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+    t.after(() => (before ? Object.defineProperty(globalThis, name, before) : delete globalThis[name]));
+  }
+  const kept = [], effects = [];
+  let slot = 0;
+  const react = {
+    ...React,
+    useState(initial) {
+      const i = slot++;
+      if (!(i in kept)) kept[i] = initial;
+      return [kept[i], (value) => (kept[i] = value)];
+    },
+    useEffect: (run) => effects.push(run),
+    createElement(type, props, ...children) {
+      if (props?.onCopyLink) react.copy = props.onCopyLink;
+      return React.createElement(type, props, ...children);
+    },
+  };
+  const { default: WikiExplorer } = await compile("components/WikiExplorer.jsx", {
+    react,
+    "lucide-react": new Proxy({}, { get: () => () => null }),
+    "../services/wiki-search.js": await import("../dashboard/frontend/src/services/wiki-search.js"),
+  });
+  const { categories, entries, quickQueries } = buildWikiData("fr");
+  const copy = wikiCopy("fr");
+  const Page = () => ((slot = 0), WikiExplorer({ categories, entries, quickQueries, copy }));
+  const draw = () => renderToStaticMarkup(React.createElement(Page));
+  draw();
+  for (const run of effects.splice(0)) run();
+  return { draw, visited, copied: () => draw().includes(`title="${copy.copied}"`), copyLink: (id) => react.copy(id) };
+}
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+test("WIKI-6: « copied » is said only of a link the browser has copied", async (t) => {
+  const written = [];
+  const page = await openWiki(t, "/wiki", async (url) => void written.push(url));
+  page.copyLink("score-agonetic");
+  await settled();
+  assert.deepEqual(written, ["https://site.example/wiki#score-agonetic"]);
+  assert.ok(page.copied());
+});
+
+for (const [why, writeText] of [["refuses the copy", async () => { throw new Error("NotAllowedError"); }], ["has no clipboard", null]])
+  test(`WIKI-6: nothing is said when the browser ${why}; the address bar still gets the link`, async (t) => {
+    const page = await openWiki(t, "/wiki", writeText);
+    page.copyLink("score-agonetic");
+    await settled();
+    assert.ok(!page.copied(), "« copied » is shown");
+    assert.deepEqual(page.visited, ["#score-agonetic"]);
+  });
+
+for (const [address, target] of [["/wiki#100%", null], ["/wiki#score%2Dagonetic", "score-agonetic"]])
+  test(`WIKI-7: ${address} opens the glossary${target ? " at its entry" : ""}`, async (t) => {
+    const html = (await openWiki(t, address, null)).draw();
+    assert.match(html, /id="score-agonetic"/);
+    assert.equal(html.match(/id="([^"]*)" class="wiki-entry is-target"/)?.[1] ?? null, target);
+  });

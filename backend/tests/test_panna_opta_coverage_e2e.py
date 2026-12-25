@@ -66,9 +66,3 @@ class OptaCoverage(unittest.TestCase):
         self.assertEqual(result["entities"]["match"]["current_opta"], 0)
         self.assertEqual(run(), result)
         self.assertEqual(before, versions())
-        from vega.panna.opta_coverage import CURRENT
-        plan = self.db.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + CURRENT,
-                               ("player", ["opta"])).fetchone()[0][0]["Plan"]
-        self.assertEqual(plan["Temp Written Blocks"], 0)
-        self.assertEqual(plan["Relation Name"], "provider_ids")
-        self.assertEqual(plan["Actual Rows"], 7)

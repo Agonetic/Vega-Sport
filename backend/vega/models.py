@@ -1,16 +1,17 @@
-"""Agonetic models over agg: cohorts, percentiles, club index, levels, roles, similarity.
+"""Agonetic models over agg: cohorts, percentiles, levels, competition strength, squad profiles.
 
 Every formula is the one the site uses today, as written in docs/calculs on main:
-04-clubs/02 (centiles, phases, indice Agonetic club), 04-clubs/03 (référentiels, niveau),
-04-clubs/04 (clubs similaires), 05-joueurs/02 (centiles saison), 05-joueurs/03 (rôles,
-indice Agonetic joueur) and 05-joueurs/04 (joueurs similaires). Values shown as fictitious
-on the site (potential, projections, market value) are not invented here:
-their tables stay empty until a source or a validated model exists.
+04-clubs/02 (centiles), 04-clubs/03 (référentiels, niveau) and 05-joueurs/02 (centiles
+saison). Values shown as fictitious on the site (potential, projections, market value) are
+not invented here: their tables stay empty until a source or a validated model exists.
+
+The indices, roles, distributions and similarities are worked out where they are shown. Nothing
+reads agg.team_index, agg.player_index, agg.player_role_scores, agg.cohort_distributions,
+agg.team_similar and agg.player_similar: they are no longer written, and keep their old rows.
 
 Each published result carries the agg.calc_runs row that produced it.
 """
 
-from bisect import bisect_right
 from contextlib import contextmanager
 from contextvars import ContextVar
 from math import ceil
@@ -101,20 +102,6 @@ TEAM_INDICATORS = {
 MIN_COVERED_MATCHES = 5  # minimum covered matches for a club indicator percentile to be ranked
 assert set(TEAM_INDICATORS) == set(club_indicators.INDICATORS) and set(CLUB_INDICATORS) <= set(club_indicators.INDICATORS), "club indicators drifted"
 
-TEAM_PHASES = {
-    "attack": ("xg_pm", "big_chances_pm", "touches_box_pm", "xg_per_shot"),
-    "defence": ("xga_pm", "big_chances_against_pm", "touches_box_against_pm", "shots_against_pm"),
-    "control": ("field_tilt_pct", "box_share_pct", "pass_accuracy_pct"),
-    "pressing": ("ppda_approx", "duels_pct", "aerials_pct"),
-    "set_pieces": ("xg_set_pm", "xg_set_against_pm", "corners_pm"),
-    "finishing": ("finishing_pm", "keeper_pm"),
-}
-PHASE_WEIGHTS = {"attack": 0.30, "defence": 0.30, "control": 0.15, "pressing": 0.10, "finishing": 0.10, "set_pieces": 0.05}
-TEAM_SIMILARITY_AXES = (
-    "possession_pct", "field_tilt_pct", "directness_pct", "ppda_approx", "crosses_pm",
-    "set_share_pct", "def_actions_adj", "xg_pm", "xga_pm", "pass_accuracy_pct",
-)
-
 # Ranked player metrics (docs/calculs/05-joueurs): per 90, or a ratio in %.
 # key: (label, category, direction, decimals, ratio?)
 PLAYER_RANKED = {
@@ -146,17 +133,6 @@ PLAYER_RANKED = {
     "saves": ("Arrêts", "goalkeeping", 1, 2, False),
     "goals_prevented": ("Buts évités", "goalkeeping", 1, 2, False),
 }
-PLAYER_SIMILARITY_AXES = (
-    "total_shots", "touches_opp_box", "chances_created", "passes_into_final_third",
-    "dribbles_succeeded", "touches", "accurate_passes", "pass_completion", "duels_won",
-    "duel_success", "tackles", "interceptions", "recoveries", "clearances", "saves",
-)
-ROLE_ORDER = ("recovery", "box_defence", "build_up", "creation", "penetration", "attacking_presence", "shot_stopping")
-
-
-def half_up(value):
-    """Math.round of the site (Python's round() is banker's rounding)."""
-    return None if value is None else int(value + 0.5) if value >= 0 else -int(-value + 0.5)
 
 
 # Runs -------------------------------------------------------------------
@@ -191,7 +167,9 @@ def _is_league(kind, name, country):
 
 
 def _upsert_cohort(conn, key, *, entity, label, season, universe, scope, group, per_match, competitions):
-    cohort = conn.execute(
+    # Read first: every pass over an edition comes here, and a row that stands is neither written nor locked.
+    held = conn.execute("SELECT id, label, universe::text, stat_scope::text, per_match FROM agg.cohorts WHERE key=%s", (key,)).fetchone()
+    cohort = held[0] if held and held[1:] == (label, universe, scope, per_match) else conn.execute(
         """INSERT INTO agg.cohorts(key, entity_type, label, season_id, universe, stat_scope, position_group, min_minutes, per_match)
            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
            ON CONFLICT (key) DO UPDATE SET label=EXCLUDED.label, universe=EXCLUDED.universe, stat_scope=EXCLUDED.stat_scope,
@@ -308,6 +286,7 @@ def _ranked_insert(table, entity_column, value_column, covered_column, direction
     percentile = round(100 × (#below + ½ #equal) / n), inverted for direction -1;
     rank = 1 + number strictly better; no percentile below `min_n` eligible values
     or when `covered < min_covered` (keeps value & covered inspectable without polluting ranks).
+    Returns whether a row moved.
     """
     dirs = ", ".join(f"('{k}', {d})" for k, d in directions.items())
     elig = f"u.value IS NOT NULL AND coalesce(u.covered, 0) >= {int(min_covered)}" if min_covered > 0 else "u.value IS NOT NULL"
@@ -337,7 +316,9 @@ def _ranked_insert(table, entity_column, value_column, covered_column, direction
     SELECT {entity_column} AS entity, metric_key AS key FROM {table} WHERE cohort_id = %(cohort)s
     EXCEPT SELECT entity, key FROM fresh) x
   WHERE t.cohort_id = %(cohort)s AND t.{entity_column} = x.entity AND t.metric_key = x.key
+  RETURNING 1
 )
+, written AS (
 INSERT INTO {table} AS t (cohort_id, {entity_column}, metric_key, {value_column}, {covered_column}, percentile, rank)
 SELECT %(cohort)s, x.* FROM (
   SELECT * FROM fresh
@@ -346,6 +327,9 @@ ON CONFLICT (cohort_id, {entity_column}, metric_key) DO UPDATE SET {value_column
   {covered_column} = EXCLUDED.{covered_column}, percentile = EXCLUDED.percentile, rank = EXCLUDED.rank
 WHERE (t.{value_column}, t.{covered_column}, t.percentile, t.rank)
   IS DISTINCT FROM (EXCLUDED.{value_column}, EXCLUDED.{covered_column}, EXCLUDED.percentile, EXCLUDED.rank)
+RETURNING 1
+)
+SELECT EXISTS (SELECT FROM gone) OR EXISTS (SELECT FROM written)
 """
 
 
@@ -480,21 +464,8 @@ WITH m AS (
 )"""
 
 
-def _distributions(conn, cohort, table, value_column):
-    conn.execute("DELETE FROM agg.cohort_distributions WHERE cohort_id=%s", (cohort,))
-    conn.execute(
-        f"""INSERT INTO agg.cohort_distributions(cohort_id, metric_key, p10, p25, p50, p75, p90, min, max, n)
-            SELECT %(cohort)s, metric_key, q[1], q[2], q[3], q[4], q[5], lo, hi, n FROM (
-              SELECT metric_key,
-                percentile_cont(ARRAY[0.1, 0.25, 0.5, 0.75, 0.9]) WITHIN GROUP (ORDER BY {value_column}) AS q,
-                min({value_column}) AS lo, max({value_column}) AS hi, count({value_column}) AS n
-              FROM {table} WHERE cohort_id = %(cohort)s AND {value_column} IS NOT NULL GROUP BY metric_key) x""",
-        {"cohort": cohort},
-    )
-
-
 def refresh_cohort(conn, cohort):
-    """Percentiles, distributions, then the cohort's index (clubs) or roles (players)."""
+    """A cohort's percentiles and, when a row of them moved, its size and the run that moved it."""
     with conn.transaction():
         conn.execute("SELECT pg_advisory_xact_lock(92010, %s)", (cohort,))
         c = _cohort(conn, cohort)
@@ -504,263 +475,24 @@ def refresh_cohort(conn, cohort):
                   "group": c["group"], "min_minutes": c["min_minutes"] or 0}
         if c["entity"] == "team":
             directions = {k: v[2] for k, v in TEAM_INDICATORS.items()}
-            conn.execute(
+            moved = conn.execute(
                 _team_values_sql(conn) + _ranked_insert("agg.team_percentiles", "team_id", "value", "covered_matches", directions, MIN_TEAMS, min_covered=MIN_COVERED_MATCHES),
                 params,
-            )
-            _distributions(conn, cohort, "agg.team_percentiles", "value")
+            ).fetchone()[0]
             size = conn.execute("SELECT count(DISTINCT team_id) FROM agg.team_percentiles WHERE cohort_id=%s", (cohort,)).fetchone()[0]
         else:
             directions = {k: v[2] for k, v in PLAYER_RANKED.items()}
-            conn.execute(
+            moved = conn.execute(
                 _player_values_sql() + _ranked_insert("agg.player_percentiles", "player_id", "value_p90", "covered_minutes", directions, MIN_PLAYERS),
                 {**params, "players": _player_group(conn, c)},
-            )
-            _distributions(conn, cohort, "agg.player_percentiles", "value_p90")
+            ).fetchone()[0]
             size = conn.execute("SELECT count(DISTINCT player_id) FROM agg.player_percentiles WHERE cohort_id=%s", (cohort,)).fetchone()[0]
-        conn.execute("UPDATE agg.cohorts SET size=%s, calc_run_id=%s, updated_at=now() WHERE id=%s", (size, run, cohort))
-        _publish(conn, run, "percentiles", c["key"])
-        if c["entity"] == "team":
-            _team_index(conn, c)
-        else:
-            _roles(conn, c)
-    return c
-
-
-# Club index ---------------------------------------------------------------
-
-
-def _better_count(values, mine, key):
-    return sum(1 for other in values if key(other) > key(mine))
-
-
-def _team_index(conn, c):
-    cohort = c["id"]
-    run = _start_run(conn, "index", c["key"])
-    percentiles = {}
-    for team, key, pct in conn.execute(
-        "SELECT team_id, metric_key, percentile FROM agg.team_percentiles WHERE cohort_id=%s AND percentile IS NOT NULL",
-        (cohort,),
-    ):
-        percentiles.setdefault(team, {})[key] = pct
-    standing = {
-        team: (points, gf, ga, matches, xpts, xpts_matches)
-        for team, points, gf, ga, matches, xpts, xpts_matches in conn.execute(
-            """SELECT team_id, sum(points), sum(goals_for), sum(goals_against), sum(matches), sum(xpts), sum(xpts_matches)
-               FROM agg.team_season_stats WHERE competition_season_id = ANY(%s)
-                 AND team_id IN (SELECT team_id FROM agg.team_percentiles WHERE cohort_id=%s)
-               GROUP BY team_id""",
-            (c["editions"], cohort),
-        )
-    }
-    rows = {}
-    for team in standing:
-        phases = {}
-        for phase, keys in TEAM_PHASES.items():
-            known = [percentiles.get(team, {}).get(k) for k in keys]
-            known = [v for v in known if v is not None]
-            phases[phase] = half_up(sum(known) / len(known)) if known else None
-        weights = {p: w for p, w in PHASE_WEIGHTS.items() if phases[p] is not None}
-        index = half_up(sum(w * phases[p] for p, w in weights.items()) / sum(weights.values())) if weights else None
-        rows[team] = (phases, index)
-
-    def table_key(team):
-        points, gf, ga, matches, _, _ = standing[team]
-        if c["per_match"]:
-            m = matches or 1
-            return (points / m, (gf - ga) / m, gf / m)
-        return (points, gf - ga, gf)
-
-    def xpts_key(team):
-        _, _, _, matches, xpts, xpts_matches = standing[team]
-        if xpts is None:
-            return (float("-inf"),)
-        return (xpts / xpts_matches if c["per_match"] and xpts_matches else xpts,)
-
-    teams = list(standing)
-    indexed = [t for t in teams if rows[t][1] is not None]
-    indexed_vals = sorted(rows[t][1] for t in indexed)
-    table_vals = sorted(table_key(t) for t in teams)
-    xpts_vals = sorted(xpts_key(t) for t in teams)
-    n_idx, n_teams = len(indexed_vals), len(table_vals)
-    conn.execute("DELETE FROM agg.team_index WHERE cohort_id=%s", (cohort,))
-    with conn.cursor().copy(
-        """COPY agg.team_index(team_id, cohort_id, vega_index, vega_rank, position, xpts_position,
-             attack, defence, control, pressing, set_pieces, finishing, calc_run_id) FROM STDIN"""
-    ) as copy:
-        for team in teams:
-            phases, index = rows[team]
-            copy.write_row((
-                team, cohort, index,
-                1 + n_idx - bisect_right(indexed_vals, index) if index is not None else None,
-                1 + n_teams - bisect_right(table_vals, table_key(team)),
-                1 + n_teams - bisect_right(xpts_vals, xpts_key(team)) if standing[team][4] is not None else None,
-                phases["attack"], phases["defence"], phases["control"], phases["pressing"],
-                phases["set_pieces"], phases["finishing"], run,
-            ))
-    _publish(conn, run, "index", c["key"])
-
-
-# Roles and player index ---------------------------------------------------
-
-
-def _roles(conn, c):
-    cohort, group = c["id"], c["group"]
-    run = _start_run(conn, "roles", c["key"])
-    roles = {}
-    for code, groups in conn.execute("SELECT code, position_group FROM agg.role_definitions"):
-        if group in groups.split(","):
-            roles[code] = []
-    for code, metric in conn.execute("SELECT role_code, metric_key FROM agg.role_weights ORDER BY role_code, metric_key"):
-        if code in roles:
-            roles[code].append(metric)
-    percentiles = {}
-    for player, key, pct in conn.execute(
-        "SELECT player_id, metric_key, percentile FROM agg.player_percentiles WHERE cohort_id=%s AND percentile IS NOT NULL",
-        (cohort,),
-    ):
-        percentiles.setdefault(player, {})[key] = pct
-    scores = {}
-    for player, known in percentiles.items():
-        for code, metrics in roles.items():
-            # Every component must exist: no partial average (docs: indice personnalisé).
-            if metrics and all(m in known for m in metrics):
-                scores.setdefault(code, {})[player] = sum(known[m] for m in metrics) / len(metrics)
-    conn.execute("DELETE FROM agg.player_role_scores WHERE cohort_id=%s", (cohort,))
-    primary = {}
-    for player in percentiles:
-        best = None
-        for code in ROLE_ORDER:
-            value = scores.get(code, {}).get(player)
-            if value is not None and (best is None or value > best[1]):
-                best = (code, value)
-        if best:
-            primary[player] = best[0]
-    with conn.cursor().copy(
-        """COPY agg.player_role_scores(player_id, season_id, cohort_id, role_code, score, rank, cohort_size, is_primary, calc_run_id)
-           FROM STDIN"""
-    ) as copy:
-        for code, by_player in scores.items():
-            sorted_vals = sorted(by_player.values())
-            n = len(sorted_vals)
-            for player, value in by_player.items():
-                copy.write_row((
-                    player, c["season"], cohort, code, half_up(value),
-                    1 + n - bisect_right(sorted_vals, value),
-                    n, primary.get(player) == code, run,
-                ))
-    _publish(conn, run, "roles", c["key"])
-
-
-def refresh_player_index(conn, season):
-    """Indice Agonetic joueur: the best role score in the player's canonical cohort.
-
-    Canonical cohort: Europe for players of the seven leagues, else the league cohort
-    where the player has the most minutes. Potential and career stage stay empty:
-    the site shows them as fictitious.
-    """
-    with conn.transaction():
-        # One writer of a season's index at a time. The worker, its side process and the
-        # backfill each refresh it: two at once both emptied the season and both wrote it,
-        # and the second failed on the primary key (eight times in two hours on
-        # 10 November 2026, each retried).
-        conn.execute("SELECT pg_advisory_xact_lock(92011, %s)", (season,))
-        run = _start_run(conn, "index", f"player:{season}")
-        # Tie-only minutes lookup: Europe always beats league, and single-cohort players need
-        # zero agg.player_percentiles scans (avoids ~268 MiB full-season percentile scans).
+        # The size is compared too: a merge of clubs or players takes their percentiles away by itself.
         conn.execute(
-            """WITH candidates AS MATERIALIZED (
-                 SELECT r.player_id, r.season_id, r.cohort_id, r.score,
-                   (c.universe = 'europe') AS is_europe,
-                   bool_or(c.universe = 'europe') OVER (PARTITION BY r.player_id) AS has_europe
-                 FROM agg.player_role_scores r
-                 JOIN agg.cohorts c ON c.id = r.cohort_id
-                 WHERE r.season_id = %(season)s AND r.is_primary AND c.universe IN ('europe', 'league')
-               ),
-               top_tier AS MATERIALIZED (
-                 SELECT player_id, season_id, cohort_id, score,
-                   (min(cohort_id) OVER (PARTITION BY player_id) <> max(cohort_id) OVER (PARTITION BY player_id)) AS multi_cohort
-                 FROM candidates
-                 WHERE is_europe = has_europe
-               ),
-               tied_pairs AS MATERIALIZED (
-                 SELECT DISTINCT cohort_id, player_id
-                 FROM top_tier
-                 WHERE multi_cohort
-               ),
-               tied_minutes AS MATERIALIZED (
-                 SELECT tp.cohort_id, tp.player_id,
-                   (SELECT max(p.covered_minutes)
-                    FROM agg.player_percentiles p
-                    WHERE p.cohort_id = tp.cohort_id AND p.player_id = tp.player_id) AS minutes
-                 FROM tied_pairs tp
-               ),
-               winners AS MATERIALIZED (
-                 SELECT DISTINCT ON (t.player_id) t.player_id, t.season_id, t.score
-                 FROM top_tier t
-                 LEFT JOIN tied_minutes m ON m.cohort_id = t.cohort_id AND m.player_id = t.player_id
-                 ORDER BY t.player_id, m.minutes DESC NULLS LAST, t.cohort_id
-               ),
-               upserted AS (
-                 INSERT INTO agg.player_index(player_id, season_id, vega_index, calc_run_id)
-                 -- A row that did not move is left out here: refused below, it would still be locked, a write.
-                 SELECT w.player_id, w.season_id, w.score, %(run)s
-                 FROM (SELECT player_id, season_id, score, NULL::smallint AS potential, NULL::text AS career_stage FROM winners
-                       EXCEPT SELECT player_id, season_id, vega_index, potential, career_stage
-                       FROM agg.player_index WHERE season_id = %(season)s) w
-                 ON CONFLICT (player_id, season_id) DO UPDATE SET
-                   vega_index = EXCLUDED.vega_index,
-                   potential = NULL,
-                   career_stage = NULL,
-                   calc_run_id = EXCLUDED.calc_run_id
-                 WHERE (agg.player_index.vega_index, agg.player_index.potential, agg.player_index.career_stage)
-                   IS DISTINCT FROM (EXCLUDED.vega_index, NULL::smallint, NULL::text)
-               )
-               DELETE FROM agg.player_index idx
-               WHERE idx.season_id = %(season)s
-                 AND NOT EXISTS (SELECT 1 FROM winners w WHERE w.player_id = idx.player_id)""",
-            {"season": season, "run": run},
+            "UPDATE agg.cohorts SET size=%s, calc_run_id=%s, updated_at=now() WHERE id=%s AND (%s OR size IS DISTINCT FROM %s)",
+            (size, run, cohort, moved, size),
         )
-        _publish(conn, run, "index", f"player:{season}")
-
-
-# Similarity ---------------------------------------------------------------
-
-
-def refresh_similarity(conn, cohort):
-    """Top 10 most similar clubs or players of a cohort, from percentile distances."""
-    with conn.transaction():
-        c = _cohort(conn, cohort)
-        run = _start_run(conn, "similarity", c["key"])
-        if c["entity"] == "team":
-            conn.execute("DELETE FROM agg.team_similar WHERE cohort_id=%s", (cohort,))
-            conn.execute(
-                """WITH p AS (SELECT team_id, metric_key, percentile FROM agg.team_percentiles
-                              WHERE cohort_id=%(cohort)s AND metric_key = ANY(%(axes)s) AND percentile IS NOT NULL),
-                   pairs AS (SELECT a.team_id, b.team_id AS other, round(100 - avg(abs(a.percentile - b.percentile)))::smallint AS similarity
-                             FROM p a JOIN p b ON b.metric_key = a.metric_key AND b.team_id <> a.team_id GROUP BY 1, 2),
-                   ranked AS (SELECT *, row_number() OVER (PARTITION BY team_id ORDER BY similarity DESC, other) AS rk FROM pairs)
-                   INSERT INTO agg.team_similar(team_id, cohort_id, rank, similar_team_id, similarity, calc_run_id)
-                   SELECT team_id, %(cohort)s, rk, other, similarity, %(run)s FROM ranked WHERE rk <= 10""",
-                {"cohort": cohort, "axes": list(TEAM_SIMILARITY_AXES), "run": run},
-            )
-        else:
-            conn.execute("DELETE FROM agg.player_similar WHERE cohort_id=%s", (cohort,))
-            # A peer needs max(5, ⌈0.75 × the player's ranked axes⌉) axes in common.
-            conn.execute(
-                """WITH p AS (SELECT player_id, metric_key, percentile FROM agg.player_percentiles
-                              WHERE cohort_id=%(cohort)s AND metric_key = ANY(%(axes)s) AND percentile IS NOT NULL),
-                   k AS (SELECT player_id, count(*) AS axes FROM p GROUP BY 1),
-                   pairs AS (SELECT a.player_id, b.player_id AS other, count(*) AS common,
-                                    100 - avg(abs(a.percentile - b.percentile)) AS similarity
-                             FROM p a JOIN p b ON b.metric_key = a.metric_key AND b.player_id <> a.player_id GROUP BY 1, 2),
-                   ok AS (SELECT pairs.* FROM pairs JOIN k USING (player_id) WHERE common >= greatest(5, ceil(0.75 * k.axes))),
-                   ranked AS (SELECT *, row_number() OVER (PARTITION BY player_id ORDER BY similarity DESC, other) AS rk FROM ok)
-                   INSERT INTO agg.player_similar(player_id, season_id, cohort_id, rank, similar_player_id, similarity, calc_run_id)
-                   SELECT player_id, %(season)s, %(cohort)s, rk, other, similarity, %(run)s FROM ranked WHERE rk <= 10""",
-                {"cohort": cohort, "axes": list(PLAYER_SIMILARITY_AXES), "season": c["season"], "run": run},
-            )
-        _publish(conn, run, "similarity", c["key"])
+        _publish(conn, run, "percentiles", c["key"])
 
 
 # Levels and competition strength -----------------------------------------
@@ -875,12 +607,9 @@ def process_cohorts(conn, *, limit=50, min_age_seconds=600, max_wait_seconds=COH
             ORDER BY {due}, id LIMIT %(limit)s""",
         {"delay": min_age_seconds, "wait": max_wait_seconds, "limit": limit},
     ).fetchall()
-    seasons = set()
     with _shared_groups():
         for ident, cohort, revision, claimed_at in claimed:
-            c = refresh_cohort(conn, cohort)
-            if c.get("entity") != "team":
-                seasons.add(c["season"])
+            refresh_cohort(conn, cohort)
             if not conn.execute("DELETE FROM ops.dirty_scopes WHERE id=%s AND revision=%s", (ident, revision)).rowcount:
                 # Marked again while it was recalculated: the recalculation read every change made
                 # before the claim, so the wait starts again from there.
@@ -891,14 +620,12 @@ def process_cohorts(conn, *, limit=50, min_age_seconds=600, max_wait_seconds=COH
                      published_at = now(), updated_at = now()""",
                 (cohort,),
             )
-    for season in sorted(seasons):
-        refresh_player_index(conn, season)
     return len(claimed)
 
 
 def refresh_daily(conn, season, *, elo=True, global_models=True):
-    """Once a day per active season: levels, strength, squad profiles, similarity, and
-    the club and player power rankings (power.py). The clubs' Elo runs over every match
+    """Once a day per active season: levels, strength, squad profiles, and the club
+    and player power rankings (power.py). The clubs' Elo runs over every match
     at once: a pass over several seasons computes it once first (elo=False here).
     Global models (inplay, returns) run once per pass in worker.daily() via global_models=False (#165).
 
@@ -919,8 +646,6 @@ def refresh_daily(conn, season, *, elo=True, global_models=True):
     refresh_levels(conn, season)
     refresh_strength(conn, season)
     refresh_squad_profiles(conn, season)
-    for (cohort,) in conn.execute("SELECT id FROM agg.cohorts WHERE season_id=%s ORDER BY id", (season,)).fetchall():
-        refresh_similarity(conn, cohort)
     # The calculator keeps each edition's performance histogram (055) with its aggregates;
     # this pass recounts them all, so one missed refresh never outlives the day.
     editions = conn.execute(
@@ -1001,7 +726,6 @@ def refresh_season(conn, season):
     with _shared_groups():
         for cohort in cohorts:
             refresh_cohort(conn, cohort)
-    refresh_player_index(conn, season)
     refresh_daily(conn, season)
     return cohorts
 

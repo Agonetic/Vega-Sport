@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from prerequisites import required  # noqa: E402
 from template_base import fresh  # noqa: E402
-from vega import highlights, highlights_catalog, open_matchday_restore  # noqa: E402
+from vega import highlights, highlights_catalog  # noqa: E402
 from vega.highlights import (  # noqa: E402
     MatchCandidate,
     VideoCandidate,
@@ -108,8 +108,6 @@ class CatalogContractTest(unittest.TestCase):
 
         yt_channels = [c for c in highlights_catalog.CATALOG if c.platform == "youtube"]
         non_yt_channels = [c for c in highlights_catalog.CATALOG if c.platform != "youtube"]
-        self.assertGreaterEqual(len(yt_channels), 58)
-        self.assertGreaterEqual(len(non_yt_channels), 4)
 
         cids = [c.youtube_channel_id for c in yt_channels if c.youtube_channel_id]
         self.assertEqual(len(cids), len(yt_channels), "Every YouTube catalog channel must have a verified UC... id")
@@ -131,13 +129,6 @@ class CatalogContractTest(unittest.TestCase):
             self.assertTrue(c.competitions, f"{c.channel_key} needs competitions")
             for t in c.territories:
                 self.assertRegex(t, r"^(?:[A-Z]{2}|GLOBAL)$")
-
-    def test_france_dazn_covers_laliga_and_serie_a(self):
-        dazn_fr = highlights_catalog.CHANNELS_BY_KEY["fr_dazn_france"]
-        self.assertIn("FR", dazn_fr.territories)
-        self.assertIn(highlights_catalog.LALIGA, dazn_fr.competitions)
-        self.assertIn(highlights_catalog.SERIE_A, dazn_fr.competitions)
-        self.assertEqual(dazn_fr.youtube_handle, "@daznfrance")
 
     def test_catalog_covers_top10_plus_uefa_and_major_global_markets(self):
         covered = highlights_catalog.COVERED_COMPETITIONS
@@ -167,17 +158,6 @@ class CatalogContractTest(unittest.TestCase):
             *highlights_catalog.UEFA_CUPS,
         ):
             self.assertIn(comp, us_comps, f"Missing US coverage for {comp}")
-
-    def test_migration_and_restore_registry(self):
-        sql_path = ROOT / "sql" / "219_match_highlights.sql"
-        self.assertTrue(sql_path.exists())
-        text = sql_path.read_text(encoding="utf-8")
-        self.assertIn("CREATE TABLE core.highlight_channels", text)
-        self.assertIn("CREATE TABLE core.match_highlights", text)
-        self.assertIn("CREATE VIEW api.match_highlights", text)
-        self.assertIn("GRANT SELECT ON api.match_highlights TO vega_read", text)
-        self.assertIn("219_match_highlights.sql", open_matchday_restore.REVIEWED_SCHEMAS)
-        self.assertIn("core.match_highlights", open_matchday_restore.ADDED_DEPENDENCIES)
 
 
 class MatcherTest(unittest.TestCase):

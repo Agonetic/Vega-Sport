@@ -662,7 +662,7 @@ export function PlayerScoutStrip({
     goals != null && {
       termLabel: "Buts · PD",
       label: td("player.rail.goalsAssists"),
-      value: `${formatLocalizedNumber(goals, 0, locale)} · ${formatLocalizedNumber(assists ?? 0, 0, locale)}`,
+      value: `${formatLocalizedNumber(goals, 0, locale)} · ${formatLocalizedNumber(assists, 0, locale)}`,
     },
     vega?.value != null && {
       termLabel: "Score Agonetic",

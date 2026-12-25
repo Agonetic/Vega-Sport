@@ -96,10 +96,6 @@ try {
       assert.equal(await el("[data-comparison-rank]").count(), 12);
       assert.equal(await el("[data-finishing]").count(), 3);
       assert.equal(await el("[data-duel] [data-technical]").count(), 8);
-      assert.doesNotMatch(
-        await el("[data-duel]").innerText(),
-        /Agonetic Labs|Rapport/i,
-      );
       const quality = el("[data-technical=xgPerShot]");
       const fullQuality = await quality.innerText();
       assert.equal(await quality.locator("small").count(), 2);

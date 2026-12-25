@@ -15,7 +15,6 @@ Failure modes, and what is expected:
 - a table added by a later migration left untracked -> store.migrate's run tracks it;
 - the marks written by anyone but the trigger, or read by the read API directly -> vega_collect and vega_calc cannot
   write or read them, may fold; vega_read reads versions through api.data_version only;
-- the migration applied while the services write -> 182 is not marked online (it adds triggers to every written table);
 - versions never folded -> the worker folds them each planning round (Worker.publish).
 Added after the review of 26 Nov 2026 (GH137A-s; the draft of 182 left a version unchanged when a leaf was truncated):
 - a leaf partition truncated directly, a leaf created after the migration (plain, or by core.ensure_season_partitions)
@@ -48,7 +47,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prerequisites import required  # noqa: E402
-from vega import migrate as migration
 from vega.store import Store, migrate
 from vega.worker import Worker
 from template_base import fresh
@@ -493,9 +491,6 @@ class DataVersionsTest(unittest.TestCase):
                 with self.db.transaction():
                     self.db.execute("SELECT count(*) FROM ops.data_changes")
         self.db.execute("DELETE FROM core.teams WHERE id = 913701")
-
-    def test_the_migration_is_not_online(self):
-        self.assertFalse(migration.online(ROOT / "sql" / "182_data_versions.sql"))
 
     def test_the_worker_folds_each_round(self):
         self.db.execute("INSERT INTO core.gh137a_plain(id, label) VALUES (1, 'a')")

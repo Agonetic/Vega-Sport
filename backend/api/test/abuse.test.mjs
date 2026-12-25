@@ -42,7 +42,6 @@ import { adapt } from "../../../infra/aws/transport.mjs";
 import { createHandler } from "../src/handler.mjs";
 import { ApiError, errorResponse } from "../src/http.mjs";
 import { createLiveHandler } from "../src/live.mjs";
-import { PLANNER_SETTINGS } from "../src/db.mjs";
 
 const KEPT = "public, max-age=0, s-maxage=10, stale-if-error=0";
 
@@ -229,7 +228,6 @@ test("a text search of the fixtures needs a league, a season or two clubs: refus
 });
 
 test("a text search of the fixtures runs under the short statement timeout, a list without text does not", async () => {
-  assert.equal(PLANNER_SETTINGS.searchTimeout, "statement_timeout = 3000");
   const { calls, handle } = counting(() => PAGE);
   for (const query of ["season=2025/2026&q=lyon", "season=2025/2026", "league=l_3FJFUl&q=Lyon&status=played&order=desc", "teams=t_aaaaa1,t_aaaaa2"])
     assert.equal((await get(handle, `/api/fixtures?${query}`)).status, 200, query);

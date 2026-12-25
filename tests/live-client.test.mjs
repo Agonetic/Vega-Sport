@@ -28,7 +28,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  LIVE_SPAN_MS,
   applyLive,
   forgetLiveConfig,
   isLiveWindow,
@@ -103,7 +102,6 @@ test("the live settings: kept for the visit when on, 30 seconds when off, never 
 });
 
 test("the live window: 30 minutes before kick-off to 4.5 hours after, never once over (including awarded)", () => {
-  assert.equal(LIVE_SPAN_MS, 4.5 * 60 * 60 * 1000);
   const match = { id: "m_live01", status: "not_started", timeUtc: "2025-09-20T19:00:00Z" };
   assert.equal(isLiveWindow(match, KICKOFF - 45 * 60000), false);
   assert.equal(isLiveWindow(match, KICKOFF - 20 * 60000), true);

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { EventEmitter } from "node:events";
-import { PLANNER_SETTINGS, createReader } from "../src/db.mjs";
+import { createReader } from "../src/db.mjs";
 import { seasonPlan } from "../src/publication.mjs";
 import { gate, lose, standIn, until } from "./pg-stand-in.mjs";
 
@@ -86,7 +86,6 @@ test("a statement with planner settings of its own runs alone in a transaction t
   assert.deepEqual(state.sent, [["BEGIN"], ["SET LOCAL enable_nestloop = off"], ["SELECT $1::int AS n", [1]], ["COMMIT"]]);
   assert.deepEqual(state.released, [null]);
   // The settings have names: nothing else reaches the base.
-  assert.deepEqual(Object.keys(PLANNER_SETTINGS), ["hashJoins", "searchTimeout", "groupedReads", "sortMemory", "writtenJoins"]);
   await assert.rejects(reader.read("SELECT 1", [], { plan: ["enable_seqscan = off"] }), /unknown planner setting/);
   assert.equal(state.sent.length, 4);
   // Without any, the statement is sent as before.

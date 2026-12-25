@@ -112,13 +112,14 @@ ZONES = {
     "package": (r"backend/api/(?!test/)", r"backend/account/(?!test/)", r"infra/aws/package_api\.py$", r"infra/aws/[^/]+\.mjs$"),
 }
 SUITES = ("python", "panna", "deploy", "api")
-# Each suite's entries in the « Suites » matrix, side by side on their own runner and PostgreSQL:
-# (the tests alone, measured on main on 24 December 2026; a part's own setup, about a minute, comes on top)
-# - python-1..5: non-Panna, non-Deploy Python suites (~840s total -> ~3 min/shard)
-# - panna-1..2: PannaData/REEP suites (~52s total -> ~0.5 min/shard)
-# - deploy-1..4: Deploy end-to-end and grant suites (~900s total -> ~4 min/shard)
-# - api-1..3: Read API + Account API Node suites (~440s total -> ~2.5 min/shard)
-PARTS = {"python": 5, "panna": 2, "deploy": 4, "api": 3}
+# Each suite's entries in the « Suites » matrix, each on its own runner and run there in four lanes side by side, one per
+# core (lanes.py). The seconds are durations.json's sums, measured on arm64 on 25 December 2026, one test after the other;
+# the longest lane of a part is what counts, and no lane is shorter than its longest unit (api/directory-search.test.mjs).
+# - python-1..4: non-Panna, non-Deploy Python suites (~980 s, longest lane 78 s)
+# - panna-1: PannaData/REEP suites (~235 s, longest lane 59 s)
+# - deploy-1..2: Deploy end-to-end and grant suites (~470 s, longest lane 59 s)
+# - api-1..2: Read API + Account API Node suites (~550 s, longest lane 130 s)
+PARTS = {"python": 4, "panna": 1, "deploy": 2, "api": 2}
 FLAGS = ("site", "infra", "image", "package")
 
 # Zone -> the tests CI actually runs whose sources name the files they read (globs from the repository's root).
@@ -355,7 +356,7 @@ def zones(paths, full=False, root=ROOT):
 
 def outputs(needed):
     suites = [s for s in SUITES if s in needed]
-    parts = [s if PARTS[s] == 1 else f"{s}-{i}" for s in suites for i in range(1, PARTS[s] + 1)]
+    parts = [f"{s}-{i}" for s in suites for i in range(1, PARTS[s] + 1)]
     lines = ["suites=" + json.dumps(suites, separators=(",", ":")), "parts=" + json.dumps(parts, separators=(",", ":"))]
     lines += [f"{zone}={'true' if zone in needed else 'false'}" for zone in FLAGS]
     return "\n".join(lines)

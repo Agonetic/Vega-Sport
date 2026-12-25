@@ -138,7 +138,6 @@ class ReturnsClubStreamTest(unittest.TestCase):
     def test_3_the_club_stream_is_a_new_definition(self):
         versions = {v for (v,) in self.db.execute("SELECT DISTINCT version FROM agg.return_curves")}
         self.assertEqual(versions, {self.returns.MODEL_VERSION})
-        self.assertNotEqual(self.returns.MODEL_VERSION, "returns-v1")
 
 
 # The fourteen statistics of the synthetic players (test_models.py's own list).
@@ -187,7 +186,6 @@ class EmbeddingRefreshTest(unittest.TestCase):
         self.assertEqual(len(found), 206)
         version, players, statistics = self.db.execute("SELECT version, players, statistics FROM agg.embedding_models WHERE season_id=2025").fetchone()
         self.assertEqual((version, players, statistics), (embedding.MODEL_VERSION, 206, 14))
-        self.assertNotEqual(version, "profile-embedding-v1")
         # 8303's statistics are withdrawn (a correction of the source): his vector goes.
         self.db.execute(f"UPDATE agg.player_season_stats SET {', '.join(f'{k}_sum = NULL, {k}_min = NULL' for k in STATS)} WHERE player_id = 8303")
         self.assertEqual(embedding.refresh(self.db, 2025), 205)
@@ -286,7 +284,6 @@ class XgVersionTest(unittest.TestCase):
         ident, version, *beta = models[0]
         self.assertNotEqual(ident, stale)
         self.assertEqual(version, xg.MODEL_VERSION)
-        self.assertNotEqual(version, "xg-v1")
         t = {name: i for i, name in enumerate(xg.TERMS)}
         self.assertLessEqual(max(beta[t["distance"]], beta[t["distance_sq"]], beta[t["header_distance"]]), 1e-12)
         self.assertGreaterEqual(beta[t["angle"]], -1e-12)

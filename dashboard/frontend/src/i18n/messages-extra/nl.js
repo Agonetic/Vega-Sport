@@ -268,7 +268,7 @@ export default {
   "account.notif.receiveMatchNoTeams":
     "Niets. Volg een club om deze meldingen te ontvangen.",
   "account.notif.receiveMatchPushNeedsDevice":
-    "Push staat aan maar is uitgeschakeld op dit apparaat. Zet push hierboven aan of schakel e-mail in.",
+    "Push staat aan maar is uitgeschakeld op dit apparaat. Zet push hier aan of schakel e-mail in.",
   "account.ai.comingSoon": "Binnenkort",
   "account.ai.connectAction": "Koppelen",
   "account.fantasy.syncedSummary":

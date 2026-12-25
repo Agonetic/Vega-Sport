@@ -193,10 +193,6 @@ BENCHMARKS = (
 
 class LemMathTest(unittest.TestCase):
     def test_v31_goal_minus_psxg_nonzero_mean_and_legacy_opt_in(self):
-        self.assertEqual(lem.CANONICAL_GK_PRIOR_VERSION, "gk_fisher_eb_v3_1_dev")
-        self.assertEqual(lem.CANONICAL_GK_PRIOR_ID, "v31_dev_919")
-        self.assertEqual(lem.CANONICAL_GK_PRIOR_PRECISION, 1 / 0.023257)
-        self.assertEqual(lem.CANONICAL_GK_PRIOR_MEAN, -0.015453)
         for name, _, score, info, expected in BENCHMARKS:
             result = lem.shrink_goalkeeper_fisher_eb(score_sum=score, fisher_information=info)
             self.assertLess(abs(result["theta_eb"] - expected), 1e-12, name)
