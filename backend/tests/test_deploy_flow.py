@@ -1161,6 +1161,146 @@ class DeployFlowTest(unittest.TestCase):
             self.assertIn("deploy: auto: selected all", fallback.out)
             self.assert_released(fallback)
 
+    # --- DC1: what a red Deploy has published (docs/audits/2026-12-25/FAILURE_MODES_CI_AND_DEPLOY_STATE.md, A and B) -----
+
+    AUTO = {"DEPLOY_COMPONENTS": "auto"}
+    HOME_FAILS = {"FAKE_NODE_FAIL": "infra/aws/smoke-favourites.mjs"}
+    READS_FAIL = {"FAKE_NODE_FAIL": "infra/aws/smoke-public-reads.mjs"}
+    SERVICE_FAILS = {"FAKE_NODE_FAIL": "infra/aws/verify-deploy.mjs"}
+
+    def api_edit(self, note):
+        path = "backend/api/src/routes/system.mjs"
+        self.repo.write(path, (self.repo.path / path).read_text() + f"\n// {note}\n")
+        return self.repo.commit(note)
+
+    def assert_red(self, run, says):
+        self.assertEqual(run.code, 1, run.log)
+        self.assertNotIn("done", run.out.splitlines())
+        self.assertIn(says, run.log)
+        self.assert_released(run)
+
+    def test_DC1_a_a_full_deploy_whose_last_check_fails_records_what_it_published(self):
+        green = self.deployed(self.granted3(self.production_state()))
+        was = green.deploy_state()
+        self.assertEqual(was["checks"], {"commit": self.repo.head, "passed": True})  # A6
+        commit = self.api_edit("published, its home check fails")
+        red = self.deploy(green.state, self.HOME_FAILS)  # A1
+        self.assert_red(red, "is deployed and recorded")
+        now = red.deploy_state()
+        self.assertEqual(now["deployed"], {**was["deployed"], **dict.fromkeys(("all", "api", "worker", "alerts"), commit)})
+        self.assertEqual(now["checks"], {"commit": commit, "passed": False})
+        # B1, B5: nothing to publish, and never green without the checks: the read API alone, as many times as they fail.
+        again = self.deploy(red.state, {**self.AUTO, **self.HOME_FAILS})
+        self.assert_red(again, "is deployed and recorded")
+        self.assertIn("deploy: auto: selected api", again.out)
+        self.assertIn("checks have not passed", again.out)
+        self.assert_only_the_api(again)
+        self.assertEqual(again.deploy_state()["checks"], {"commit": commit, "passed": False})
+        # A note changed since: the same, on the new commit, and the checks pass.
+        self.repo.write("infra/aws/README.md", (self.repo.path / "infra/aws/README.md").read_text() + "\n<!-- a note -->\n")
+        note = self.repo.commit("a note")
+        passed = self.deploy(again.state, self.AUTO)
+        self.assert_done(passed)
+        self.assert_only_the_api(passed)
+        self.assertEqual(passed.deploy_state()["checks"], {"commit": note, "passed": True})
+        quiet = self.deploy(passed.state, self.AUTO)
+        self.assert_done(quiet)
+        self.assertIn("no backend component changed", quiet.out)
+        # B8: a full Deploy over failed checks sets the logins and the migrations again, as it did.
+        repair = self.deploy(red.state)
+        self.assert_done(repair)
+        self.assertNotIn("migrations and logins skipped", repair.out)
+        self.assertEqual(repair.deploy_state()["checks"], {"commit": note, "passed": True})
+
+    def test_DC1_b_one_component_after_a_read_api_whose_checks_failed(self):
+        green = self.deployed(self.granted3(self.production_state()))
+        good = self.repo.head
+        commit = self.api_edit("published alone, its public reads fail")
+        red = self.deploy(green.state, {"DEPLOY_COMPONENTS": "api", **self.READS_FAIL})  # A2
+        self.assert_red(red, "is deployed and recorded")
+        self.assertEqual(red.deploy_state()["deployed"], {**green.deploy_state()["deployed"], "api": commit})
+        self.assertEqual(red.deploy_state()["checks"], {"commit": commit, "passed": False})
+        # B7: the worker alone goes, says so, and leaves the read API unchecked in the state.
+        self.worker_edit("the worker after it")
+        worker = self.deploy(red.state, {**self.WORKER, "GITHUB_ACTIONS": "true"})
+        self.assert_done(worker)
+        self.assertIn(f"::warning::deploy: the checks of the read API in service ({commit}) have not passed", worker.out)
+        self.assertEqual(worker.deploy_state()["checks"], {"commit": commit, "passed": False})
+        # B3: auto takes the worker's change and the read API: both, a full Deploy.
+        both = self.deploy(red.state, self.AUTO)
+        self.assert_done(both)
+        self.assertIn("deploy: auto: selected all", both.out)
+        # B4: back to the commit that worked, asked by its name: the read API alone.
+        self.repo.checkout(good)
+        back = self.deploy(red.state, self.AUTO)
+        self.assert_done(back)
+        self.assert_only_the_api(back)
+        self.assertEqual((back.deploy_state()["deployed"]["api"], back.deploy_state()["checks"]), (good, {"commit": good, "passed": True}))
+
+    def test_DC1_c_a_component_is_accepted_after_a_red_full_deploy_and_refused_after_an_unfinished_one(self):
+        # As the Deploy workflow gives them: empty, and compared with what a full Deploy recorded.
+        live = {"LIVE_PROVIDER": "", "LIVE_EXPOSURE": "off"}
+        green = self.deployed(self.granted3(self.production_state()), live)
+        self.api_edit("a full Deploy")
+        red = self.deploy(green.state, {**live, **self.HOME_FAILS})
+        self.assert_red(red, "is deployed and recorded")
+        self.api_edit("the repair")
+        repaired = self.deploy(red.state, {"DEPLOY_COMPONENTS": "api", **live})  # B6
+        self.assert_done(repaired)
+        self.assert_only_the_api(repaired)
+        # A3: not seen in service, nothing recorded as published. A4: a stack that fails, the same.
+        failing = json.loads(json.dumps(green.state))
+        failing["faults"]["deploy"] = {"vega-v2-alerts": "fail"}
+        for label, state, extra in (("A3", green.state, self.SERVICE_FAILS), ("A4", failing, {})):
+            with self.subTest(label):
+                run = self.deploy(state, {**live, **extra})
+                self.assertEqual(run.code, 1, run.log)
+                self.assertNotIn("is deployed and recorded", run.log)
+                doc = run.deploy_state()
+                self.assertEqual({doc["deployed"][k] for k in ("all", "sql_sha", "logins_sha", "live_sha")}, {"dirty"})
+                self.assertEqual(doc["checks"], green.deploy_state()["checks"])
+                run.state["faults"].pop("deploy", None)
+                refused = self.deploy(run.state, {"DEPLOY_COMPONENTS": "api", **live})  # B9
+                self.assertNotEqual(refused.code, 0, refused.log)
+                self.assertIn("did not finish", refused.log)
+                self.assertEqual(refused.aws("cloudformation", "deploy"), [])
+
+    def test_DC1_d_a_run_that_dies_before_its_last_check_is_published_and_not_checked(self):
+        green = self.deployed(self.granted3(self.production_state()))
+        commit = self.api_edit("published, then the machine dies")
+        hang = self.tmp / f"hang-{self.scenarios}"
+        hang.write_text("#!/bin/sh\nexec sleep 300\n")
+        hang.chmod(0o755)
+        process, tmp = self.deploy(green.state, {"DEPLOY_COMPONENTS": "api", "FAKE_NODE_REAL": str(hang)}, background=True)
+
+        def saved():
+            world = json.loads((tmp / "state.json").read_text())
+            return world, json.loads(world["s3"]["buckets"][STATE_BUCKET][STATE_KEY]["body"])
+
+        try:
+            deadline = time.time() + 120
+            while time.time() < deadline:
+                try:
+                    if saved()[1].get("checks", {}).get("commit") == commit:
+                        break
+                except ValueError:
+                    pass  # the stand-in is writing it
+                time.sleep(0.2)
+        finally:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait(30)
+            process.stdout.close()
+            process.stderr.close()
+        world, doc = saved()
+        self.assertEqual((doc["deployed"]["api"], doc["checks"]), (commit, {"commit": commit, "passed": False}))  # A5
+        self.assertIsNotNone(doc["owner"])
+        world["github"] = {doc["owner"][3:]: "completed"}
+        run = self.deploy(world, self.AUTO)
+        self.assert_done(run)
+        self.assertIn("taking over", run.log)
+        self.assert_only_the_api(run)
+        self.assertEqual(run.deploy_state()["checks"], {"commit": commit, "passed": True})
+
     # --- GH340 / VI-187: Deploy pipeline speed optimisations (DEP-2..DEP-7) ---------------------------------------------
 
     def test_GH203_C7_wave2_prebuilt_packages_fallback_and_waf_probes(self):

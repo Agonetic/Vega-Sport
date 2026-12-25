@@ -118,7 +118,6 @@ def link_team(conn, row):
     if known:
         return known[0], True
     country = _country(conn, row["country"])
-    key = normalize(row["name"])
     candidates = set()
     if country:
         for spelling in {normalize(n) for n in row.get("names") or [row["name"]]} - {""}:
@@ -264,9 +263,15 @@ def save(conn, kind, year, rows, updated, now):
     return len(planned), unmatched
 
 
-def run(conn, get, scope, now):
+def prepare(conn, get, scope, now):
+    """The edition's pages, read with no transaction open."""
     kind, year = scope.split(":")
-    rows, updated = fetch(get, kind, int(year))
+    return fetch(get, kind, int(year))
+
+
+def run(conn, get, scope, now, prepared=None):
+    kind, year = scope.split(":")
+    rows, updated = prepared if prepared is not None else prepare(conn, get, scope, now)
     club_countries(conn)
     return save(conn, kind, int(year), rows, updated, now)
 

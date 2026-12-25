@@ -9,7 +9,7 @@ import { useFootball } from "../hooks/FootballContext.jsx";
 import { Card, Empty, Pager, AsyncState } from "../components/UI.jsx";
 import { MatchLink } from "../components/MatchLink.jsx";
 const loadMatchDetail = () => import("../components/MatchDetail.jsx");
-const MatchDetail = lazy(loadMatchDetail);
+const LazyDetail = lazy(loadMatchDetail);
 import MatchSkeleton from "../components/MatchSkeleton.jsx";
 const UpcomingMatches = lazy(() => import("../components/UpcomingMatches.jsx"));
 import { useResource, primeResource, json } from "../services/resources.js";
@@ -33,7 +33,16 @@ const WorldCupArchiveMatch = lazy(
 import CalendarPage from "../components/CalendarPage.jsx";
 import CalendarSkeleton from "../components/CalendarSkeleton.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
-function RemoteDetail({ id }) {
+// The calendar and the in-app shell load a match's code when one is opened. A match's own page brings it
+// (MatchPage.jsx): loaded apart, it sent the page already drawn back to its skeleton for one to four seconds.
+function DeferredDetail(props) {
+  return (
+    <Suspense fallback={<MatchSkeleton />}>
+      <LazyDetail {...props} />
+    </Suspense>
+  );
+}
+function RemoteDetail({ id, Detail }) {
   const f = useFootball(),
     search = useSearchParams(),
     competition = search.get("competition") || "",
@@ -49,7 +58,7 @@ function RemoteDetail({ id }) {
   // GH #394 SP-5: start MatchDetail chunk + MatchNav fetch in parallel with summary when
   // URL already names competition & sourceSeason (eliminates serial waterfall to MatchNav).
   useEffect(() => {
-    void loadMatchDetail().catch(() => {});
+    if (Detail === DeferredDetail) void loadMatchDetail().catch(() => {});
     if (competition && sourceSeason && f.statusKnown && f.manifest) {
       void primeResource(
         `match-nav:${competition}:${sourceSeason}:${pubVersion}`,
@@ -61,7 +70,15 @@ function RemoteDetail({ id }) {
           ),
       ).catch(() => {});
     }
-  }, [competition, sourceSeason, pubVersion, f.statusKnown, f.manifest, f]);
+  }, [
+    competition,
+    sourceSeason,
+    pubVersion,
+    f.statusKnown,
+    f.manifest,
+    f,
+    Detail,
+  ]);
   const retained = useRef(null);
   useEffect(() => {
     if (resource.value?.id === id) retained.current = resource.value;
@@ -77,15 +94,11 @@ function RemoteDetail({ id }) {
       : resource;
   return (
     <AsyncState resource={shown} loading={<MatchSkeleton />}>
-      {(match) => (
-        <Suspense fallback={<MatchSkeleton />}>
-          <MatchDetail key={match.id} match={match} />
-        </Suspense>
-      )}
+      {(match) => <Detail key={match.id} match={match} />}
     </AsyncState>
   );
 }
-export default function MatchesPage() {
+export default function MatchesPage({ Detail = DeferredDetail }) {
   const f = useFootball(),
     { t } = useI18n(),
     [page, setPage] = useState(1),
@@ -184,18 +197,14 @@ export default function MatchesPage() {
       ) : id ? (
         <>
           {selected ? (
-            <Suspense fallback={<MatchSkeleton />}>
-              <MatchDetail key={selected.id} match={selected} />
-            </Suspense>
+            <Detail key={selected.id} match={selected} />
           ) : fixture ? (
-            <Suspense fallback={<MatchSkeleton />}>
-              <MatchDetail
-                key={fixture.id}
-                match={f.client.normalizedRemote(fixture)}
-              />
-            </Suspense>
+            <Detail
+              key={fixture.id}
+              match={f.client.normalizedRemote(fixture)}
+            />
           ) : (
-            <RemoteDetail id={id} />
+            <RemoteDetail id={id} Detail={Detail} />
           )}
         </>
       ) : saved ? (

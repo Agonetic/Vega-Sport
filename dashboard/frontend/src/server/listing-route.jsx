@@ -69,7 +69,7 @@ export async function renderListingRoute(kind, Page, params) {
     <Providers
       scoped
       bootstrap={bootstrap}
-      renderedAt={bootstrap?.createdAt ?? Date.now()}
+      renderedAt={bootstrap?.now ?? Date.now()}
       staticQuery={id ? `id=${id}` : ""}
       details={details}
       detailsLang={details ? lang : null}

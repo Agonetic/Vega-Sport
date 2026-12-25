@@ -200,13 +200,26 @@ export function prefetchActor(
     : prime(intent.key, load);
 }
 
-/** Bounded intent scheduler with per-job AbortController cancellation on hover leave or stop. */
+/** How long a hovered link whose read failed is not read ahead again. */
+export const FAILED_INTENT_MS = 10_000;
+
+/**
+ * Bounded intent scheduler with per-job AbortController cancellation on hover leave or stop.
+ *
+ * A read that failed is not started again for FAILED_INTENT_MS (SL-5), unless the link is pressed (`pressed`). The
+ * failure stays here, out of the shared cache: the page the link opens makes its own read.
+ */
 export function createIntentScheduler(
   start,
-  { limit = 2, maxQueued = 2 } = {},
+  { limit = 2, maxQueued = 2, now = Date.now } = {},
 ) {
   let active = 0,
     stopped = false;
+  const failed = new Map();
+  const failedLately = (key) => {
+    for (const [old, until] of failed) if (now() >= until) failed.delete(old);
+    return failed.has(key);
+  };
   const queued = new Map(),
     running = new Set(),
     controllers = new Map();
@@ -220,7 +233,10 @@ export function createIntentScheduler(
       active++;
       Promise.resolve()
         .then(() => start(item, { signal: controller.signal }))
-        .catch(() => {})
+        .catch(() => {
+          if (!controller.signal.aborted)
+            failed.set(key, now() + FAILED_INTENT_MS);
+        })
         .finally(() => {
           active--;
           running.delete(key);
@@ -230,9 +246,10 @@ export function createIntentScheduler(
     }
   };
   return {
-    add(item) {
+    add(item, { pressed = false } = {}) {
       if (
         stopped ||
+        (!pressed && failedLately(item.key)) ||
         queued.has(item.key) ||
         running.has(item.key) ||
         queued.size >= maxQueued
@@ -252,6 +269,7 @@ export function createIntentScheduler(
     stop() {
       stopped = true;
       queued.clear();
+      failed.clear();
       for (const controller of controllers.values()) controller.abort();
       controllers.clear();
     },

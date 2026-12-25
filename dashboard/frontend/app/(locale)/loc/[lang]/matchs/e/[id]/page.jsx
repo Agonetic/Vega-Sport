@@ -1,7 +1,7 @@
 import "../../../../../../../src/match-analysis.css";
 import "../../../../../../../src/research.css";
 import "../../../../../../../src/competition-selector.css";
-import Page from "../../../../../../../src/views/MatchesPage.jsx";
+import Page from "../../../../../../../src/views/MatchPage.jsx";
 import {
   buildStaticEntityMetadata,
   renderEntityRoute,
@@ -21,5 +21,5 @@ export async function generateMetadata({ params }) {
 
 export default async function MatchEntityPage({ params }) {
   const { lang, id } = await params;
-  return renderEntityRoute("match", Page, { lang, id });
+  return renderEntityRoute("match", Page, { lang, id, isStatic: true });
 }

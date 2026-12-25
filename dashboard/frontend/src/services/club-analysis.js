@@ -1,6 +1,5 @@
 import { isNumber } from "./format.js";
 import { placeOf } from "./match-clock.js";
-import { percentile } from "./player-profile.js";
 import { aggregateSeasonPlayers } from "./season-player.js";
 
 export const CLUB_METRICS = {
@@ -45,18 +44,6 @@ const STAT_KEYS = {
   clearances: ["clearances"],
   saves: ["keeper_saves"],
 };
-export const CLUB_STYLE_KEYS = [
-  "xgFor",
-  "xgAgainst",
-  "shotsFor",
-  "shotsAgainst",
-  "possession",
-  "passesAccurate",
-  "touchesBox",
-  "duelsWon",
-  "tackles",
-  "interceptions",
-];
 const cache = new WeakMap();
 const kickoff = (match) =>
   Date.parse(match.timeUtc || match.time_utc || "") || null;
@@ -277,11 +264,6 @@ export function clubSummary(
     goalTimes: times,
   };
 }
-export function allClubSummaries(data, options) {
-  return [...clubMatchIndex(data).byClub.keys()]
-    .map((id) => clubSummary(data, id, options))
-    .filter((c) => c.matches > 0);
-}
 export function clubMetric(club, key) {
   if (!club?.matches) return { value: null, count: 0 };
   if (CLUB_METRICS[key]?.result)
@@ -297,71 +279,6 @@ export function clubMetric(club, key) {
     value: stat?.count ? stat.sum / stat.count : null,
     count: stat?.count || 0,
   };
-}
-export function clubStyleCohort(clubs) {
-  const distributions = {};
-  for (const club of clubs)
-    if (club.matches >= 3)
-      for (const key of Object.keys(CLUB_METRICS)) {
-        const value = clubMetric(club, key);
-        if (isNumber(value.value) && value.count / club.matches >= 0.8)
-          (distributions[key] ||= []).push(value.value);
-      }
-  for (const values of Object.values(distributions))
-    values.sort((a, b) => a - b);
-  return distributions;
-}
-export function clubCentile(club, key, cohort) {
-  const stat = clubMetric(club, key),
-    values = cohort[key] || [];
-  return club.matches >= 3 &&
-    stat.count / club.matches >= 0.8 &&
-    values.length >= 10
-    ? percentile(values, stat.value)
-    : null;
-}
-export function similarClubs(target, clubs, cohort, limit = 6) {
-  const required = Math.max(
-    5,
-    Math.ceil(
-      CLUB_STYLE_KEYS.filter((key) => clubCentile(target, key, cohort) != null)
-        .length * 0.75,
-    ),
-  );
-  return clubs
-    .filter((c) => c.id !== target.id)
-    .flatMap((club) => {
-      const parts = CLUB_STYLE_KEYS.flatMap((key) => {
-        const own = clubCentile(target, key, cohort),
-          other = clubCentile(club, key, cohort);
-        return own == null || other == null
-          ? []
-          : [
-              {
-                key,
-                target: clubMetric(target, key).value,
-                other: clubMetric(club, key).value,
-                distance: Math.abs(own - other),
-              },
-            ];
-      });
-      return parts.length < required
-        ? []
-        : [
-            {
-              club,
-              similarity:
-                100 -
-                parts.reduce((sum, p) => sum + p.distance, 0) / parts.length,
-              parts: parts.sort((a, b) => a.distance - b.distance),
-            },
-          ];
-    })
-    .sort(
-      (a, b) =>
-        b.similarity - a.similarity || a.club.id.localeCompare(b.club.id),
-    )
-    .slice(0, limit);
 }
 export function clubSquad(data, club, options = {}) {
   const valid = new Set(
@@ -486,35 +403,4 @@ export function formationRecords(club) {
     records.set(formation, record);
   }
   return [...records.values()].sort((a, b) => b.matches - a.matches);
-}
-/** Centile oriented so that a higher value always reads "more favourable". */
-export function orientedCentile(club, key, cohort) {
-  const value = clubCentile(club, key, cohort);
-  return value == null
-    ? null
-    : CLUB_METRICS[key]?.lowerIsBetter
-      ? 100 - value
-      : value;
-}
-export function cohortMedian(cohort, key) {
-  const values = cohort[key] || [];
-  if (!values.length) return null;
-  const middle = Math.floor(values.length / 2);
-  return values.length % 2
-    ? values[middle]
-    : (values[middle - 1] + values[middle]) / 2;
-}
-/** Season meetings between two clubs, newest first. */
-export function headToHead(data, a, b) {
-  return (clubMatchIndex(data).byClub.get(a) || [])
-    .filter(
-      (m) =>
-        (m.home.id === b || m.away.id === b) &&
-        m.status === "finished" &&
-        isNumber(m.home.score) &&
-        isNumber(m.away.score),
-    )
-    .sort((x, y) =>
-      String(y.timeUtc || y.date).localeCompare(String(x.timeUtc || x.date)),
-    );
 }

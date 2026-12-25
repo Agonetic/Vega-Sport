@@ -15,6 +15,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import useLiveScores from "../hooks/useLiveScores.js";
+import { useStaticQuery, useStaticTime } from "../hooks/useStaticRender.js";
 import { useResource } from "../services/resources.js";
 import {
   isLiveWindow,
@@ -89,7 +90,7 @@ const describe = (m, td, locale, timeZone = "Europe/Paris") =>
 
 function useMatchHref(league, season) {
   const f = useFootballData();
-  const view = useSearchParams().get("view");
+  const view = useStaticQuery(useSearchParams()).get("view");
   return (m, { isLive = false } = {}) =>
     f.href("/matchs/", {
       tab: m.status === "not_started" && !isLive ? "upcoming" : "results",
@@ -799,7 +800,8 @@ export default function MatchHead({
     () => navPosition(groups, match.id),
     [groups, match.id],
   );
-  const [now, setNow] = useState(() => Date.now());
+  const [clock, setNow] = useState(() => Date.now());
+  const now = useStaticTime(clock);
   const tiles = useMemo(() => windowOf(groups, match.id), [groups, match.id]);
   const allMatches = useMemo(() => groups.flatMap((g) => g.matches), [groups]);
   const liveTileIds = useMemo(

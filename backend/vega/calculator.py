@@ -19,7 +19,6 @@ from .metric_catalog import (
     PLAYER_BASE,
     PLAYER_METRICS,
     PLAYER_RATIOS,
-    TEAM_ADVANCED,
     TEAM_BASE,
     TEAM_METRICS,
     TEAM_RATIOS,
@@ -296,17 +295,21 @@ side AS MATERIALIZED (
 ),
 -- Single-pass action & shot summaries strictly scoped to picked_matches (replaces unpushed
 -- full-season scans of the 209 enrichment/zonal-PPDA views while preserving exact 209 parity).
+-- The counts of a match are kept (265); one written since is counted again from its actions.
+picked_action_ready AS MATERIALIZED (
+  SELECT r.* FROM agg.match_action_sums_ready r
+  WHERE r.season_id = %(sid)s AND r.match_id = ANY(ARRAY(SELECT match_id FROM picked_matches))
+),
 picked_action_teams AS MATERIALIZED (
-  SELECT a.match_id, a.team_id,
-    count(*) AS actions_n,
-    count(*) FILTER (WHERE a.type_code = 1 AND a.outcome_code = 1)::double precision AS passes_ok,
-    count(*) FILTER (WHERE a.type_code = 1 AND a.outcome_code = 1 AND a.x <= 60)::double precision AS passes_def60,
-    count(*) FILTER (WHERE a.type_code IN (4, 7, 8, 45) AND a.x >= 40)::double precision AS def_att60
-  FROM core.match_actions a
-  WHERE a.season_id = %(sid)s
-    AND a.match_id = ANY(ARRAY(SELECT match_id FROM picked_matches))
-    AND a.team_id IS NOT NULL
-  GROUP BY a.match_id, a.team_id
+  SELECT q.match_id, q.team_id, q.actions_n, q.passes_ok::double precision AS passes_ok,
+    q.passes_def60::double precision AS passes_def60, q.def_att60::double precision AS def_att60
+  FROM (
+    SELECT * FROM picked_action_ready
+    UNION ALL
+    SELECT * FROM agg.match_action_sums_live v
+    WHERE v.season_id = %(sid)s
+      AND v.match_id = ANY(ARRAY(SELECT match_id FROM picked_matches EXCEPT SELECT match_id FROM picked_action_ready))
+  ) q
 ),
 picked_action_match_passes AS MATERIALIZED (
   SELECT match_id, sum(passes_ok) AS total_passes
@@ -746,11 +749,17 @@ def process_dirty(conn, *, limit=500, deferred_rollups=None, now=None):
     workers never serialize and recompute the same edition back-to-back while never blocking
     Store._dirty() writes on ops.dirty_scopes (#159). When `deferred_rollups` dict is passed,
     incremental player passes defer whole-edition rollups to `flush_deferred_rollups()` (PERF-WRK-4).
+    `limit` picks the editions (those of the oldest scopes), each taken whole: cut at `limit` rows, an
+    edition of 800 scopes was recomputed twice, the second time for nothing when the first was complete.
     """
     claimed = conn.execute(
         """SELECT id, scope_kind, player_id, team_id, competition_season_id, revision
            FROM ops.dirty_scopes WHERE scope_kind IN ('player_season','team_season','competition_season')
-           ORDER BY queued_at, id LIMIT %s""",
+             AND competition_season_id = ANY(ARRAY(
+               SELECT o.competition_season_id FROM ops.dirty_scopes o
+               WHERE o.scope_kind IN ('player_season','team_season','competition_season')
+               ORDER BY o.queued_at, o.id LIMIT %s))
+           ORDER BY queued_at, id""",
         (limit,),
     ).fetchall()
     by_edition = {}

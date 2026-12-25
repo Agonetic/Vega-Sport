@@ -24,6 +24,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import { useLiveMatchState } from "../hooks/useLiveMatch.js";
+import { useStaticQuery, useStaticTime } from "../hooks/useStaticRender.js";
 import {
   isLiveWindow,
   isProvisionalFallbackWindow,
@@ -124,6 +125,7 @@ import {
   useMatchGrades,
 } from "../services/match-grades.js";
 import {
+  NOT_COLLECTED,
   matchReadSource,
   matchResourceKey,
 } from "../services/match-resources.js";
@@ -199,7 +201,6 @@ function ShotQuality({ review, payload, period }) {
   );
 }
 
-const NOT_COLLECTED = new Set(["NOT_COLLECTED", "RESOURCE_NOT_FOUND"]);
 function MatchStatistics({ match, review }) {
   const f = useFootball(),
     { t, td } = useI18n(),
@@ -577,7 +578,8 @@ const CORE_TERMINAL_STATUSES = new Set([
 export default function MatchDetail({ match: initialMatch }) {
   const f = useFootball(),
     { t, td, lang, locale } = useI18n(),
-    search = useSearchParams(),
+    // Its page is static: hydrated without the tab its address asks for, and at the time its HTML was made.
+    search = useStaticQuery(useSearchParams()),
     panelId = useId();
   const [refreshedState, setRefreshedState] = useState({
     id: "",
@@ -611,7 +613,8 @@ export default function MatchDetail({ match: initialMatch }) {
   );
   const askedView = search.get("view");
   const requestedView = FORMER_VIEWS[askedView] || askedView;
-  const [now, setNow] = useState(() => Date.now());
+  const [clock, setNow] = useState(() => Date.now());
+  const now = useStaticTime(clock);
   const beforeKickoff = lineupsBeforeKickoff(match, now);
   // Keep live window open while core /summary is pending OR live detail families (events/stats) are still settling
   // so useLiveMatchState stays subscribed until events/stats settle into core (GH #404 / Astra P1).

@@ -24,27 +24,39 @@ LOCK_WAIT = "5s"  # a run writing the same year: the pass fails and the next one
 # The matches to grade: finished, of a PitchAPI edition, kicked off in the window, player statistics collected, whose
 # rows changed after their award year's last published run started (it did not read them), that run having kept its
 # contribution references; and not graded by the step since their rows changed, unless a run was published after.
+# Asked at each planning round (1,356 times a day) and most often empty: `near` finds the window's matches by index,
+# since the coalesce of the exact condition has none (a match without a kick-off time is found by its day), and `runs`
+# looks for each run's references once, not once a player row (282,000 blocks a round before, 24 Dec 2026).
 DUE = """
-WITH runs AS (
-  SELECT DISTINCT ON (season_id) season_id AS award_season, id AS run_id, started_at, finished_at FROM agg.power_runs
-  WHERE kind = 'players' AND status = 'published' ORDER BY season_id, started_at DESC)
-SELECT m.season_id, m.id, y.award_season, r.run_id, r.started_at, max(s.updated_at) AS stats_at
-FROM core.matches m
+WITH runs AS MATERIALIZED (
+  SELECT r.* FROM (
+    SELECT DISTINCT ON (season_id) season_id AS award_season, id AS run_id, started_at, finished_at FROM agg.power_runs
+    WHERE kind = 'players' AND status = 'published' ORDER BY season_id, started_at DESC) r
+  WHERE EXISTS (SELECT 1 FROM agg.player_contribution_refs k WHERE k.award_season = r.award_season AND k.run_id = r.run_id)),
+near AS MATERIALIZED (
+  SELECT m.season_id, m.id, m.competition_season_id, m.kickoff_at, m.match_date FROM core.matches m
+  WHERE m.status = 'finished' AND m.kickoff_at > %(now)s - %(window)s AND m.kickoff_at <= %(now)s
+  UNION ALL
+  SELECT m.season_id, m.id, m.competition_season_id, m.kickoff_at, m.match_date FROM core.matches m
+  WHERE m.status = 'finished' AND m.kickoff_at IS NULL
+    AND m.match_date BETWEEN ((%(now)s - %(window)s) AT TIME ZONE 'UTC')::date AND (%(now)s AT TIME ZONE 'UTC')::date
+    AND m.season_id BETWEEN (extract(year FROM (%(now)s - %(window)s) AT TIME ZONE 'UTC') - 1)::smallint
+                        AND (extract(year FROM %(now)s AT TIME ZONE 'UTC') + 1)::smallint)
+SELECT m.season_id, m.id, y.award_season, r.run_id, r.started_at, s.stats_at
+FROM near m
 JOIN core.competition_seasons cs ON cs.id = m.competition_season_id AND cs.archive_key IS NULL AND cs.cup_key IS NULL
 JOIN core.match_coverage mc ON mc.season_id = m.season_id AND mc.match_id = m.id AND mc.player_stats = 'ok'
 CROSS JOIN LATERAL (SELECT extract(year FROM m.match_date - interval '7 months')::smallint AS award_season) y
 JOIN runs r ON r.award_season = y.award_season
-JOIN core.player_match_stats s ON s.season_id = m.season_id AND s.match_id = m.id
+CROSS JOIN LATERAL (SELECT max(p.updated_at) AS stats_at FROM core.player_match_stats p
+                    WHERE p.season_id = m.season_id AND p.match_id = m.id) s
 LEFT JOIN agg.match_grade_arrivals a ON a.season_id = m.season_id AND a.match_id = m.id
-WHERE m.status = 'finished'
-  AND coalesce(m.kickoff_at, m.match_date::timestamp AT TIME ZONE 'UTC') > %(now)s - %(window)s
+WHERE coalesce(m.kickoff_at, m.match_date::timestamp AT TIME ZONE 'UTC') > %(now)s - %(window)s
   AND coalesce(m.kickoff_at, m.match_date::timestamp AT TIME ZONE 'UTC') <= %(now)s
   AND m.season_id IN (y.award_season, y.award_season + 1)
-  AND EXISTS (SELECT 1 FROM agg.player_contribution_refs k WHERE k.award_season = y.award_season AND k.run_id = r.run_id)
-GROUP BY m.season_id, m.id, y.award_season, r.run_id, r.started_at, r.finished_at, a.match_id, a.stats_at, a.graded_at
-HAVING max(s.updated_at) > r.started_at
-   AND (a.match_id IS NULL OR a.stats_at < max(s.updated_at) OR a.graded_at < r.finished_at)
-ORDER BY max(s.updated_at), m.id
+  AND s.stats_at > r.started_at
+  AND (a.match_id IS NULL OR a.stats_at < s.stats_at OR a.graded_at < r.finished_at)
+ORDER BY s.stats_at, m.id
 LIMIT %(limit)s"""
 
 # The ZERO_IN_EDITION statistics an edition's rows of the award year show above zero: restore_zeros' rule on the rows

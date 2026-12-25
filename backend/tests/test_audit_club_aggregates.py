@@ -13,7 +13,7 @@ import math
 import os
 import sys
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 from template_base import fresh
@@ -848,7 +848,7 @@ class Lot3PerfAndParityTest(unittest.TestCase):
     - A1: refresh_player_index tie-only percentile lookup + IS DISTINCT FROM no-op + stale delete
     - A2: preview_insights single-pass ATTACKING_ZONES_SQL & CONCEDED_BY_POSITION_SQL parity + Opta gating
     - A4: Store.save_matches dirty_scopes gating preserving resource_versions & ops.dirty_editions
-    - A5: probable._refresh_watermarks sensitivity & zero-spill streaming scalar aggregate
+    - A5: probable._sheets_signature sensitivity & zero temporary block
     """
 
     @classmethod
@@ -1362,6 +1362,13 @@ class Lot3PerfAndParityTest(unittest.TestCase):
         save("m_l3_1", status="finished", home_score=3, away_score=1, kickoff_at=k2)
         self.assertEqual(dirty_kinds(), ["competition_season", "team_season", "team_season"])
 
+        # 6b. The attendance filled in after the match: no aggregate reads it -> 0 dirty_scopes, versions still bumped
+        x("DELETE FROM ops.dirty_scopes WHERE competition_season_id=%s", (cs,))
+        before = versions(mid)
+        save("m_l3_1", status="finished", home_score=3, away_score=1, kickoff_at=k2, attendance=41234)
+        self.assertEqual(dirty_kinds(), [])
+        self.assertEqual({k for k, v in versions(mid).items() if v > before[k]}, set(before))
+
         # 7. Transition finished -> canceled -> MUST enqueue dirty_scopes (live_status was finished)!
         x("DELETE FROM ops.dirty_scopes WHERE competition_season_id=%s", (cs,))
         save("m_l3_1", status="canceled", home_score=None, away_score=None, kickoff_at=k2)
@@ -1375,7 +1382,7 @@ class Lot3PerfAndParityTest(unittest.TestCase):
         save("m_l3_2", home_team_id="t_l3_away", away_team_id="t_l3_home", status="awarded", home_score=3, away_score=0, match_date=date(2026, 4, 12), kickoff_at=k3)
         self.assertEqual(dirty_kinds(), ["competition_season", "team_season", "team_season"])
 
-    def test_4_probable_watermarks_sensitivity_and_zero_spill(self):
+    def test_4_probable_sheets_signature_sensitivity_and_zero_spill(self):
         from vega import probable
 
         x = self.db.execute
@@ -1396,46 +1403,41 @@ class Lot3PerfAndParityTest(unittest.TestCase):
                 )
             x("INSERT INTO core.lineup_players(season_id, match_id, team_id, player_id, is_starter) VALUES (2025, 2001, 801, 8011, false), (2025, 2001, 801, 8012, false), (2025, 2001, 802, 8013, true)")
 
-            wm0 = probable._refresh_watermarks(self.db, 2025)
+            def signature():
+                return probable._sheets_signature(self.db, {2025: {(2001, 801), (2001, 802)}})
 
-            # 1. Starter toggle 10 -> 11 changes watermark[2]
+            sig0 = signature()
+            self.assertEqual(signature(), sig0)
+
+            # 1. Starter toggle 10 -> 11
             x("UPDATE core.lineup_players SET is_starter=true WHERE season_id=2025 AND match_id=2001 AND player_id=8011")
-            wm1 = probable._refresh_watermarks(self.db, 2025)
-            self.assertNotEqual(wm1[2], wm0[2], "is_starter 10->11 toggle must invalidate watermark")
+            sig1 = signature()
+            self.assertNotEqual(sig1, sig0, "is_starter 10->11 toggle must change the signature")
 
-            # 2. Player swap keeping exact same starter count (11) still changes watermark[2] via bit_xor
+            # 2. Player swap keeping exact same starter count (11)
             x("UPDATE core.lineup_players SET is_starter=false WHERE season_id=2025 AND match_id=2001 AND player_id=8011")
             x("UPDATE core.lineup_players SET is_starter=true WHERE season_id=2025 AND match_id=2001 AND player_id=8012")
-            wm2 = probable._refresh_watermarks(self.db, 2025)
-            self.assertNotEqual(wm2[2], wm1[2], "starter swap at constant count must invalidate watermark")
+            sig2 = signature()
+            self.assertNotEqual(sig2, sig1, "starter swap at constant count must change the signature")
 
-            # 3. Lineup confirmed false -> true changes watermark[2]
-            x("UPDATE core.lineups SET confirmed=true WHERE season_id=2025 AND match_id=2001 AND team_id=802")
-            wm3 = probable._refresh_watermarks(self.db, 2025)
-            self.assertNotEqual(wm3[2], wm2[2], "confirmed=true toggle must invalidate watermark")
+            # 3. A match revised, its sheet the same
+            x("UPDATE core.matches SET revision=revision+1 WHERE id=2001")
+            self.assertNotEqual(signature(), sig2, "a revised match must change the signature")
 
-            # 4. EXPLAIN of Subquery 3 must use streaming scalar Aggregate with zero HashAggregate and zero temp spill.
-            plan = x(
-                """EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
-                   SELECT json_build_array(
-                     count(*),
-                     count(*) FILTER (WHERE lp.is_starter),
-                     coalesce(bit_xor(hashtext(lp.season_id::text || ':' || lp.match_id::text || ':'
-                       || lp.team_id::text || ':' || lp.player_id::text || ':' || coalesce(lp.is_starter::text, ''))), 0))
-                   FROM core.lineup_players lp
-                   JOIN core.lineups l
-                     ON l.season_id = lp.season_id AND l.match_id = lp.match_id AND l.team_id = lp.team_id
-                   WHERE lp.season_id >= %(first)s AND l.season_id >= %(first)s AND l.confirmed IS TRUE""",
-                {"first": 2025},
-            ).fetchone()[0][0]["Plan"]
+            # 4. Hashed in the base without a temporary block.
+            asked = []
+
+            class Recorder:
+                def execute(recorder, query, params=None):
+                    asked.append((query, params))
+                    return x(query, params)
+
+            probable._sheets_signature(Recorder(), {2025: {(2001, 801), (2001, 802)}})
+            plan = x("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + asked[0][0], asked[0][1]).fetchone()[0][0]["Plan"]
             nodes = []
             _walk_plan(plan, nodes)
-            self.assertFalse(
-                any(n.get("Strategy") == "Hashed" or n.get("Node Type") == "HashAggregate" for n in nodes),
-                f"Subquery 3 must not use HashAggregate: {nodes}",
-            )
             self.assertEqual(
                 sum(n.get("Temp Written Blocks", 0) for n in nodes),
                 0,
-                "Subquery 3 must not spill temp blocks to disk",
+                "the signature must not spill temp blocks to disk",
             )

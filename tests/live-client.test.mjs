@@ -736,7 +736,7 @@ test("L8: subscribeLive multiplexes concurrent matches over ONE shared WebSocket
     onReconnect: () => (rec2 += 1), onRefused: () => (ref2 += 1),
     setTimer: timers.setTimer, clearTimer: timers.clearTimer, random: () => 1, onlineTarget,
   });
-  // Duplicate subscriber on same match gets unique AppSync subscription id without opening a 2nd socket!
+  // A second reader of the same match shares its AppSync subscription (RD-4): no second socket, no second copy of each message.
   const stop1Dup = subscribeLive("m_live01", (c) => got1Dup.push(c), {
     config: CONFIG, WebSocketImpl: SharedFakeSocket,
     setTimer: timers.setTimer, clearTimer: timers.clearTimer, random: () => 1, onlineTarget,
@@ -748,8 +748,8 @@ test("L8: subscribeLive multiplexes concurrent matches over ONE shared WebSocket
   s0.onopen();
   s0.onmessage({ data: JSON.stringify({ type: "connection_ack" }) });
   const subMsgs = s0.sent.filter((m) => m.type === "subscribe");
-  assert.equal(subMsgs.length, 3);
-  assert.equal(new Set(subMsgs.map((m) => m.id)).size, 3, "Every subscriber must have a unique subscription id");
+  assert.equal(subMsgs.length, 2);
+  assert.equal(new Set(subMsgs.map((m) => m.id)).size, 2, "Every match must have a unique subscription id");
   assert.equal(rec1, 0);
   assert.equal(rec2, 0);
 
@@ -760,16 +760,15 @@ test("L8: subscribeLive multiplexes concurrent matches over ONE shared WebSocket
     setTimer: timers.setTimer, clearTimer: timers.clearTimer, random: () => 1, onlineTarget,
   });
   assert.equal(sockets.length, 1);
-  assert.equal(s0.sent.filter((m) => m.type === "subscribe").length, 4);
+  assert.equal(s0.sent.filter((m) => m.type === "subscribe").length, 3);
   assert.equal(rec3, 0);
 
-  // 3) Events route strictly to their own subscriber ids
+  // 3) Events route strictly to the readers of their own match, all of them
   const idByMatch = (ch) => s0.sent.filter((m) => m.type === "subscribe" && m.channel === ch).map((m) => m.id);
-  const [id1a, id1b] = idByMatch("/live/match/m-live01");
+  const [id1] = idByMatch("/live/match/m-live01");
   const [id2] = idByMatch("/live/match/m-live02");
   const [id3] = idByMatch("/live/match/m-live03");
-  s0.onmessage({ data: JSON.stringify({ type: "data", id: id1a, event: JSON.stringify({ match: "m_live01", revision: 1 }) }) });
-  s0.onmessage({ data: JSON.stringify({ type: "data", id: id1b, event: JSON.stringify({ match: "m_live01", revision: 1 }) }) });
+  s0.onmessage({ data: JSON.stringify({ type: "data", id: id1, event: JSON.stringify({ match: "m_live01", revision: 1 }) }) });
   s0.onmessage({ data: JSON.stringify({ type: "data", id: id2, event: JSON.stringify({ match: "m_live02", revision: 2 }) }) });
   s0.onmessage({ data: JSON.stringify({ type: "data", id: id3, event: JSON.stringify({ match: "m_live03", revision: 3 }) }) });
   assert.deepEqual(got1, [{ match: "m_live01", revision: 1 }]);
@@ -777,11 +776,26 @@ test("L8: subscribeLive multiplexes concurrent matches over ONE shared WebSocket
   assert.deepEqual(got2, [{ match: "m_live02", revision: 2 }]);
   assert.deepEqual(got3, [{ match: "m_live03", revision: 3 }]);
 
-  // 4) Unsubscribing one match sends unsubscribe for that id ONLY and keeps the shared socket open!
+  // 4) A match is unsubscribed with its last reader only; the shared socket stays open!
   stop1Dup();
+  stop1Dup();
+  assert.deepEqual(s0.sent.filter((m) => m.type === "unsubscribe"), []);
+  s0.onmessage({ data: JSON.stringify({ type: "data", id: id1, event: JSON.stringify({ match: "m_live01", revision: 2 }) }) });
+  assert.equal(got1.length, 2, "The other reader of the match still hears it");
+  assert.equal(got1Dup.length, 1);
+  // A reader that joins a match already subscribed asks for nothing, and hears it.
+  const gotLate = [];
+  const stopLate = subscribeLive("m_live01", (c) => gotLate.push(c), {
+    config: CONFIG, WebSocketImpl: SharedFakeSocket,
+    setTimer: timers.setTimer, clearTimer: timers.clearTimer, random: () => 1, onlineTarget,
+  });
+  assert.equal(s0.sent.filter((m) => m.type === "subscribe").length, 3);
+  s0.onmessage({ data: JSON.stringify({ type: "data", id: id1, event: JSON.stringify({ match: "m_live01", revision: 3 }) }) });
+  assert.deepEqual([got1.length, gotLate.length], [3, 1]);
+  stopLate();
   stop3();
   assert.equal(s0.closed, false, "Shared socket must stay open while other subscribers remain");
-  assert.deepEqual(s0.sent.filter((m) => m.type === "unsubscribe").map((m) => m.id), [id1b, id3]);
+  assert.deepEqual(s0.sent.filter((m) => m.type === "unsubscribe").map((m) => m.id), [id3]);
 
   // 5) Shared socket drops -> ONE backoff timer -> reconnects ONCE -> re-subscribes & notifies remaining active subs!
   s0.onclose();

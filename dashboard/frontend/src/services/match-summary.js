@@ -336,26 +336,6 @@ export function sharedActivity(heat) {
   return cells;
 }
 
-// A situation is a partition of the chart, including its period and model.
-// Leave a side blank when there is no corresponding attempt.
-export function chanceOrigins({ timeline, rows }) {
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  const groups = new Map();
-  for (const { id, side, xg } of timeline.events) {
-    const row = byId.get(id);
-    const key = row.situationKey;
-    if (!groups.has(key))
-      groups.set(key, { key, label: row.situation, home: null, away: null });
-    const group = groups.get(key);
-    group[side] = (group[side] ?? 0) + xg;
-  }
-  return Array.from(groups.values()).sort(
-    (a, b) =>
-      Number(b.key === "RegularPlay") - Number(a.key === "RegularPlay") ||
-      b.home + b.away - (a.home + a.away),
-  );
-}
-
 // Validate coverage against the match before splitting it into halves. Some
 // feeds have consistent match totals but allocate attempts to different halves.
 export function comparableShots(review, windowed, totals) {

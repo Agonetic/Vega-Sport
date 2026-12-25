@@ -33,7 +33,6 @@ DURATION_RE = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
 _NON_LATIN_SCRIPT_RE = re.compile(r"[\u0400-\u04FF\u0600-\u06FF\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]")
 _CJK_OR_HANGUL_RE = re.compile(r"[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]")
 _ARABIC_RE = re.compile(r"[\u0600-\u06FF]")
-_CYRILLIC_RE = re.compile(r"[\u0400-\u04FF]")
 _ARABIC_DIACRITICS_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
 _ARABIC_FOLD = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ة": "ه", "ى": "ي", "ё": "е", "Ё": "е"})
 
@@ -673,18 +672,17 @@ def highlight_cues(title, description=""):
     return title_cue, extended, desc_cue
 
 
-def score_match(video, fixture):
-    """Score how confidently `video` is an official highlight of `fixture`, or return None."""
-    rejected, _ = is_rejected_video(video)
-    if rejected:
+def score_match(video, fixture, titles=None):
+    """Score how confidently `video` is an official highlight of `fixture`, or return None. `titles`: its title as
+    normalize_text and normalize_unicode_text give it, from a caller that has already seen it is not rejected."""
+    if titles is None and is_rejected_video(video)[0]:
         return None
     if video.published_at < fixture.kickoff_at + MIN_PUBLISH_AFTER_KICKOFF:
         return None
     if video.published_at > fixture.kickoff_at + MAX_PUBLISH_AFTER_KICKOFF:
         return None
 
-    norm_title = normalize_text(video.title)
-    unicode_title = normalize_unicode_text(video.title)
+    norm_title, unicode_title = titles or (normalize_text(video.title), normalize_unicode_text(video.title))
     home_aliases = fixture.home_aliases or team_aliases(fixture.home_name)
     away_aliases = fixture.away_aliases or team_aliases(fixture.away_name)
     home_b = normalize_text(fixture.home_name).endswith(" b")
@@ -774,9 +772,13 @@ def match_videos_to_fixtures(videos, fixtures):
     # First assign each video to its unambiguous best fixture.
     per_fixture: dict[int, list[tuple[float, VideoCandidate]]] = {}
     for video in videos:
+        # The same for every fixture: worked out once per video.
+        if is_rejected_video(video)[0]:
+            continue
+        titles = (normalize_text(video.title), normalize_unicode_text(video.title))
         scored = []
         for fixture in fixtures:
-            pts = score_match(video, fixture)
+            pts = score_match(video, fixture, titles)
             if pts is not None:
                 scored.append((pts, fixture.match_id))
         if not scored:
@@ -1065,27 +1067,34 @@ def fetch_channel_videos_china(get, platform_channel_id, api_key, *, since, api_
 
 
 def sync_catalog(conn, now):
-    """Upsert curated broadcaster channels into core.highlight_channels, preserving cached IDs and check times."""
-    rows = {}
+    """Upsert curated broadcaster channels into core.highlight_channels, preserving cached IDs and check times. A channel
+    held as the catalogue has it is not written again. Returns {channel_key: (its YouTube ID, when last checked)}."""
     with conn.transaction():
         conn.execute("SET LOCAL lock_timeout = '30s'")
         for ch in CATALOG:
-            row = conn.execute(
-                """INSERT INTO core.highlight_channels(
+            conn.execute(
+                """INSERT INTO core.highlight_channels AS held(
                      channel_key, broadcaster_name, platform, youtube_channel_id, youtube_handle,
                      platform_channel_id, territories, language, priority, updated_at
                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                    ON CONFLICT (channel_key) DO UPDATE SET
                      broadcaster_name = EXCLUDED.broadcaster_name,
                      platform = EXCLUDED.platform,
-                     youtube_channel_id = COALESCE(EXCLUDED.youtube_channel_id, core.highlight_channels.youtube_channel_id),
-                     youtube_handle = COALESCE(EXCLUDED.youtube_handle, core.highlight_channels.youtube_handle),
-                     platform_channel_id = COALESCE(EXCLUDED.platform_channel_id, core.highlight_channels.platform_channel_id),
+                     youtube_channel_id = COALESCE(EXCLUDED.youtube_channel_id, held.youtube_channel_id),
+                     youtube_handle = COALESCE(EXCLUDED.youtube_handle, held.youtube_handle),
+                     platform_channel_id = COALESCE(EXCLUDED.platform_channel_id, held.platform_channel_id),
                      territories = EXCLUDED.territories,
                      language = EXCLUDED.language,
                      priority = EXCLUDED.priority,
                      updated_at = EXCLUDED.updated_at
-                   RETURNING youtube_channel_id, last_checked_at""",
+                   WHERE (held.broadcaster_name, held.platform, held.youtube_channel_id, held.youtube_handle,
+                          held.platform_channel_id, held.territories, held.language, held.priority)
+                      IS DISTINCT FROM
+                         (EXCLUDED.broadcaster_name, EXCLUDED.platform,
+                          COALESCE(EXCLUDED.youtube_channel_id, held.youtube_channel_id),
+                          COALESCE(EXCLUDED.youtube_handle, held.youtube_handle),
+                          COALESCE(EXCLUDED.platform_channel_id, held.platform_channel_id),
+                          EXCLUDED.territories, EXCLUDED.language, EXCLUDED.priority)""",
                 (
                     ch.channel_key,
                     ch.broadcaster_name,
@@ -1098,9 +1107,13 @@ def sync_catalog(conn, now):
                     ch.priority,
                     now,
                 ),
-            ).fetchone()
-            rows[ch.channel_key] = (row[0], row[1])
-    return rows
+            )
+        # Read apart: RETURNING gives nothing for a channel left as it was.
+        rows = conn.execute(
+            "SELECT channel_key, youtube_channel_id, last_checked_at FROM core.highlight_channels WHERE channel_key = ANY(%s)",
+            ([ch.channel_key for ch in CATALOG],),
+        ).fetchall()
+    return {key: (channel_id, checked_at) for key, channel_id, checked_at in rows}
 
 
 def load_recent_fixtures(conn, now):

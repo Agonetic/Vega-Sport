@@ -548,6 +548,246 @@ class FocusTest(AbsencesBase):
         self.reader.plan()
         self.assertEqual(len(self.focused()), 2 * len(self.expected_players))
 
+    # 59ar: the season each club is ranked on. A calendar-year league's 2027 edition is our season 2027 from January, when
+    # the European clubs still have half of 2026 to play.
+
+    def next_season(self):
+        """Season 2027 and a calendar-year league's edition of it, one match of clubs 8 and 9 finished. As the owner."""
+        x = self.x
+        x("RESET ROLE")
+        x("INSERT INTO core.seasons(id, label) VALUES (2027, '2027/2028') ON CONFLICT DO NOTHING")
+        x("SELECT core.ensure_season_partitions(2027)")
+        x("INSERT INTO core.competitions(id, name, country_code) VALUES (31, 'MLS', 'FRA')")
+        x("INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label) VALUES (31, 31, 2026, '2026'), (32, 31, 2027, '2027')")
+        x("INSERT INTO core.teams(id, name, country_code) VALUES (8, 'Inter Miami', 'FRA'), (9, 'Seattle', 'FRA')")
+        x("INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id) VALUES ('team', 'transfermarkt', '69261', 8)")
+        self.match(700, 32, 2027, "finished", 8, 9, "-3 days")
+
+    def match(self, match, edition, season, status, home, away, offset):
+        self.x("""INSERT INTO core.matches(id, competition_season_id, season_id, source, status, home_team_id, away_team_id, kickoff_at, match_date)
+                  VALUES (%s, %s, %s, 'pitchapi', %s, %s, %s, now() + %s::interval, (now() + %s::interval)::date)""",
+               (match, edition, season, status, home, away, offset, offset))
+
+    def squad(self, season, match, team, first, minutes):
+        """Linked players `first`, `first` + 1... of `team`, one for each of `minutes`, with their units. Returns their keys."""
+        keys = []
+        for player, played in enumerate(minutes, first):
+            self.x("INSERT INTO core.players(id, name) VALUES (%s, %s) ON CONFLICT DO NOTHING", (player, f"Joueur {player}"))
+            self.x("INSERT INTO core.player_match_stats(season_id, match_id, team_id, player_id, minutes_played) VALUES (%s, %s, %s, %s, %s)",
+                   (season, match, team, player, played))
+            keys.append(str(80000 + player))
+            self.x("INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id) VALUES ('player', 'transfermarkt', %s, %s) ON CONFLICT DO NOTHING",
+                   (keys[-1], player))
+            for kind in tm.FOCUS_KINDS:
+                self.x("""INSERT INTO ops.transfermarkt_reads(kind, provider_key, priority, next_due_at, read_at)
+                          VALUES (%s, %s, 1, now() + interval '5 days', now() - interval '2 days') ON CONFLICT DO NOTHING""", (kind, keys[-1]))
+        return keys
+
+    def focused_players(self):
+        self.x("SET LOCAL ROLE vega_collect")
+        self.reader.focus(self.now)
+        focused = self.focused()
+        self.assertEqual({k for k, _ in focused}, set(tm.FOCUS_KINDS) if focused else set())
+        self.assertEqual([key for kind, key in focused if kind == "injuries"], [key for kind, key in focused if kind == "suspensions"])
+        return {key for _, key in focused}
+
+    def test_59ar_another_leagues_next_edition_leaves_the_european_clubs_focus_as_it_was(self):
+        self.next_season()  # January: one 2027 match finished, in a league none of the focused clubs plays in
+        self.assertEqual(self.focused_players(), set(self.expected_players))
+
+    def test_59ar_a_calendar_year_club_is_ranked_on_its_own_new_edition(self):
+        self.next_season()  # March: club 8 has three matches of 2027 behind it and one to come
+        self.match(690, 31, 2026, "finished", 8, 9, "-120 days")
+        last_year = self.squad(2026, 690, 8, 400, [3000] * 18)
+        this_year = self.squad(2027, 700, 8, 430, [90] * 11 + [20] * 3)
+        self.match(701, 32, 2027, "not_started", 9, 8, "4 days")
+        focused = self.focused_players()
+        self.assertEqual(focused, set(self.expected_players) | set(this_year))
+        self.assertFalse(focused & set(last_year))
+        self.assertEqual(self.x("SELECT DISTINCT focus_until = now() + interval '4 days' FROM ops.transfermarkt_reads WHERE provider_key = ANY(%s)",
+                                (this_year,)).fetchall(), [(True,)])
+
+    def test_59ar_before_its_first_match_a_club_is_ranked_on_the_season_before(self):
+        self.next_season()  # July: the matches close at hand are of 2027, where only the calendar-year league has played
+        self.x("INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label) VALUES (33, 30, 2027, '2027/2028')")
+        self.x("UPDATE core.matches SET season_id = 2027, competition_season_id = 33 WHERE status = 'not_started'")
+        self.assertEqual(self.focused_players(), set(self.expected_players))
+        # Its first match played: the new season alone counts, as at every start of a season. Club 2 has not played yet.
+        self.x("RESET ROLE")
+        self.match(702, 33, 2027, "finished", 4, 1, "-1 day")
+        started = self.squad(2027, 702, 1, 430, [90] * 11)
+        self.assertEqual(self.focused_players(), set(started) | {"90002"})
+
+    def test_59ar_a_cup_filed_a_season_ahead_does_not_hide_the_league_still_running(self):
+        # A Mexican club from February to May: its league is 2026, the CONCACAF Champions Cup it also plays is 2027.
+        self.next_season()
+        self.x("INSERT INTO core.competitions(id, name, kind) VALUES (34, 'CONCACAF Champions Cup', 'cup')")
+        self.x("INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label) VALUES (34, 34, 2027, '2027')")
+        self.match(703, 34, 2027, "finished", 1, 9, "-6 days")
+        # Rank 20 of the league season (key 80020), he played the cup match.
+        self.x("INSERT INTO core.player_match_stats(season_id, match_id, team_id, player_id, minutes_played) VALUES (2027, 703, 1, 219, 90)")
+        self.match(704, 34, 2027, "not_started", 9, 1, "1 day")
+        self.assertEqual(self.focused_players(), set(self.expected_players))
+        # The focus still ends at the soonest kick-off, the cup's.
+        self.assertEqual(self.x("SELECT focus_until = now() + interval '1 day' FROM ops.transfermarkt_reads WHERE kind = 'injuries' AND provider_key = '80001'")
+                         .fetchone(), (True,))
+
+    def test_59as_the_season_in_progress_never_runs_ahead_of_the_sporting_one(self):
+        self.next_season()
+        x = self.x
+        self.match(690, 31, 2026, "finished", 8, 9, "-120 days")
+        # Three players linked since the last plan: their last minutes in 2025, in 2026, in 2027 (the calendar-year league).
+        for n, (season, match, team) in enumerate(((2025, 490, 1), (2026, 500, 1), (2027, 700, 8))):
+            x("INSERT INTO core.players(id, name) VALUES (%s, %s)", (450 + n, f"Joueur {450 + n}"))
+            x("INSERT INTO core.player_match_stats(season_id, match_id, team_id, player_id, minutes_played) VALUES (%s, %s, %s, %s, 90)",
+              (season, match, team, 450 + n))
+            x("INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id) VALUES ('player', 'transfermarkt', %s, %s)",
+              (str(95000 + n), 450 + n))
+
+        def queued(day):
+            with self.db.transaction(force_rollback=True):
+                x("SET LOCAL ROLE vega_collect")
+                self.reader.enqueue(datetime(*day, 12, tzinfo=timezone.utc))
+                units = {kind: dict(x("SELECT provider_key, priority FROM ops.transfermarkt_reads WHERE kind = %s AND provider_key LIKE '9500_'",
+                                      (kind,)).fetchall()) for kind in ("profile", "injuries", "suspensions")}
+                squads = [k for (k,) in x("SELECT provider_key FROM ops.transfermarkt_reads WHERE kind = 'squad' AND provider_key LIKE '69261:%' ORDER BY 1").fetchall()]
+                return units, squads
+
+        # January: 2026 is still the season in progress, and a player already in the next one is of the first priority too.
+        # The calendar-year club's squad of 2027 is the provider's year 2026.
+        self.assertEqual(queued((2027, 1, 12)), (dict.fromkeys(("profile", "injuries", "suspensions"), {"95000": 2, "95001": 1, "95002": 1}),
+                                                 ["69261:2025", "69261:2026"]))
+        self.assertEqual(queued((2027, 7, 12)), (dict.fromkeys(("profile", "injuries", "suspensions"), {"95000": 3, "95001": 2, "95002": 1}),
+                                                 ["69261:2025", "69261:2026", "69261:2027"]))
+
+
+class ManyClubsFocusTest(AbsencesBase):
+    """59ar and 59at on forty-one clubs: the focus is what it was when every club has played its season, and what it reads."""
+
+    # What the focus read before 59ar: one season for every club, the highest with a finished match (2026 here).
+    BEFORE = """
+      WITH clubs AS (
+        SELECT i.entity_id AS team, min(m.kickoff_at) AS kickoff
+        FROM core.provider_ids i
+        JOIN core.matches m ON m.home_team_id = i.entity_id OR m.away_team_id = i.entity_id
+        WHERE i.entity_type = 'team' AND i.provider = 'transfermarkt' AND i.is_current
+          AND m.status = 'not_started' AND m.kickoff_at > now() AND m.kickoff_at <= now() + interval '7 days'
+        GROUP BY 1 ORDER BY 2, 1 LIMIT 200),
+      ranked AS (
+        SELECT c.team, c.kickoff, s.player_id,
+          row_number() OVER (PARTITION BY c.team ORDER BY sum(s.minutes_played) DESC, s.player_id) AS rank
+        FROM clubs c
+        JOIN core.player_match_stats s ON s.team_id = c.team AND s.season_id = 2026 AND s.minutes_played > 0
+        GROUP BY c.team, c.kickoff, s.player_id)
+      SELECT i.provider_key, min(r.kickoff)
+      FROM ranked r
+      JOIN core.provider_ids i ON i.entity_type = 'player' AND i.provider = 'transfermarkt' AND i.entity_id = r.player_id AND i.is_current
+      WHERE r.rank <= 18
+      GROUP BY 1"""
+
+    @classmethod
+    def setUpClass(cls):
+        """Clubs 1101 to 1141, thirty players each (one in seven not linked), twenty matches each in 2025 and in 2026 with
+        minutes drawn at random (ties, substitutes unused), a match to come for all. Player 2003 of club 1101 has minutes
+        at club 1102 too; club 1141 has no player row in 2026."""
+        super().setUpClass()
+        x = cls.db.execute
+        x("SELECT setseed(0.59)")
+        x("INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label) VALUES (29, 30, 2025, '2025/2026')")
+        x("INSERT INTO core.teams(id, name) SELECT t, 'Club ' || t FROM generate_series(1101, 1142) t")
+        x("INSERT INTO core.players(id, name) SELECT p, 'Joueur ' || p FROM generate_series(2000, 3229) p")
+        x("""INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id)
+             SELECT 'team', 'transfermarkt', (70000 + t)::text, t FROM generate_series(1101, 1141) t""")
+        x("""INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id)
+             SELECT 'player', 'transfermarkt', (600000 + p)::text, p FROM generate_series(2000, 3229) p WHERE p % 7 > 0""")
+        x("""INSERT INTO core.matches(id, competition_season_id, season_id, source, status, home_team_id, away_team_id, kickoff_at, match_date)
+             SELECT 10000 + (s - 2025) * 1000 + r * 41 + t - 1101, 29 + s - 2025, s, 'pitchapi', 'finished',
+                    t, 1101 + (t - 1100 + r) % 41, make_date(s, 8, 1) + r * 7 + time '19:00', make_date(s, 8, 1) + r * 7
+             FROM generate_series(2025, 2026) s, generate_series(0, 9) r, generate_series(1101, 1141) t""")
+        x("""INSERT INTO core.matches(id, competition_season_id, season_id, source, status, home_team_id, away_team_id, kickoff_at, match_date)
+             SELECT 13000 + t, 30, 2026, 'pitchapi', 'not_started', t, 1142, now() + (t - 1100) * interval '3 hours', current_date
+             FROM generate_series(1101, 1141) t""")
+        x("""INSERT INTO core.player_match_stats(season_id, match_id, team_id, player_id, minutes_played)
+             SELECT m.season_id, m.id, v.team, p, (ARRAY[90, 90, 90, 45, 45, 10, 0, NULL])[1 + floor(random() * 8)::int]
+             FROM core.matches m CROSS JOIN LATERAL (VALUES (m.home_team_id), (m.away_team_id)) v(team)
+             CROSS JOIN LATERAL generate_series(2000 + (v.team - 1101) * 30, 2029 + (v.team - 1101) * 30) p
+             WHERE m.id BETWEEN 10000 AND 12999 AND (v.team < 1141 OR m.season_id = 2025) AND random() < 0.7""")
+        x("""INSERT INTO core.player_match_stats(season_id, match_id, team_id, player_id, minutes_played)
+             SELECT 2026, m.id, 1102, 2003, 90 FROM core.matches m WHERE m.season_id = 2026 AND m.id BETWEEN 10000 AND 12999
+               AND 1102 IN (m.home_team_id, m.away_team_id) AND 1101 NOT IN (m.home_team_id, m.away_team_id)""")
+        x("""INSERT INTO ops.transfermarkt_reads(kind, provider_key, priority, next_due_at, read_at)
+             SELECT k, i.provider_key, 1, now() + interval '5 days', now() - interval '2 days'
+             FROM core.provider_ids i, (VALUES ('injuries'), ('suspensions')) v(k) WHERE i.entity_type = 'player' AND i.provider = 'transfermarkt'""")
+        for table in ("core.matches", "core.player_match_stats", "core.provider_ids", "ops.transfermarkt_reads"):
+            x(f"ANALYZE {table}")
+
+    def setUp(self):
+        transaction = self.db.transaction(force_rollback=True)
+        transaction.__enter__()
+        self.addCleanup(transaction.__exit__, None, None, None)
+        self.x = self.db.execute
+        self.now = self.x("SELECT now()").fetchone()[0]
+
+    def focus(self, conn=None):
+        """The focus under vega_collect, then the owner again; the keys it holds."""
+        self.x("SET LOCAL ROLE vega_collect")
+        tm.Reader(conn or self.db, lambda *a: (404, {}, b""), interval=0, jitter=0, sleep=lambda s: None,
+                  clock=lambda: self.now, log=lambda *a, **k: None).focus(self.now)
+        self.x("RESET ROLE")
+        return {key for (key,) in self.x("SELECT provider_key FROM ops.transfermarkt_reads WHERE focus_until IS NOT NULL").fetchall()}
+
+    def test_59ar_when_every_club_has_played_its_season_the_focus_is_what_it_was(self):
+        self.x("DELETE FROM core.matches WHERE id = 14141")  # club 1141's match to come
+        focused = self.focus()
+        self.assertGreater(len(focused), 500)
+        self.assertIn("602003", focused)
+        after = "SELECT provider_key, focus_until FROM ops.transfermarkt_reads WHERE kind = 'injuries' AND focus_until IS NOT NULL"
+        for one, other in ((after, self.BEFORE), (self.BEFORE, after)):
+            self.assertEqual(self.x(f"({one}) EXCEPT ALL ({other})").fetchall(), [])
+
+    def test_59at_each_season_is_one_partition_read_by_the_matches_of_the_clubs_left_to_rank(self):
+        self.x("SET LOCAL random_page_cost = 1.1")  # production's (infra/aws/database.yaml)
+        plans, execute = [], self.db.execute
+
+        class Explained:
+            """The reader's connection: each SELECT's plan kept, then the statement run."""
+
+            def __getattr__(_, name):
+                return getattr(self.db, name)
+
+            def execute(_, sql, params=None):
+                if sql.lstrip().startswith(("SELECT", "WITH")):
+                    plans.append(execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + sql, params).fetchone()[0][0]["Plan"])
+                return execute(sql, params)
+
+        def nodes(plan):
+            yield plan
+            for child in plan.get("Plans", ()):
+                yield from nodes(child)
+
+        focused = self.focus(Explained())
+        self.assertTrue(any(int(key) >= 603200 for key in focused))  # club 1141's, on the season before
+        read = {}  # partition -> player rows read, those a filter dropped included
+        for plan in plans:
+            self.assertEqual(plan["Temp Written Blocks"], 0)
+            partitions = [n for n in nodes(plan) if n.get("Relation Name", "").startswith("player_match_stats")]
+            self.assertLessEqual(len(partitions), 1)
+            for n in partitions:
+                self.assertNotIn(n["Relation Name"], read)
+                read[n["Relation Name"]] = (n["Actual Rows"] + n.get("Rows Removed by Filter", 0)) * n["Actual Loops"]
+        self.assertEqual(set(read), {"player_match_stats_s2026", "player_match_stats_s2025"})
+        # The season before: the twenty matches of the one club left, not the partition.
+        self.assertLessEqual(read["player_match_stats_s2025"], 20 * 60)
+        self.assertGreater(self.x("SELECT count(*) FROM core.player_match_stats WHERE season_id = 2025").fetchone()[0], 10 * 20 * 60)
+
+    def test_59at_the_same_focus_again_rewrites_nothing(self):
+        versions = "SELECT kind, provider_key, xmin::text, ctid::text FROM ops.transfermarkt_reads ORDER BY 1, 2"
+        self.focus()
+        held = self.x(versions).fetchall()
+        with self.db.transaction():
+            self.focus()
+        self.assertEqual(self.x(versions).fetchall(), held)
+
 
 class SquadSeasonTest(AbsencesBase):
     """59am: a squad season out of core.provider_squads' range (1900-2100) is never queued, and one queued before is a failed

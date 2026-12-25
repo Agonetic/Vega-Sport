@@ -154,7 +154,8 @@ const listIds = (page) =>
   });
 const storedTheme = (page) => page.evaluate(() => localStorage.getItem("statarena.theme"));
 const markerOf = (page) => page.evaluate(() => localStorage.getItem("vega.account.merged.v1"));
-const bookmark = (page, saved) => page.locator(`button[aria-pressed="${saved}"][aria-label^="${saved ? "Retirer" : "Ajouter"} "]`).first();
+// The one on the screen: a club's page has two, its own and the phone's top bar's, and shows one of them.
+const bookmark = (page, saved) => page.locator(`button[aria-pressed="${saved}"][aria-label^="${saved ? "Retirer" : "Ajouter"} "]:visible`).first();
 async function toggleBookmark(page, url, wanted) {
   await open(page, url);
   const button = bookmark(page, !wanted);

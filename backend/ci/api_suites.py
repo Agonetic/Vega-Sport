@@ -1,7 +1,7 @@
 """One part of the Read API Node suites (ci.yml, an entry api-N of the « Suites » job).
 
   python backend/ci/api_suites.py api-1           # part 1 of backend/api/test/*.test.mjs (of PARTS['api'])
-  python backend/ci/api_suites.py api-2           # part 2
+  python backend/ci/api_suites.py api-3           # part 3
   python backend/ci/api_suites.py api             # every file (same coverage as `npm test --prefix backend/api`)
   python backend/ci/api_suites.py api-1 --lane 2/4    # its second lane of four (lanes.py runs them side by side)
   python backend/ci/api_suites.py api-1 --list    # the test/<file>.test.mjs paths the part runs, one per line

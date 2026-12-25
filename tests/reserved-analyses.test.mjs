@@ -101,6 +101,20 @@ test("R5 a question that is not one is refused, never thrown", async () => {
   assert.equal(get.status, 405);
 });
 
+test("R10 everybody of a position in all competitions is a question it takes; more than that, and the other kinds, keep a limit", async () => {
+  // 2025/2026, all competitions, 450 minutes or more: 7,274 defenders. Figures as long as the site's own.
+  const rows = Array.from({ length: 7_274 }, (_, n) => [`p_${String(n).padStart(6, "0")}`, ...STYLE_KEYS.map((_, i) => 12.34 + ((n * 7 + i * 13) % 80))]);
+  const body = { keys: STYLE_KEYS, target: rows[0][0], rows };
+  const size = JSON.stringify(body).length;
+  assert.ok(size > MAX_BODY && size < 2 * 1024 * 1024, `${size} characters`);
+  const { status, body: answer } = await ask("similar-profiles", 3, { body, "content-length": String(size) });
+  assert.equal(status, 200);
+  assert.equal(answer.data.all.length, 7_273);
+  assert.equal((await ask("similar-profiles", 3, { body: " ".repeat(2 * 1024 * 1024 + 1) })).status, 413);
+  assert.equal((await ask("similar-profiles", 3, { body: { ...SIMILAR, rows: Array(15_001).fill(SIMILAR.rows[0]) } })).status, 400);
+  assert.equal((await ask("shot-zones-file", 3, { body: " ".repeat(MAX_BODY + 1) })).status, 413);
+});
+
 test("R6 the calculations are in no file the browser can receive", () => {
   const files = fs.readdirSync(SRC, { recursive: true }).filter((f) => /\.jsx?$/.test(f) && !f.startsWith("server" + path.sep));
   for (const file of files)

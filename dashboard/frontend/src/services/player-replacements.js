@@ -4,7 +4,6 @@
  * (the whole season's cohort, filtered before the limit; backend/api/src/routes/profiles.mjs).
  */
 import { json, useResource } from "./resources.js";
-import { activeLocale } from "../i18n/engine.js";
 
 export const REPLACEMENT_LIMIT = 40;
 export const AGE_FILTERS = [
@@ -72,16 +71,6 @@ export function sortCandidates(rows, sort) {
       b.similarity - a.similarity ||
       a.name.localeCompare(b.name, "fr"),
   );
-}
-
-/** « 20 M€ », « 800 k€ », « — ». */
-export function money(value, locale = activeLocale()) {
-  if (!Number.isFinite(value)) return "—";
-  if (value >= 1e6) {
-    const m = value / 1e6;
-    return `${m.toLocaleString(locale, { maximumFractionDigits: m < 10 ? 1 : 0 })} M€`;
-  }
-  return `${Math.round(value / 1e3).toLocaleString(locale)} k€`;
 }
 
 /** The read: undefined while it loads, null without a reference or a season. */

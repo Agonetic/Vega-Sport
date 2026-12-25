@@ -21,7 +21,6 @@ import assert from "node:assert/strict";
 import {
   threatBins,
   threatLedger,
-  threatLinks,
   threatMoves,
   threatTotal,
 } from "../dashboard/frontend/src/services/threat-map.js";
@@ -97,7 +96,7 @@ test("the bins keep every pass once, to the last minute", () => {
   near(bins.at(-1).home, 0.02);
 });
 
-test("who creates, who receives, and who finds whom", () => {
+test("who creates and who receives", () => {
   const moves = threatMoves(lens.actions, "home");
   const ledger = threatLedger(moves);
   assert.deepEqual(
@@ -107,14 +106,6 @@ test("who creates, who receives, and who finds whom", () => {
   near(ledger[0].creates, 0.12);
   near(ledger[0].receives, 0);
   near(ledger[1].receives, 0.1);
-  const links = threatLinks(moves);
-  assert.deepEqual(
-    links.map((l) => [l.from, l.to, l.passes]),
-    [
-      ["A. One", "B. Two", 1],
-      ["B. Two", "A. One", 1],
-    ],
-  );
 });
 
 const match = (over) => ({

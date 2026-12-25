@@ -5,7 +5,7 @@ import {
   mediaRepresentationEnabled,
   getResolvedSnapshot,
   resolveRegisteredMedia,
-  subscribe,
+  subscribeMediaUrl,
 } from "../dashboard/frontend/src/services/media-registry.js";
 const source = (n) => `https://cdn.pitchapi.dev/images/${n}.webp`;
 const target = (n) =>
@@ -20,7 +20,7 @@ test("registry is browser-only, capability gated and accepts only valid mappings
   assert.equal(getResolvedSnapshot(), null);
   globalThis.window = {};
   let changes = 0;
-  const off = subscribe(() => changes++);
+  const off = subscribeMediaUrl(source(1), () => changes++);
   acceptMediaPayload("/api/dashboard/manifest", {
     capabilities: { resolvedMedia: true },
   });

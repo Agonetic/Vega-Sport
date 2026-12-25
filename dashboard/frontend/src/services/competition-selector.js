@@ -225,15 +225,6 @@ export function isTopFlight(competition, catalog = []) {
   return leagues.length === 1 && leagues[0].id === competition.id;
 }
 
-/** Country options use their visible French labels, not provider codes. */
-export function orderedCountryCodes(catalog) {
-  return [...new Set(catalog.map(competitionCountry).filter(Boolean))].sort(
-    (a, b) =>
-      frenchOrder.compare(countryLabel(a), countryLabel(b)) ||
-      frenchOrder.compare(a, b),
-  );
-}
-
 /** Group an already-filtered catalogue; limit preserves first-paint ordering. */
 export function competitionGroups(catalog, limit = Infinity) {
   const groups = new Map();

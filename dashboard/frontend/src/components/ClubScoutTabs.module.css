@@ -49,28 +49,13 @@
   background: var(--surface);
   --mq-gap: var(--surface);
 }
-.railSection {
-  padding: 16px;
-  border-top: 1px solid var(--border);
-}
 /* Back to the directory, at the top of the rail (sticky with it). */
-.railBack {
-  margin: 12px 16px 0;
-}
-.railBack + .identity {
-  padding-top: 10px;
-}
 .identity {
   display: grid;
   justify-items: center;
   gap: 8px;
   padding: 22px 16px 18px;
   text-align: center;
-}
-.bigCrest {
-  width: var(--media-96) !important;
-  height: var(--media-96) !important;
-  flex-basis: var(--media-96) !important;
 }
 .name {
   margin: 4px 0 0;
@@ -215,12 +200,6 @@
 }
 
 /* --------------------------------------------------------- overview */
-.overviewGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
 .reading {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -395,12 +374,6 @@
   gap: 8px;
   margin-top: 12px;
 }
-
-@media (max-width: 1100px) {
-  .overviewGrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 @media (max-width: 960px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
@@ -514,19 +487,6 @@
     height: max(100%, 44px);
     transform: translate(-50%, -50%);
   }
-}
-
-/* The rail's actions side by side: save, then the club's report. Two classes, so the
-   shared toolbar's flex row (research.css) cannot win on stylesheet order. */
-.rail .railActions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin: 0;
-}
-.rail .railActions > * {
-  justify-content: center;
-  width: 100%;
 }
 
 /* « Résultats et attendus »: the four figures on one line above the chart and the table. */

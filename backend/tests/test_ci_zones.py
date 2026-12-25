@@ -12,8 +12,8 @@ Failure modes guarded here (see also docs/audits/2026-12-06/ci-zone-isolation-fa
   (never executed by CI) or ZONES["site"] includes all of backend/tests/fixtures/, or durations.json hits EVERYTHING;
 - FM-CI-5: PannaData/REEP suites (67% of Python runtime) run on non-Panna backend/API/alerts PRs, OR a file imported
   by Panna tests / backend/vega/panna misses the panna zone (guarded by AST import contract);
-- FM-CI-6: stale durations.json piles slow PannaData E2E modules onto one shard instead of balanced python-1..3,
-  panna-1..4, deploy-1..4, api-1..2 shards (< 1.25x mean);
+- FM-CI-6: stale durations.json piles slow PannaData E2E modules onto one shard instead of balanced python-1..5,
+  panna-1..2, deploy-1..4, api-1..3 shards (< 1.25x mean);
 - FM-CI-7: push to main always forces --full instead of diffing from the newest verified-green first-parent ancestor
   via backend/ci/main_base.py (fail-closed to --full on error, force-push, workflow_dispatch, or missing green base),
   or skips concurrency-dropped / failed intermediate commits on main;
@@ -304,8 +304,8 @@ class ZonesTest(unittest.TestCase):
         self.assertEqual(
             changed_suites.outputs(everything),
             'suites=["python","panna","deploy","api"]\n'
-            'parts=["python-1","python-2","python-3","panna-1","panna-2",'
-            '"deploy-1","deploy-2","api-1","api-2"]\n'
+            'parts=["python-1","python-2","python-3","python-4","python-5","panna-1","panna-2",'
+            '"deploy-1","deploy-2","deploy-3","deploy-4","api-1","api-2","api-3"]\n'
             'site=true\ninfra=true\nimage=true\npackage=true',
         )
         self.assertEqual(needed(), everything)
@@ -369,10 +369,10 @@ class ZonesTest(unittest.TestCase):
         self.assertEqual(ran, whole)
         self.assertEqual(
             parts,
-            ["python-1", "python-2", "python-3",
+            ["python-1", "python-2", "python-3", "python-4", "python-5",
              "panna-1", "panna-2",
-             "deploy-1", "deploy-2",
-             "api-1", "api-2"],
+             "deploy-1", "deploy-2", "deploy-3", "deploy-4",
+             "api-1", "api-2", "api-3"],
         )
 
     def test_i3_a_part_keeps_its_units_whole_and_in_discovery_order(self):
@@ -665,7 +665,7 @@ class WorkflowTest(unittest.TestCase):
         all_files = api_suites.discover()
         self.assertGreaterEqual(len(all_files), 60)
         parts = [f"api-{i}" for i in range(1, changed_suites.PARTS["api"] + 1)]
-        self.assertEqual(parts, ["api-1", "api-2"])
+        self.assertEqual(parts, ["api-1", "api-2", "api-3"])
         seen = Counter()
         for name in parts:
             files = api_suites.part_files(name)
@@ -699,9 +699,9 @@ class WorkflowTest(unittest.TestCase):
         import test_databases
 
         api1 = test_databases.selected("api", part="api-1")
-        api2 = test_databases.selected("api", part="api-2")
         self.assertEqual(set(api1), {"VEGA_V2_API_NODE_TEST_DSN", "VEGA_V2_ACCOUNT_TEST_DSN"})
-        self.assertEqual(set(api2), {"VEGA_V2_API_NODE_TEST_DSN"})
+        for i in range(2, changed_suites.PARTS["api"] + 1):
+            self.assertEqual(set(test_databases.selected("api", part=f"api-{i}")), {"VEGA_V2_API_NODE_TEST_DSN"})
         py_union = set()
         for i in range(1, changed_suites.PARTS["python"] + 1):
             subset = test_databases.selected("python", part=f"python-{i}")

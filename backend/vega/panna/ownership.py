@@ -2727,11 +2727,6 @@ _OPTA_PS_METADATA_COLS = frozenset({
     "sub_position", "captain", "known_name", "short_first_name", "short_last_name",
     "team_average_age",
 })
-_OPTA_PS_CORE_STAT_COLS = (
-    "touches", "gameStarted", "totalSubOn", "totalSubOff",
-    "accuratePass", "totalPass", "totalScoringAtt", "saves",
-    "goals", "goalAssist", "yellowCard", "redCard", "secondYellow",
-)
 # Card-only columns that can legitimately be non-zero for an unused bench substitute (PN-91).
 _OPTA_PS_CARD_ONLY_COLS = frozenset({
     "yellowCard", "redCard", "secondYellow", "totalYellowCard", "totalRedCard", "card",
@@ -5682,17 +5677,10 @@ def _repair_player_ownership_impl(
                 kv_raw_mids = {vmid for vk in victim_okeys for (vmid, _vt) in okey_apps.get(vk, {})}
                 kv_cur_attested_mids = {vmid for (vmid, _vt) in kv_apps if vmid in attested_mids}
                 victim_attested_mids = {vmid for vk in victim_okeys for (vmid, _vt) in okey_apps.get(vk, {}) if vmid in attested_mids}
-                d_only_attested_mids = (
-                    {vmid for dk in d_own_okeys for (vmid, _vt) in okey_apps.get(dk, {}) if vmid in attested_mids}
-                    - kh_attested_mids
-                    - {vmid for ck in c_own_hist_okeys for (vmid, _vt) in okey_apps.get(ck, {})}
-                )
                 kh_only_mids = sorted(kh_attested_mids - kv_raw_mids)
                 joint_mids = sorted(kh_attested_mids & kv_raw_mids)
                 kh_only_sid_mids = [(mid_to_sid[m], m) for m in kh_only_mids if m in mid_to_sid]
                 joint_sid_mids = [(mid_to_sid[m], m) for m in joint_mids if m in mid_to_sid]
-                kv_attested_sid_mids = [(mid_to_sid[m], m) for m in sorted(kv_cur_attested_mids) if m in mid_to_sid]
-                detach_kv_sid_mids = [(mid_to_sid[m], m) for m in sorted(d_only_attested_mids) if m in mid_to_sid]
 
                 joint_kh_shirts: dict[int, tuple[int | None, int | None]] = {}
                 for jm in joint_mids:
@@ -12202,7 +12190,6 @@ def repair_false_dob_merges(
 
     temp_cleanup: list[Path] = []
     ephemeral_scratch: Path | None = None
-    remote_allowed = (opta_lineups_path is None and opta_players_path is None)
 
     def _get_dm_scratch() -> Path:
         nonlocal ephemeral_scratch

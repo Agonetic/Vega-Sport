@@ -12,7 +12,7 @@ results and fixtures become matches (source open_matchday), with the half-time s
 the team statistics the source gives (shots, shots on target, fouls, corners, per half
 too, cards) become core.team_match_stats rows. The source's goal minutes name no side and
 are not kept. Read every six hours; an unreadable competition is skipped, the others are
-written.
+written. When three in a row have no answer the reading stops, and goes on from there an hour later.
 
 A competition's files replace its edition only as the complete snapshot the summary describes
 (read_files: its declared rows, no reported error) and only when they keep every result the
@@ -35,7 +35,7 @@ from datetime import timedelta
 import io
 import re
 
-from . import SourceError, failure, failure_once, fixture_identity, open_matchday_history, opta_leagues, same_match, snapshot
+from . import MAX_SILENT, SILENT, SourceError, failure, failure_once, fixture_identity, open_matchday_history, opta_leagues, same_match, snapshot
 from .cups import _round, _team
 from ..scope import REMOVED_FOLDERS
 from ..seasons import sporting_season
@@ -83,6 +83,9 @@ SPELLINGS = {
 # CSV columns -> team_match_stats columns, per side and period.
 STATS = {"shots": "total_shots", "target": "shots_on_target", "fouls": "fouls", "corners": "corners", "yellow": "yellow_cards", "red": "red_cards"}
 PERIODS = (("all", ""), ("first_half", "_1h"), ("second_half", "_2h"))
+# The code of a pass the host stopped answering: what was read is written, and ops.source_runs.detail keeps the folder where the
+# reading stopped. The scope is due again after the delay of a failure.
+PARTLY_READ = "PARTLY_READ"
 # The columns each file must have for its rows to name a match (and a result its score).
 HEADERS = {"results": {"date", "home", "away", "ft_home", "ft_away"}, "fixtures": {"date", "home", "away"}}
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -629,28 +632,61 @@ def drop_copy(conn, folder, season):
     return len(removed)
 
 
-def run(conn, get, scope, now):
+def prepare(conn, get, scope, now):
+    """(the summary, [(league, folder, its files)], where the reading stopped), read with no transaction open and before any
+    competition is written: some fifty competitions of two files. The files are (results, fixtures), the SourceError of a
+    competition that cannot be read, or None for one not asked: the base does not need it, or the host had stopped answering
+    (MAX_SILENT competitions in a row), and the next pass starts after the folder where this one stopped."""
     if scope != "europe":
         raise ValueError(scope)
     summary = get(RAW + "build_summary.json")
     if not isinstance(summary, dict) or not isinstance(summary.get("leagues"), list):
         raise SourceError("INVALID_RESPONSE")
     season, code = season_label(summary.get("season")), summary["season"]
-    written = unmatched = 0
+    wanted = []
     for league in summary["leagues"]:
         folder = str(league.get("folder") or "").split("/")[-1]
         if not FOLDER.fullmatch(folder) or folder.split("_", 1)[0] not in EUROPE:
             continue
         if folder in REMOVED_FOLDERS:
             continue  # removed by the user (18 Nov 2026); what was written before goes with scope.purge
+        wanted.append((league, folder))
+    folders = [folder for _, folder in wanted]
+    last = conn.execute("SELECT detail FROM ops.source_runs WHERE source='open_matchday' AND scope=%s AND error_code=%s",
+                        (scope, PARTLY_READ)).fetchone()
+    start = folders.index(last[0]) + 1 if last and last[0] in folders else 0
+    files, silent, stopped = [None] * len(wanted), 0, None
+    for i in (*range(start, len(wanted)), *range(start)):
+        league, folder = wanted[i]
+        if held(conn, folder, season):
+            continue
+        try:
+            files[i], silent = read_files(get, league, code, folder), 0
+        except SourceError as error:
+            files[i], silent = error, silent + 1 if error.code in SILENT else 0
+        if silent == MAX_SILENT:
+            stopped = folder
+            break
+    return summary, [(*known, read) for known, read in zip(wanted, files)], stopped
+
+
+def run(conn, get, scope, now, prepared=None):
+    summary, leagues, stopped = prepared if prepared is not None else prepare(conn, get, scope, now)
+    season = season_label(summary["season"])
+    written = unmatched = 0
+    for league, folder, files in leagues:
         if held(conn, folder, season):
             # PitchAPI holds this league this season: its copy would double its matches. One read
             # before (until 17 Nov 2026) is removed (the user's yes, VI-21).
             with conn.transaction():
                 drop_copy(conn, folder, season)
             continue
+        if files is None:
+            continue  # not asked, or held when the files were read and no longer: the next pass reads it
         try:
-            results, fixtures = read_files(get, league, code, folder)
+            if isinstance(files, SourceError):
+                raise files
+            results, fixtures = files
             with conn.transaction():
                 left = []
                 written += save(conn, folder, league.get("league") or folder, season, results, fixtures, now,
@@ -678,4 +714,4 @@ def run(conn, get, scope, now):
            ON CONFLICT (source) DO UPDATE SET revision=EXCLUDED.revision, retrieved_at=EXCLUDED.retrieved_at""",
         (SOURCE, "informational, non-commercial use with attribution", summary.get("generated_utc"), now),
     )
-    return written, unmatched
+    return (written, unmatched) if stopped is None else (written, unmatched, SourceError(PARTLY_READ, stopped))

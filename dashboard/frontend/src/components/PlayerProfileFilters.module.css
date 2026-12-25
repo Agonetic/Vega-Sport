@@ -190,7 +190,7 @@
 .period > span {
   color: var(--muted);
 }
-.period[data-active] {
+.period[data-active]:where(:not([aria-expanded="true"])) {
   background: var(--pill-quiet);
 }
 @media (max-width: 640px) {

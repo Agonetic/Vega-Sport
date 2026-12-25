@@ -105,7 +105,6 @@ export function eventLens(pack) {
   return { ...pack, actions, length, markers, finishes };
 }
 
-export const initialWindow = { mode: "all", lo: 0, hi: 90 };
 export function windowOf(lens, range) {
   if (!lens) return null;
   const { mode, lo, hi } = range;
