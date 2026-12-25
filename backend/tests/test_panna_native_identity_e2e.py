@@ -161,20 +161,39 @@ class NativeRoster(unittest.TestCase):
         mid, _ = self.seed()
         self.ingest(self.asset([("first", "north")]))
         self.assertGreaterEqual(self.db.info.server_version, 180000)
+        # On an unheld fixture the anchor selector preserves the exact set
+        # of eligible games from the former dual-key selector.
+        baseline = """
+            SELECT m.id, m.season_id FROM core.matches m
+            WHERE m.id=ANY(%s::integer[]) AND m.status='finished'
+              AND EXISTS (SELECT 1 FROM core.provider_ids p WHERE p.entity_type='match'
+                          AND p.entity_id=m.id AND p.provider='pitchapi' AND p.is_current)
+              AND EXISTS (SELECT 1 FROM core.provider_ids p WHERE p.entity_type='match'
+                          AND p.entity_id=m.id AND p.provider='opta' AND p.is_current)
+        """
+        parity = f"""WITH old AS ({baseline}), eligible AS (
+            SELECT DISTINCT id,season_id FROM ({self.native.LINEUP_ANCHORS_SQL}) sides
+        ) (SELECT * FROM old EXCEPT ALL SELECT * FROM eligible)
+           UNION ALL (SELECT * FROM eligible EXCEPT ALL SELECT * FROM old)"""
+        self.assertEqual(self.db.execute(parity, ([mid], [mid])).fetchall(), [])
         # Minutes never read another season or spill while checking a claim.
         for query, params in ((self.native.LINEUP_ANCHORS_SQL, ([mid],)),
                               (self.native.INDEPENDENT_MINUTES_SQL, (self.year,[mid])),
                               (self.native.LINEUP_SQL, (self.year,[mid])),
                               (self.native.ROSTER_SQL, (self.now,))):
             plan = self.db.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + query, params).fetchone()[0][0]["Plan"]
+            self.assertEqual(plan["Temp Written Blocks"], 0)
             def walk(node):
                 yield node
                 for child in node.get("Plans", []):
                     yield from walk(child)
             for node in walk(plan):
+                if query == self.native.LINEUP_ANCHORS_SQL and node.get("Relation Name") == "matches":
+                    self.assertLessEqual(node["Actual Rows"], 1)
                 relation = node.get("Relation Name", "")
                 if relation.startswith(("lineup_players_", "player_match_stats_")):
                     self.assertTrue(relation.endswith(str(self.year)), relation)
+                    self.assertLessEqual(node["Actual Rows"], 1)
 
     def test_pre_debut_memberships_coexist_and_replay_ignores_absences_and_announcements(self):
         # A first snapshot is a baseline. A national call-up may coexist with
@@ -369,6 +388,9 @@ class NativeRoster(unittest.TestCase):
             self.assertEqual([r[k] for k in ("snapshots","fixture_new_players","fixture_club_changes","fixture_club_returns")],
                              [0,1,2,1])
             self.assertNotIn("New Person", str(r))
+            plan = sql("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+self.native.APPEARANCE_SQL,
+                       (self.year,[game])).fetchone()[0][0]["Plan"]
+            self.assertEqual(plan["Temp Written Blocks"],0)
 
     def test_native_disagreeing_tm_owner_vetoes_positive_lineup(self):
         # Even if the latest snapshot has not yet been evaluated, a roster

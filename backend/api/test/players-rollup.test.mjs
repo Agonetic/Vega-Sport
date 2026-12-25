@@ -330,6 +330,63 @@ test("a request that filters appearances reads them", { skip }, () => {
 test("single-pass main_role + lazy identity fallback: bidirectional EXCEPT ALL parity and EXPLAIN plan bounds", { skip }, async () => {
   const editions = await resolveEditions(context.reader.read, { season: "2025/2026", leagueIds: null });
 
+  // 1. Bidirectional EXCEPT ALL parity between legacy 4-CTE main_role and new single-pass WINDOW main_role.
+  const roleExpr = `CASE WHEN r.position_number IN(0,11) THEN 'G'
+    WHEN r.position_number=1 OR r.position_number>=30 AND r.position_number<40 OR r.position_number IN(51,59) THEN 'D'
+    WHEN r.position_number=2 OR r.position_number>=50 AND r.position_number<80 THEN 'M'
+    WHEN r.position_number>=80 AND r.position_number<90 THEN 'AM'
+    WHEN r.position_number=3 OR r.position_number>=90 AND r.position_number<120 THEN 'A' END`;
+  const parityRows = await context.reader.read(
+    `WITH editions AS MATERIALIZED (
+       SELECT e.competition_season_id,e.league_id FROM api.edition_keys e
+       WHERE e.season_id=$1::smallint AND e.competition_season_id=ANY($2::int[])
+     ), legacy_pt AS (
+       SELECT r.player_id,r.role_code,CASE WHEN r.role_code IN('AM','A') THEN 'O' ELSE r.role_code END role_group,
+         sum(r.minutes) minutes,
+         (array_agg(e.league_id ORDER BY e.league_id,r.first_order))[1] first_league,
+         (jsonb_agg(r.first_order ORDER BY e.league_id,r.first_order)->0) first_ord
+       FROM (
+         SELECT r.player_id,r.competition_season_id,${roleExpr} role_code,r.minutes,r.first_order
+         FROM api.player_list_positions r WHERE r.season_id=$1::smallint AND r.competition_season_id=ANY($2::int[])
+       ) r JOIN editions e ON e.competition_season_id=r.competition_season_id
+       WHERE r.role_code IS NOT NULL GROUP BY r.player_id,r.role_code
+     ), legacy_gt AS (
+       SELECT player_id,role_group,sum(minutes) minutes,
+         (array_agg(first_league ORDER BY first_league,first_ord))[1] first_league,
+         (jsonb_agg(first_ord ORDER BY first_league,first_ord)->0) first_ord
+       FROM legacy_pt GROUP BY player_id,role_group
+     ), legacy_mg AS (
+       SELECT DISTINCT ON(player_id) * FROM legacy_gt ORDER BY player_id,minutes DESC,first_league,first_ord
+     ), legacy_mr AS (
+       SELECT DISTINCT ON(p.player_id) p.player_id,p.role_code
+       FROM legacy_pt p JOIN legacy_mg g USING(player_id,role_group)
+       ORDER BY p.player_id,p.minutes DESC,p.first_league,p.first_ord
+     ), fast_mr AS (
+       SELECT DISTINCT ON(player_id) player_id,role_code FROM (
+         SELECT player_id,role_code,minutes,first_key,
+           sum(minutes) OVER g group_minutes,
+           min(first_key) OVER g group_first_key
+         FROM (
+           SELECT r.player_id,r.role_code,CASE WHEN r.role_code IN('AM','A') THEN 'O' ELSE r.role_code END role_group,
+             sum(r.minutes) minutes,
+             min(ARRAY[e.league_id,lpad(r.first_order::text,10,'0')]) first_key
+           FROM (
+             SELECT r.player_id,r.competition_season_id,${roleExpr} role_code,r.minutes,r.first_order
+             FROM api.player_list_positions r WHERE r.season_id=$1::smallint AND r.competition_season_id=ANY($2::int[])
+           ) r JOIN editions e ON e.competition_season_id=r.competition_season_id
+           WHERE r.role_code IS NOT NULL GROUP BY r.player_id,r.role_code
+         ) p
+         WINDOW g AS (PARTITION BY player_id,role_group)
+       ) r
+       ORDER BY player_id,group_minutes DESC,group_first_key,minutes DESC,first_key
+     )
+     (SELECT player_id,role_code FROM legacy_mr EXCEPT ALL SELECT player_id,role_code FROM fast_mr)
+     UNION ALL
+     (SELECT player_id,role_code FROM fast_mr EXCEPT ALL SELECT player_id,role_code FROM legacy_mr)`,
+    [editions.seasonId, editions.ids],
+  );
+  assert.deepEqual(parityRows, [], "single-pass main_role must have zero bidirectional EXCEPT ALL diff vs legacy 4-CTE");
+
   // 2. Bench-only players (mr.role_code IS NULL, identity_position = 61 -> M) still match group=M / pos=M via lazy ir fallback.
   const { response: benchRes, body: benchBody } = await get("/api/read/players?season=2025/2026&leagues=all&minutes=0&group=M&limit=50");
   assert.equal(benchRes.status, 200);

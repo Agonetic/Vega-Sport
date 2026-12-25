@@ -472,6 +472,15 @@ class Preservation(unittest.TestCase):
                       'ops.identity_baseline_names','ops.identity_baseline_decisions'):
             self.x('ANALYZE ' + table)
         self.x("SET ROLE vega_collect")
+        previous = """SELECT count(*) FILTER(WHERE a.retired_at IS NULL AND
+                         (p.entity_id IS DISTINCT FROM a.entity_id OR NOT p.is_current)),
+                         count(*) FILTER(WHERE a.retired_at IS NOT NULL AND p.is_current),
+                         count(*) FILTER(WHERE a.retired_at IS NOT NULL),count(DISTINCT a.batch)
+                      FROM ops.native_identity_additions a LEFT JOIN core.provider_ids p
+                      USING(entity_type,provider,provider_key)"""
+        diff = self.x(f"""WITH a AS ({_BATCH}), b AS ({previous})
+                          (TABLE a EXCEPT ALL TABLE b) UNION ALL (TABLE b EXCEPT ALL TABLE a)""")
+        self.assertEqual(diff.fetchall(), [])
         for statement in (_KEYS, _DECISIONS, _NAMES, _BATCH):
             with self.subTest(query=statement[:42]):
                 plan = self.x("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + statement).fetchone()[0][0]["Plan"]

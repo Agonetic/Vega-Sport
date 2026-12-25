@@ -386,6 +386,7 @@ class PerfBddWorkerDbTests(unittest.TestCase):
         from vega import calculator
         from vega.store import Store
 
+        self.assertTrue(hasattr(calculator, "flush_deferred_rollups"))
         store = Store(self.db)
         with self.db.transaction():
             season = store.season("2025/2026")

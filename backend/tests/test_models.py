@@ -235,6 +235,10 @@ class ModelsTest(unittest.TestCase):
         run, version, reference, players, settings, measured = self.level_run()
         self.assertEqual((version, players), ("score-vega-v11.1", 88))
         self.assertEqual(reference, 2025)  # the award year is over: it measures its own references and keeps them
+        self.assertEqual({k: settings[k] for k in ("psi", "e", "start_share_sigma", "goal", "keeper_lambda", "defence_bound", "block_bound", "scale", "previous_weight", "acquired_minutes")},
+                         {"psi": 5.0, "e": level.E, "start_share_sigma": level.START_SHARE_SIGMA, "goal": level.GOAL, "keeper_lambda": 13291.0, "defence_bound": 4.0,
+                          "block_bound": 4.0, "scale": 36.0, "previous_weight": 0.5, "acquired_minutes": 450})
+        self.assertEqual((settings["keeper_measured_share"], settings["position_offsets"]), (0.5, {"men": {"full_back": -1.05}}))
         self.assertEqual(settings, level.SETTINGS)
         self.assertEqual(set(measured["lam"]), set(level.OUTFIELD))
         self.assertTrue(all(len(measured[k][p]) == 5 for k in ("lam", "sd", "prices") for p in level.OUTFIELD))
@@ -350,6 +354,7 @@ class ModelsTest(unittest.TestCase):
             for b, name in enumerate(blocks):
                 self.assertAlmostEqual(measured["prices"][position][b], level.E * power.WEIGHTS[position][name], places=6)
         self.assertEqual({measured["lam"][p][b] for p in level.OUTFIELD for b in range(5)}, {level.DEFAULT_LAMBDA})
+        self.assertNotIn("keeper", measured)  # 54a: the keeper's reference is a setting, not a measure
         # The reads: one row per player and per position, with the run's version.
         self.assertEqual(self.one("SELECT count(*), min(version), max(version) FROM api.player_levels WHERE season_id = 2025"), (88, level.LEVEL_VERSION, level.LEVEL_VERSION))
         self.assertEqual(self.one("SELECT count(*) FROM api.player_level_positions WHERE season_id = 2025")[0], 88)

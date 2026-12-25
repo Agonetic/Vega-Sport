@@ -1827,6 +1827,7 @@ class PitchApiLivePostgresE2ETest(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT field FROM ops.live_discrepancies WHERE match_id=14").fetchall(), [])
 
         # PL-25: Rescheduled scheduled match > 30m ahead is deleted so --until-idle exits; awarded in SETTLED_STATUSES!
+        self.assertIn("awarded", handoff.SETTLED_STATUSES)
         self._insert_match(15, "m_resc01", status="not_started", kickoff=KICKOFF)
         now_r = {"t": KICKOFF - timedelta(minutes=20)}
         store_r = MemoryStore()

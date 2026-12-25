@@ -39,6 +39,7 @@ class PannaFargateInfraTest(unittest.TestCase):
         text = WORKER_YAML.read_text()
         task = _block(text, "PannaSyncTask")
         self.assertIn("Family: vega-v2-panna-sync", task)
+        self.assertIn("RequiresCompatibilities: [FARGATE]", task)
         self.assertIn("EphemeralStorage:", task)
         self.assertIn("EntryPoint: [python, -m, vega.panna]", task)
         # A stale task default or inherited Reep environment can silently
