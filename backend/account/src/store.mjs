@@ -3,7 +3,7 @@
  * vega_account, one connection per copy of the function). It takes typed commands and nothing
  * else, and answers `{ ok: true, value }` or `{ ok: false, code, message }`; an unexpected
  * failure is thrown (the Lambda runtime reports it as a function error). Failure modes:
- * FAILURE_MODES.md, section 7 (D1 to D14), S16, S17 and section 9.
+ * FAILURE_MODES.md, section 7 (D1 to D14), S16, S17 and section 9; the assistant's and the MCP server's, section 15.
  *
  * Commands: COMMANDS below. Every write of one account
  * runs under a transaction lock on that account, so two writes never mix. The preferences are one
@@ -11,6 +11,7 @@
  */
 import pg from "pg";
 import { checkContract, ContractError } from "./contract.mjs";
+import { ASSISTANT_COMMANDS, assistantCommands, assistantExportOf } from "./assistant-store.mjs";
 
 const ACCOUNT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const CUSTOMER_ID = /^cus_[A-Za-z0-9]{1,64}$/;
@@ -52,6 +53,7 @@ const COMMANDS = {
   getCustomer: { required: [], optional: [] },
   saveCustomer: { required: ["customerId"], optional: [] },
   recordSubscription: { required: ["customerId", "subscription"], optional: [] },
+  ...ASSISTANT_COMMANDS,
 };
 
 class Refusal extends Error {
@@ -70,12 +72,13 @@ const iso = (value) => (value instanceof Date ? value.toISOString() : value);
 function checked(command) {
   if (command === null || typeof command !== "object" || Array.isArray(command)) return null;
   if (typeof command.command !== "string" || !Object.hasOwn(COMMANDS, command.command)) return null;
-  const { required, optional } = COMMANDS[command.command];
+  const { required, optional, keyed = false, isValid = null } = COMMANDS[command.command];
   if (Object.keys(command).some((key) => !["command", "accountId", ...required, ...optional].includes(key))) return null;
   if (required.some((field) => command[field] === undefined)) return null;
-  if (typeof command.accountId !== "string" || !ACCOUNT_ID.test(command.accountId)) return null;
+  if (keyed ? command.accountId !== undefined : typeof command.accountId !== "string" || !ACCOUNT_ID.test(command.accountId)) return null;
   if (required.includes("customerId") && !CUSTOMER_ID.test(command.customerId)) return null;
   if (Object.hasOwn(command, "ifMatch") && !(Number.isSafeInteger(command.ifMatch) && command.ifMatch >= 1)) return null;
+  if (isValid && !isValid(command)) return null;
   return command;
 }
 
@@ -122,6 +125,7 @@ async function exportOf(client, id) {
         }
       : null,
     preferences: await readDocument(client, id),
+    ...(await assistantExportOf(client, id)),
     stripe: {
       customer: customer ? { customerId: customer.customer_id, createdAt: iso(customer.created_at) } : null,
       subscriptions: subscriptions.map((s) => ({
@@ -263,6 +267,7 @@ export function createStore({ pool, hooks = {} }) {
   }
 
   const run = {
+    ...assistantCommands({ transaction, withRetry, refuse, Refusal }),
     // Post-lock single-statement upsert + daily last_seen_on update + erasure/level check inside transaction()
     // (PERF-ACC-2: 8 -> 4 SQL round-trips, BEGIN-only retry, fresh post-lock READ COMMITTED snapshot).
     session: (id) =>

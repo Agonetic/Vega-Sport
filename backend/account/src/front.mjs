@@ -14,6 +14,10 @@
  *   POST   /account/checkout           { plan, interval } -> { url, hasTrial } of the payment page (section 13)
  *   POST   /account/portal             { url } of the customer portal; { plan, interval }: on that change
  *   POST   /account/withdrawal         the 14 days: refunds and stops (section 14)
+ *   GET    /account/assistant          the questions left to the assistant (section 15)
+ *   GET    /account/keys               the personal keys of the MCP server, never their text
+ *   POST   /account/keys               { name } -> { key, ... }: its text, given this once
+ *   POST   /account/keys/revoke        { id }
  *   DELETE /account                    AWS rows, then the Neon user
  */
 import { createKeyring, passTimes, signPass } from "./pass.mjs";
@@ -24,6 +28,8 @@ import { neonFromEnv } from "./neon.mjs";
 import { stripeFromEnv } from "./stripe.mjs";
 import { LANGUAGES } from "./billing-texts.mjs";
 import { TERMS } from "./mails.mjs";
+import { isKeyName } from "./assistant-store.mjs";
+import { createKey } from "./keys.mjs";
 
 /** The largest body of a PUT, decoded. A Function URL takes 6 MB; 4 MiB in base64 is 5.6 MB. */
 export const MAX_BODY = 4 * 1024 * 1024;
@@ -37,10 +43,13 @@ const ROUTES = {
   "/account/portal": { POST: "portal" },
   "/account/withdrawal": { POST: "withdraw" },
   "/account/preferences": { GET: "getPreferences", PUT: "putPreferences" },
+  "/account/assistant": { GET: "getAssistant" },
+  "/account/keys": { GET: "listKeys", POST: "createKey" },
+  "/account/keys/revoke": { POST: "revokeKey" },
   "/account/export": { GET: "export" },
   "/account": { DELETE: "erase" },
 };
-const WITH_BODY = new Set(["putPreferences", "checkout"]);
+const WITH_BODY = new Set(["putPreferences", "checkout", "createKey", "revokeKey"]);
 /** Stripe's calls: no session, a signature on the body instead (stripe.mjs). */
 export const WEBHOOK = "/account/stripe";
 /** A checkout's body: names only, never a price (B2). The language and the terms are those the buyer reads. */
@@ -49,6 +58,12 @@ const isOf = (keys, value) => value !== null && typeof value === "object" && !Ar
 const isOrder = (value) => isOf(["plan", "interval", "locale", "terms"], value);
 /** The change a person asks the portal for. */
 const isChange = (value) => isOf(["plan", "interval"], value);
+/** The one field of a key's request. */
+const isOnly = (key, isValid) => (value) => value !== null && typeof value === "object" && Object.keys(value).length === 1 && isValid(value[key]);
+const isNewKey = isOnly("name", isKeyName);
+const isKeyId = isOnly("id", (id) => typeof id === "string" && /^[a-f0-9]{12}$/.test(id));
+/** The bodies that are a handful of names, by command: the preference document is checked apart (contract.mjs). */
+const BODIES = { checkout: isOrder, portal: isChange, createKey: isNewKey, revokeKey: isKeyId };
 // A revision as If-Match gives it: digits, or an entity tag's quotes around them.
 const REVISION = /^"?([1-9][0-9]{0,15})"?$/;
 const JSON_TYPE = /^application\/json\s*(;.*)?$/i;
@@ -76,6 +91,8 @@ const CODES = {
   SIGNATURE_INVALID: [400, false, "Signature invalide."],
   NO_CUSTOMER: [409, false, "Aucun abonnement à gérer."],
   PAYMENTS_FAILED: [502, true, "Le service de paiement n'a pas répondu. Réessayez."],
+  LEVEL_REQUIRED: [403, false, "Offre insuffisante."],
+  KEYS_LIMIT: [409, false, "Nombre maximal de clés atteint : supprimez-en une."],
   DELETION_UNAVAILABLE: [503, false, "La suppression du compte n'est pas encore disponible."],
   IDENTITY_DELETE_FAILED: [502, true, "Vos données Vega sont effacées ; la suppression de l'identifiant de connexion a échoué. Réessayez."],
   STORE_UNAVAILABLE: [503, true, "Comptes momentanément indisponibles."],
@@ -166,6 +183,13 @@ export function createFront({ verifier, origins, keyring, store, neon = null, bi
     },
     getPreferences: async (accountId) => reply(200, await store.call("getPreferences", { accountId })),
     putPreferences: async (accountId, { preferences, ifMatch }) => reply(200, await store.call("putPreferences", { accountId, preferences, ...(ifMatch !== undefined && { ifMatch }) })),
+    getAssistant: async (accountId) => reply(200, await store.call("getAssistant", { accountId })),
+    listKeys: async (accountId) => reply(200, await store.call("listMcpKeys", { accountId })),
+    async createKey(accountId, { name }) {
+      const { text, keyId, secretHash } = createKey();
+      return reply(201, { ...(await store.call("createMcpKey", { accountId, keyId, secretHash, name })), key: text });
+    },
+    revokeKey: async (accountId, { id }) => reply(200, await store.call("revokeMcpKey", { accountId, keyId: id })),
     async export(accountId) {
       const held = await store.call("export", { accountId });
       const body = {
@@ -274,8 +298,8 @@ export function createFront({ verifier, origins, keyring, store, neon = null, bi
       } catch {
         return failure("INVALID_JSON", cors);
       }
-      if (command === "checkout" || command === "portal") {
-        if (!(command === "checkout" ? isOrder : isChange)(value)) return failure("INVALID_REQUEST", cors);
+      if (Object.hasOwn(BODIES, command)) {
+        if (!BODIES[command](value)) return failure("INVALID_REQUEST", cors);
         input = value;
       } else {
         try {
@@ -297,7 +321,7 @@ export function createFront({ verifier, origins, keyring, store, neon = null, bi
       if (error instanceof StoreUnavailable) return failure("STORE_UNAVAILABLE", cors);
       if (error instanceof StoreRefusal) {
         note.reason = error.code;
-        if (["ACCOUNT_ERASED", "SUBSCRIPTION_ACTIVE"].includes(error.code)) return failure(error.code, cors);
+        if (["ACCOUNT_ERASED", "SUBSCRIPTION_ACTIVE", "LEVEL_REQUIRED", "KEYS_LIMIT"].includes(error.code)) return failure(error.code, cors);
         if (error.code === "STALE") return failure("STALE", cors, { extra: { revision: error.details.revision ?? null } });
         if (error.code.startsWith("CONTRACT_") && CODES[error.code]) return failure(error.code, cors, { message: error.message });
         return failure("INTERNAL", cors);
@@ -336,7 +360,7 @@ function originsOf(text) {
 }
 
 /** VEGA_PASS_KEYS: `name:base64url,name:base64url`; VEGA_PASS_KEY_CURRENT: the name that signs. */
-function keyringOf(env) {
+export function keyringOf(env) {
   const keys = {};
   for (const pair of (env.VEGA_PASS_KEYS ?? "").split(",").filter(Boolean)) {
     const [name, value, ...rest] = pair.trim().split(":");

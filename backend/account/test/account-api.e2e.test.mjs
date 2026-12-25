@@ -105,7 +105,7 @@ async function step(name, expected, method, route, { body, origin = SITE, sub = 
 
 // What a second device holds: the same site, other choices (a null theme, no country, no list entry).
 const DEVICE_B = { ...contract(), theme: null, country: null, homePriority: "location", lists: [{ id: "main", name: "Sélection du téléphone", entries: [] }], activeList: "main", views: [], comparison: [] };
-const GONE = { accounts: 0, preferences: 0, stripe_customers: 0, subscriptions: 0, grants: 0, erasures: 1 };
+const GONE = { accounts: 0, preferences: 0, stripe_customers: 0, subscriptions: 0, grants: 0, assistant_usage: 0, mcp_keys: 0, mcp_usage: 0, erasures: 1 };
 
 test("X10: the whole path, from the first sign-in to nothing left", { skip }, async () => {
   try {
@@ -205,5 +205,5 @@ test("X2: an account the base does not hold exports as empty", { skip }, async (
   assert.equal(out.body.account, null);
   assert.equal(out.body.preferences, null);
   assert.deepEqual(out.body.stripe, { customer: null, subscriptions: [] });
-  assert.deepEqual(await rowsOf(db, "never-signed-in"), { accounts: 0, preferences: 0, stripe_customers: 0, subscriptions: 0, grants: 0, erasures: 0 });
+  assert.deepEqual(await rowsOf(db, "never-signed-in"), { accounts: 0, preferences: 0, stripe_customers: 0, subscriptions: 0, grants: 0, assistant_usage: 0, mcp_keys: 0, mcp_usage: 0, erasures: 0 });
 });

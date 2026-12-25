@@ -23,7 +23,7 @@ after(async () => {
   await db?.end();
 });
 const one = async (sql, values) => Object.values((await db.query(sql, values)).rows[0])[0];
-const NONE = { accounts: 0, preferences: 0, stripe_customers: 0, subscriptions: 0, grants: 0, erasures: 0 };
+const NONE = { accounts: 0, preferences: 0, stripe_customers: 0, subscriptions: 0, grants: 0, assistant_usage: 0, mcp_keys: 0, mcp_usage: 0, erasures: 0 };
 const ok = async (command) => {
   const out = await store.handle(command);
   assert.equal(out.ok, true, JSON.stringify(out).slice(0, 300));
@@ -176,13 +176,13 @@ test("X7: a live subscription blocks the erasure, an ended one does not", { skip
 });
 
 test("export: every row the base holds for the account, nothing of another (X1, X2)", { skip }, async () => {
-  assert.deepEqual(await ok({ command: "export", accountId: "xe-unknown" }), { account: null, preferences: null, stripe: { customer: null, subscriptions: [] } });
+  assert.deepEqual(await ok({ command: "export", accountId: "xe-unknown" }), { account: null, preferences: null, assistant: { days: [] }, mcp: { keys: [], hours: [] }, stripe: { customer: null, subscriptions: [] } });
   await ok({ command: "putPreferences", accountId: "xe", preferences: contract() });
   await ok({ command: "putPreferences", accountId: "xe-other", preferences: contract({ theme: "dark", country: "BRA" }) });
   await db.query("INSERT INTO account.stripe_customers (account_id, customer_id) VALUES ('xe', 'cus_xe')");
   await db.query("SELECT account.record_subscription('sub_xe', 'xe', 2::smallint, 'canceled', '2026-10-01', false, '2026-09-01')");
   const out = await ok({ command: "export", accountId: "xe" });
-  assert.deepEqual(Object.keys(out), ["account", "preferences", "stripe"]);
+  assert.deepEqual(Object.keys(out), ["account", "preferences", "assistant", "mcp", "stripe"]);
   assert.equal(out.account.accountId, "xe");
   assert.equal(out.account.level, 1);
   assert.equal(out.account.isOnboarded, false);

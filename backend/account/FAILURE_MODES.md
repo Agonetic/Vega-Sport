@@ -389,3 +389,28 @@ Known limits: a withdrawal more than 14 days after the subscription began is « 
 since: a person decides whether the difference is owed. The e-mails are in the language of the day of the purchase. An address
 changed in the portal is the invoices', not the account's. The e-mail that tells the end after a refused payment is not sent
 again when it fails.
+
+## 15. The assistant's questions and the MCP server's keys (`src/assistant-store.mjs`, `src/keys.mjs`, `test/assistant.test.mjs`)
+
+Written on 25 Dec 2026. The quotas are `dashboard/shared/assistant-plans.js`. The two functions that spend them are
+`backend/assistant` (its own `FAILURE_MODES.md`).
+
+| # | What can go wrong | Expected outcome |
+|---|---|---|
+| Q1 | A free account's trial comes back with the month. | Three questions, once. |
+| Q2 | The day's or the month's limit is passed. | Refused before the model is called, with the limit reached and the day it opens again (UTC). |
+| Q3 | Two questions sent together take the last one twice. | Counted and allowed in one transaction, under the account's lock. |
+| Q4 | The model or the network fails: the question is lost. | Given back. What it spent in tokens stays counted. |
+| Q5 | Free accounts opened by the hundred spend our money on trials. | One ceiling a day for all of them together; paid plans are not concerned. |
+| Q6 | One account reads another's count. | The account is the session's, never a field of the request. |
+| P1 | A key leaks from the base, the list, the export or a log. | Only its SHA-256 is held, and it is never given out. The text is shown once. |
+| P2 | A key made without the plan, or by the hundred. | Pro and above, five at most, a visible name. |
+| P3 | A revoked key still opens; a key revoked by somebody else. | It stops at the next call; only its own account revokes it. |
+| P4 | A key's public half guessed. | The same refusal as a key that never was; compared in constant time. |
+| P5 | Calls beyond the hour or the month. | Refused and not counted. |
+| P6 | The plan ends. | The keys stay listed and open nothing until it comes back. |
+| P7 | The account is deleted. | Counts and keys go with it. |
+| P8 | A malformed command. | Refused before any statement. |
+
+Known limits: the counts say how many questions were asked, never which. A question whose function dies before its end
+is neither given back nor its tokens counted.

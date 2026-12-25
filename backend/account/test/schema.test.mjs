@@ -15,7 +15,7 @@ const DSN = process.env.VEGA_V2_ACCOUNT_TEST_DSN;
 const skip = !DSN && "requires VEGA_V2_ACCOUNT_TEST_DSN (local vega_v2_account_test)";
 // Every file of sql/, in order: what a deployment applies (001 the tables, 002 the account API's additions).
 const MIGRATION = migrations().map((m) => m.sql).join("\n");
-const TABLES = ["accounts", "preferences", "stripe_customers", "subscriptions", "stripe_events", "erasures", "grants"];
+const TABLES = ["accounts", "preferences", "stripe_customers", "subscriptions", "stripe_events", "erasures", "grants", "assistant_usage", "mcp_keys", "mcp_usage"];
 const OTHERS = ["vega_read", "vega_collect", "vega_calc"];
 let db;
 
@@ -78,7 +78,7 @@ test("S2: the account role is granted the account schema and nothing else", { sk
   assert.ok(grants.length >= 4);
   for (const grant of grants) {
     assert.match(grant, /TO vega_account$/, grant);
-    assert.match(grant, /\b(SCHEMA account|account\.[a-z_]+\()/, grant);
+    assert.match(grant, /\b(SCHEMA account|account\.[a-z_]+[(, ])/, grant);
     assert.doesNotMatch(grant, /\b(core|agg|ops|api|public)\b/, grant);
   }
   assert.doesNotMatch(MIGRATION, /SECURITY DEFINER/i);

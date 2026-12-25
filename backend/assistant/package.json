@@ -1,0 +1,18 @@
+{
+  "name": "vega-assistant",
+  "private": true,
+  "type": "module",
+  "description": "Vega's reading tools and their two doors: the site's assistant and the MCP server.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 test/*.test.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "jose": "6.2.15",
+    "zod": "4.6.7"
+  }
+}

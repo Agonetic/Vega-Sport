@@ -18,8 +18,13 @@ export const ACCOUNT_ROUTES = Object.freeze({
   withdrawal: ["POST"],
   preferences: ["GET", "PUT"],
   export: ["GET"],
+  assistant: ["GET"],
+  keys: ["GET", "POST"],
+  "keys/revoke": ["POST"],
   "": ["DELETE"],
 });
+/** The POSTs that carry something to read: the others send an empty body. */
+const WITH_BODY = new Set(["checkout", "portal", "keys", "keys/revoke"]);
 /** What asks Stripe several times over before it answers: giving up early would say « failed » of a deletion that goes on. */
 const isSlow = ({ method, path }) =>
   method === "DELETE" ||
@@ -142,7 +147,8 @@ export function decideAccountRequest(request) {
     path: path ? `/account/${path}` : "/account",
     method: request.method,
     withBody:
-      request.method === "PUT" || path === "checkout" || path === "portal",
+      request.method === "PUT" ||
+      (request.method === "POST" && WITH_BODY.has(path)),
     ifMatch,
   };
 }
