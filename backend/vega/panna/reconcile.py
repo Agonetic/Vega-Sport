@@ -2154,6 +2154,8 @@ def reconcile_matches(
     season_cache: set[int],
 ) -> tuple[dict[str, tuple[int, int]], dict]:
     """Reconcile eligible Opta fixtures into core.matches using shared slot locks, tiered windows, and Tier 5 regularity sweep (PN-43/PN-48/PN-49)."""
+    from .native_identity import native_holds
+
     # Preload merged team redirects (PN-43)
     team_merged = dict(
         conn.execute("SELECT id, merged_into FROM core.teams WHERE merged_into IS NOT NULL").fetchall()
@@ -2679,6 +2681,18 @@ def reconcile_matches(
                 opta_linked_mids.add(vega_mid)
                 tier5_linked_mids.add(vega_mid)
                 stats["matched_existing"] += 1
+
+    native = native_holds(conn, "match")
+    if native:
+        # A key on hold took part in every pass above, so it still blocks its match, but it is never written.
+        fresh = {k for k, _ in new_links} | (prepared_by_key.keys() - linked.keys())
+        on_hold = (fresh & native.blocked_keys) - quarantined_opta_mids
+        stats["quarantined_match"] += len(on_hold)
+        stats["matched_existing"] -= sum(k in on_hold for k, _ in new_links)
+        new_links = [link for link in new_links if link[0] not in on_hold]
+        quarantined_opta_mids |= on_hold
+        for k in on_hold:
+            linked.pop(k, None)
 
     # Flush new_links FIRST with RETURNING verification (Astra P1 #9) so updates only run on confirmed bindings!
     if new_links:
