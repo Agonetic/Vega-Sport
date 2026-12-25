@@ -142,30 +142,6 @@
   color: var(--muted);
   font-size: var(--text-sm);
 }
-.performance-context {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  min-width: 0;
-}
-.performance-context-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-.performance-context-logo {
-  display: inline-flex;
-  flex: 0 0 var(--media-16);
-  width: var(--media-16);
-  height: var(--media-16);
-}
-.performance-context-logo img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
 @media (max-width: 700px) {
   .season-player-heading {
     align-items: flex-start;

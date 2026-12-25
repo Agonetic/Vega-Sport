@@ -8,11 +8,9 @@ import Link from "next/link";
 import React, { useState, useEffect, useMemo } from "react";
 import Icon from "../components/Icon.jsx";
 import Layout from "../components/Layout.jsx";
-import { useCompetitionOptionGroups } from "../components/CompetitionOptions.jsx";
-import SelectPill from "../components/SelectPill.jsx";
 import CompetitionSkeleton from "../components/CompetitionSkeleton.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
-import { Card, Segments, Empty } from "../components/UI.jsx";
+import { Empty } from "../components/UI.jsx";
 import { useResource } from "../services/resources.js";
 import {
   cupIndex as loadCupIndex,
@@ -61,82 +59,6 @@ import CompetitionEdition from "../components/CompetitionEdition.jsx";
 import { CompetitionSwitcher } from "../components/CompetitionPicker.jsx";
 import { EditionPageProvider } from "../components/EditionHeader.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
-export function SupplementalPanel({
-  data: value,
-  id = "",
-  kind = "results",
-  onId = () => {},
-  onKind = () => {},
-}) {
-  const { t } = useI18n();
-  const groups = useCompetitionOptionGroups(value.competitions, {
-    valueKey: "folder",
-  });
-  const selected = value.competitions.find((c) => c.folder === id),
-    rows = selected?.[kind] || [];
-  return (
-    <Card title={t("competitions.otherLeaguesCups")}>
-      <p>{t("competitions.supplementalNote")}</p>
-      <div className="select-field">
-        <span>{t("ui.competition")}</span>
-        <SelectPill
-          label={t("ui.competition")}
-          value={id}
-          options={[{ value: "", label: t("ui.choose") }]}
-          groups={groups}
-          searchable
-          onChange={onId}
-        />
-      </div>
-      {selected && (
-        <>
-          <Segments
-            value={kind}
-            onChange={onKind}
-            label={t("competitions.supplementalAria")}
-            items={[
-              ["results", t("calendar.results")],
-              ["fixtures", t("nav.calendar")],
-              ["goals", t("home.goals")],
-            ]}
-          />
-          <div className="table-scroll">
-            {rows.length ? (
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    {Object.keys(rows[0]).map((k) => (
-                      <th key={k}>{k}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r, i) => (
-                    <tr key={i}>
-                      {Object.keys(rows[0]).map((k) => (
-                        <td key={k}>
-                          {r[k] === null ||
-                          r[k] === undefined ||
-                          r[k] === "" ? (
-                            <span className="missing-value">—</span>
-                          ) : (
-                            String(r[k])
-                          )}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <Empty>{t("competitions.noData")}</Empty>
-            )}
-          </div>
-        </>
-      )}
-    </Card>
-  );
-}
 // A cup edition's views in its address, in the site's words.
 const VIEW_OF_PARAM = {
   tableau: "bracket",

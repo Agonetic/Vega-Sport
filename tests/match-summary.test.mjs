@@ -18,7 +18,6 @@ import {
   creationComparison,
   comparableShots,
   sharedActivity,
-  chanceOrigins,
   goalChanges,
   replayShots,
   replayWithoutMinute,
@@ -273,43 +272,6 @@ test("compare teams on a single pitch, conserving both activity totals", () => {
   assert.equal(
     sharedActivity({ grid, teams: [teams[0], { side: "home", cells: [] }] }),
     null,
-  );
-});
-// Failure modes: missing xG is not zero, and including the raw value in
-// the Agonetic series or a shootout in either series would change the comparison.
-test("situation totals follow exactly the selected xG model and half", () => {
-  const review = reviewShots({
-    ...match,
-    shots: [
-      { ...match.shots[0], situation: "RegularPlay", vegaXg: 0.2 },
-      {
-        ...match.shots[0],
-        situation: "RegularPlay",
-        minute: 10,
-        period: "first_half",
-        vegaXg: 0.4,
-      },
-      {
-        ...match.shots[0],
-        situation: "RegularPlay",
-        minute: 12,
-        period: "first_half",
-        vegaXg: 0.1,
-      },
-    ],
-  });
-  const stood = reviewShots(vegaOnly({ ...match, shots: [...review.sources.values()] }));
-  const all = chanceOrigins(shotWindow(stood, "all", "vega"));
-  assert.equal(all.length, 1);
-  assert.equal(all[0].away, 0.7);
-  assert.equal(all[0].home, null);
-  assert.equal(
-    chanceOrigins(shotWindow(review, "FirstHalf", "xg"))[0].away,
-    0.38,
-  );
-  assert.deepEqual(
-    chanceOrigins({ timeline: { events: [] }, rows: review.rows }),
-    [],
   );
 });
 

@@ -1,82 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clubRoster } from "../dashboard/frontend/src/services/club-roster.js";
 import { loadClubFacts } from "../dashboard/frontend/src/services/club-facts.js";
 import { resolveClubIdentity } from "../dashboard/frontend/src/services/wikidata-club-identity.js";
 import { fetchWikidataClub } from "../dashboard/frontend/src/services/wikidata-club.js";
-
-test("roster groups every player once by the latest documented match position", () => {
-  const rows = [
-    {
-      teamId: "club",
-      playerId: "g",
-      name: "Gardien",
-      positionId: 11,
-      date: "2026-08-01",
-    },
-    {
-      teamId: "club",
-      playerId: "d",
-      name: "Défenseur",
-      positionId: 1,
-      date: "2026-08-01",
-    },
-    {
-      teamId: "club",
-      playerId: "m",
-      name: "Milieu",
-      positionId: 82,
-      date: "2026-09-01",
-    },
-    {
-      teamId: "club",
-      playerId: "a",
-      name: "Attaquant",
-      positionId: 3,
-      date: "2026-09-01",
-    },
-    {
-      teamId: "club",
-      playerId: "a",
-      name: "Attaquant",
-      positionId: 2,
-      date: "2026-08-01",
-    },
-    {
-      teamId: "club",
-      playerId: "a",
-      name: "Attaquant",
-      positionId: null,
-      date: "2026-10-01",
-    },
-    {
-      teamId: "club",
-      playerId: "x",
-      name: "Inconnu",
-      positionId: null,
-      date: "2026-10-01",
-    },
-    {
-      teamId: "other",
-      playerId: "z",
-      name: "Autre",
-      positionId: 0,
-      date: "2026-10-01",
-    },
-  ];
-  const groups = clubRoster(rows, "club");
-  for (const [key, player] of [
-    ["G", "g"],
-    ["D", "d"],
-    ["M", "m"],
-    ["A", "a"],
-    ["unknown", "x"],
-  ])
-    assert.deepEqual(
-      groups[key].map((item) => item.row.playerId),
-      [player],
-    );
-});
 
 test("club facts use the latest completed lineup and the latest home venue", async () => {
   const matches = [
@@ -316,44 +242,4 @@ test("name fallback declines an ambiguous same-country club", async () => {
           },
         });
   assert.equal(await resolveClubIdentity("Club", "FRA", fetcher), null);
-});
-
-test("roster orders players by unique matches played, then starts", () => {
-  const row = (
-    playerId,
-    matchId,
-    minutes,
-    starter = false,
-    name = playerId,
-  ) => ({
-    playerId,
-    teamId: "club",
-    positionId: 11,
-    date: "2026-10-01",
-    matchId,
-    minutes,
-    starter,
-    name,
-  });
-  const players = clubRoster(
-    [
-      row("bench", "m1", null, false, "Aaa Bench"),
-      row("second", "m1", 90, true, "Bbb Second"),
-      row("second", "m2", 90, true, "Bbb Second"),
-      row("first", "m1", 90, true, "Zzz First"),
-      row("first", "m2", 90, true, "Zzz First"),
-      row("first", "m3", 90, true, "Zzz First"),
-      row("first", "m3", 90, true, "Zzz First"),
-      row("bench", "m2", null, false, "Aaa Bench"),
-    ],
-    "club",
-  ).G;
-  assert.deepEqual(
-    players.map((p) => [p.row.playerId, p.played]),
-    [
-      ["first", 3],
-      ["second", 2],
-      ["bench", 0],
-    ],
-  );
 });

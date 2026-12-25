@@ -9,12 +9,10 @@ import { reactFixtures } from "./react-runtime.mjs";
 import { reviewShots, shotWindow } from "../dashboard/frontend/src/services/match-summary.js";
 
 const {
-  shotMap,
   renderSummaryMoment,
   renderMatchShotMap,
   renderSeasonShots,
   renderClubShotPair,
-  renderPlayerScoutShotMap,
 } = await reactFixtures();
 
 const numAttr = (tag, attr) => {
@@ -125,7 +123,7 @@ test("MatchShotMap ShotPitch preserves left/right chirality on a horizontal pitc
   assert.equal(awayCy, 12 + 10 * 6); // 72 < 216 (top half = attacker's left when attacking right)
 });
 
-test("SeasonShots, ClubScout TeamShotMap, PlayerScout ShotMap and Charts ShotMap preserve left/right orientation", () => {
+test("SeasonShots and ClubScout TeamShotMap preserve left/right orientation", () => {
   // 1. SeasonShots (vertical half-pitch, goal at top): y = 51 (left of centre) -> cx = 68 - 51 = 17 (< 34).
   const seasonHtml = renderSeasonShots(
     [{ id: "ss1", matchId: "m1", x: 94, y: 51, xg: 0.2, isGoal: true, coordinateFrame: "acting_ltr" }],
@@ -147,20 +145,4 @@ test("SeasonShots, ClubScout TeamShotMap, PlayerScout ShotMap and Charts ShotMap
   const againstCx = numAttr(clubMarks[1][0], "cx");
   assert.ok(Math.abs(forCx - (17 * 560) / 68) < 1e-6, `expected left shot at 17*k, got ${forCx}`);
   assert.ok(Math.abs(againstCx - (51 * 560) / 68) < 1e-6, `expected right shot at 51*k, got ${againstCx}`);
-
-  // 3. PlayerScoutCharts ShotMap (vertical half-pitch, goal at top): y = 51 (left) -> cx = 17.
-  const scoutHtml = renderPlayerScoutShotMap([{ x: 11, y: 51, xg: 0.2, outcome: "goal" }]);
-  assert.ok(scoutHtml.includes('cx="17" cy="11"'), "expected PlayerScoutCharts ShotMap dot at (17, 11)");
-
-  // 4. Charts ShotMap (horizontal pitch, attacking right): y = 51 (left) -> svg y in TOP half (< 219).
-  const chartsHtml = shotMap({
-    id: "m_c",
-    home: { id: "h", name: "H", score: 1 },
-    away: { id: "a", name: "A", score: 0 },
-    shots: [{ id: "c1", teamId: "h", playerId: "p1", playerName: "P", x: 94, y: 51, xg: 0.2, minute: 5, isGoal: true }],
-  });
-  const chartsCircle = chartsHtml.match(/<circle\b[^>]*class="chart-point shot-point"[^>]*>/);
-  assert.ok(chartsCircle, "expected Charts ShotMap point");
-  const expectedCy = 22 + ((68 - 51) / 68) * 394; // 120.5 < 219 (top half = left when attacking right)
-  assert.ok(Math.abs(numAttr(chartsCircle[0], "cy") - expectedCy) < 1e-6);
 });

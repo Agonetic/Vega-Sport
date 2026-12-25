@@ -119,8 +119,7 @@
   margin-top: 12px;
 }
 
-.primary,
-.secondary {
+.primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -145,16 +144,6 @@
 
 .primary:hover {
   opacity: 0.9;
-}
-
-.secondary {
-  border: 1px solid var(--border-strong);
-  background: var(--surface-subtle);
-  color: var(--ink);
-}
-
-.secondary:hover {
-  background: var(--surface-hover);
 }
 
 .disable {

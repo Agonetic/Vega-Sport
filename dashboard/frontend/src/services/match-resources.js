@@ -26,6 +26,13 @@ function publication(manifest) {
   return [storage, "unversioned", unknownPublications.get(manifest)];
 }
 
+/** The API's words for a family the match does not have: asked again, it would say the same. */
+export const NOT_COLLECTED = new Set(["NOT_COLLECTED", "RESOURCE_NOT_FOUND"]);
+
+/** A failure the page's client kept, that another try may lift: a cut connection, a busy API, a pass just ended. */
+export const worthAnotherTry = (entry) =>
+  Boolean(entry?.error) && !NOT_COLLECTED.has(entry.code);
+
 export const matchReadSource = (manifest, configured) =>
   configured || manifest?.storage === "aws-relational" ? "native" : "snapshot";
 

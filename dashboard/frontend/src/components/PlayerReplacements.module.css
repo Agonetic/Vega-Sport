@@ -519,7 +519,6 @@ circle.radarCand {
 }
 .radarAxis {
   cursor: pointer;
-  outline: none;
 }
 .radarAxis text {
   fill: var(--muted);

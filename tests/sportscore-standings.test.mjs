@@ -1,58 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  SPORTSCORE_LEAGUES,
-  normalizeSportscore,
-} from "../dashboard/frontend/src/services/sportscore-standings.js";
+import { SPORTSCORE_LEAGUES } from "../dashboard/frontend/src/services/sportscore-standings.js";
 import {
   FEATURED_LEAGUE_IDS,
   countryLabel,
   orderedFeatured,
 } from "../dashboard/frontend/src/services/competition-selector.js";
 import { safeImageUrl } from "../dashboard/frontend/src/services/format.js";
-
-const payload = {
-  sport: "football",
-  competition: "United States Major League Soccer",
-  competition_slug: "united-states-major-league-soccer",
-  tables: [
-    {
-      group: "East",
-      rows: [
-        {
-          pos: 1,
-          team: "Club A",
-          team_logo: "https://img.thesports.com/football/team/abc123.png",
-          p: 8,
-          w: 5,
-          d: 2,
-          l: 1,
-          gf: 11,
-          ga: 4,
-          gd: 7,
-          pts: 17,
-        },
-      ],
-    },
-    {
-      group: "West",
-      rows: [
-        {
-          pos: 1,
-          team: "Club B",
-          p: 8,
-          w: 4,
-          d: 3,
-          l: 1,
-          gf: 9,
-          ga: 4,
-          gd: 5,
-          pts: 15,
-        },
-      ],
-    },
-  ],
-};
 
 test("the seven featured leagues use stable identifiers and keep their provider logos", () => {
   const england = {
@@ -82,32 +36,6 @@ test("the seven featured leagues use stable identifiers and keep their provider 
   assert.equal(countryLabel("EGY"), "Égypte");
 });
 
-test("standings keep source groups, ranks, numeric zero and missing values distinct", () => {
-  const result = normalizeSportscore(
-    payload,
-    "united-states-major-league-soccer",
-  );
-  assert.deepEqual(
-    result.tables.map((t) => t.name),
-    ["East", "West"],
-  );
-  assert.equal(result.tables[0].rows[0].points, 17);
-  assert.equal(result.tables[1].rows[0].position, 1);
-  assert.equal(result.tables[1].rows[0].imageUrl, "");
-  assert.equal(normalizeSportscore(payload, "another-league"), null);
-  assert.equal(
-    normalizeSportscore({ ...payload, tables: [] }, payload.competition_slug),
-    null,
-  );
-  assert.equal(
-    normalizeSportscore(
-      { ...payload, sport: "basketball" },
-      payload.competition_slug,
-    ),
-    null,
-  );
-});
-
 test("only trusted team images are displayed", () => {
   assert.ok(safeImageUrl("https://img.thesports.com/football/team/abc123.png"));
   assert.equal(safeImageUrl("https://img.thesports.com/other/abc123.png"), "");
@@ -121,7 +49,10 @@ test("only trusted team images are displayed", () => {
 
 test("known league ids map to their standings slug", () => {
   assert.equal(SPORTSCORE_LEAGUES.l_4V6jPs, "brazilian-campeonato-paulista-a1");
-  assert.equal(SPORTSCORE_LEAGUES.l_0eg6C9, payload.competition_slug);
+  assert.equal(
+    SPORTSCORE_LEAGUES.l_0eg6C9,
+    "united-states-major-league-soccer",
+  );
   assert.equal(SPORTSCORE_LEAGUES.unknown, undefined);
 });
 

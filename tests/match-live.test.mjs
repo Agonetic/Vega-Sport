@@ -27,7 +27,6 @@ import {
   liveFeed,
   liveInsights,
   liveRunning,
-  liveScorers,
   liveShootout,
   liveStatGroups,
   liveStatRows,
@@ -256,12 +255,10 @@ test("M7: liveEvents() keeps exact backward-compatible 13-key shape and helpers 
   assert.equal(events[1].score, null);
   assert.equal(liveRunning(live), true);
   assert.equal(liveStatus(live)?.period, "Prolongation");
-  assert.equal(liveScorers(live, MATCH, NAMES).home.length, 1);
-  assert.equal(liveScorers(live, MATCH, NAMES).away.length, 0);
   assert.equal(liveStatRows(live, MATCH)?.length, 5);
 });
 
-test("M8: TBD / placeholder scorer and assist names are stripped to null across live events, scorers, shootout and lineups", () => {
+test("M8: TBD / placeholder scorer and assist names are stripped to null across live events, shootout and lineups", () => {
   for (const bad of ["TBD", "tbd", "T.B.D.", "TBC", "TBA", "To be decided", "Unknown", "Unknown Player", "N/A", "—", "-", "?", "  "]) {
     assert.equal(cleanLivePlayerName(bad), null, `expected placeholder ${JSON.stringify(bad)} -> null`);
   }
@@ -284,10 +281,6 @@ test("M8: TBD / placeholder scorer and assist names are stripped to null across 
   assert.equal(events[0].detail, null, "'Assist by TBD' must not produce 'Passe de TBD'");
   assert.equal(events[1].name, "Buteur Home", "TBD playerName falls back to known lineup player name when player id exists");
   assert.equal(events[1].detail, "Passe de Ousmane Dembélé");
-
-  const scorers = liveScorers(live, MATCH, NAMES);
-  assert.equal(scorers.home[0].name, "But", "liveScorers falls back to 'But' instead of 'TBD'");
-  assert.equal(scorers.home[1].name, "Buteur Home");
 
   const shootout = liveShootout(live, MATCH, NAMES);
   assert.equal(shootout.home[0].name, null, "shootout kick with TBD name becomes null");

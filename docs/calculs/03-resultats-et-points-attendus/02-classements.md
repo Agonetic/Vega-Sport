@@ -43,7 +43,7 @@ Ce classement est affiché ([CompetitionStandings.jsx](../../../dashboard/fronte
 
 ## Classements officiels UEFA
 
-Les tableaux UEFA sont repris tels quels, après contrôle ([uefa-standings.js](../../../dashboard/frontend/src/services/uefa-standings.js)) : rangs uniques, `joués = V + N + D`, `différence = buts pour − buts contre`, nombre de groupes et de lignes attendu. Une ligne incohérente rejette tout le tableau plutôt que d'afficher un classement faux.
+Pour les trois coupes d'Europe, depuis 2021/2022 ([uefa-standings.js](../../../dashboard/frontend/src/services/uefa-standings.js)), la page demande la table d'une saison passée à `/api/standings`. Une table officielle est affichée telle quelle. Le 24 décembre 2026, l'API n'en rend pas (quatre éditions vérifiées) : elle rend le classement calculé d'après les résultats, affiché seulement pour une phase de ligue (depuis 2024/2025 : une seule table, huit matchs au plus par club). Le contrôle des tables UEFA décrit ici auparavant n'était plus appelé par aucun code : il a été retiré.
 
 ## Ce que les classements dérivés ne savent pas faire
 

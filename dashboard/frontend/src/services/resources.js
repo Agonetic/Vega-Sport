@@ -49,6 +49,10 @@ export function seedBootstrapResources(bootstrap) {
   if (bootstrap.media)
     acceptMediaPayload("/api/read/home", { media: bootstrap.media });
 }
+/** When a resource's value was made: its answer's time, or the page's own for a value its HTML brought. */
+export function resourceTime(key) {
+  return cache.updatedAt(key);
+}
 /** Returns an already-resolved resource without initiating a request. */
 export function cachedResource(key) {
   return cache.value(key);

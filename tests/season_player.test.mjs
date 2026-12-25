@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { gradeOf } from "../dashboard/frontend/src/services/grades.js";
 import {
   aggregateSeason,
-  createSeasonPeerBuilder,
   playerSearchResults,
   seasonMetric,
 } from "../dashboard/frontend/src/services/season-player.js";
@@ -98,83 +97,6 @@ test("search returns a single result per case-sensitive player ID and preserves 
     ["p_Ab", "p_aB"],
   );
   assert.deepEqual(playerSearchResults(rows, "n"), []);
-});
-
-test("season percentiles compare aggregated players in the same position and coverage", () => {
-  const rows = [];
-  for (let i = 0; i < 31; i++) {
-    for (let match = 0; match < 5; match++) {
-      rows.push({
-        playerId: `p_${i}`,
-        matchId: `m_${i}_${match}`,
-        name: `Player ${i}`,
-        minutes: 90,
-        positionId: 91,
-        xg: i / 5,
-      });
-    }
-  }
-  rows.push({
-    playerId: "p_defender",
-    matchId: "m_def",
-    name: "Defender",
-    minutes: 900,
-    positionId: 31,
-    xg: 100,
-  });
-  const target = aggregateSeason(rows, "p_15");
-  const builder = createSeasonPeerBuilder(rows, target);
-  while (!builder.step(7)) {}
-  const result = builder.result();
-  assert.equal(result.peers, 31);
-  assert.equal(result.metrics.xg.peers, 31);
-  assert.equal(result.metrics.xg.percentile, 50);
-  assert.equal(result.metrics.xa.percentile, null);
-});
-
-test("expected assists are ranked like any measure observed on every match", () => {
-  const rows = [];
-  for (let i = 0; i < 32; i++) {
-    for (let match = 0; match < 5; match++) {
-      rows.push({
-        playerId: `p_${i}`,
-        matchId: `m_${i}_${match}`,
-        name: `Player ${i}`,
-        minutes: 90,
-        positionId: 91,
-        // The API gives a blank its zero where the source publishes the statistic;
-        // one player keeps a match without it and is left out of the distribution.
-        xa: i === 31 && match === 0 ? null : i / 10,
-      });
-    }
-  }
-  const target = aggregateSeason(rows, "p_15");
-  const builder = createSeasonPeerBuilder(rows, target);
-  while (!builder.step(7)) {}
-  const result = builder.result();
-  assert.equal(result.peers, 32);
-  assert.equal(result.metrics.xa.peers, 31);
-  assert.equal(result.metrics.xa.percentile, 50);
-});
-
-test("incomplete target coverage does not produce a season percentile", () => {
-  const rows = [];
-  for (let player = 0; player < 31; player++) {
-    for (let match = 0; match < 5; match++) {
-      rows.push({
-        playerId: `p_${player}`,
-        matchId: `m_${player}_${match}`,
-        name: `Player ${player}`,
-        minutes: 90,
-        positionId: 91,
-        xg: player === 0 && match === 0 ? null : 0.5,
-      });
-    }
-  }
-  const target = aggregateSeason(rows, "p_0");
-  const builder = createSeasonPeerBuilder(rows, target);
-  while (!builder.step(50)) {}
-  assert.equal(builder.result().metrics.xg.percentile, null);
 });
 
 test("the player role is chosen by total minutes in the position group", () => {

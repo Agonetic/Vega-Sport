@@ -108,9 +108,10 @@ Forwarding: `POST /api/account/session`, `POST /api/account/onboarding`, `GET|PU
 | O5 | Sign-in errors are cryptic. | Plain French: wrong address or password, account already exists, password too short (8), invalid address, too many attempts, service unreachable. Never the address in a URL or a log. |
 | O6 | The header jumps when the state arrives. | The entry has a fixed size from the first paint (an empty slot of the same size while unknown). |
 | O7 | Google sign-in breaks. | `signIn.social({ provider: "google", callbackURL, errorCallbackURL })` with same-origin URLs; an error is shown in plain words (the return: section 9). Against the local stand-in Google is not configured: only the error path is exercised here. |
-| O8 | Export or deletion fails silently. | « Exporter mes données » downloads `agonetic-account-export.json` from `GET /account/export`. « Supprimer mon compte » asks to type « SUPPRIMER »; `503 DELETION_UNAVAILABLE` and `409 SUBSCRIPTION_ACTIVE` are told in plain words, nothing is signed out; success signs out and empties the stores. |
+| O8 | Export or deletion fails silently. | « Exporter mes données » downloads `agonetic-account-export.json` from `GET /account/export`. « Supprimer mon compte » asks to type « SUPPRIMER »; `503 DELETION_UNAVAILABLE` and `409 SUBSCRIPTION_ACTIVE` are told in plain words, nothing is signed out; after the second the level is read again, so the page shows where to cancel a subscription it did not know. Success signs out and empties the stores. |
 | O9 | An address, a token or an account id ends in analytics, logs, URLs or error reports. | None in a URL (`/compte` takes no parameter, `?next=` only a path), no `console` line carries them, the adapter's errors carry the API's code and message only. Vercel Analytics sees URLs only. |
 | O10 | The CSP blocks the flow. | Everything is same-origin (`/api/auth`, `/api/account`); Google's sign-in is a top-level navigation, which `connect-src` does not govern. No CSP change. |
+| O11 | The site is open in two tabs: signing out in one empties the stores they share, and the other, still signed in, saves them empty over the account (when Neon is slow to end the session, or does not). | The hint that this browser holds a session is removed before the stores are emptied. The other tabs hear it, or read it before their next load or save, their own « Se déconnecter » and the end of the welcome included: signed out there too, nothing written (`tests/account-tabs.test.mjs`). |
 
 ## 7. The screens' look (`tests/account-summary.test.mjs`, E2E)
 
@@ -280,13 +281,14 @@ data (`backend/account/src/access-rules.mjs`). `VEGA_PAYWALL` says what the site
 
 | `VEGA_PAYWALL` | The site |
 | --- | --- |
-| absent | As before: everything open, `/offres` is a 404. On a Vercel preview, absent means `preview`. |
+| `off` or absent | As before: everything open, `/offres` is a 404. On a Vercel preview, absent means `preview`; in production the word has to be written (P13). |
 | `preview` | Plays a plan without an account: `/?plan=visitor`, `free`, `plus`, `pro` or `founder`, kept for the tab. The data are not protected. Refused in production. |
 | `on` | The level is the account's. To be set with the switch at the edge, in the order of `backend/account/DEPLOYMENT.md` section 6. |
 
 | # | What can go wrong | Expected outcome |
 | --- | --- | --- |
 | P1 | The paywall changes the site while it is off. | Every block is open; a reserved read goes as before, without a pass. |
+| P13 | In production, `VEGA_PAYWALL` is missing or mistyped, or is `on` while a setting of the accounts is missing: the switch reads as off, and the three analyses answer everyone. | The build stops and names the setting (`paywallProblem`, called by `next.config.mjs`); the site already online stays. |
 | P2 | The wrong level. | Visitor 0, free 1, Plus 2, Pro 3, founder 4; while the account loads or cannot be read, unknown. |
 | P3 | A person who paid is sold what they have, because the level is not known yet. | An unknown level waits; an account out of reach shows the failure and « Réessayer », never a price. |
 | P4 | A locked block still asks for its data. | The read is not sent. |
@@ -326,6 +328,7 @@ What is refused, and by whom. A lock drawn by the site protects nothing, so each
 | R5 | The question is malformed or too large. | 400 or 413, never an exception. |
 | R6 | The calculation is shipped to the browser again. | Checked: no file outside `src/server` holds it. |
 | R7 | The similar profiles change with the move. | Same order, same rules as before. |
+| R10 | A player is compared with everybody of the position in all competitions (7,274 defenders in 2025/2026): the question is over the limits, and the list is empty without a word. | `similar-profiles` takes 15,000 rows and 2 MB; the other kinds keep 512 KB. |
 | R8 | A CSV is made without the plan, or by the browser. | 401 or 403 and no file; checked: only `ExportButton` saves a CSV, and it asks the server. |
 | R9 | A spreadsheet shows the CSV in one column, garbled, or runs a name as a formula. | UTF-8 mark; « ; » and a decimal comma where the language writes one; quotes doubled, leading `=+-@` dropped. |
 
