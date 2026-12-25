@@ -18,14 +18,18 @@ function ticksFor(top) {
   return out;
 }
 
+/** The matches whose xPts are known, each keeping its `day` among all the club's matches. */
 function cumulative(rows) {
   let p = 0,
     x = 0;
-  return rows.map((row, i) => {
-    p += row.points;
-    x += row.xpts;
-    return { i, row, points: p, xpts: x, gap: p - x };
-  });
+  return rows
+    .map((row, i) => ({ row, day: i + 1 }))
+    .filter(({ row }) => row.xpts != null)
+    .map(({ row, day }, i) => {
+      p += row.points;
+      x += row.xpts;
+      return { i, day, row, points: p, xpts: x, gap: p - x };
+    });
 }
 
 const matchLabel = (row, td) =>
@@ -37,7 +41,7 @@ export function PointsRaceLines({ rows, height = 240 }) {
   // Drawn at the width shown: its text stays 10–11 px on a phone too.
   const [ref, W] = useBoxWidth(640);
   const [active, setActive] = useState(null);
-  const data = cumulative(rows.filter((r) => r.xpts != null));
+  const data = cumulative(rows);
   if (!data.length) return null;
   const n = data.length,
     m = { t: 14, r: 92, b: 24, l: 30 };
@@ -106,7 +110,7 @@ export function PointsRaceLines({ rows, height = 240 }) {
               textAnchor="middle"
               className={s.axis}
             >
-              {t("common.matchdayShort", { day: i + 1 })}
+              {t("common.matchdayShort", { day: d.day })}
             </text>
           ) : null,
         )}
@@ -168,7 +172,7 @@ export function PointsRaceLines({ rows, height = 240 }) {
       <figcaption className={s.caption}>
         {a ? (
           td("chart.points.tooltip", {
-            round: t("common.matchdayShort", { day: a.i + 1 }),
+            round: t("common.matchdayShort", { day: a.day }),
             match: matchLabel(a.row, td),
             pts: a.row.points,
             xpts: fmtNum(a.row.xpts, 2),

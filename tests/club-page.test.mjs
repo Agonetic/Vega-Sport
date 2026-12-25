@@ -60,6 +60,20 @@ const match = (day, xpts) => ({
   opp: { xg: 1 },
 });
 
+test("a match without xPts does not shift the rounds of the points race", () => {
+  const { PointsRaceLines, PointsPerMatch } = tree(stubs)(
+    "components/PointsRace.jsx",
+  );
+  const rows = [match(1, 1.2), match(2, null), match(3, 2), match(4, 0.5)];
+  const rounds = (component) => [
+    ...new Set(
+      renderToStaticMarkup(h(component, { rows })).match(/(?<=>)J\d+(?=<)/g),
+    ),
+  ];
+  assert.deepEqual(rounds(PointsRaceLines), ["J1", "J3", "J4"]);
+  assert.deepEqual(rounds(PointsPerMatch), ["J1", "J3", "J4"]);
+});
+
 test("a club's charts are drawn at the width measured before the page is painted", () => {
   const load = tree({
     ...stubs,
