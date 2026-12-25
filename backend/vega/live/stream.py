@@ -37,7 +37,6 @@ class StreamSlot:
         self.state = "connecting"
         self.opened_at = None
         self.opened_mono = None
-        self.opened_received = False  # set by mailbox.control("opened") under _space
         self.handshake_done = False  # set by mailbox.control("opened"|"failed") under _space (R1-P2-5)
         self.frames = 0  # consumed on the coordinator thread
         self.fresh_frames = 0  # fresh accepted non-stale frames consumed on coordinator thread (R1-P2-1)
@@ -52,7 +51,6 @@ class StreamSlot:
         # Written by the reader thread only (single assignments; read by the main thread for health checks).
         self.last_byte = time.monotonic()
         self.keepalives = 0
-        self.bytes = 0
         self.stop = threading.Event()
         self.stream = None
         self.thread = None
@@ -87,10 +85,7 @@ class StreamMailbox:
 
     def control(self, slot, kind, **info):
         with self._space:
-            if kind == "opened":
-                slot.opened_received = True
-                slot.handshake_done = True
-            elif kind == "failed":
+            if kind in ("opened", "failed"):
                 slot.handshake_done = True
             self._entries.append(("control", slot, kind, info))
         self._wake.set()
@@ -98,7 +93,7 @@ class StreamMailbox:
     def stop_if_not_opened(self, slot):
         """Arbitrate open_timeout against an `opened` or `failed` control notice queued since take_batch() snapshotted size (PL-39, R1-P2-5)."""
         with self._space:
-            if slot.stop.is_set() or slot.handshake_done or slot.opened_received or slot.stream is not None:
+            if slot.stop.is_set() or slot.handshake_done or slot.stream is not None:
                 return False
             slot.stop.set()
             self._space.notify_all()
@@ -188,7 +183,6 @@ def run_stream(slot, open_stream, mailbox, *, max_event_bytes=MAX_EVENT_BYTES, r
             chunk_rcpt = _clk()
             chunk_wall = datetime.now(timezone.utc)
             slot.last_byte = got
-            slot.bytes += len(chunk)
             comments = parser.comments
             events = parser.feed(chunk)
             slot.keepalives += parser.comments - comments

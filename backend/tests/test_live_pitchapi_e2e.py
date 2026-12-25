@@ -15,6 +15,7 @@ import subprocess
 import sys
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from urllib.parse import urlparse
 
@@ -401,40 +402,39 @@ class PitchApiLivePureContractTest(unittest.TestCase):
             def get_credentials(self):
                 return Credentials("AKID", "SECRET", "TOKEN")
 
-        class JsonResp:
-            def __init__(self, status, body):
-                self.status = status
+        sent, logs, published = [], [], []
+
+        class Pool:
+            def __init__(self, body):
                 self._body = body
 
-            def read(self):
-                return self._body
+            def request(self, method, url, body, **_):
+                sent.append(body)
+                return SimpleNamespace(status=200, data=self._body)
 
-            def __enter__(self):
-                return self
+            def clear(self):
+                pass
 
-            def __exit__(self, *a):
-                return False
+        def publisher(body):
+            pub = AppSyncPublisher("abc.appsync-api.us-east-2.amazonaws.com", "us-east-2", session=Session(),
+                                   log=logs.append, on_published=lambda *a: published.append(a))
+            pub._pool = Pool(body)
+            self.addCleanup(pub.close)
+            return pub
 
-        # HTTP 200 with non-empty failed[] MUST raise RuntimeError.
-        pub_fail = AppSyncPublisher(
-            "abc.appsync-api.us-east-2.amazonaws.com",
-            "us-east-2",
-            session=Session(),
-            opener=lambda req, timeout: JsonResp(200, b'{"failed":[{"index":0,"errorMessage":"denied"}]}'),
-        )
-        with self.assertRaises(RuntimeError):
-            pub_fail.publish("m_live01", [{"match": "m_live01", "revision": 1}])
+        # HTTP 200 with non-empty failed[] is an error, never counted as published.
+        pub_fail = publisher(b'{"failed":[{"index":0,"errorMessage":"denied"}]}')
+        pub_fail.publish("m_live01", [{"match": "m_live01", "revision": 1}])
+        self.assertTrue(pub_fail.flush(timeout=5))
+        self.assertEqual((len(sent), published), (1, []))
+        self.assertEqual(logs, ["live match=m_live01 outcome=broadcast_error error=RuntimeError"])
 
         # Oversized >200KB revision must be logged & skipped (zero HTTP calls).
-        sent, logs = [], []
-        pub_big = AppSyncPublisher(
-            "abc.appsync-api.us-east-2.amazonaws.com",
-            "us-east-2",
-            session=Session(),
-            opener=lambda req, timeout: sent.append(req) or JsonResp(200, b'{"failed":[]}'),
-            log=logs.append,
-        )
+        sent.clear()
+        logs.clear()
+        pub_big = publisher(b'{"failed":[]}')
         pub_big.publish("m_live01", [{"match": "m_live01", "revision": 1, "blob": "x" * (205 * 1024)}])
+        self.assertTrue(pub_big.flush(timeout=5))
         self.assertEqual(sent, [])
         self.assertTrue(any("outcome=broadcast_oversized" in line for line in logs), logs)
 
@@ -1765,7 +1765,7 @@ class PitchApiLivePostgresE2ETest(unittest.TestCase):
             {"seq": 2, "event_type": "goal", "minute": 45, "minute_added": 3, "period": "first_half", "team_id": "t_lyon01", "player_id": "p_aaaaa1", "is_cancelled": False},
         ]
         names = {("team", 1): "t_lyon01", ("team", 2): "t_psg001", ("player", 7): "p_aaaaa1", ("player", 9): "p_bbbbb1"}
-        self.assertEqual(handoff.discrepancies({"home_score": 1, "away_score": 1}, live, view, names), [])
+        self.assertEqual(handoff.evaluate_comparison({"home_score": 1, "away_score": 1}, live, view, names)["discrepancies"], [])
 
     def test_PL24_PL25_PL26_discrepancy_durability_shootout_reschedule_weather_delay_and_forced_finish(self):
         from vega.live import handoff, ingestor as ing_mod
@@ -1777,11 +1777,11 @@ class PitchApiLivePostgresE2ETest(unittest.TestCase):
 
         # PL-24a: KeyError: 'away_score' fix + chronological goal sort + Opta shootout ambiguity guard.
         self.assertEqual(
-            handoff.discrepancies(
+            handoff.evaluate_comparison(
                 {"home_score": 1, "away_score": None},
                 [],
                 {"score": (1, 0), "events": False, "goals": []},
-            ),
+            )["discrepancies"],
             [],
         )
         # Chronological sort: live goals stored out of chronological seq order match core chronological goals.
@@ -1791,7 +1791,7 @@ class PitchApiLivePostgresE2ETest(unittest.TestCase):
         ]
         core_v = {"score": (2, 0), "events": True, "goals": [(1, 15, 7), (1, 80, 9)], "penalty_score": None}
         pub_map = {("team", 1): "t_lyon01", ("player", 7): "p_aaaaa1", ("player", 9): "p_bbbbb1"}
-        self.assertEqual(handoff.discrepancies({"home_score": 2, "away_score": 0}, live_evs, core_v, pub_map), [])
+        self.assertEqual(handoff.evaluate_comparison({"home_score": 2, "away_score": 0}, live_evs, core_v, pub_map)["discrepancies"], [])
 
         # Opta shootout ambiguity: penalty_score present and len(core goals) > score sum -> skipped safely!
         shootout_logs = []
@@ -1802,7 +1802,7 @@ class PitchApiLivePostgresE2ETest(unittest.TestCase):
             "goals": [(1, 10, 7), (2, 20, 9), (1, 120, 7), (2, 120, 9), (1, 120, 7)],
         }
         self.assertEqual(
-            handoff.discrepancies({"match": "m_pen01", "home_score": 1, "away_score": 1}, live_evs[:2], opta_shootout_view, pub_map, log=shootout_logs.append),
+            handoff.evaluate_comparison({"match": "m_pen01", "home_score": 1, "away_score": 1}, live_evs[:2], opta_shootout_view, pub_map, log=shootout_logs.append)["discrepancies"],
             [],
         )
         self.assertTrue(any("outcome=goal_comparison_skipped_shootout_ambiguous" in l for l in shootout_logs))
