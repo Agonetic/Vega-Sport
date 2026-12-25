@@ -7,6 +7,7 @@ Prints the suites' environment (KEY=value lines) for $GITHUB_ENV or a shell:
 Every suite refuses any database but its own local one, so this never touches a real base.
 """
 
+import ast
 import re
 import sys
 from pathlib import Path
@@ -85,6 +86,32 @@ DEPLOY_KEYS = frozenset({"VEGA_V2_DEPLOY_FLOW_TEST_DSN"})
 PYTHON_KEYS = frozenset(SUITES) - API_KEYS - DEPLOY_KEYS
 
 
+def _imported(path):
+    """The names of the modules a Python file imports, wherever the import stands."""
+    names = set()
+    for node in ast.walk(ast.parse(path.read_text(errors="ignore"))):
+        if isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            names.add(node.module.split(".", 1)[0])
+        elif isinstance(node, ast.Import):
+            names |= {alias.name.split(".", 1)[0] for alias in node.names}
+    return names
+
+
+def named(path):
+    """The variables of SUITES a test file reads: those it names, and those of the test modules it imports, however far.
+    test_missed_matches takes DSN from test_worker: read alone, it seemed to need no base, and its tests were skipped."""
+    found, seen, left = set(), set(), [Path(path)]
+    while left:
+        file = left.pop()
+        if file in seen or file.stem == "test_ci_zones":  # it names every base and reads none
+            continue
+        seen.add(file)
+        found.update(DSN_RE.findall(file.read_text(errors="ignore")))
+        for name in _imported(file):
+            left += [p for p in (file.parent / f"{name}.py", TESTS / f"{name}.py") if p.is_file()][:1]
+    return found & set(SUITES)
+
+
 def _part_keys(part):
     """Return the subset of PYTHON_KEYS referenced by the test modules assigned to `part` (python-N, panna-N, or whole group)."""
     for path in (TESTS, HERE.parents[0], HERE):
@@ -101,7 +128,7 @@ def _part_keys(part):
         if not path.is_file():
             # Fail safe: create every Python test DB if a discovered module cannot be inspected.
             return PYTHON_KEYS
-        found.update(k for k in DSN_RE.findall(path.read_text(errors="ignore")) if k in PYTHON_KEYS)
+        found |= named(path) & PYTHON_KEYS
     return frozenset(found)
 
 

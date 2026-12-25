@@ -73,7 +73,7 @@ def places(cpus, memory, given):
     """A target keeps about four cores (its tests, its server, what they start) and 6 GB at worst."""
     if given is not None:
         if not given.isdigit() or int(given) < 1:
-            raise SystemExit(f"VEGA_SUITE_SLOTS must be a whole number from 1, not {given!r}")
+            raise Refused(f"VEGA_SUITE_SLOTS must be a whole number from 1, not {given!r}")
         return int(given)
     return max(1, min(cpus // 4, memory // (6 * GIB)))
 
@@ -296,8 +296,8 @@ def contained(folder):
 
 
 def bases(path):
-    """The bases a test file names."""
-    named = set(test_databases.DSN_RE.findall(path.read_text(errors="ignore")))
+    """The bases a test file reads, those of the modules it imports included."""
+    named = test_databases.named(path.resolve())
     return {k: v for k, v in test_databases.SUITES.items() if k in named}
 
 
@@ -328,9 +328,24 @@ def plan(target):
                   "a module of backend/tests or a test file")
 
 
+# Stands between the run and the command, in the command's process group. Its input is a pipe that only the run holds:
+# when the run dies, SIGKILL included, the pipe closes and the whole group goes at once, not when the next run starts.
+GUARD = """
+import os, signal, subprocess, sys, threading
+def watch():
+    while os.read(0, 1):
+        pass
+    os.killpg(0, signal.SIGKILL)
+threading.Thread(target=watch, daemon=True).start()
+code = subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL).wait()
+sys.exit(code if code >= 0 else 128 - code)
+"""
+
+
 def execute(command, folder, env, output, stop):
     """The command's exit code; its whole process group ends with it, or with the run."""
-    process = subprocess.Popen(command, cwd=folder, env=env, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+    process = subprocess.Popen([sys.executable, "-I", "-c", GUARD, *command], cwd=folder, env=env, stdin=subprocess.PIPE,
+                               stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
     try:
         while process.poll() is None:
             if stop.wait(0.2):
@@ -342,6 +357,7 @@ def execute(command, folder, env, output, stop):
                 os.killpg(process.pid, number)
             with contextlib.suppress(subprocess.TimeoutExpired):
                 process.wait(5)
+        process.stdin.close()
 
 
 def run(target, output, stop):
@@ -366,13 +382,14 @@ def main(argv):
         sys.exit("usage: run_suites.py --check | <part, module or test file>...")
     for target in argv:
         plan(target)
+    machine_places()
     if any(plan(target)[0] for target in argv):
         provider()
     if not (ROOT / "backend/api/node_modules").is_dir():
         say("backend/api/node_modules is missing: the tests that read through the API cannot run (npm ci --prefix backend/api)")
     HOME.mkdir(parents=True, exist_ok=True)
     sweep()
-    stop, results = threading.Event(), {}
+    stop, results, passed = threading.Event(), {}, set()
 
     def one(target):
         started, output = time.monotonic(), None
@@ -382,11 +399,13 @@ def main(argv):
                 os.unlink(output.name)
             failed = run(target, output, stop)
             state = "FAILED" if failed else "ok"
+            if not failed:
+                passed.add(target)
         except Stopped:
             state = "stopped"
         except Refused as error:
             state = f"FAILED ({error})"
-        except Exception as error:
+        except BaseException as error:  # SystemExit too: a target that says nothing would pass for one that ran
             state = f"FAILED ({type(error).__name__}: {error})"
         results[target] = f"{target}  {state}  {time.monotonic() - started:.0f} s"
         if output:
@@ -406,7 +425,7 @@ def main(argv):
     print("=====")
     for target in results:
         print(results[target])
-    return 0 if all("  ok  " in line for line in results.values()) else 1
+    return 0 if passed == set(argv) else 1
 
 
 if __name__ == "__main__":

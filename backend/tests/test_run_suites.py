@@ -128,6 +128,43 @@ class RunSuitesTest(unittest.TestCase):
         self.assertFalse(list(Path(tempfile.gettempdir()).glob("vs-*/same-name")))
         self.assertEqual(self.servers(), [])
 
+    @required(available(), "PostgreSQL 18 (its binaries or Docker)")
+    def test_RS11_a_base_named_by_an_imported_module_is_created(self):
+        (self.work / "shared_base.py").write_text("import os\nDSN = os.environ.get('VEGA_V2_STORE_TEST_DSN')\n")
+        (self.work / "between.py").write_text("from shared_base import DSN\n")
+        target = self.work / "inherits.py"
+        target.write_text("import unittest\nimport psycopg\nfrom between import DSN\n"
+                          "@unittest.skipUnless(DSN, 'requires a base')\nclass T(unittest.TestCase):\n    def test_it(self):\n"
+                          "        psycopg.connect(DSN).close()\n        print('INHERITED RAN')\n")
+        out = self.end(self.start(str(target)))
+        self.assertIn("INHERITED RAN", out)
+        self.assertNotIn("skipped", out)
+
+    def test_RS12_a_killed_run_takes_its_suite_with_it(self):
+        target = self.work / "long.py"
+        target.write_text("import json, os, subprocess, time, unittest\nclass T(unittest.TestCase):\n    def test_it(self):\n"
+                          "        child = subprocess.Popen(['sleep', '120'])\n"
+                          "        with open(os.path.join(os.environ['SEEN'], 'pids.tmp'), 'w') as f:\n"
+                          "            json.dump([os.getpid(), child.pid], f)\n"
+                          "        os.rename(f.name, f.name[:-4] + '.json')\n        time.sleep(120)\n")
+        process = self.start(str(target))
+        self.until(lambda: (self.seen / "pids.json").exists())
+        pids = json.loads((self.seen / "pids.json").read_text())
+        self.assertTrue(all(map(alive, pids)))
+        process.send_signal(signal.SIGKILL)
+        process.wait(10)
+        process.stdout.close()
+        self.until(lambda: not any(map(alive, pids)), seconds=10)  # at once: the next run may be a day away
+
+    def test_RS13_a_wrong_number_of_places_is_refused(self):
+        plain = self.work / "plain.py"
+        plain.write_text("import unittest\nclass T(unittest.TestCase):\n    def test_it(self):\n        print('PLAIN RAN')\n")
+        for wrong in ("0", "-1", "two", ""):
+            with self.subTest(wrong):
+                out = self.end(self.start(str(plain), slots=wrong), code=2)
+                self.assertIn("VEGA_SUITE_SLOTS", out)
+                self.assertNotIn("PLAIN RAN", out)
+
     def test_RS10_what_a_killed_run_wrote_never_deletes_another_folder(self):
         plain = self.work / "plain.py"
         plain.write_text("import unittest\nclass T(unittest.TestCase):\n    def test_it(self):\n        pass\n")
@@ -214,7 +251,7 @@ class RunSuitesTest(unittest.TestCase):
         self.assertEqual(run_suites.places(2, 4 * gib, None), 1)
         self.assertEqual(run_suites.places(4, 16 * gib, "3"), 3)
         for wrong in ("0", "-1", "two", ""):
-            with self.subTest(wrong), self.assertRaises(SystemExit):
+            with self.subTest(wrong), self.assertRaises(run_suites.Refused):
                 run_suites.places(10, 16 * gib, wrong)
 
     def test_the_instructions_name_the_command(self):
