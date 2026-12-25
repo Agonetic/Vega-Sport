@@ -22,11 +22,12 @@ import {
   withNextMatchday,
   withWeeklyMatchdays,
 } from "../services/competition-matchdays.js";
-import { inferRounds } from "../services/match-nav.js";
+import { inferRounds, withoutUnsetTimes } from "../services/match-nav.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import {
   localizeMatchdaySummary,
   localizeRoundLabel,
+  useVisitorTimeZone,
 } from "../i18n/details-client.js";
 
 const listHashes = {
@@ -71,13 +72,15 @@ async function fetchRounds(client, competition, season, candidates) {
 export default function MatchdaySchedule({
   competition,
   season,
-  matches,
+  matches: listed,
   initialStatus = "finished",
   leagueLayout = false,
   initialRounds = null,
 }) {
   const f = useFootballData();
   const { t, td, locale } = useI18n();
+  const timeZone = useVisitorTimeZone();
+  const matches = useMemo(() => withoutUnsetTimes(listed), [listed]);
   const [now, setNow] = useState(() => Date.now());
   const [selection, setSelection] = useState(null);
   const [list, setList] = useState("rounds");
@@ -378,7 +381,7 @@ export default function MatchdaySchedule({
                 {localizeRoundLabel(selected.label, td, locale)}
               </h3>
               <small className="matchday-summary">
-                {localizeMatchdaySummary(selected, td, locale)}
+                {localizeMatchdaySummary(selected, td, locale, timeZone)}
               </small>
             </div>
             <nav
@@ -450,7 +453,7 @@ export default function MatchdaySchedule({
               {localizeRoundLabel(following.label, td, locale)}
             </h3>
             <small className="matchday-summary">
-              {localizeMatchdaySummary(following, td, locale)}
+              {localizeMatchdaySummary(following, td, locale, timeZone)}
             </small>
           </div>
           {following.matches.map((match) => (
