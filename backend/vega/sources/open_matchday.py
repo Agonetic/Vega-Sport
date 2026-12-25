@@ -120,10 +120,6 @@ def season_label(code):
     return f"20{code[:2]}/20{code[2:]}"
 
 
-def rows(text):
-    return list(csv.DictReader(io.StringIO(text.lstrip("﻿"), newline="")))
-
-
 def read_files(get, league, code, folder):
     """A competition's (results, fixtures) rows, as the summary describes them: integer counts and
     no reported error, each declared file read with its columns and exactly its declared rows.

@@ -842,8 +842,9 @@ class Vague2WorkerOptimisationsTest(unittest.TestCase):
 
         def fake_bridge(cmd, *args):
             tx_states.append((cmd, self.db.info.transaction_status))
-            if cmd == "club":
-                return {"qid": "Q999", "label": "Wikidata FC", "founded": 1970}
+            if cmd == "clubs":
+                return [{"team": item["team"], "club": {"qid": "Q999", "label": "Wikidata FC", "founded": 1970}, "error": False}
+                        for item in json.loads(args[0])]
             return None
 
         orig_bridge = wikidata.bridge

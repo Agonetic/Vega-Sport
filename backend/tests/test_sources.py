@@ -791,15 +791,16 @@ class UefaTest(unittest.TestCase):
         x("INSERT INTO core.lineups(season_id, match_id, team_id, side, coach_id) VALUES (2025, 900, 41, 'home', 90)")
         photo = {"url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/A.jpg", "sourceUrl": "https://commons.wikimedia.org/wiki/File:A.jpg",
                  "author": "Someone", "license": "CC BY-SA 4.0"}
+        clubs = {
+            40: {"sourceUrl": "https://www.wikidata.org/entity/Q1", "fetchedAt": "2026-11-09T08:00:00.000Z", "stadium": "Stade A",
+                 "stadiumId": "Q11", "stadiumAlias": None, "coach": {"name": "Coach A", "photo": photo}, "founded": "1950"},
+            41: {"sourceUrl": "https://www.wikidata.org/entity/Q2", "fetchedAt": "2026-11-09T08:00:00.000Z", "stadium": None,
+                 "stadiumId": None, "stadiumAlias": None, "coach": {"name": "Coach B", "photo": None}, "founded": None},
+        }
+        stadiums = {"Q11": {"id": "Q11", "sourceUrl": "https://www.wikidata.org/wiki/Q11", "fetchedAt": "2026-11-09T08:00:00.000Z",
+                            "capacity": 40000, "capacityAsOf": "2019", "opened": "1998-01-28", "created": None,
+                            "coordinates": {"lat": 48.84, "lon": 2.25}}}
         answers = {
-            ("club", "777"): {"sourceUrl": "https://www.wikidata.org/entity/Q1", "fetchedAt": "2026-11-09T08:00:00.000Z", "stadium": "Stade A",
-                              "stadiumId": "Q11", "stadiumAlias": None, "coach": {"name": "Coach A", "photo": photo}, "founded": "1950"},
-            ("identity", "Club Bis", "ESP"): "Q2",
-            ("club", "Q2"): {"sourceUrl": "https://www.wikidata.org/entity/Q2", "fetchedAt": "2026-11-09T08:00:00.000Z", "stadium": None,
-                             "stadiumId": None, "stadiumAlias": None, "coach": {"name": "Coach B", "photo": None}, "founded": None},
-            ("stadium", "Q11"): {"id": "Q11", "sourceUrl": "https://www.wikidata.org/wiki/Q11", "fetchedAt": "2026-11-09T08:00:00.000Z",
-                                 "capacity": 40000, "capacityAsOf": "2019", "opened": "1998-01-28", "created": None,
-                                 "coordinates": {"lat": 48.84, "lon": 2.25}},
             ("portraits", '["Coach B"]'): {"Coach B": dict(photo, url="https://upload.wikimedia.org/wikipedia/commons/b/b1/B.jpg")},
             ("plans",): {"Q11": [{"title": "Plan", "source": "Club Un", "url": "https://club.example/plan", "format": "Plan"}],
                          "Q999": [{"title": "Elsewhere", "url": "https://x.example"}]},
@@ -808,6 +809,10 @@ class UefaTest(unittest.TestCase):
 
         def fake(command, *args):
             calls.append((command, *args))
+            if command == "clubs":
+                return [{"team": item["team"], "club": clubs.get(item["team"]), "error": False} for item in json.loads(args[0])]
+            if command == "stadiums":
+                return [stadiums.get(qid) for qid in json.loads(args[0])]
             return answers.get((command, *args))
 
         original, wikidata.bridge = wikidata.bridge, fake
@@ -819,9 +824,10 @@ class UefaTest(unittest.TestCase):
                 self.assertEqual(curated.stadium_plans(self.db), (1, 1))  # Q999 is not a known stadium yet
         finally:
             wikidata.bridge = original
-        # The UEFA id is used as it is; the club without one is resolved by name and country.
-        self.assertIn(("club", "777"), calls)
-        self.assertIn(("identity", "Club Bis", "ESP"), calls)
+        # Each club goes with its UEFA id; the one without any goes with the name and country the bridge resolves it by.
+        sent = {item["team"]: item for command, *args in calls if command == "clubs" for item in json.loads(args[0])}
+        self.assertEqual(sent[40], {"team": 40, "name": "Club Un", "country": "FRA", "uefa": "777", "qid": None})
+        self.assertEqual(sent[41], {"team": 41, "name": "Club Bis", "country": "ESP", "uefa": None, "qid": None})
         self.assertEqual(x("SELECT founded_year, (SELECT provider_key FROM core.provider_ids WHERE entity_type='team' AND provider='wikidata' AND entity_id=40) FROM core.teams WHERE id=40").fetchone(), (1950, "Q1"))
         self.assertEqual(x("""SELECT v.name, v.capacity, v.capacity_observed, v.opened, v.latitude::numeric(5,2)::float8 FROM core.teams t
                               JOIN core.venues v ON v.id=t.home_venue_id WHERE t.id=40""").fetchone(), ("Stade A", 40000, "2019", "1998-01-28", 48.84))
@@ -839,7 +845,6 @@ class UefaTest(unittest.TestCase):
         self.assertEqual(calls, [])
 
     def test_wikidata_one_failing_club_does_not_stop_the_others(self):
-        from vega.sources import SourceError
         from vega.store import Store
 
         x = self.db.execute
@@ -857,9 +862,11 @@ class UefaTest(unittest.TestCase):
         broken = {"8847"}
 
         def fake(command, *args):
-            if command == "club" and args[0] in broken:
-                raise SourceError("BRIDGE_FAILED")
-            return answer("Q88" + args[0][-2:]) if command == "club" and args[0] in ("8847", "8848") else None
+            if command != "clubs":
+                return None
+            return [{"team": item["team"], "error": True} if item["uefa"] in broken else
+                    {"team": item["team"], "club": answer("Q88" + item["uefa"][-2:]) if item["uefa"] in ("8847", "8848") else None, "error": False}
+                    for item in json.loads(args[0])]
 
         read = "SELECT id, wikidata_fetched_at IS NOT NULL FROM core.teams WHERE id IN (47, 48) ORDER BY id"
         original, wikidata.bridge = wikidata.bridge, fake
