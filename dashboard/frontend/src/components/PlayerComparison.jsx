@@ -1,5 +1,5 @@
 "use client";
-import React, { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import React, { lazy, Suspense, useMemo, useState } from "react";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import { useResearch } from "../hooks/ResearchContext.jsx";
 import {
@@ -37,7 +37,7 @@ import {
   readCompactPages,
   supportsCompactRead,
 } from "../services/compact-reads.js";
-import { isNumber, number } from "../services/format.js";
+import { isNumber } from "../services/format.js";
 import { usePlayerPower } from "../services/ballon-dor.js";
 import {
   EUROPE_FOCUS,
@@ -747,21 +747,6 @@ export default function PlayerComparison({ onClose, ids }) {
     if (ids) setPreviewKeys(comparisonMetrics);
     else r.setSettings({ comparisonMetrics });
   };
-  useEffect(() => {
-    if (!ids || !onClose) return;
-    const close = (e) => {
-      if (
-        e.key === "Escape" &&
-        !e.defaultPrevented &&
-        !document.querySelector("dialog[open]")
-      ) {
-        if (settings) setSettings(false);
-        else onClose();
-      }
-    };
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [ids, settings, onClose]);
   // Expanding the slim catalogue replaces FootballDataClient without
   // changing either compact read. Keep both mounted for that publication.
   // Local and unversioned reads still depend on the actual client instance.
@@ -979,16 +964,6 @@ export default function PlayerComparison({ onClose, ids }) {
         </style>
         {ids && (
           <div className="pc-top">
-            {onClose && (
-              <button
-                type="button"
-                data-duel-back=""
-                aria-label={t("ui.close")}
-                onClick={onClose}
-              >
-                <Icon name="back" />
-              </button>
-            )}
             <h1 className="sr-only">{title}</h1>
             <small>{season}</small>
             {options}

@@ -14,7 +14,6 @@ export const duelStyles = `
 .pc-action {margin-left:auto}
 .pc-top button,
 .pc-action {min-height:36px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:500;color:var(--ink-strong);background:var(--surface-subtle);flex:none}
-.pc-top button:first-child {padding:0 6px;background:none}
 .pc-top button:hover,
 .pc-action:hover,
 .pc-action[aria-expanded="true"] {background:var(--surface-hover)}
@@ -218,7 +217,6 @@ export const duelStyles = `
   .pc-banner small,
   .pc-tally {font-size:11px}
   .pc-top {gap:5px;min-height:48px}
-  .pc-top button:first-child {padding:0 4px;min-width:32px}
   .pc-top small {display:none}
   .pc-board {font-size:12px}
   .pc-disclose {margin-right:6px}

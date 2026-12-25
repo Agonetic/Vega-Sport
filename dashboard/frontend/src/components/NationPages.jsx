@@ -96,24 +96,17 @@ const signed = (v, digits = 1, locale = "fr-FR") =>
   v == null
     ? "—"
     : `${v > 0 ? "+" : v < 0 ? "−" : ""}${fmtNum(Math.abs(v), digits, false, locale)}`;
-const tone = (v) => (v == null || v === 0 ? undefined : v > 0 ? s.up : s.down);
 const displayNation = (name, lang) => {
   const french = nationName(name);
   return localizeCountry(french, lang) || french;
 };
 
 /** A national team's crest, else its flag, else its initials. */
-function NationMark({ nation, className = "" }) {
+function NationMark({ nation }) {
   if (nation.imageUrl)
-    return (
-      <Media
-        name={nation.name}
-        url={nation.imageUrl}
-        className={`crest ${className}`}
-      />
-    );
+    return <Media name={nation.name} url={nation.imageUrl} className="crest" />;
   return (
-    <span className={`${s.flag} ${className}`}>
+    <span className={s.flag}>
       <NationalFlag name={nation.name} />
     </span>
   );
@@ -1242,12 +1235,7 @@ function NationHero({ nation, last }) {
       />
       <TeamHero
         label={td("nation.hero.aria")}
-        mark={
-          <NationMark
-            nation={nation}
-            className={`team-hero-crest ${s.bigMark}`}
-          />
-        }
+        mark={<NationMark nation={nation} />}
         name={localizedName}
         sub={[
           td("nation.hero.subtitle"),

@@ -290,15 +290,6 @@ try {
         await el("[data-comparison-detail=xa]").innerText(),
         /#\d+/,
       );
-      await click("[data-duel-back]");
-      await p.waitForURL(
-        (u) =>
-          !u.searchParams.has("duel") &&
-          u.searchParams.get("season") ===
-            new URL(url).searchParams.get("season"),
-      );
-      await el(".pd-roster").waitFor();
-      assert.equal(await el(".pd-chips").count(), 0);
       assert.deepEqual(errors, []);
       console.log(width, "ok", first);
       runs.push({ width, height, first, errors });
