@@ -423,10 +423,6 @@ class Refused(CopyBase):
     def test_11_a_match_of_another_source_is_refused_as_before(self):
         self.bind("match", "pitchapi", "m_vasas", self.stored(*VASAS_PLAYED[:3]))
         self.refused("SHARED_MATCH", [(*g[:3], (7, 7)) if g == VASAS_PLAYED else g for g in CALENDAR])
-        self.db.execute("DELETE FROM core.provider_ids WHERE provider_key = 'm_vasas'")
-        # The same matches in a folder that copies no league of Opta's.
-        self.addCleanup(open_matchday.COPIES_OPTA.__setitem__, FOLDER, open_matchday.COPIES_OPTA.pop(FOLDER))
-        self.refused("SHARED_MATCH", CALENDAR)
 
     def test_12_a_refused_folder_has_its_line_in_the_log(self):
         def text(rows):

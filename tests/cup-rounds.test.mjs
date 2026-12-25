@@ -30,3 +30,22 @@ test("two legs are one round; a last round that is no power of two names nothing
   assert.deepEqual(odd.map((m) => m.roundName), ["", "", ""]);
   assert.deepEqual(numberedCupRounds([]), []);
 });
+
+test("a number that does not follow the calendar names nothing", () => {
+  const names = (results, fixtures) =>
+    [...new Set(numberedCupRounds(normalizeSupplementalCup(results, fixtures), "2026-12-25").map((m) => m.roundName))];
+  const ties = (gw, n, date, score = null) => Array.from({ length: n }, (_, i) => pair(gw, `${gw}${date}H${i}`, `${gw}${date}A${i}`, score, date));
+  const played = ties("1", 24, "2026-12-02", [1, 0]);
+  // Copa del Rey: "1" on the whole cup, "9" on one tie of the round of 16.
+  assert.deepEqual(names(played, [...ties("1", 7, "2027-01-07"), ...ties("9", 1, "2027-01-06")]), [""]);
+  // Coppa Italia: three quarter-finals under "1", still to play, the last one under "10".
+  assert.deepEqual(names(played, [...ties("1", 3, "2027-01-26"), ...ties("10", 1, "2027-02-03")]), [""]);
+  // DFB-Pokal: the four quarter-finals under two numbers; a second-round tie under "4" among those of "1".
+  assert.deepEqual(names(played, [...ties("6", 2, "2027-02-02"), ...ties("7", 2, "2027-02-09")]), [""]);
+  assert.deepEqual(names([...played, ...ties("4", 1, "2026-10-27", [1, 0])], []), [""]);
+  // A match without a number, still to play.
+  assert.deepEqual(names(played, [...ties("", 1, "2027-01-20"), ...ties("2", 4, "2027-02-02")]), [""]);
+  // Swiss Cup: "1" up to the round of 16, played, then the four quarter-finals. A fixture whose day went by without a result changes nothing.
+  assert.deepEqual(names(played, ties("4", 4, "2027-02-02")), ["", "Quarter-finals"]);
+  assert.deepEqual(names(played, [...ties("1", 1, "2026-12-01"), ...ties("", 1, "2026-11-20"), ...ties("4", 4, "2027-02-02")]), ["", "Quarter-finals"]);
+});

@@ -39,7 +39,8 @@ Every other match keeps the rules it had, the guard first.
 8. Two clubs meet twice on the same ground (Hungary plays three rounds): each row is its own match. A row with its exact key is never taken for the other.
 9. Opta postponed a match and the file gives its new day first: no second fixture in the league.
 10. A fixture Opta does not hold still keeps its match when the file moves it.
-11. A match another source than Opta holds is refused as before, and so is a match of Opta's in a folder that copies no league of Opta's.
+11. A match another source than Opta holds is refused as before. (A match of Opta's in a folder that copies no league of its own was too, until
+    `FAILURE_MODES_FROZEN_CUPS.md`.)
 12. A refused folder has its own line in the worker's log, with its code, whether its files could not be read or its content was refused. A folder that is
     written has none. The line names no club and no match.
 

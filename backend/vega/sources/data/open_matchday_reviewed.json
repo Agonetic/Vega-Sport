@@ -1,0 +1,24 @@
+{
+ "results": [
+  {
+   "evidence": [
+    "https://www.sportytrader.com/resultat-direct/cleethorpes-town-quorn-8667725/ (read on 25 December 2026: finished, 2-3)"
+   ],
+   "left_window": "inside",
+   "provider_key": "ENG_7_northern-premier-league:2026/2027:2026-11-28|Cleethorpes|Quorn",
+   "published_in": {
+    "commit": "a210fd80ce1d09189d86ec6e70d80308469d4deb",
+    "committed_at": "2026-11-29T06:44:56Z",
+    "path": "data/ENG_7_northern-premier-league/results_2627.csv"
+   },
+   "round": "21",
+   "score": [
+    2,
+    3
+   ]
+  }
+ ],
+ "schema": 1,
+ "scope": "open-matchday 2026/2027: results the source published, then dropped inside its window, reviewed one by one (docs/audits/2026-12-25/FAILURE_MODES_FROZEN_CUPS.md, C)",
+ "source": "https://github.com/oladeeayo/open-matchday"
+}
