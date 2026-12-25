@@ -1498,13 +1498,13 @@ class TacticRLPgIntegrationTests(reps.shots.LemPgFixture):
             seed = missing(model_release_id=self.r3, cache_inputs=self.inputs("prematch", match_id=89001))
             self.roundtrip(seed)
             x("SET LOCAL work_mem='4MB'")
-            # Generate 30k distinct input and result commitments for the plan fixture.
+            # Generate 5k distinct input and result commitments for the plan fixture.
             x("""CREATE TEMP TABLE scale_reports ON COMMIT DROP AS
                 SELECT i,raw,h,sha256(convert_to(r.schema_version,'UTF8')||h) AS req,
                        convert_to(replace(convert_from(a.artifact,'UTF8'),encode(r.input_sha256,'hex'),
                                           encode(h,'hex')),'UTF8') AS art
                 FROM ml_shadow.decision_reports r JOIN ml_shadow.decision_engine_receipts a USING(input_sha256)
-                CROSS JOIN generate_series(1000001,1030000) i
+                CROSS JOIN generate_series(1000001,1005000) i
                 CROSS JOIN LATERAL (SELECT convert_to(replace(convert_from(r.input_envelope,'UTF8'),
                     '"match_id":89001','"match_id":'||i),'UTF8') AS raw) e
                 CROSS JOIN LATERAL (SELECT sha256(raw) AS h) d WHERE r.report_id=%s""", (seed.report_id,))

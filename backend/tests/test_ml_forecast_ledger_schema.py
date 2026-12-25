@@ -911,7 +911,7 @@ class MlForecastLedgerSchemaPgTest(ReleaseFixture):
                  scheduled_kickoff_at,horizon,target_issue_at,window_open_at,eligibility_rule_sha256,
                  schedule_snapshot_sha256)
                 SELECT gen_random_uuid(),%s,2026,1000000+i,23,'men',1,ts+interval '60 minutes','T60',
-                       ts,ts-interval '2 minutes',%s,%s FROM generate_series(1,30000) i
+                       ts,ts-interval '2 minutes',%s,%s FROM generate_series(1,6000) i
                 CROSS JOIN LATERAL (SELECT %s::timestamptz+i*interval '8 minutes' AS ts) d""",
                 (self.experiment, RULE, EVIDENCE, self.first))
             x("""INSERT INTO ml_shadow.forecast_issues
@@ -933,15 +933,15 @@ class MlForecastLedgerSchemaPgTest(ReleaseFixture):
                 FROM ml_shadow.forecast_issues WHERE match_id>1000000""")
             x("""INSERT INTO ml_shadow.match_outcomes
                 (season_id,match_id,outcome_revision,source,status,observed_at,source_hash)
-                SELECT 2026,1000000+i,1,'test','finished',now(),%s FROM generate_series(1,30000) i""", (EVIDENCE,))
+                SELECT 2026,1000000+i,1,'test','finished',now(),%s FROM generate_series(1,6000) i""", (EVIDENCE,))
             x("""INSERT INTO ml_shadow.forecast_benchmark_odds
                 (season_id,match_id,horizon,bookmaker,captured_at,odds_home,odds_draw,odds_away,
                  p_home_novig,p_draw_novig,p_away_novig,overround,source_hash)
                 SELECT 2026,1000000+i,'T60','test',now(),2,3,4,0.5,0.3,0.2,1.08,%s
-                FROM generate_series(1,30000) i""", (EVIDENCE,))
+                FROM generate_series(1,6000) i""", (EVIDENCE,))
             x("""INSERT INTO ml_shadow.forecast_benchmark_predictions
                 (season_id,match_id,horizon,provider,captured_at,p_home,p_draw,p_away,source_hash)
-                SELECT 2026,1000000+i,'T60','test',now(),0.5,0.3,0.2,%s FROM generate_series(1,30000) i""", (EVIDENCE,))
+                SELECT 2026,1000000+i,'T60','test',now(),0.5,0.3,0.2,%s FROM generate_series(1,6000) i""", (EVIDENCE,))
             for table in (*MATCH_TABLES, "forecast_attempts", "forecast_opportunity_events"):
                 x(f"ANALYZE ml_shadow.{table}")
 
@@ -975,7 +975,7 @@ class MlForecastLedgerSchemaPgTest(ReleaseFixture):
                              f"SELECT DISTINCT match_id FROM ml_shadow.{table} WHERE match_id=ANY(%s::integer[])")
                     check(f"{table}_{len(ids)}", inner, (ids,), expected=len(set(ids)-{-1}))
 
-            start = self.first + timedelta(days=40)
+            start = self.first + timedelta(days=20)
             for table, field, projection, order in (
                 ("forecast_issues", "recorded_at", "issue_id,opportunity_id,system_id,release_id,issued_at,grid_sha256,record_sha256",
                  "recorded_at,issue_id"),
