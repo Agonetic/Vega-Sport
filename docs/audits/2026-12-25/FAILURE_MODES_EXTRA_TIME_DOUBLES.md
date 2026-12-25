@@ -98,4 +98,4 @@ Not verified: the level scores of cups that neither ESPN nor the source has (159
 
 ## Seen, not changed
 
-- Ayr United – Edinburgh City, Scottish League Cup, 18 July: 2–0 in the source, still to be played at Opta, so on the site.
+- Ayr United – Edinburgh City, Scottish League Cup, 18 July: 2–0 in the source, awarded 3–0 at Opta. The cup's table lists it among the matches to come.
