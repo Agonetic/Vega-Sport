@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   FANTASY_BY_ID,
+  FANTASY_PROVIDERS,
   cleanFantasyLinks,
   filterFantasyProviders,
   normalizeFantasyCountry,
