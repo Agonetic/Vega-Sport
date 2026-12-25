@@ -263,6 +263,10 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          "276_collector_rights.sql",
          # 277 redefines api.club_squad with the same columns: whose season is in progress (-- vega:online).
          "277_squad_season_in_progress.sql",
+         # 278 redefines api.match_preview_bundle with the same columns: the sides of the main provider's line-ups (-- vega:online).
+         "278_preview_provider_sides.sql",
+         # 279 redefines api.home_importance_v2 with the same columns: a club's league, whatever its kind (-- vega:online).
+         "279_home_importance_league_level.sql",
          # 280 and 281: « bodo » finds Bodø. Three indexes (-- vega:brief-lock), then a column of two views (-- vega:online); no row is rewritten.
          "280_search_letters_indexes.sql", "281_search_letters.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no

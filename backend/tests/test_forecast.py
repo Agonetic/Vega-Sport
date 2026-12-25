@@ -253,11 +253,11 @@ class ForecastTest(unittest.TestCase):
         self.assertEqual(sorted(cups), [1])  # the Swiss cup lacks club 215's strength
         self.assertAlmostEqual(sum(p["r32"] for p in cups[1].values()), 32, places=6)
 
-    # The Nations League (VI-19, 17 Nov 2026). Rows: (edition, cup key, group, home, away, status, home goals, away goals, day).
-    def unl(self, group, h, a, hs=None, as_=None, status="finished", day=1, edition=9, key="nations-results:nations-league:2026/2027"):
+    # The Nations League (VI-19, 17 Nov 2026). Rows: (edition, cup key, group, home, away, status, home goals, away goals, day, names, penalties).
+    def unl(self, group, h, a, hs=None, as_=None, status="finished", day=1, edition=9, key="nations-results:nations-league:2026/2027", pens=(None, None)):
         from datetime import date
 
-        return (edition, key, group, h, a, status, hs, as_, date(2026, 9, day))
+        return (edition, key, group, h, a, status, hs, as_, date(2026, 9, day), None, None, *pens)
 
     def test_a_nations_league_group_and_its_matches_left(self):
         # A group plays home and away: the legs a source gives no fixture for are the ones not played yet.
@@ -405,6 +405,41 @@ class ForecastTest(unittest.TestCase):
         odds = forecast.simulate_nations_season(leagues, MODEL, strengths, simulations=200, seed=4)
         self.assertAlmostEqual(odds[w1]["sf"] + odds[r3]["sf"], 1.0)  # exactly one of the two reaches the Final Four
         self.assertGreater(odds[b2]["next_a"], 0.8)  # 3-0 up after the first leg
+
+    def test_a_final_four_is_played_as_drawn_then_as_played(self):
+        # The quarter-finals played, the semi-finals drawn, then played, then the final and the match for third place: the
+        # season replayed and League A alone. The first semi-final sets group 1's winner against its runner-up again.
+        from datetime import date
+
+        rows, teams = self.season()
+        (w1, r1), (w2, r2), (w3, r3), (w4, r4) = (teams[str(g)][:2] for g in (1, 2, 3, 4))
+        strengths = {t: 1500.0 for ts in teams.values() for t in ts}
+        ko = lambda *a, **k: self.unl(None, *a, key="openligadb:nations-league:2026/2027", edition=8, **k)
+        rows += [row for w, r in ((w1, r4), (w2, r3), (w3, r2)) for row in (ko(r, w, 0, 1, day=20), ko(w, r, 1, 0, day=23))]
+        rows += [ko(r1, w4, 1, 0, day=20), ko(w4, r1, 1, 1, day=23)]
+        four = (w1, r1, w2, w3)
+        drawn = [ko(w1, r1, status="not_started", day=26), ko(w2, w3, status="not_started", day=27)]
+        first = [ko(w1, r1, 0, 1, day=26), drawn[1]]
+        semis = [first[0], ko(w2, w3, 1, 1, day=27, pens=(4, 5))]
+        last = semis + [ko(w2, w1, 0, 2, day=30)]
+        for season in (True, False):
+            def stages(more):
+                kept = [r for r in rows if season or r[0] == 8]
+                out = forecast.nations_projections(kept + more, MODEL, strengths, date(2027, 6, 1), simulations=200)[8][1]
+                return {t: {k: out[t]["stages"][k] for k in ("sf", "final", "win")} for t in out}
+            with self.subTest(season=season):
+                odds = stages(drawn)
+                self.assertEqual({t for t, o in odds.items() if o["sf"]}, set(four))
+                self.assertAlmostEqual(odds[w1]["final"] + odds[r1]["final"], 1.0)  # exactly one of the two plays the final
+                self.assertAlmostEqual(odds[w2]["final"] + odds[w3]["final"], 1.0)
+                odds = stages(first)
+                self.assertEqual((odds[r1]["final"], odds[w1]["final"], odds[w1]["win"]), (1.0, 0.0, 0.0))
+                odds = stages(last + [ko(r1, w3, status="not_started", day=30)])
+                self.assertEqual({t: o["final"] for t, o in odds.items() if o["final"]}, {r1: 1.0, w3: 1.0})
+                self.assertAlmostEqual(odds[r1]["win"] + odds[w3]["win"], 1.0)
+                for pens, winner in (((5, 3), r1), ((3, 5), w3)):
+                    odds = stages(last + [ko(r1, w3, 2, 2, day=30, pens=pens)])
+                    self.assertEqual({t: o["win"] for t, o in odds.items() if o["win"]}, {winner: 1.0})
 
     def test_the_season_is_projected_jointly_once_its_leagues_are_all_there(self):
         # With Leagues A, B and C in the base (each edition rated), both editions carry the joint season's stages: the

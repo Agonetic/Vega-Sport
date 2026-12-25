@@ -7,6 +7,7 @@ import {
   compareRivalSquads,
   computeDeadlineReadiness,
   computeEloFdr,
+  currentClubFixtures,
   estimateLiveFantasyFromVega,
   findTransferUpgrades,
   formatDeadlineCountdown,
@@ -189,6 +190,11 @@ test("#3 & #4 Agonetic Elo FDR, Gameweek Planner (Captain/Bench/Differentials), 
   assert.equal(readiness.topCaptain.playerId, "p_saka");
 });
 
+const fixture = (id, round_name, time_utc, home, away, score_home = null, score_away = null) => ({
+  id, round_name, time_utc, date: time_utc.slice(0, 10), score_home, score_away, status: score_home == null ? "not_started" : "finished",
+  home_team: { id: `t_${home}`, name: home }, away_team: { id: `t_${away}`, name: away },
+});
+
 test("#5 estimateLiveFantasyFromVega scores live goals/assists/CS/cards", () => {
   const squad = {
     gameweek: 16,
@@ -197,27 +203,56 @@ test("#5 estimateLiveFantasyFromVega scores live goals/assists/CS/cards", () => 
       { externalId: "2", name: "Bench Def", webName: "Def", position: "D", isCaptain: false, isBench: true, vegaPlayerId: "p_def", vegaTeamId: "t_rma" },
     ],
   };
-  const fixtures = [
-    { id: "m_live1", status: "in_play", home_team: { id: "t_rma", name: "Real Madrid" }, away_team: { id: "t_sev", name: "Sevilla" } },
-  ];
-  const liveScores = {
-    m_live1: {
-      status: "in_play",
-      minute: 68,
-      score: { home: 2, away: 0 },
-      events: [
-        { type: "goal", playerId: "p_km", playerName: "Mbappé", assistPlayerId: "p_def" },
-        { type: "yellow_card", playerId: "p_def" },
-      ],
-    },
-  };
-  const live = estimateLiveFantasyFromVega({ providerId: "laliga_fantasy", squad, fixtures, liveScores });
-  assert.equal(live.isLive, true);
-  assert.equal(live.playingCount, 1);
+  const clubFixtures = new Map([["t_rma", fixture("m_live1", null, "2026-12-20T20:00:00Z", "rma", "sev")]]);
+  const live = (score) =>
+    estimateLiveFantasyFromVega({
+      providerId: "laliga_fantasy",
+      squad,
+      clubFixtures,
+      liveScores: {
+        m_live1: {
+          status: "in_play",
+          minute: 68,
+          score,
+          events: [
+            { seq: 1, type: "goal", player: "p_km", relatedPlayer: "p_def", period: "first_half", cancelled: false },
+            { seq: 2, type: "yellow_card", player: "p_def", relatedPlayer: null, period: "second_half", cancelled: false },
+          ],
+        },
+      },
+    });
+  const won = live({ home: 2, away: 0 });
+  assert.equal(won.isLive, true);
+  assert.equal(won.playingCount, 1);
   // Mbappé: 2 (68m) + 4 (F goal) = 6 * 2 (captain) = 12
-  assert.equal(live.liveTotal, 12);
+  assert.equal(won.liveTotal, 12);
   // Bench Def: 2 (68m) + 3 (assist) + 4 (CS) - 1 (YC) = 8
-  assert.equal(live.benchTotal, 8);
+  assert.equal(won.benchTotal, 8);
+  assert.equal(live({ home: null, away: null }).benchTotal, 4, "no clean sheet from a score nobody knows");
+});
+
+test("#5 a club's match is the one in play, else its match of the current matchday, else its next one", () => {
+  const season = [
+    fixture("m_1", "1", "2026-12-12T20:00:00Z", "a", "b", 1, 0),
+    fixture("m_2", "1", "2026-12-12T20:00:00Z", "c", "d", 0, 0),
+    fixture("m_3", "1", "2026-12-13T20:00:00Z", "e", "f", 0, 0),
+    fixture("m_4", "3", "2026-12-15T20:00:00Z", "a", "c", 2, 2), // round 3, played early
+    fixture("m_5", "2", "2026-12-19T20:00:00Z", "b", "c", 0, 3),
+    fixture("m_6", null, "2026-12-20T20:00:00Z", "d", "e"),
+    fixture("m_7", null, "2026-12-20T20:00:00Z", "f", "a"),
+    fixture("m_8", null, "2027-01-03T20:00:00Z", "b", "e"),
+    fixture("m_9", null, "2027-01-03T20:00:00Z", "d", "f"),
+  ];
+  const at = (now, liveScores) => {
+    const matches = currentClubFixtures(season, { now: Date.parse(now), liveScores });
+    return ["a", "b", "c", "d", "e", "f"].map((name) => Number(matches.get(`t_${name}`).id.slice(2)));
+  };
+  assert.deepEqual(at("2026-12-01T12:00:00Z"), [1, 1, 2, 2, 3, 3], "before the season: the first match to play");
+  assert.deepEqual(at("2026-12-16T12:00:00Z"), [1, 1, 2, 2, 3, 3], "a match played early is not a matchday");
+  assert.deepEqual(at("2026-12-15T20:30:00Z", { m_4: { status: "in_play" } }), [1, 1, 2, 2, 3, 3], "its result is in the base");
+  assert.deepEqual(at("2026-12-20T12:00:00Z"), [7, 5, 5, 6, 6, 7]);
+  assert.deepEqual(at("2026-12-23T12:00:00Z", { m_6: { status: "finished" } }), [7, 5, 5, 6, 6, 7], "until the next matchday begins");
+  assert.deepEqual(at("2027-01-03T19:58:00Z", { m_9: { status: "in_play" } }), [7, 5, 5, 9, 6, 9], "the first match in play begins its own clubs' matchday");
 });
 
 test("#6 buildBookmarkletCode & parseImportedRosterParam produce safe bounded imports", () => {
