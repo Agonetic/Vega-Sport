@@ -42,7 +42,7 @@ import { createRankingRoute } from "../backend/api/src/routes/rankings.mjs";
 
 const SEASON = "2026/2027";
 const MANIFEST = "/api/dashboard/manifest";
-const READS = sitemapReads(SEASON, "supplemental");
+const READS = sitemapReads(SEASON);
 const PLAYERS_FIRST = READS.playersFirst.path;
 
 // The API as the sitemap reads it: a complete answer for every address, unless the test says otherwise.
@@ -93,21 +93,14 @@ test("S1: the played matches are asked as the API reads them, the last hundred, 
   const read = await readSitemap(get, QUICK);
   assert.deepEqual(read.failures, []);
   assert.equal(read.keep, false);
-  assert.equal(asked[0], MANIFEST, "the manifest first: it gives the season and the cup index to read");
+  assert.equal(asked[0], MANIFEST, "the manifest first: it gives the season to read");
   assert.deepEqual([...asked.slice(1)].sort(), Object.values(READS).map((r) => r.path).sort());
   assert.equal(read.season, SEASON);
-  assert.equal(read.cupKind, "supplemental");
   assert.deepEqual(read.cupIndex, { meta: {}, competitions: [] });
   assert.deepEqual(read.clubs, [{ id: "t_0tnX1I" }]);
   assert.deepEqual(read.players, [{ id: "p_2e0FPo" }, { id: "p_3aBcDe" }]);
   assert.deepEqual(read.nations, [{ id: "t_v0000001" }]);
   assert.deepEqual(read.matches, [{ id: "m_4dn4R5" }, { id: "m_2MOmPS" }], "played, then to come");
-  // The worker's index where the manifest says it is served.
-  const worker = api({ [MANIFEST]: { ...COMPLETE[MANIFEST], capabilities: { cupWorkerIndex: true } }, "/api/cup-index?kind=worker": { meta: {} } });
-  const served = await readSitemap(worker.get, QUICK);
-  assert.equal(served.cupKind, "worker");
-  assert.deepEqual(served.cupIndex, { meta: {} });
-  assert.deepEqual(served.failures, []);
 });
 
 test("S3: a read without an answer in time is asked a second time, and that answer is the one used", async () => {
@@ -173,7 +166,7 @@ test("S5: while the site is built, the same failure publishes without the list a
   assert.deepEqual(read.players, [{ id: "p_3aBcDe" }], "the page that answered");
   assert.equal(read.clubs.length, 1);
   // The manifest: the other reads are made, on the season the date gives.
-  const fallback = sitemapReads("1999/2000", "supplemental");
+  const fallback = sitemapReads("1999/2000");
   const blind = api({
     [MANIFEST]: status(503),
     [fallback.clubs.path]: { rows: [{ id: "t_0tnX1I" }] },
@@ -345,8 +338,8 @@ test("S8: the API's own routes accept every address the sitemap asks", async () 
       return { status: error.status ?? error.name, statements };
     }
   };
-  const asked = [...Object.values(READS), sitemapReads(SEASON, "worker").cupIndex].map((r) => r.path);
-  assert.equal(asked.length, 8);
+  const asked = Object.values(READS).map((r) => r.path);
+  assert.equal(asked.length, 7);
   for (const address of asked) {
     const { status: code } = await outcome(address);
     assert.notEqual(code, 400, `${address} is refused by the API`);

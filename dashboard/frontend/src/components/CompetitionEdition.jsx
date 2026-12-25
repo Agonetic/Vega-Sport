@@ -101,8 +101,7 @@ export default function CompetitionEdition({
   const hasKnockout = Boolean(
     competition &&
     (competition.id === WORLD_CUP_ID ||
-      FEATURED_EUROPE_IDS.includes(competition.id) ||
-      competition.cupWorker),
+      FEATURED_EUROPE_IDS.includes(competition.id)),
   );
   // The World Cup opens on its bracket (mock-up of 18 Nov 2026), any other competition on its table.
   const worldCup = competition?.id === WORLD_CUP_ID;
@@ -243,7 +242,7 @@ export default function CompetitionEdition({
         competitionId: competition?.id,
         season,
         competition,
-        useCupSnapshot: hasKnockout || Boolean(competition?.cupWorker),
+        useCupSnapshot: hasKnockout,
       });
       await f.client.loadFixtures.call(scoped, { signal });
       // A match outside the site's season (§ 63.7): its tab reads that season's partition when the snapshot is empty.

@@ -456,21 +456,12 @@ const OPEN_CUP_FORMATS = {
 export function mergeCupCatalog(
   nativeCompetitions,
   supplementalIndex,
-  workerNative = [],
   cupsIndex = null,
 ) {
-  const pending = new Map(
-    (workerNative || [])
-      .filter((item) => /^l_[A-Za-z0-9]{6}$/.test(item.id || ""))
-      .map((item) => [item.id, item]),
-  );
   const native = nativeCompetitions.map((competition) => {
-    const saved = pending.get(competition.id);
-    pending.delete(competition.id);
     const seasons = [
       ...new Set([
         ...(competition.seasons || []),
-        ...(saved?.seasons || []),
         ...(competition.id === WORLD_CUP_ID ? WORLD_CUP_FALLBACK.seasons : []),
       ]),
     ]
@@ -478,17 +469,10 @@ export function mergeCupCatalog(
       .reverse();
     return {
       ...competition,
-      ...(saved ? { cupWorker: true } : {}),
       ...(competition.id === WORLD_CUP_ID ? { name: "Coupe du monde" } : {}),
       seasons,
     };
   });
-  native.push(
-    ...[...pending.values()].map((competition) => ({
-      ...competition,
-      cupWorker: true,
-    })),
-  );
   const ids = new Set(native.map((competition) => competition.id));
   const world = ids.has(WORLD_CUP_ID) ? [] : [WORLD_CUP_FALLBACK];
   const cupLogosByKey = new Map();

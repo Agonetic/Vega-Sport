@@ -549,8 +549,7 @@ function usePublishedStandings(competition, season, served) {
   const historicUefa = !current && hasUefaStandings(competition.id, season);
   const cup =
     competition.id === WORLD_CUP_ID ||
-    FEATURED_EUROPE_IDS.includes(competition.id) ||
-    competition.cupWorker;
+    FEATURED_EUROPE_IDS.includes(competition.id);
   const linkClub = (row) => clubHref(f, competition, season, cup, row, row);
   const servedSeason = served && !cup;
   const expectTable =
