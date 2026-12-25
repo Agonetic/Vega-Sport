@@ -99,6 +99,7 @@ class Base(unittest.TestCase):
     def read(self, games, folder=None, declared=None):
         report, (results, fixtures) = [], files(games)
         with self.db.transaction():
+            self.db.execute("SET LOCAL ROLE vega_collect")  # the collector's own rights
             open_matchday.save(self.db, folder or self.FOLDER, "Cup", SEASON, results, fixtures, NOW, declared_results=len(results) if declared is None else declared, report=report)
         return report
 

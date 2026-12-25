@@ -132,20 +132,15 @@ export function numberedCupRounds(
   today = new Date().toISOString().slice(0, 10),
 ) {
   const rounds = new Map();
-  let coming = false;
   for (const match of matches || []) {
-    if (match.roundName) continue;
     const ahead = match.status !== "finished" && match.date >= today;
-    if (!match.gw) {
-      coming ||= ahead;
-      continue;
-    }
+    if (match.roundName || !(match.gw || ahead)) continue;
+    // A match still to come ends its round after all the others; without a number it comes before them.
     const round = rounds.get(match.gw) || {
       gw: match.gw,
       pairs: new Set(),
-      first: match.date || "9999",
+      first: match.gw ? match.date || "9999" : "",
       last: "",
-      open: false,
     };
     round.pairs.add(
       [match.home, match.away]
@@ -154,8 +149,8 @@ export function numberedCupRounds(
         .join("|"),
     );
     if (match.date && match.date < round.first) round.first = match.date;
-    if (match.date > round.last) round.last = match.date;
-    round.open ||= ahead;
+    if (ahead) round.last = "~";
+    else if (match.date > round.last) round.last = match.date;
     rounds.set(match.gw, round);
   }
   // The two legs of a round: the same set of pairs in two numbered rounds.
@@ -166,21 +161,25 @@ export function numberedCupRounds(
     const key = [...round.pairs].sort().join(",");
     const legs = groups.find((g) => g.key === key);
     if (legs) legs.gws.push(round.gw);
-    else
-      groups.push({ ...round, key, gws: [round.gw], ties: round.pairs.size });
+    else {
+      round.key = key;
+      round.gws = [round.gw];
+      groups.push(round);
+    }
   }
   const names = new Map();
   let expected = null;
-  for (const [index, group] of groups.reverse().entries()) {
+  while (groups.length) {
+    const { first, gws, pairs } = groups.pop();
     if (
-      coming ||
-      groups.slice(index + 1).some((g) => g.open || g.last >= group.first) ||
-      !ROUND_BY_TIES[group.ties] ||
-      (expected !== null && group.ties !== expected)
+      !first ||
+      groups.some((g) => g.last >= first) ||
+      !ROUND_BY_TIES[pairs.size] ||
+      (expected !== null && pairs.size !== expected)
     )
       break;
-    for (const gw of group.gws) names.set(gw, ROUND_BY_TIES[group.ties]);
-    expected = group.ties * 2;
+    for (const gw of gws) names.set(gw, ROUND_BY_TIES[pairs.size]);
+    expected = pairs.size * 2;
   }
   return (matches || []).map((match) =>
     names.has(match.gw) && !match.roundName
