@@ -50,6 +50,10 @@ export async function ask(question, { client, model, effort, api, catalogue, tod
   const season = (await catalogue(read)).defaultSeason;
   let answer = "",
     first = null;
+  // The part of the wait spent in our own reads, those made together counted once.
+  let reading = 0,
+    open = 0,
+    since = 0;
   const started = Date.now();
   const outcome = await answerQuestion({
     client,
@@ -58,7 +62,10 @@ export async function ask(question, { client, model, effort, api, catalogue, tod
     system: systemOf({ today, season, lang: question.lang, level }),
     messages: messagesOf({ question: question.question, history: question.history ?? [] }),
     run: async (name, input) => {
-      const out = await runTool(name, input, { read, catalogue, today, redistributes: false });
+      if (!open++) since = Date.now();
+      const out = await runTool(name, input, { read, catalogue, today, redistributes: false }).finally(() => {
+        if (!--open) reading += Date.now() - since;
+      });
       const value = question.patch && out.ok ? question.patch(name, out.value) : out.value;
       return { ...out, value };
     },
@@ -69,10 +76,11 @@ export async function ask(question, { client, model, effort, api, catalogue, tod
       answer += data.text;
     },
   });
+  const ended = Date.now();
   // The facts after the answer, with a founder's pass: a match may end in between, so a miss is worth a look.
   const whole = api.reader({ accountId: "eval", level: 4 });
   const facts = await question.facts?.(async (name, input) => (await runTool(name, input, { read: whole, catalogue, today, redistributes: false })).value).catch(() => null);
-  return { id: question.id, category: question.category, question: question.question, answer, models: outcome.models, tools: outcome.tools, stop: outcome.stop, fault: outcome.fault, facts: facts ?? null, isJudged: !question.facts || Boolean(facts), faults: faultsOf(question, { ...outcome, answer }, facts), usage: outcome.usage, dollars: costOf(outcome.usage, PRICES[model]), first: first ?? Date.now() - started, total: Date.now() - started };
+  return { id: question.id, category: question.category, question: question.question, answer, models: outcome.models, tools: outcome.tools, stop: outcome.stop, fault: outcome.fault, facts: facts ?? null, isJudged: !question.facts || Boolean(facts), faults: faultsOf(question, { ...outcome, answer }, facts), usage: outcome.usage, dollars: costOf(outcome.usage, PRICES[model]), first: first ?? ended - started, total: ended - started, reading };
 }
 
 /** Every question to one model, a few at once, the first alone so the others find the prompt already kept. */
@@ -105,6 +113,7 @@ export function report(runs, { effort, today }) {
     row(["First word, median", ...models.map((m) => `${seconds(middle(runs[m].map((a) => a.first)))} s`)]),
     row(["Whole answer, median", ...models.map((m) => `${seconds(middle(runs[m].map((a) => a.total)))} s`)]),
     row(["Whole answer, slowest tenth", ...models.map((m) => `${seconds(middle(runs[m].map((a) => a.total), 0.9))} s`)]),
+    row(["Of which our reads, median", ...models.map((m) => `${seconds(middle(runs[m].map((a) => a.reading)))} s`)]),
     "",
     "## What did not pass",
     "",
