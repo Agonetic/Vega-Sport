@@ -238,6 +238,7 @@ const { anchorTicker } = await compile("components/HomeMatchday.jsx", {
   "./NationalFlag.jsx": {},
   "../services/national-flags.js": {},
   "./Hint.jsx": {},
+  "./LiveFirst.jsx": {},
   "../hooks/FootballContext.jsx": {},
   "../hooks/useCrestColours.js": {},
   "../hooks/useLiveMatch.js": {},

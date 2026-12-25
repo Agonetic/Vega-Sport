@@ -214,6 +214,7 @@ test("the match page mounts the held blocks and their places", async () => {
   // The strip's place is held from the server's HTML on, before its code arrives.
   assert.match(page, /<Suspense fallback=\{<PreviewStripPlaceholder \/>\}>\s*<HeldPreviewStrip match=\{match\} \/>/);
   assert.match(page, /<HeldMatchPreview match=\{match\} \/>/);
-  assert.match(page, /import\("\.\/MatchPreviewHeld\.jsx"\)/);
+  assert.match(page, /const HeldMatchPreview = lazy\(loadMatchPreview\);/);
+  assert.match(await read("services/page-code.js"), /loadMatchPreview = \(\) =>\s*import\("\.\.\/components\/MatchPreviewHeld\.jsx"\)/);
   assert.match(page, /holdsOverviewRest\(/);
 });

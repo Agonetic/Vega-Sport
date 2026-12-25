@@ -45,6 +45,8 @@ const listeners = new Set();
 let reading = null,
   readLocal = null,
   current = null;
+// The browser's contract when the page opened, until the session is known: a star chosen in between is told from it.
+let opened = null;
 // While « Se déconnecter » or a deletion runs, the session still reads « signed in »: no new adapter may attach then,
 // or its first load writes the account back into the stores just emptied (FAILURE_MODES § 78).
 let leaving = false;
@@ -90,9 +92,11 @@ function attach() {
     api,
     accountId,
     readLocal: () => (readLocal ? readLocal() : null),
+    opened: opened ?? undefined,
     onStatus: (sync) => current?.adapter === adapter && set({ sync }),
     onSessionLost: () => refreshSession({ force: true }),
   });
+  opened = null;
   const own = { accountId, adapter, api, hinted: hasHint(storage()) };
   current = own;
   const whileSignedIn =
@@ -272,6 +276,7 @@ export async function openPayment(order, back, { change, hasTrial } = {}) {
 /** AccountSync.jsx: the browser's contract, once both stores are loaded. Returns the undo. */
 export function provideLocalPreferences(read) {
   readLocal = read;
+  if (state.status === "unknown") opened ??= read();
   attach();
   return () => {
     if (readLocal === read) readLocal = null;
@@ -280,7 +285,7 @@ export function provideLocalPreferences(read) {
 
 function signedOut() {
   detach();
-  held = asking = null;
+  held = asking = opened = null;
   set({
     status: "signed-out",
     user: null,

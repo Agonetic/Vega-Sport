@@ -2,7 +2,7 @@
 // (backend/tests/test_inplay.py checks the same numbers with the Python functions).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { outcome, poisson, rates, remaining, timeline, lateShare, extraRemaining } from "../../../dashboard/shared/inplay.js";
+import { ctmcOutcome, outcome, poisson, rates, remaining, timeline, lateShare, extraRemaining, EXTRA_SHARE } from "../../../dashboard/shared/inplay.js";
 
 const MODEL = { profile: [0.13, 0.14, 0.18, 0.16, 0.16, 0.16, 0.07], down: 0.6, up: 1.7 };
 const RHO = -0.03;
@@ -37,6 +37,23 @@ test("the state of a match moves the probabilities", () => {
     close([tilted[minute].home, tilted[minute].draw, tilted[minute].away], want);
   assert.deepEqual(outcome(1.6, 1.1, 0, 0, 1, 0, 0, MODEL, RHO), [0, 0, 1]);
   assert.deepEqual(outcome(1.6, 1.1, 0, 1, 1, 0, 0, MODEL, RHO), [0, 1, 0]);
+});
+
+// The chain of inplay-v3 (backend/tests/test_inplay.py checks the same values): Python carries it forwards, this copy reads it backwards.
+test("the chain gives the Python values at any minute, score, dismissals and stoppage time", () => {
+  const model = { ...MODEL, ahead: 0.85, behind: 1.15 };
+  for (const [state, added, want] of [
+    [[1.6, 1.1, 0, 0, 0, 0, 0], 0, [0.478492, 0.270864, 0.250644]],
+    [[1.6, 1.1, 37, 1, 1, 0, 0], 0, [0.41402, 0.349635, 0.236345]],
+    [[1.6, 1.1, 68, 1, 0, 0, 1], 0, [0.895585, 0.095069, 0.009346]],
+    [[1.6, 1.1, 75, 1, 2, 1, 0], 0, [0.016071, 0.142237, 0.841692]],
+    [[1.6, 1.1, 89, 0, 0, 2, 3], 0, [0.114219, 0.809185, 0.076595]],
+    [[1.6, 1.1, 90, 0, 1, 0, 0], 3, [0.001907, 0.058483, 0.93961]],
+    [[1.6, 1.1, 90, 1, 1, 0, 0], 7, [0.022089, 0.962756, 0.015155]],
+    [[1.6, 1.1, 90, 2, 1, 0, 0], 8, [1, 0, 0]],
+    [[9, 1.1, 20, 0, 9, 0, 0], 0, [0.290661, 0.148105, 0.561234]],
+    [[0, 2.4, 55, 1, 0, 0, 0], 0, [0.297871, 0.392509, 0.30962]],
+  ]) close(ctmcOutcome(...state, model, added), want);
 });
 
 test("a match minute by minute", () => {

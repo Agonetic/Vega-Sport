@@ -1,7 +1,7 @@
 "use client";
 // The reads behind what a person follows (docs/COMPTES_SITE.md, section 12): the API's own answers, asked directly so
 // that the sign-in screen does not carry the match pages' code. Each one waits and fails alone (F4).
-import { useDeferredValue, useMemo } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useFootballData } from "./FootballContext.jsx";
 import {
   normalizeSuggestedClubs,
@@ -21,12 +21,35 @@ const FIVE_MINUTES = 300_000;
 const READ = 12;
 const TEAM = /^t_[A-Za-z0-9]+$/;
 
+/** [ref, near]: whether the row is on screen or about to be, true at once for the rows that need no look (F14). */
+export function useNear(always = false) {
+  const [node, ref] = useState(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (always || !node) return undefined;
+    if (typeof IntersectionObserver === "undefined") {
+      setNear(true);
+      return undefined;
+    }
+    const watch = new IntersectionObserver(
+      (seen) => setNear(seen.at(-1).isIntersecting),
+      { rootMargin: "200px 0px" },
+    );
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, [node, always]);
+  return [ref, always || near];
+}
+
 export const useSeason = () => {
   const f = useFootballData();
   return f.manifest?.defaultSeason || f.season || "";
 };
 
-/** One answer of the API, null when it has none: { value, settled }. Nothing is asked without `asked`. */
+/**
+ * One answer of the API, null when it has none: { value, settled }. Nothing is asked without `asked`; what was read
+ * before stays.
+ */
 function useAnswer(path, params, asked = true) {
   const url = `${path}?${new URLSearchParams(params)}`;
   const { value, error } = useResource(
@@ -38,8 +61,10 @@ function useAnswer(path, params, asked = true) {
       }),
     Boolean(asked),
   );
+  const held = useRef(null);
+  if (asked && value !== undefined) held.current = { url, value };
   return {
-    value: asked ? (value ?? null) : null,
+    value: (held.current?.url === url && held.current.value) || null,
     settled: !asked || value !== undefined || Boolean(error),
   };
 }
@@ -101,26 +126,32 @@ export function useUpcoming(ids) {
   return { matches, settled };
 }
 
-/** A player's last grades, his Score Agonetic and the absence he has today. */
-export function usePlayerNotes(id) {
+/** A player's last grades, his Score Agonetic and the absence he has today, asked while his row is `near` (F14). */
+export function usePlayerNotes(id, near) {
   const season = useSeason();
   const read = useAnswer(
     "/api/read/player",
     { season, player: id, leagues: "all", limit: READ },
-    season,
+    near && season,
   );
+  // The grades of every row on screen first, then what stands under the names.
+  const rest = near && read.settled;
   const power = useAnswer(
     "/api/rankings/level/player",
     { season, player: id },
-    season,
+    rest && season,
   );
-  const injuries = useAnswer(`/api/players/${encodeURIComponent(id)}/injuries`);
+  const injuries = useAnswer(
+    `/api/players/${encodeURIComponent(id)}/injuries`,
+    undefined,
+    rest,
+  );
   const body = read.value?.data;
   const grades = useMemo(() => recentGrades(body, id), [body, id]);
   const teamId = body?.appearances?.[0]?.teamId;
   return {
     grades,
-    settled: read.settled,
+    settled: near && read.settled,
     score: power.value?.player?.score ?? null,
     team: body?.teams?.find((team) => team.id === teamId) ?? null,
     absence: absenceNow(

@@ -2,14 +2,18 @@
 const PAUSES = [500, 1500];
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** `read(last)`, asked again when the connection cut it. An answer, even an error with its `status`, is final. */
+/**
+ * `read(last)`, asked again when the connection cut it. An answer, even an error with its `status`, is final, and so is
+ * a read of the API that has already waited for the line (`final`, public-api-fetch.js).
+ */
 export async function again(read, { sleep = wait } = {}) {
   for (let tried = 0; ; tried++) {
     const last = tried === PAUSES.length;
     try {
       return await read(last);
     } catch (error) {
-      if (last || error?.status || error?.name === "AbortError") throw error;
+      if (last || error?.status || error?.final || error?.name === "AbortError")
+        throw error;
       await sleep(PAUSES[tried]);
     }
   }

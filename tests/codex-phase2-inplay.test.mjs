@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { liveForecast } from "../dashboard/frontend/src/services/forecasts.js";
-import { ctmcOutcome, outcome, remaining, lateShare } from "../dashboard/shared/inplay.js";
+import { ctmcOutcome, ctmcReader, outcome, remaining, lateShare, timeline } from "../dashboard/shared/inplay.js";
 
 test("CC-415-5: frontend liveForecast routes inplay-v3 through ctmcOutcome while preserving v2 and extra-time", () => {
   const preMatch = { home: 0.45, draw: 0.27, away: 0.28 };
@@ -35,4 +35,41 @@ test("CC-415-5: frontend liveForecast routes inplay-v3 through ctmcOutcome while
   assert.ok(Math.abs(v2.draw - od) < 1e-9);
   assert.ok(Math.abs(v2.away - oa) < 1e-9);
   assert.ok(Math.abs(v3.home - v2.home) > 1e-4, "v3 CTMC should differ measurably from v2 Poisson");
+});
+
+const V3 = { version: "inplay-v3", profile: [0.13, 0.14, 0.18, 0.16, 0.16, 0.16, 0.07], down: 0.6, up: 1.7, ahead: 0.85, behind: 1.15 };
+/** The model, and how many minutes the chain has walked: it reads one share of the profile for each. */
+const counted = () => {
+  const walked = { minutes: 0 };
+  const profile = new Proxy(V3.profile, { get(shares, key) {
+    if (/^\d+$/.test(String(key))) walked.minutes++;
+    return shares[key];
+  } });
+  return { model: { ...V3, profile }, walked };
+};
+
+test("P2-2b: a curve walks the match once per state of dismissals, not once per minute", () => {
+  const events = [{ minute: 10, added: 0, kind: "goal", side: "home" }, { minute: 64, added: 0, kind: "red", side: "away" }];
+  const { model, walked } = counted();
+  assert.equal(timeline(1.6, 1.1, events, model).length, 91);
+  assert.ok(walked.minutes <= 2 * 98, `${walked.minutes} minutes walked`);
+});
+
+test("P2-2b: one moment walks only what is left of the match, once", () => {
+  const { model, walked } = counted();
+  ctmcOutcome(1.6, 1.1, 88, 1, 1, 0, 0, model);
+  assert.equal(walked.minutes, 10);
+});
+
+test("P2-2b: a reader gives the same chances whatever it was asked before", () => {
+  const read = ctmcReader(1.6, 1.1, V3);
+  for (const state of [[80, 1, 0, 0, 0], [3, 0, 0, 0, 0], [80, 1, 0, 0, 1], [90, 2, 2, 1, 0, 5], [90, 2, 2, 1, 0], [80, 1, 0, 0, 0]])
+    assert.deepEqual(read(...state), ctmcOutcome(1.6, 1.1, ...state.slice(0, 5), V3, state[5]));
+});
+
+test("P2-2b: two equal sides have exactly the same chance, so the odd point never moves between them", () => {
+  for (let minute = 0; minute < 98; minute++) {
+    const [home, , away] = ctmcOutcome(1.37, 1.37, Math.min(90, minute), 1, 1, 1, 1, V3, Math.max(0, minute - 90));
+    assert.equal(home, away, `minute ${minute}`);
+  }
 });

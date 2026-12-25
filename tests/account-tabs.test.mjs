@@ -7,6 +7,7 @@
 //  T3 The other tab did not hear it (asleep, or kept for « back »): its next change saves nothing either.
 //  T4 Both tabs signed in: a change made in one still reaches the account.
 //  T5 A browser that cannot keep the hint: the sync goes on as before.
+//  T7 A page just opened, the session not known yet: a star chosen then stays, and reaches the account.
 //  T6 The tab that was asleep is the one to press « Se déconnecter », or to finish the welcome: the same.
 // Each tab runs its own copy of the site's modules; localStorage, the account API and Neon's client are the test's.
 import test from "node:test";
@@ -89,7 +90,7 @@ async function open(t, { keepsHint = true } = {}) {
     },
   };
   kept.set(LISTS, "[]");
-  const mount = async (name) => {
+  const mount = async (name, before) => {
     const tab = (tabs[name] = { name, isAwake: true, listeners: [] });
     // One `window` per tab: only its listeners matter here, and they are added while the modules load.
     globalThis.window = { document: {}, location: { pathname: "/", search: "" }, sessionStorage: { removeItem() {} }, addEventListener: (type, listen) => type === "storage" && tab.listeners.push(listen) };
@@ -107,6 +108,7 @@ async function open(t, { keepsHint = true } = {}) {
     });
     tab.listeners.push(({ key }) => key === LISTS && preferences.preferencesChanged());
     state.provideLocalPreferences(preferences.currentContract);
+    before?.((ids) => as(() => (localStorage.setItem(LISTS, JSON.stringify(ids)), preferences.preferencesChanged())));
     await state.refreshSession({ force: true });
     await settle();
     return Object.assign(tab, {
@@ -124,7 +126,7 @@ async function open(t, { keepsHint = true } = {}) {
     t.mock.timers.tick(1000);
     await settle();
   };
-  return { a, b, account, end, kept, log, second };
+  return { a, b, account, end, kept, log, mount, second };
 }
 
 test("T1 the hint goes first, then the stores, then the session", async (t) => {
@@ -153,7 +155,7 @@ for (const [name, setUp] of [
   });
 
 test("T3 a tab that was asleep: its next change saves nothing and it reads as signed out", async (t) => {
-  const { a, b, account, end, second } = await open(t);
+  const { a, b, account, end, kept, second } = await open(t);
   end.fails = true;
   b.isAwake = false;
   await a.leave();
@@ -163,6 +165,7 @@ test("T3 a tab that was asleep: its next change saves nothing and it reads as si
   await second();
   assert.deepEqual(account.saves, OWN_LAST_SAVE);
   assert.equal(b.state.getAccountState().status, "signed-out");
+  assert.equal(kept.has("vega.account.unsent.v1"), false);
 });
 
 test("T4 both tabs signed in: a change still reaches the account", async (t) => {
@@ -197,3 +200,14 @@ for (const [name, press, said] of [
     assert.deepEqual(account.lists, ["t_cluba", "t_clubb"]);
     assert.equal(b.state.getAccountState().status, "signed-out");
   });
+
+test("T7 a star chosen before the session is known stays, and what another device did too", async (t) => {
+  const { a, b, account, kept, mount, second } = await open(t);
+  a.isAwake = b.isAwake = false;
+  account.lists = ["t_clubb", "t_phone"]; // t_cluba taken off there, t_phone added
+  account.revision++;
+  await mount("c", (follow) => follow(["t_cluba", "t_clubb", "t_new"]));
+  assert.deepEqual(JSON.parse(kept.get(LISTS)), ["t_clubb", "t_phone", "t_new"]);
+  await second();
+  assert.deepEqual(account.lists, ["t_clubb", "t_phone", "t_new"]);
+});

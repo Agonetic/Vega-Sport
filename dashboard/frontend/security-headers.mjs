@@ -66,7 +66,7 @@ function cspDirectives(env) {
   const toolbar = preview ? [VERCEL_LIVE] : [];
   const directives = {
     "default-src": ["'self'"],
-    // 'unsafe-inline': Next's inline payload scripts and the layout's three boot scripts,
+    // 'unsafe-inline': Next's inline payload scripts and the layout's four boot scripts,
     // without nonces (they would make every page dynamic). Eval: React in development only.
     "script-src": [
       "'self'",

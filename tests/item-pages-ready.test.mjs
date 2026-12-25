@@ -17,9 +17,10 @@ const babel = requireLocal("next/dist/compiled/babel/core"), preset = requireLoc
 const read = (file) => fs.readFile(path.join(root, "dashboard/frontend", file), "utf8");
 
 test("a match's and a club's own page bring their profile's code; the other pages leave it for later", async () => {
-  for (const [folder, view, profile, list] of [
-    ["matchs", "MatchPage", "MatchDetail", "MatchesPage"],
-    ["clubs", "ClubPage", "ClubScoutProfile", "ClubsPage"],
+  for (const [folder, view, profile, list, loader] of [
+    // A match's code has its one loader in page-code.js, shared with what is read ahead of a tap.
+    ["matchs", "MatchPage", "MatchDetail", "MatchesPage", "services/page-code.js"],
+    ["clubs", "ClubPage", "ClubScoutProfile", "ClubsPage", "views/ClubsPage.jsx"],
   ]) {
     const page = (name) => read(`app/(locale)/loc/[lang]/${folder}/${name}/page.jsx`);
     for (const own of ["e/[id]", "d"])
@@ -30,7 +31,8 @@ test("a match's and a club's own page bring their profile's code; the other page
     assert.match(own, new RegExp(`^"use client";\nimport ${profile} from "\\.\\./components/${profile}\\.jsx";`));
     assert.match(own, new RegExp(`return <${list} \\w+=\\{${profile}\\} />;`));
     assert.doesNotMatch(shared, new RegExp(`import ${profile} from`));
-    assert.match(shared, new RegExp(`import\\("\\.\\./components/${profile}\\.jsx"\\)`));
+    assert.match(await read(`src/${loader}`), new RegExp(`import\\("\\.\\./components/${profile}\\.jsx"\\)`));
+    assert.match(shared, /const Lazy(Detail|Profile) = lazy\(load(MatchDetail|ClubProfile)\);/);
   }
 });
 

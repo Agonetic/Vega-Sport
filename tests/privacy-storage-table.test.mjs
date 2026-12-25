@@ -40,6 +40,7 @@ const KNOWN = [
   "statarena:page-seasons:v1",
   "vega.account.hint.v1",
   "vega.account.merged.v1",
+  "vega.account.unsent.v1",
   "vega.consent-region.v1",
   "vega.consent.v1",
   "vega.device.push.v1",
