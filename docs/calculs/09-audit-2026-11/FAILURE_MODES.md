@@ -5201,6 +5201,7 @@ Tests: `backend/tests/test_probable_lineups.py` (names carry the cases), `backen
 | 61r | E2E, 40 min before kick-off on a fake clock: both probable; the home side confirmed after 61 s; both after 122 s; 3 minutes more | probable/probable, official/probable, official/official, no read after both official |
 | 61s | E2E layout: 1440 px; 393 px phone | the pitch at most 900 px wide; no sideways scroll |
 | 61t | The worker replaces the rows between the route's reads of the sides and of their players (review of #215) | sides and players read in one statement, from one snapshot: never one run's formation with another run's players |
+| 61ar | A goalkeeper the window only holds on the bench (added after the study: he may replace the first one), with an injury ended years ago; begun before his latest line-up; ended before D; begun since, its return on D, later or unknown (25 Dec 2026: 17 of the 43 absent of ten Premier League matches) | not; not; not; absent. A player with an appearance keeps 61e |
 
 Not verified: the share of production's finished line-ups that are `confirmed` true (the fixture's are); how many
 complete elevens production's clubs hold in 400 days; the cost on production's base. Measured locally on a synthetic
