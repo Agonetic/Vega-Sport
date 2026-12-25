@@ -283,6 +283,13 @@ class Refused(CopyBase):
         self.whole({OPTA[:3]: day})
         self.assertEqual(self.one("SELECT count(*) FROM core.matches"), len(CALENDAR) + 12)  # Ludo's twelve, twice
 
+    def test_02_a_match_opta_moved_to_the_spring_and_the_file_not_yet(self):
+        day = str(date.fromisoformat(OPTA[0]) + timedelta(days=160))
+        found = self.by_opta(OPTA, day, "not_started")
+        self.assertEqual(self.read(), [])
+        self.assertEqual(self.row(found)[:3], (self.opta, day, "not_started"))
+        self.whole({OPTA[:3]: day})
+
     def test_03_a_result_opta_holds_is_not_the_file_s_to_drop(self):
         found, total = self.stored(*OPTA_PLAYED[:3]), self.one("SELECT count(*) FROM core.matches")
         later = str(date.fromisoformat(OPTA_PLAYED[0]) + timedelta(days=60))
@@ -306,17 +313,31 @@ class Refused(CopyBase):
             self.whole({LUDO_PLAYED[:3]: later})
 
     def test_04_the_results_that_left_the_window_stay(self):
-        first = min(g[0] for g in CALENDAR)
-        for n, g in enumerate(CALENDAR):
-            if g[3] and g[0] > first and "Vasas" in g[1:3]:
-                self.link(*g[:3], f"late-{n}")  # every result left in the window is Opta's, or Ludo's
-        kept = [self.stored(*g[:3]) for g in CALENDAR if g[0] == first]
+        third = sorted({g[0] for g in CALENDAR})[2]
+        kept = [self.stored(*g[:3]) for g in CALENDAR if g[0] <= third]
         rows = [self.row(k)[1:] for k in kept]
-        self.db.execute("DELETE FROM core.provider_ids WHERE provider = 'open_matchday' AND entity_type = 'match' AND entity_id IN (SELECT id FROM core.matches WHERE competition_season_id = %s AND match_date > %s AND status = 'finished' AND source <> 'opta')", (self.copy_id(), first))
-        self.db.execute("DELETE FROM core.matches WHERE competition_season_id = %s AND match_date > %s AND status = 'finished' AND source <> 'opta'", (self.copy_id(), first))
-        self.assertEqual(self.read([g for g in CALENDAR if g[0] > first and not (g[3] and "Ludo" in g[1:3])]), [])
+        # The file starts with Ludo's matches, which the copy keeps: their places do not depend on those that go to the league.
+        # Ukraine: the source has also withdrawn one of the window, which the league has from Opta.
+        later = sorted((g for g in CALENDAR if g[0] > third and g != LUDO_PLAYED), key=lambda g: ("Ludo" not in g[1:3], g[0]))
+        self.assertEqual(self.read(later), [])
         self.assertEqual([self.row(k)[1:] for k in kept], rows)
         self.whole()
+        state = self.state()
+        self.read(later)
+        self.assertEqual(self.state(), state)
+
+    def test_04_every_result_of_the_window_is_opta_s(self):
+        """Hungary: Opta holds the whole copy but one match of the first day, which left the window."""
+        first = min(g[0] for g in CALENDAR)
+        gone = [m for (m,) in self.db.execute("SELECT id FROM core.matches WHERE competition_season_id = %s", (self.opta,))]
+        self.db.execute("DELETE FROM core.provider_ids WHERE entity_type = 'match' AND entity_id = ANY(%s)", (gone,))
+        self.db.execute("DELETE FROM core.matches WHERE id = ANY(%s)", (gone,))
+        for n, g in enumerate(CALENDAR):
+            if g[0] > first and {"Ludo", "Vasas"} & set(g[1:3]):
+                self.link(*g[:3], f"late-{n}")
+        for _ in range(2):
+            self.assertEqual(self.read([g for g in CALENDAR if g[0] > first]), [])
+            self.whole()
 
     def test_05_the_guard_still_refuses_a_file_that_drops_a_result(self):
         self.refused("SNAPSHOT_DROPS_RESULT", self.without(VASAS_PLAYED))
@@ -332,6 +353,22 @@ class Refused(CopyBase):
                 self.link(*g[:3], f"late-{n}")
         self.refused("SNAPSHOT_DROPS_RESULT", [])
         self.refused("SNAPSHOT_DROPS_RESULT", [g for g in CALENDAR if not g[3]])
+        # Two results stored in all, as in the first days of a season.
+        few = [self.stored(*g[:3]) for g in CALENDAR if g[0] == min(x[0] for x in CALENDAR)][:2]
+        with self.db.transaction(force_rollback=True):
+            self.db.execute("UPDATE core.matches SET status = 'not_started', home_score = NULL, away_score = NULL WHERE id <> ALL(%s)", (few,))
+            self.refused("SNAPSHOT_DROPS_RESULT", [])
+        # Truncated: the results stop at the fourth round, the fixtures are those of the calendar.
+        self.refused("SNAPSHOT_DROPS_RESULT", [g for g in CALENDAR if not g[3] or g[0] < FIFTH])
+
+    def test_06_results_opta_gives_first_are_not_lacking(self):
+        """Three rounds Opta has as played and the file still as fixtures."""
+        coming = [g for g in CALENDAR if not g[3] and g[0] in sorted({x[0] for x in CALENDAR})[10:13] and not {"Ludo", "Vasas"} & set(g[1:3])]
+        self.assertGreater(len(coming), 4)
+        for g in coming:
+            self.by_opta(g)
+        self.assertEqual(self.read(), [])
+        self.whole()
 
     def test_07_the_same_file_again_writes_nothing(self):
         day = str(date.fromisoformat(OPTA[0]) + timedelta(days=1))
@@ -351,9 +388,22 @@ class Refused(CopyBase):
             self.link(*game[:3], f"round-{n}")
         moved = str(date.fromisoformat(again[0]) + timedelta(days=2))
         self.by_opta(again, moved, "not_started")
+        total = self.one("SELECT count(*) FROM core.matches")
         for games in ([*CALENDAR, again], [*CALENDAR, (moved, *again[1:])], [*self.without(OPTA_PLAYED), (moved, *again[1:])]):
             self.assertEqual(self.read(games), [])
+            self.assertEqual(self.one("SELECT count(*) FROM core.matches"), total)
             self.assertEqual(sorted(self.held(self.opta)), sorted([g[:3] for g in CALENDAR] + [(moved, *again[1:3])]))
+
+    def test_08_a_later_meeting_is_not_taken_for_the_one_opta_holds(self):
+        later, near = ((str(date.fromisoformat(OPTA_PLAYED[0]) + timedelta(days=n)), *OPTA_PLAYED[1:3], None) for n in (154, 30))
+        self.assertEqual(self.read([*self.without(OPTA_PLAYED), later]), [])
+        self.assertEqual(sorted(self.held(self.opta)), sorted([*(g[:3] for g in CALENDAR), later[:3]]))
+        # A row the copy already holds as its own stays the copy's, however near.
+        found = self.stored(*later[:3])
+        self.db.execute("UPDATE core.matches SET match_date = %s WHERE id = %s", (near[0], found))
+        self.db.execute("UPDATE core.provider_ids SET provider_key = %s WHERE entity_type = 'match' AND provider = 'open_matchday' AND entity_id = %s", (f"{FOLDER}:{SEASON}:{'|'.join(near[:3])}", found))
+        self.read([*self.without(OPTA_PLAYED), (*near[:3], (5, 5))])
+        self.assertEqual(self.row(found)[1:5], (near[0], "finished", 5, 5))
 
     def test_09_a_match_opta_postponed_is_not_given_twice(self):
         found = self.by_opta(OPTA, status="postponed")
