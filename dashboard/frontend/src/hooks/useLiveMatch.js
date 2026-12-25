@@ -10,6 +10,7 @@ import {
   peekLiveConfig,
   peekLiveMatch,
   peekLiveScore,
+  pendingLiveScores,
   readLive,
   readLiveScores,
   rememberLiveMatch,
@@ -80,6 +81,7 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
     return () => clearTimeout(cap);
   }, [wanted, settling, id]);
   const current = useRef(state);
+  const opening = useRef(true);
   const refreshConfigRef = useRef(null);
   const refusedConfigRef = useRef(null);
   const settled = Boolean(
@@ -156,8 +158,11 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
       const warm = readSeed(id, config);
       current.current = warm;
       setState(warm);
-      setSettling(!warm);
+      // The page opens with the score its inline script wrote (services/live-first.js): the state is drawn with
+      // the full read, in one go, or from that score alone when the read fails or takes too long (PROBE_CAP_MS).
+      setSettling(!warm || (opening.current && warm._scoreOnlySeed === true));
     }
+    opening.current = false;
     let live = true,
       timer = null,
       retry = null,
@@ -236,6 +241,20 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
       setSettling(false);
       if (isSettled(next)) stop();
     };
+    if (
+      !onlyScore &&
+      !current.current &&
+      typeof pendingLiveScores === "function"
+    )
+      pendingLiveScores(config.origin)?.then(
+        () => {
+          const late = live && !current.current && readSeed(id, config);
+          if (!late) return;
+          current.current = late;
+          setState(late);
+        },
+        () => {},
+      );
     const load = (atLeast = 0, attempt = 1) => {
       clearRetry();
       const run = activeRun;
@@ -448,7 +467,10 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
         document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [id, active, config, onlyScore]);
-  const data = active && state?.match === id ? state : null;
+  const data =
+    active && state?.match === id && !(settling && state._scoreOnlySeed)
+      ? state
+      : null;
   return { data, settling: Boolean(wanted && !data && settling) };
 }
 

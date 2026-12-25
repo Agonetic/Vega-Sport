@@ -238,6 +238,11 @@ html[data-theme="light"] {
   font-size: 15px;
   text-align: right;
 }
+/* A score written before the page's code (LiveFirst.jsx): no pre-match shares beside a live score (GH #409). */
+.home-tick:has([data-live-first]:not([hidden]))
+  :is(.home-tick-draw, .home-tick-prob) {
+  display: none;
+}
 .home-tick-team.is-lost,
 .home-tick-team.is-lost b {
   color: var(--muted);

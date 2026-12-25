@@ -17,6 +17,31 @@ let cached = null,
   cachedAt = 0,
   pending = null,
   configGen = 0;
+
+/** What the page's inline script asked while the HTML loaded (services/live-first.js), taken once: the scores as if
+ * this module had read them then, and the settings, a promise (null: it could not read them, ask again). */
+function takeLiveFirst(origin) {
+  const first = typeof window === "undefined" ? null : window.__vegaLiveFirst;
+  if (!first?.config || first.origin !== origin) return null;
+  window.__vegaLiveFirst = {};
+  const seq = ++scoresSeq;
+  const req = first.scores
+    .then((body) => {
+      const kept = keepScores(body, { origin, now: first.at, seq });
+      if (!kept) throw new Error("Direct indisponible.");
+      return kept;
+    })
+    .finally(() => {
+      if (scoresPending !== req) return;
+      scoresPending = null;
+      scoresPendingOrigin = null;
+    });
+  req.catch(() => {});
+  scoresPending = req;
+  scoresPendingOrigin = origin;
+  return first.config;
+}
+
 /** The live settings: { origin, enabled, http, realtime, key }, or null when they could not
  * be read. Settings that turn live on are kept for the visit (forgetLiveConfig drops them),
  * "live off" for OFF_FOR_MS, a failed read not at all: the next call asks again. */
@@ -35,15 +60,17 @@ export function loadLiveConfig({
         ? new AbortController()
         : null;
     const timer = ac ? setTimeout(() => ac.abort(), timeoutMs) : null;
-    const req = fetcher(`${origin}/live/config`, {
-      signal: ac?.signal,
-      headers: { Accept: "application/json" },
-    })
-      .then((response) =>
+    const ask = () =>
+      fetcher(`${origin}/live/config`, {
+        signal: ac?.signal,
+        headers: { Accept: "application/json" },
+      }).then((response) =>
         response.ok
           ? response.json()
           : Promise.reject(new Error(String(response.status))),
-      )
+      );
+    const first = takeLiveFirst(origin);
+    const req = (first ? first.then((body) => body ?? ask()) : ask())
       .then((body) => {
         const settings = {
           origin,
@@ -236,6 +263,18 @@ let scoresCached = null,
   scoresForceOrigin = null,
   scoresSeq = 0;
 
+/** Keep a /live/scores answer unless a later request already answered; null when it is not one. */
+function keepScores(body, { origin, now, seq }) {
+  if (!body?.matches || typeof body.matches !== "object") return null;
+  if (seq >= scoresCachedSeq) {
+    scoresCached = body;
+    scoresCachedAt = now;
+    scoresCachedOrigin = origin;
+    scoresCachedSeq = seq;
+  }
+  return body;
+}
+
 /** Clear the in-memory /live/scores and /live/matches warm caches (used by tests and explicit refreshes). */
 export function clearLiveScoresCache() {
   scoresCached = null;
@@ -249,6 +288,11 @@ export function clearLiveScoresCache() {
   scoresSeq += 1;
   matchCache.clear();
 }
+
+/** The /live/scores read under way, or null: lets a page whose inline script asked for it (services/live-first.js)
+ * start from its answer when that comes late. */
+export const pendingLiveScores = (origin = ORIGIN) =>
+  scoresPendingOrigin === origin ? scoresPending : null;
 
 /** Synchronously peek a warm score-only entry from the in-memory /live/scores cache (GH #399, LP-09). */
 export function peekLiveScore(
@@ -374,23 +418,7 @@ export function readLiveScores({
       }
       return response.json();
     })
-    .then((body) => {
-      if (
-        body &&
-        typeof body === "object" &&
-        body.matches &&
-        typeof body.matches === "object"
-      ) {
-        if (seq >= scoresCachedSeq) {
-          scoresCached = body;
-          scoresCachedAt = now;
-          scoresCachedOrigin = origin;
-          scoresCachedSeq = seq;
-        }
-        return body;
-      }
-      return null;
-    })
+    .then((body) => keepScores(body, { origin, now, seq }))
     .finally(() => {
       if (timeoutId != null) clearTimeout(timeoutId);
       if (scoresPending === req) {

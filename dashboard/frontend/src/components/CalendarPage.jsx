@@ -24,6 +24,7 @@ import useFavourites from "../hooks/useFavourites.js";
 import useFantasySquads from "../hooks/useFantasySquads.js";
 import { FixtureFantasyBadges } from "./FantasyBadge.jsx";
 import useLiveScores from "../hooks/useLiveScores.js";
+import { LiveFirstPlace, LiveFirstScript } from "./LiveFirst.jsx";
 import { recordPreselectionChange } from "../hooks/usePreselect.js";
 import { liveTickState } from "../services/match-live.js";
 import { liveForecast, shareTriplet } from "../services/forecasts.js";
@@ -437,10 +438,16 @@ function Row({ view, selected, onSelect, deferImages, favourite, fantasy }) {
               data-tone={tick?.tone}
             >
               {tick?.showDot && <i aria-hidden="true" />}
-              {scores && (
+              {scores ? (
                 <span className="calendar-live-score">
                   {scores.join(" – ")}
                 </span>
+              ) : (
+                <LiveFirstPlace
+                  className="calendar-live-score"
+                  id={fixture.id}
+                  side="both"
+                />
               )}
               <span className="calendar-live-clock">{status}</span>
             </strong>
@@ -1102,6 +1109,13 @@ export default function CalendarPage({ saved = false, record = false }) {
             isEntryLive={isEntryLive}
           />
         )}
+        {/* The static page's HTML is this day's whatever the address asks. */}
+        <LiveFirstScript
+          kickoffs={entries
+            .filter((e) => fixtureState(e.fixture, e.kickoff, now) === "live")
+            .map((e) => e.kickoff)}
+          drawn={{ season: f.season, focus: f.focus, day }}
+        />
       </>
     );
   }

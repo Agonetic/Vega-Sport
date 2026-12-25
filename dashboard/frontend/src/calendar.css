@@ -461,6 +461,14 @@
   color: var(--cal-live);
   font-size: 12px;
 }
+/* Room for the score written before the page's code (LiveFirst.jsx): the row does not move when it comes. */
+.calendar-live > [data-live-first][hidden] {
+  display: block;
+  visibility: hidden;
+}
+.calendar-live > [data-live-first][hidden]::before {
+  content: "\200b";
+}
 .calendar-live-clock {
   font-weight: 500;
 }
