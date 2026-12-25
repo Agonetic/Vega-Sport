@@ -30,6 +30,17 @@ FAMILY_TABLES = {
     "heatmaps": ("team_heatmaps", "player_heatmaps"),
     "h2h": ("match_h2h", "match_h2h_meetings"),
 }
+# What the calculator reads of each family (calculator.PLAYER_SQL, TEAM_SQL and the game states, preview_insights,
+# agg.refresh_match_zeros, agg.refresh_player_list): a family queues the rows it can change and no other. Momentum, passing
+# networks, halves and head-to-heads feed no edition aggregate. The versions of the match, its clubs and players still move.
+_CLUBS, _BOTH = frozenset({"team_season"}), frozenset({"team_season", "player_season"})
+CALCULATED = {
+    "shots": _CLUBS, "events": _CLUBS, "team_stats": _CLUBS, "advanced": _CLUBS, "heatmaps": _CLUBS,
+    "lineups": _BOTH, "player_stats": _BOTH, "advanced_players": _BOTH,
+    "momentum": frozenset(), "network": frozenset(), "player_halves": frozenset(), "h2h": frozenset(),
+}
+# Cells of core.matches that no edition aggregate reads: often filled hours after the final whistle.
+UNCALCULATED_CELLS = frozenset({"attendance", "venue_id", "referee_id"})
 # A competition's country where PitchAPI gives the wrong one, by its key, reviewed one by one:
 # it writes "INT" for the Turkish second division (TFF 1. Lig, all clubs Turkish), which made
 # its matches read as international ones.
@@ -1336,10 +1347,14 @@ class Store:
     def _flush_versions(self):
         # Acquire shared version rows only after all entity locks. Otherwise a
         # worker holding home could wait on an entity held by a home waiter.
-        for kind, ident in sorted(self._versions):
+        # One statement for a match's fifty rows, written in this order.
+        versions = sorted(self._versions)
+        if versions:
             self.conn.execute(
-                "INSERT INTO ops.resource_versions(resource_kind,resource_id) VALUES(%s,%s) ON CONFLICT(resource_kind,resource_id) DO UPDATE SET version=ops.resource_versions.version+1,updated_at=now()",
-                (kind, ident),
+                """INSERT INTO ops.resource_versions(resource_kind,resource_id)
+                   SELECT v.kind::ops.resource_kind, v.id FROM unnest(%s::text[],%s::integer[]) WITH ORDINALITY AS v(kind,id,n) ORDER BY v.n
+                   ON CONFLICT(resource_kind,resource_id) DO UPDATE SET version=ops.resource_versions.version+1,updated_at=now()""",
+                ([kind for kind, _ in versions], [ident for _, ident in versions]),
             )
         self._versions.clear()
 
@@ -1388,17 +1403,19 @@ class Store:
             return self._match_opta_only_team(ref_fields)
         return None
 
-    def _dirty(self, mid, edition, scopes, *, edition_wide=True):
+    def _dirty(self, mid, edition, scopes, *, edition_wide=True, kinds=_BOTH):
         self._bump("match", mid)
         self._bump("competition_season", edition)
         self._bump("home", 1)
         targets = {("competition_season", None, None)} if edition_wide else set()
         for player, team in scopes:
             if team:
-                targets.add(("team_season", None, team))
+                if "team_season" in kinds:
+                    targets.add(("team_season", None, team))
                 self._bump("team", team)
             if player and team:
-                targets.add(("player_season", player, team))
+                if "player_season" in kinds:
+                    targets.add(("player_season", player, team))
                 self._bump("player", player)
         for kind, player, team in targets:
             self._dirty_queue.add((edition, kind, player, team))
@@ -1406,13 +1423,14 @@ class Store:
     def _flush_dirty_scopes(self):
         # Astra R5 P1-2: Flush ops.dirty_scopes in strictly sorted (competition_season_id, kind, player, team)
         # order BEFORE _flush_versions(), matching the universal lock hierarchy across Store, ownership, & reconcile!
-        for edition, kind, player, team in sorted(
-            self._dirty_queue,
-            key=lambda item: (item[0], dirty_scope_order(item[1], item[2], item[3])),
-        ):
+        scopes = sorted(self._dirty_queue, key=lambda item: (item[0], dirty_scope_order(item[1], item[2], item[3])))
+        if scopes:
             self.conn.execute(
-                "INSERT INTO ops.dirty_scopes(scope_kind,player_id,team_id,competition_season_id) VALUES(%s,%s,%s,%s) ON CONFLICT(scope_kind,player_id,team_id,competition_season_id,cohort_id) DO UPDATE SET revision=ops.dirty_scopes.revision+1,queued_at=now()",
-                (kind, player, team, edition),
+                """INSERT INTO ops.dirty_scopes(scope_kind,player_id,team_id,competition_season_id)
+                   SELECT q.kind::ops.scope_kind, q.player, q.team, q.edition
+                   FROM unnest(%s::integer[],%s::text[],%s::integer[],%s::integer[]) WITH ORDINALITY AS q(edition,kind,player,team,n) ORDER BY q.n
+                   ON CONFLICT(scope_kind,player_id,team_id,competition_season_id,cohort_id) DO UPDATE SET revision=ops.dirty_scopes.revision+1,queued_at=now()""",
+                [list(column) for column in zip(*scopes)],
             )
         self._dirty_queue.clear()
 
@@ -1747,7 +1765,7 @@ class Store:
                                 self._cache_set("key_current", ("match", key), False)
                                 ids_out[orig_idx] = matched_mid
                                 continue
-                changed = True
+                changed = calculated = True
                 old_scopes = set()
                 moved = False
                 live_status = None
@@ -1886,8 +1904,12 @@ class Store:
                             (mid,),
                         ).fetchone()
                         changed = linked_opta_match or moved or tuple(row.values()) != old
+                        calculated = linked_opta_match or moved or any(
+                            value != before and cell not in UNCALCULATED_CELLS
+                            for (cell, value), before in zip(row.items(), old)
+                        )
                     else:
-                        changed = linked_opta_match or moved
+                        changed = calculated = linked_opta_match or moved
                     if changed and cols:
                         self.conn.execute(
                             sql.SQL(
@@ -1959,8 +1981,9 @@ class Store:
                     }
                     # Only enqueue finished/awarded-match aggregate recalculations in ops.dirty_scopes.
                     # Reschedules, postponements, and live in_play score updates still bump versions &
-                    # ops.dirty_editions immediately without triggering full-edition aggregate rebuilds.
-                    if (
+                    # ops.dirty_editions immediately without triggering full-edition aggregate rebuilds, as does
+                    # an attendance, a venue or a referee filled in after the match (UNCALCULATED_CELLS).
+                    if calculated and (
                         moved
                         or linked_opta_match
                         or live_status in ("finished", "awarded")
@@ -2188,6 +2211,7 @@ class Store:
                     eid,
                     scopes | self._scopes(mid, tables, season_id=sid),
                     edition_wide=False,
+                    kinds=CALCULATED[family],
                 )
             self.conn.execute(
                 "INSERT INTO ops.family_state(match_id,family,fingerprint,status,last_success_at,last_attempt_at) VALUES(%s,%s,%s,%s,now(),now()) ON CONFLICT(match_id,family) DO UPDATE SET fingerprint=EXCLUDED.fingerprint,status=EXCLUDED.status,last_success_at=now(),last_attempt_at=now(),updated_at=now()",

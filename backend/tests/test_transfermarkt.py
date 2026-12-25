@@ -281,6 +281,80 @@ class ReaderTest(unittest.TestCase):
         finally:
             self.db.execute("DELETE FROM ops.transfermarkt_reads WHERE provider_key LIKE '7700%'")
 
+    # The statement of the squads before 25 December 2026, which proposed every squad again to ON CONFLICT.
+    FORMER_SQUADS = """WITH seasons AS (SELECT DISTINCT v.team, m.season_id FROM core.matches m
+                                CROSS JOIN LATERAL (VALUES (m.home_team_id), (m.away_team_id)) v(team))
+               INSERT INTO ops.transfermarkt_reads(kind, provider_key, priority, next_due_at)
+               SELECT DISTINCT 'squad', i.provider_key || ':' || y.year, least(9, greatest(1, %s - y.year + 1))::smallint, %s::timestamptz
+               FROM core.provider_ids i
+               JOIN seasons s ON s.team = i.entity_id
+               CROSS JOIN LATERAL (VALUES (s.season_id), (s.season_id - 1)) y(year)
+               WHERE i.entity_type = 'team' AND i.provider = 'transfermarkt' AND i.is_current AND y.year <= %s AND y.year >= %s
+                 AND {quarantine}
+               ON CONFLICT DO NOTHING"""
+
+    def test_the_squads_already_queued_are_not_proposed_again(self):
+        """S1, S2 (docs/FAILURE_MODES_NIGHTLY_COLLECTION.md): the same rows as the former statement, whatever is queued,
+        and nothing left for ON CONFLICT to refuse."""
+        import random
+
+        x, plans = self.db.execute, []
+        now = datetime(2026, 12, 25, 3, tzinfo=timezone.utc)
+
+        class Explained:
+            """The reader's connection, with the squads' statement explained as it runs."""
+
+            def execute(conn, query, *args):
+                if "'squad', i.provider_key" not in str(query):
+                    return x(query, *args)
+                plans.append(x("EXPLAIN (ANALYZE, FORMAT JSON) " + query, *args).fetchone()[0][0]["Plan"])
+                return x("SELECT 1 WHERE false")
+
+            def __getattr__(conn, name):
+                return getattr(self.db, name)
+
+        def squads():
+            return x("SELECT * FROM ops.transfermarkt_reads WHERE kind = 'squad'").fetchall()
+
+        with self.db.transaction(force_rollback=True):
+            for season in (2023, 2024, 2025):
+                x("INSERT INTO core.seasons(id, label) VALUES (%s, %s) ON CONFLICT DO NOTHING", (season, f"{season}/{season + 1}"))
+                x("SELECT core.ensure_season_partitions(%s::smallint)", (season,))
+                x("INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label) VALUES (%s, 30, %s, %s)",
+                  (season, season, f"{season}/{season + 1}"))
+            for n in range(12):
+                team = 9400 + n
+                x("INSERT INTO core.teams(id, name, country_code) VALUES (%s, %s, 'FRA')", (team, f"Club {n}"))
+                x("INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id, is_current) VALUES ('team', 'transfermarkt', %s, %s, %s)",
+                  (str(94000 + n), team, n != 3))
+            x("""INSERT INTO ops.provider_links(entity_type, provider, provider_key, entity_id, rule, quarantined_at, quarantine_reason)
+                 VALUES ('team', 'transfermarkt', '94005', 9405, 'club_players', now(), 'test')""")
+            dice = random.Random(25)
+            for n in range(60):
+                home, away = dice.sample(range(9400, 9412), 2)
+                season = dice.choice((2023, 2024, 2025, 2026))
+                x("""INSERT INTO core.matches(id, competition_season_id, season_id, source, status, home_team_id, away_team_id, match_date)
+                     VALUES (%s, %s, %s, 'pitchapi', 'finished', %s, %s, '2026-01-01')""",
+                  (94000 + n, 30 if season == 2026 else season, season, home, away if n % 7 else None))
+            reader = tm.Reader(Explained(), FakeApi(), interval=0, jitter=0, clock=lambda: now, log=lambda *a, **k: None)
+            former = self.FORMER_SQUADS.format(quarantine=reader._quarantine_anti_join("team", key_expr="i.provider_key", entity_expr="i.entity_id"))
+            keys = None
+            for share in (0, .3, .9, 1):  # nothing queued, some, almost all, all
+                x("DELETE FROM ops.transfermarkt_reads")
+                for (key,) in keys or []:
+                    if dice.random() < share:
+                        x("""INSERT INTO ops.transfermarkt_reads(kind, provider_key, priority, next_due_at, read_at, attempts, error_code)
+                             VALUES ('squad', %s, 9, '2027-01-01', '2026-12-01', 2, 'NOT_FOUND')""", (key,))
+                x("INSERT INTO ops.transfermarkt_reads(kind, provider_key, priority, next_due_at) VALUES ('squad', '1:1999', 5, now())")
+                with self.db.transaction(force_rollback=True):
+                    added = x(former, (2026, now, 2026, tm.SQUAD_YEARS[0])).rowcount
+                    expected = sorted(map(str, squads()))
+                reader.enqueue(now)
+                self.assertEqual(sorted(map(str, squads())), expected)
+                self.assertEqual((plans[-1]["Tuples Inserted"], plans[-1]["Conflicting Tuples"]), (added, 0))
+                self.assertEqual(added > 0, share < 1)
+                keys = keys or x("SELECT provider_key FROM ops.transfermarkt_reads WHERE kind = 'squad' AND provider_key <> '1:1999'").fetchall()
+
     def test_due_squad_profiles_gain_priority_without_resetting_the_queue(self):
         x = self.db.execute
         with self.db.transaction(force_rollback=True):

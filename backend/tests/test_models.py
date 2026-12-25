@@ -2423,6 +2423,64 @@ class ModelsTest(unittest.TestCase):
             refresh_competition_season(self.db, 1)
         self.assertEqual((listed(100), season(100)), ((14, 14), (14, 0, None)))
 
+    def test_a_recalculated_cohort_writes_only_what_moved(self):
+        rows = {
+            "player": ("SELECT * FROM agg.player_percentiles ORDER BY 1,2,3", "SELECT ctid, xmin::text, xmax::text FROM agg.player_percentiles ORDER BY cohort_id, player_id, metric_key"),
+            "team": ("SELECT * FROM agg.team_percentiles ORDER BY 1,2,3", "SELECT ctid, xmin::text, xmax::text FROM agg.team_percentiles ORDER BY cohort_id, team_id, metric_key"),
+        }
+        for entity, (values, versions) in rows.items():
+            with self.subTest(entity):
+                cohorts = [c for (c,) in self.db.execute("SELECT id FROM agg.cohorts WHERE entity_type = %s ORDER BY id", (entity,))]
+                for cohort in cohorts:  # the class's other tests move its statistics
+                    models.refresh_cohort(self.db, cohort)
+                before, kept = self.db.execute(values).fetchall(), self.db.execute(versions).fetchall()
+                self.assertGreater(len(before), 20)
+                for cohort in cohorts:
+                    models.refresh_cohort(self.db, cohort)
+                self.assertEqual(self.db.execute(versions).fetchall(), kept, "nothing moved: nothing written, nothing locked")
+                key, value = ("player_id", "value_p90") if entity == "player" else ("team_id", "value")
+                table = f"agg.{entity}_percentiles"
+                self.db.execute(f"UPDATE {table} SET percentile = 1, {value} = {value} + 1 WHERE metric_key = 'goals' OR {key} % 4 = 1")
+                self.db.execute(f"DELETE FROM {table} WHERE {key} % 4 = 2")
+                self.db.execute(f"INSERT INTO {table}(cohort_id, {key}, metric_key, {value}) SELECT DISTINCT cohort_id, {key}, 'gone', 1.0 FROM {table}")
+                for cohort in cohorts:
+                    models.refresh_cohort(self.db, cohort)
+                self.assertEqual(self.db.execute(values).fetchall(), before)
+
+    def test_a_pass_reads_an_edition_s_position_groups_once(self):
+        cohorts = [c for (c,) in self.db.execute("SELECT id FROM agg.cohorts WHERE key LIKE 'player:2025:cs:1:%' ORDER BY id")]
+        self.assertEqual(len(cohorts), 4)
+        read = []
+
+        class Counted:
+            def __init__(self, conn):
+                self.conn = conn
+
+            def __getattr__(self, name):
+                return getattr(self.conn, name)
+
+            def execute(self, sql, *args):
+                read.append(sql == models.PLAYER_GROUPS)
+                return self.conn.execute(sql, *args)
+
+        with self.db.transaction(force_rollback=True):
+            self.db.execute("DELETE FROM ops.dirty_scopes WHERE scope_kind = 'cohort'")
+            for cohort in cohorts:
+                models.mark_cohort(self.db, cohort)
+            self.assertEqual(models.process_cohorts(Counted(self.db), min_age_seconds=0), 4)
+            self.assertEqual(sum(read), 1)
+            models.refresh_cohort(Counted(self.db), cohorts[0])  # outside a pass: nothing kept from it
+            self.assertEqual(sum(read), 2)
+            # A match written during the pass moves its edition's version: the next cohort reads the groups again.
+            read.clear()
+            with models._shared_groups():
+                for cohort, bumped, reads in zip(cohorts, (False, False, True, False), (1, 1, 2, 2)):
+                    if bumped:
+                        self.db.execute("""INSERT INTO ops.resource_versions(resource_kind, resource_id) VALUES ('competition_season', 1)
+                                           ON CONFLICT (resource_kind, resource_id) DO UPDATE SET version = ops.resource_versions.version + 1""")
+                    models.refresh_cohort(Counted(self.db), cohort)
+                    self.assertEqual(sum(read), reads)
+
     def test_partitioned_tables_get_their_own_statistics(self):
         # 056: autovacuum never analyses a partitioned table itself.
         parents = self.one("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind='p' AND n.nspname IN ('core','agg','ops')")[0]

@@ -246,6 +246,11 @@ class FilterPatternTest(unittest.TestCase):
             self.assertTrue(cw_matches(pattern, line), f"{pattern} misses {line!r}")
         for line in self.lines_with('"status":200') + self.lines_with('"status":404') + self.lines_with("read failed"):
             self.assertFalse(cw_matches(pattern, line), f"{pattern} counts {line!r}")
+        # HR-C5 (docs/audits/2026-12-25/FAILURE_MODES_HOME_READ.md): the home whose live read failed, answered 200 from the
+        # last one kept, is that failure; the home kept and current is not.
+        line = self.lines_with('"status":200')[0]
+        self.assertTrue(cw_matches(pattern, line.replace("}", ',"kept":"late"}')), pattern)
+        self.assertFalse(cw_matches(pattern, line.replace("}", ',"kept":"kept"}')), pattern)
 
     def test_GH348_live_critical_errors_filter_matches_only_critical_outcomes(self):
         pattern = self.patterns.get("LiveCriticalErrors")

@@ -1,8 +1,8 @@
 // The read API's cache by family, from the distribution's access logs (FAILURE_MODES_OPTIMISATIONS.md GH149;
 // edge-logs.yaml). Per family over a window: requests, Hit / RefreshHit / Miss, errors, the hit and refresh shares
 // (GET and HEAD answers below 400 only), bytes sent, median and 95th percentile of time-taken. The probe (health), the
-// status page (ops.status), the image copies (media), the records without a family (unlogged) and other are on their own
-// lines, never in a share.
+// reads behind the ops key (ops.*: the status page, the homes the worker keeps ready), the image copies (media), the
+// records without a family (unlogged) and other are on their own lines, never in a share.
 //
 //   node infra/aws/edge-cache-report.mjs --records <file of JSON records> --from <ISO time> --to <ISO time> [--json]
 //   node infra/aws/edge-cache-report.mjs --live --from <ISO time> --to <ISO time> [--json]
@@ -19,7 +19,8 @@ import { promisify } from "node:util";
 
 export const FIELDS = ["timestamp(ms)", "cache-behavior-path-pattern", "viewer-request-log-data", "cs-method", "sc-status", "x-edge-result-type",
   "x-edge-response-result-type", "x-edge-detailed-result-type", "time-taken", "time-to-first-byte", "origin-fbl", "origin-lbl", "sc-bytes"];
-const APART = new Set(["health", "ops.status", "media", "unlogged", "other"]);
+const APART = new Set(["health", "media", "unlogged", "other"]);
+const apartOf = (family) => APART.has(family) || family.startsWith("ops.");
 const CACHE_QUERY = "vega-v2/api-cache-by-family";
 const LATENCY_QUERY = "vega-v2/api-latency-by-family";
 const OTHER_QUERY = "vega-v2/api-latency-other";
@@ -59,7 +60,7 @@ function accumulate(families, name, { result, method, status, n = 1, bytes = 0 }
 function finish(families, latency = new Map()) {
   return [...families.values()]
     .map(({ times, ...row }) => {
-      const apart = APART.has(row.family);
+      const apart = apartOf(row.family);
       const cached = row.hit + row.refresh + row.miss;
       const timing = latency.get(row.family);
       return {

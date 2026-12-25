@@ -298,6 +298,10 @@ def decide(args):
             if len(cats) > 1 and comp in cats:
                 needed.update(cats)
 
+    # Published, but its checks have not passed: never "nothing to deploy". Deployed again, it is checked again.
+    if args.api_unchecked:
+        needed.add("api")
+        reasons.setdefault("api", "the read API in service: its checks have not passed")
     if args.waf_mode:
         needed.add("api")
         reasons.setdefault("api", f"WAF_MODE={args.waf_mode}")
@@ -446,6 +450,7 @@ def main(argv):
     dec.add_argument("--deployed-live-quota-reserve", default=None)
     dec.add_argument("--deployed-live-stream", default=None)
     dec.add_argument("--inherited", action="store_true")
+    dec.add_argument("--api-unchecked", action="store_true")
     mp = sub.add_parser("migrate-plan")
     mp.add_argument("--git-dir", default="")
     mp.add_argument("--deployed-all", default="")

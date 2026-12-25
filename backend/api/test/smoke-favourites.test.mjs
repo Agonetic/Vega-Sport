@@ -25,6 +25,8 @@
 //  GH220-aa the home naming no player but the one followed: « favourites many not checked (the home names no other
 //          player) », the fourth read not asked.
 //  GH220-ab the fourth answer missing a club, or naming a player nowhere: exit 1, what is missing named.
+//  HR-D5   the home saved by its last kept copy because its live read failed (docs/audits/2026-12-25/FAILURE_MODES_HOME_READ.md):
+//          exit 1; a kept home that is the current one passes.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
@@ -188,6 +190,15 @@ test("GH220-o the manifest or the home answering badly, the origin closed: exit 
   const closed = await probe(`http://127.0.0.1:${port}`);
   assert.equal(closed.code, 1, closed.out);
   assert.match(closed.out, /^favourites: FAILED the manifest: network \(ECONNREFUSED\)$/m);
+});
+
+test("HR-D5 a home only saved by its last kept copy fails; one kept and current passes", { skip }, async () => {
+  const says = (value) => at("/api/read/home", (url, real) => rewrite(real, () => {}, { "x-vega-home": value }));
+  const late = await probe(await origin(says("late")));
+  assert.equal(late.code, 1, late.out);
+  assert.match(late.out, /^favourites: FAILED the home of 2025\/2026: its live read failed, an older home was served$/m);
+  const kept = await probe(await origin(says("kept")));
+  assert.equal(kept.code, 0, kept.out);
 });
 
 test("GH220-p answers that miss what was followed, fail, or are shared: exit 1, the case and what is missing named", { skip }, async () => {

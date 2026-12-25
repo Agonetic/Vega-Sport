@@ -114,11 +114,12 @@ ZONES = {
 }
 SUITES = ("python", "panna", "deploy", "api")
 # Each suite's entries in the « Suites » matrix, side by side on their own runner and PostgreSQL:
-# - python-1..3: non-Panna, non-Deploy Python suites (~430s total -> ~2.4 min/shard)
+# (the tests alone, measured on main on 24 December 2026; a part's own setup, about a minute, comes on top)
+# - python-1..5: non-Panna, non-Deploy Python suites (~840s total -> ~3 min/shard)
 # - panna-1..2: PannaData/REEP suites (~52s total -> ~0.5 min/shard)
-# - deploy-1..2: Deploy end-to-end and grant suites (~347s total -> ~2.9 min/shard)
-# - api-1..2: Read API, Account API and assistant Node suites (~110s total -> ~1 min/shard)
-PARTS = {"python": 3, "panna": 2, "deploy": 2, "api": 2}
+# - deploy-1..4: Deploy end-to-end and grant suites (~900s total -> ~4 min/shard)
+# - api-1..3: Read API, Account API and assistant Node suites (~440s total -> ~2.5 min/shard)
+PARTS = {"python": 5, "panna": 2, "deploy": 4, "api": 3}
 FLAGS = ("site", "infra", "image", "package")
 
 # Zone -> the tests CI actually runs whose sources name the files they read (globs from the repository's root).
