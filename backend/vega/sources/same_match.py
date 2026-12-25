@@ -17,6 +17,13 @@ COMMON = FORMS | {
     "deportivo", "clube", "futebol", "foot", "desportivo", "associacao", "associazione", "associate", "grupo", "academy", "school", "the", "and", "of", "de", "del", "la", "el", "los",
     "do", "da", "dos", "das", "al", "van", "republic", "san", "sao", "saint", "st"}
 
+# Clubs that go by their initials in one source and by their name in the other (reviewed, 25 December 2026). Whole names only.
+INITIALS = {"TOGB": "Tot Ons Genoegen Berkel", "DOVO": "Door Ons Vrienden Opgericht", "AFC": "Amsterdamsche FC", "AFS": "AVS Futebol"}
+
+
+def _known(*names):
+    return {n for n in names if n} | {INITIALS[n] for n in names if n in INITIALS}
+
 
 def _words(name):
     folded = unicodedata.normalize("NFKD", (name or "").translate({0xF8: "o", 0x142: "l", 0x131: "i"})).encode("ascii", "ignore").decode().lower()
@@ -56,13 +63,13 @@ class Clubs:
 
     def of_file(self, row):
         """The match a row of the files names, as `find` reads it: each club is (its names, the club of the base)."""
-        return {"day": date.fromisoformat(row["date"]), "clubs": [({row[s]}, self.named.get("name:" + row[s])) for s in ("home", "away")],
+        return {"day": date.fromisoformat(row["date"]), "clubs": [(_known(row[s]), self.named.get("name:" + row[s])) for s in ("home", "away")],
                 "score": (row["home_score"], row["away_score"]) if row["status"] == "finished" else None}
 
     def of_base(self, m):
         """The same, of a stored match: each club under the name it shows and the club's own."""
         return {"day": m["match_date"] and date.fromisoformat(m["match_date"]),
-                "clubs": [({m[f"{s}_team_name"], self.label.get(m[f"{s}_team_id"])} - {None}, self.team.get(m[f"{s}_team_id"])) for s in ("home", "away")],
+                "clubs": [(_known(m[f"{s}_team_name"], self.label.get(m[f"{s}_team_id"])), self.team.get(m[f"{s}_team_id"])) for s in ("home", "away")],
                 "score": (m["home_score"], m["away_score"]) if m["status"] == "finished" else None}
 
 
@@ -87,7 +94,10 @@ def _rank(one, other, strangers):
     if any(same):
         return 1 if near else 2 if strangers is None or played and one["score"] == other["score"] else None
     if played and one["score"] != other["score"]:
-        return None
+        # Opta's score is the one after 90 minutes: a level one can have more goals in the source.
+        level = other["score"][0] == other["score"][1] and all(a >= b for a, b in zip(one["score"], other["score"]))
+        if strangers is not None or not level:
+            return None
     return 3 if all(_any(holds, *pair) for pair in pairs) else 4 if near else None
 
 

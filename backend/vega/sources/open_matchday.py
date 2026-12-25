@@ -318,7 +318,8 @@ def _apart(conn, folder, season, edition, before, snap, attested, cup_key):
     """Tell each row of the files apart (docs/audits/2026-12-25/FAILURE_MODES_FROZEN_CUPS.md): a dict of
     `rows`: the rows under the names the base has; `twice`: the results of the files that were a match already given;
     `before`: the stored matches left to the files; `theirs`: {key in the files: key stored} of the rows not to write;
-    `opta`: {key: match} Opta holds in the edition; `beside`: {key of a match of the source: (it, the key of the same one that stays)}."""
+    `opta`: {key: match} Opta holds in the edition; `beside`: {key of a match of the source: (it, the key of the same one that stays)};
+    `finals`: {key of a match of Opta's: its reviewed score}; `differ`: what to trace of the ties whose two scores differ."""
     opta, mine = snapshot.stored(conn, "opta", edition), {m["id"] for m in before.values()}
     lone = {k: m for k, m in opta.items() if m["id"] not in mine}
     teams = {m[f"{side}_team_id"] for m in (*before.values(), *lone.values()) for side in ("home", "away")} - {None}
@@ -344,9 +345,21 @@ def _apart(conn, folder, season, edition, before, snap, attested, cup_key):
     theirs.update(same_match.find({k: view for k, view in of_file.items() if k not in theirs and k not in keys}, alone, set(theirs.values())))
     # The source's own match beside Opta's goes when it says nothing more.
     done, mine = set(theirs.values()) | {other for _, other in beside.values()}, {k: views[k] for k in before}
+    finals, differ = {}, []
     for k, other in (same_match.find(mine, {k: of_opta[k] for k in held}, done, set()) | same_match.find(mine, alone, done)).items():
-        if views[k]["score"] is None or views[k]["score"] == of_opta[other]["score"]:
+        final = open_matchday_history.reviewed_final(k, others[other])
+        if final:
+            finals[other] = final
+        if final or views[k]["score"] is None or views[k]["score"] == of_opta[other]["score"]:
             beside[k] = (before.pop(k), other)
+        elif of_opta[other]["score"]:
+            ours, theirs_ = ("-".join(map(str, view["score"])) for view in (views[k], of_opta[other]))
+            differ.append(("SCORES_DIFFER", f"{k}: {ours} in the source, {theirs_} at Opta; both stay until the final score is reviewed"))
+    # A reviewed score stays when the source's match is gone: Opta's match shows its names.
+    for other, m in others.items():
+        final = open_matchday_history.reviewed_final(f"{folder}:{season}:{m['match_date']}|{m['home_team_name']}|{m['away_team_name']}", m)
+        if final:
+            finals[other] = final
     for k, (m, other) in beside.items():
         while other in beside:  # itself beside Opta's
             other = beside[other][1]
@@ -364,18 +377,19 @@ def _apart(conn, folder, season, edition, before, snap, attested, cup_key):
     # An attested result stays wherever its day, and one whose withdrawal is reviewed goes.
     results = {k: m for k, m in (held | before).items() if k not in attested and ("open_matchday", k) not in snapshot.RETRACTIONS}
     _refuse_truncated(cup_key, results, rows, theirs.keys() | rows.keys() | set(theirs.values()))
-    return {"rows": rows, "twice": twice, "before": before, "theirs": theirs, "opta": others, "beside": beside}
+    return {"rows": rows, "twice": twice, "before": before, "theirs": theirs, "opta": others, "beside": beside, "finals": finals, "differ": differ}
 
 
-def _show(conn, m, home, away, round_id, place):
+def _show(conn, m, home, away, round_id, place, final=None):
     """Give a match of Opta's what the page shows of the source's: its names when it has none, its round and its place. Its
-    facts stay Opta's."""
-    facts = {"home_team_name": m["home_team_name"] or home, "away_team_name": m["away_team_name"] or away, "round_id": round_id or m["round_id"]}
+    facts stay Opta's, but for a reviewed score after extra time (`final`)."""
+    facts = {"home_team_name": m["home_team_name"] or home, "away_team_name": m["away_team_name"] or away, "round_id": round_id or m["round_id"],
+             **(final or {})}
     changed = any(m[column] != value for column, value in facts.items())
     if not changed and place == m["archive_position"]:
         return False
     if conn.execute(
-        """UPDATE core.matches SET home_team_name=%s, away_team_name=%s, round_id=%s, archive_position=%s,
+        f"""UPDATE core.matches SET {', '.join(f'{column}=%s' for column in facts)}, archive_position=%s,
              revision = revision + %s, updated_at = CASE WHEN %s THEN now() ELSE updated_at END WHERE id=%s AND xmin::text=%s""",
             (*facts.values(), place, int(changed), changed, m["id"], m["row_version"])).rowcount != 1:
         raise SourceError("SNAPSHOT_CHANGED", "a match of Opta's changed after the snapshot read")
@@ -419,13 +433,14 @@ def save(conn, folder, name, season, results, fixtures, now, *, declared_results
     if league is not None:
         before.update(snapshot.stored(conn, "open_matchday", league))
     attested = open_matchday_history.for_edition(folder, season)
-    whole, kept, opta, beside, every = snap, set(), {}, {}, {}
+    whole, kept, opta, beside, every, finals = snap, set(), {}, {}, {}, {}
     if folder in COPIES_OPTA:
         before, theirs, kept = _of_opta(conn, folder, stored and stored[0], league, before, snap, cup_key)
     else:
         every = dict(before)
         told = _apart(conn, folder, season, stored and stored[0], before, snap, attested, cup_key)
-        whole, before, theirs, opta, beside = (told[part] for part in ("rows", "before", "theirs", "opta", "beside"))
+        whole, before, theirs, opta, beside, finals = (told[part] for part in ("rows", "before", "theirs", "opta", "beside", "finals"))
+        report.extend(told["differ"])
         every.update(opta)
         if declared_results is not None:
             declared_results -= told["twice"]
@@ -479,7 +494,8 @@ def save(conn, folder, name, season, results, fixtures, now, *, declared_results
     for key, row in whole.items():
         if key in theirs:
             if theirs[key] in opta:
-                changes += _show(conn, opta.pop(theirs[key]), row["home"], row["away"], row["round"] and _round(conn, edition, row["round"]), position)
+                changes += _show(conn, opta.pop(theirs[key]), row["home"], row["away"], row["round"] and _round(conn, edition, row["round"]), position,
+                                 finals.get(theirs[key]))
             position += 1  # the others keep their place in the copy
             continue
         found = before.get(key)
@@ -549,7 +565,11 @@ def save(conn, folder, name, season, results, fixtures, now, *, declared_results
     report.extend(held[key] for key in sorted(held))
     for m, other in beside.values():
         if other in opta:  # the files no longer have the row: what the source's match showed
-            changes += _show(conn, opta.pop(other), m["home_team_name"], m["away_team_name"], every[other]["round_id"] or m["round_id"], m["archive_position"])
+            changes += _show(conn, opta.pop(other), m["home_team_name"], m["away_team_name"], every[other]["round_id"] or m["round_id"], m["archive_position"],
+                             finals.get(other))
+    for other in finals.keys() & opta.keys():
+        m = opta.pop(other)
+        changes += _show(conn, m, None, None, None, m["archive_position"], finals[other])
     if beside:
         changes += _drop_beside(conn, beside, every, report)
     if league is not None:
