@@ -397,6 +397,7 @@ Without a raw file, some halves have no answer in any PannaData file (section 21
 - **PN-182**. The shots file keeps the order of play, and the clock starts again at 45. When it steps back once among a match's shots from 45 to 57, those before the step are in the first half and the others in the second (77,294 right, 2 wrong). Two steps or none: no answer. By event id the same rule is wrong one time in nine: never sort first. The base numbers its shots by minute, so the order is read in the file, at each load, for the whole history. It fills unknown halves only.
 - **PN-183**. The provider can refuse by not answering at all (24 December 2026, after some 450 requests in 35 minutes from one address). Five requests in a row without an answer are a refusal: the reader pauses, as after a 429.
 - **PN-184**. A deploy must not start some 17,000 requests by itself, and a run of them can get the whole reader refused, the players' pages included. `V2_TM_REPORTS_PER_HOUR` is the most lists and reports asked for in an hour. Unset or 0, none is queued nor read. At the limit the reader goes on with its other pages.
+- **PN-199**. The setting belongs to the task that runs the reader, `vega-v2-worker`, alone: on another task it would do nothing and read as if the reports were on. It stays at 100 an hour or less: the provider stopped answering at some 450 requests in 35 minutes from one address (PN-183), and the players' pages stop with it.
 
 ## 25. The shoot-out, and extra time without a goal
 
