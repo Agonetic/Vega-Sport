@@ -85,12 +85,13 @@ class PureTest(unittest.TestCase):
                     "Marseille": "Marseille", "Lorient": "Lorient", "Le Mans": "Le Mans", "Troyes": "Troyes"}
         teams = {i: {normalize(name)} for i, name in enumerate(clubs)}
         spelled = {i: {name} for i, name in enumerate(clubs)}
-        found, missing = sportscore.pair(set(official), teams, spelled)
-        self.assertEqual(missing, 0)
+        # As link() reads them: the known spellings, then the distinctive words of the names left.
+        found = sportscore._exact(set(official), teams)
+        found.update(sportscore._closest(set(official) - set(found), {t: s for t, s in spelled.items() if t not in found.values()}))
         self.assertEqual({row: clubs[team] for row, team in found.items()}, official)
         # Two rows equally close to one club stay unpaired: no table rather than a wrong one.
-        found, missing = sportscore.pair({"Racing Club", "Racing Genk"}, {0: {"racing"}, 1: {"genk"}}, {0: {"Racing"}, 1: {"Genk"}})
-        self.assertEqual(found, None)
+        self.assertEqual(sportscore._exact({"Racing Club", "Racing Genk"}, {0: {"racing"}, 1: {"genk"}}), {})
+        self.assertEqual(sportscore._closest({"Racing Club", "Racing Genk"}, {0: {"Racing"}, 1: {"Genk"}}), {})
 
     def test_archive_scores_written_as_a_bare_pair(self):
         # OpenFootball writes a match decided in ninety minutes as "score": [a, b] in its older World Cup files
