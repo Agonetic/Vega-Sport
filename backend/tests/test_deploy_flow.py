@@ -521,7 +521,14 @@ class DeployFlowTest(unittest.TestCase):
         self.assertNotEqual(run.code, 0, run.log)
         self.assertNotIn("\ndone", run.out)
         self.assertIn("the stack vega-v2-worker could not be created or updated: it is UPDATE_ROLLBACK_COMPLETE", run.err)
-        self.assertIsNone(run.index(lambda c: c["tool"] == "node" and c["argv"][:1] == ["infra/aws/verify-deploy.mjs"]))
+        self.assertIn("FAILED the worker's update of step 5", run.err)
+        # The others are in service: updated, checked and recorded as after an `api` Deploy.
+        self.assertTrue(self.stack_calls(run, "vega-v2-api")[0])
+        checks = [c["argv"] for c in run.calls if c["tool"] == "node"]
+        self.assertEqual([a[0] for a in checks if "--services" in a], [])
+        self.assertEqual({a[0] for a in checks}, {f"infra/aws/{n}.mjs" for n in ("verify-deploy", "smoke-public-reads", "smoke-favourites")})
+        doc = run.deploy_state()
+        self.assertEqual((doc["deployed"]["api"], doc["deployed"]["all"], doc["checks"]["passed"]), (self.repo.head, "dirty", True))
         worker = run.state["services"]["worker"]
         self.assertEqual((worker["desired"], worker["image"]), (1, first.identity()))
         self.assert_released(run)
@@ -548,6 +555,34 @@ class DeployFlowTest(unittest.TestCase):
         self.assert_done(retry)
         self.assertIn("vega-v2-worker is UPDATE_IN_PROGRESS", retry.log)
 
+    def test_WS3_a_worker_update_that_failed_too_is_said(self):
+        first = self.deployed()
+        self.worker_code_changed()
+        state = first.state
+        state["faults"]["deploy"] = {"vega-v2-worker": "fail", "vega-v2-live": "fail"}
+        run = self.deploy(state)
+        self.assertNotEqual(run.code, 0, run.log)
+        self.assertIn("the stack vega-v2-worker could not be created or updated: it is UPDATE_ROLLBACK_COMPLETE", run.err)
+        self.assertIn("the worker's update had failed too", run.err)
+        self.assertNotIn("goes on in CloudFormation", run.log)
+        self.assert_released(run)
+
+    def test_WS8_WS9_a_count_or_the_template_changed_one_step_after_the_other(self):
+        first = self.deployed()
+        self.worker_code_changed()
+        state = json.loads(json.dumps(first.state))
+        state["faults"]["deploy"] = {"vega-v2-worker": "fail"}
+        run = self.deploy(state, {"WORKER_DESIRED_COUNT": "0"})
+        self.assertNotEqual(run.code, 0, run.log)
+        for other in ("vega-v2-live", "vega-v2-api", "vega-v2-alerts"):
+            self.assertEqual(self.stack_calls(run, other)[0], [], f"{other} changed before the worker's count was true")
+        template = self.repo.path / "infra/aws/worker.yaml"
+        self.repo.write("infra/aws/worker.yaml", template.read_text() + "# WS9\n")
+        self.repo.commit("the worker's template")
+        run = self.deploy(first.state)
+        self.assert_done(run)
+        self.assertNotIn("replaced in the background", run.out)
+
     def test_WS4_after_a_stop_the_worker_runs_before_anything_else_is_updated(self):
         first = self.deployed()
         self.repo.write("backend/sql/180_offline_probe.sql", "CREATE TABLE ops.offline_probe (id integer);\n")
@@ -555,11 +590,12 @@ class DeployFlowTest(unittest.TestCase):
         run = self.deploy(first.state)
         self.assert_done(run)
         made, read = self.stack_calls(run, "vega-v2-worker")
-        cleared = max(i for i, c in enumerate(run.calls) if c["tool"] == "s3-body" and json.loads(c["body"])["phase"] == "running")
+        phases = [(i, json.loads(c["body"])["phase"]) for i, c in enumerate(run.calls) if c["tool"] == "s3-body"]
+        stopped = max(i for i, phase in phases if phase == "stopped")
+        cleared = min(i for i, phase in phases if i > stopped and phase == "running")
         live = self.stack_calls(run, "vega-v2-live")[0]
-        self.assertLess(made[-1], min(i for i in live if i > made[-1]))
-        self.assertFalse([i for i in read if i > min(i for i in live if i > made[-1])], "its end was awaited first")
-        self.assertGreater(cleared, made[-1])
+        self.assertLess(read[-1], cleared, "the counts are cleared once the services run")
+        self.assertLess(cleared, min(i for i in live if i > made[-1]), "nothing else is updated before")
 
     def test_GH157_g_an_older_image_never_runs_on_a_newer_base(self):
         first = self.deployed()

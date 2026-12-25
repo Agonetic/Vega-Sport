@@ -229,6 +229,7 @@ class StoppedRunTest(unittest.TestCase):
         body = """set -euo pipefail
 VEGA_V2_SOURCE_HELPERS=1 source infra/aws/deploy.sh
 WORKER_DIR=$(mktemp -d)
+echo "Waiting for stack create/update to complete - vega-v2-worker" >"$WORKER_DIR/out"
 ( trap - EXIT INT TERM HUP; sleep 300 ) & WORKER_PID=$!
 sleep 0.3
 child=$(pgrep -P "$WORKER_PID" || echo "$WORKER_PID"); pid=$WORKER_PID dir=$WORKER_DIR

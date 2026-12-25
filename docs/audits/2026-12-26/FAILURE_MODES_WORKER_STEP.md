@@ -12,9 +12,11 @@ What the full Deploy of 25 December, 23:42 shows (471 s, run 51859056278):
 | # | What could go wrong | What must happen |
 |---|---|---|
 | WS1 | The worker's update lasts | steps 6 to 11 go on meanwhile; the final checks wait for its end |
-| WS2 | The worker's update fails and rolls back | the Deploy fails before the final checks, never says `done`, and names the stack; the read API and the others are updated, as after an `api` Deploy; the next Deploy starts normally |
-| WS3 | Another step fails while the worker is updated | the Deploy fails at once and says that the update goes on in CloudFormation; the next Deploy awaits its end before any change |
+| WS2 | The worker's update fails and rolls back | the read API and the others are updated all the same: their checks run and the release is recorded, as after an `api` Deploy; then the Deploy fails, names the worker, and never says `done`; the next Deploy starts normally |
+| WS3 | Another step fails while the worker is updated | the Deploy fails at once and says what became of the worker's update, with its own lines: it goes on in CloudFormation (the next Deploy awaits its end before any change), it had ended, or it had failed too |
 | WS4 | The services were stopped for a migration, or an earlier run left a change unsettled | one step after the other, as before: the saved counts are cleared only once the services run |
 | WS5 | A first install, or the archive import (its task's definition comes with this update) | one step after the other, as before |
 | WS6 | The run is stopped (SIGTERM) meanwhile | no process of it is left when the lock is released |
 | WS7 | Two lines written at once | the worker's lines are printed whole, when the Deploy waits for them |
+| WS8 | A count or the PannaData schedule changes, and the worker's update fails | one step after the other: the alarms, which follow them (`WatchWorker`), never say what is not true |
+| WS9 | The worker's template changes: another stack may import what it exports | one step after the other |
