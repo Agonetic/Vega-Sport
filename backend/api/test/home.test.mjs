@@ -4,7 +4,8 @@
 // whose drift test compares them with main), the weights and the week SQL functions.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { context, get, skip } from "./context.mjs";
+import pg from "pg";
+import { context, get, skip, vacuum } from "./context.mjs";
 
 const home = "/api/read/home?season=2025/2026&leagues=all";
 const favourites = "/api/read/home-favourites?season=2025/2026&leagues=all";
@@ -137,3 +138,26 @@ test("home: the latest played week stays while the new week has no result", { sk
     context.now = saved;
   }
 });
+
+// docs/audits/2026-12-25/FAILURE_MODES_HOME_READ.md, section A.
+async function asOwner(run) {
+  const client = new pg.Client({ connectionString: process.env.VEGA_V2_API_NODE_TEST_DSN });
+  await client.connect();
+  try {
+    return await run(client);
+  } finally {
+    await client.end();
+  }
+}
+test("HR-A3 the weekly grades are read from their covering index alone", { skip }, () =>
+  asOwner(async (client) => {
+    await vacuum(client, "agg.player_match_grades");
+    await client.query("SET enable_seqscan=off; SET enable_bitmapscan=off; SET ROLE vega_read");
+    const { rows } = await client.query("EXPLAIN (FORMAT JSON) SELECT h.player_id,h.grade_z FROM api.home_weekly_grades h WHERE h.season_id=2025::smallint AND h.match_id=1");
+    const read = [];
+    (function walk(node) {
+      if (node["Relation Name"]) read.push([node["Relation Name"], node["Node Type"], node["Index Name"]]);
+      for (const child of node.Plans || []) walk(child);
+    })(rows[0]["QUERY PLAN"][0].Plan);
+    assert.deepEqual(read.find(([relation]) => relation === "player_match_grades"), ["player_match_grades", "Index Only Scan", "player_match_grades_match_z"]);
+  }));
