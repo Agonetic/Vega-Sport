@@ -332,3 +332,16 @@ test("without a season, the players are looked for in the site's own, read from 
     assert.deepEqual([...new Set(asked.map(([, of]) => of))], ["2027/2028"]);
   }
 });
+
+test("a market that cannot be read is not kept by the browser", async (t) => {
+  const { GET } = await import("../dashboard/frontend/app/api/fantasy/market/route.js");
+  const ask = () => GET(new Request("https://site.example/api/fantasy/market?providerId=fpl"));
+  clearFantasyCache();
+  t.after(clearFantasyCache);
+  const read = t.mock.method(globalThis, "fetch", async () => mockJsonResponse({}, 503));
+  const failed = await ask();
+  assert.deepEqual([failed.status, failed.headers.get("cache-control")], [502, "no-store"]);
+  read.mock.mockImplementation(async () => mockJsonResponse({ events: [], teams: [], elements: [] }));
+  const kept = await ask();
+  assert.deepEqual([kept.status, kept.headers.get("cache-control")], [200, "public, max-age=300, stale-while-revalidate=600"]);
+});
