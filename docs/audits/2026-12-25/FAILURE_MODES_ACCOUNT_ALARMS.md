@@ -1,0 +1,69 @@
+# Failure modes: the account API's alarms
+
+Written before the tests and the template, 25 December 2026. Payments have been open since 24 December. The alarms
+of `infra/aws/alerts.yaml` watch the read API, the base, the worker and the live relay; none watched the account API
+(`infra/aws/account.yaml`), so a sign-in or a payment that stopped working was known only when somebody wrote to us.
+
+Three alarms, in the account's own stack, on the topic everyone already receives (`vega-v2-alerts`).
+Tests: `backend/tests/test_account_alarms.py` (the template and what each alarm sends) and
+`backend/account/test/alarm-lines.test.mjs` (the lines the real code writes, against the patterns of the template).
+
+## A. `vega-v2-account-5xx`: the account API fails
+
+It counts the 5xx answers of the front's Function URL (`AWS/Lambda` `Url5xxCount`), a figure AWS keeps by itself: no
+line of ours is needed, so an answer that leaves no line counts too.
+
+| | Case | Expected |
+|---|---|---|
+| A1 | the store or the base cannot be reached: each signed-in visit answers 503 | five in an hour: one e-mail, one more when it is over |
+| A2 | Neon Auth does not give its keys: 503 on every session | the same |
+| A3 | the function crashes, runs out of its 60 seconds, or starts without its settings (503, and no line for the request) | the same: AWS counts them |
+| A4 | one visit fails and works when tried again; four in an hour | nothing |
+| A5 | an outage of several hours, with quiet moments | one e-mail and its end, not one an hour |
+| A6 | an expired session, a refused body, a stranger's request (4xx) | never counted |
+
+## B. `vega-v2-account-payments`: a payment, its e-mail or a deletion fails
+
+Few people pay in a day, so a share or a rate says nothing: two failures in 24 hours are enough. A request counts
+once, whatever the number of calls behind it.
+
+| | Case | Expected |
+|---|---|---|
+| B1 | the webhook's secret changed at Stripe and not here: every event answers 400, and nobody who pays gets the plan before the next morning | the events of one purchase are enough |
+| B2 | the base or Stripe is unreachable when an event comes: 503 or 500, and Stripe sends it again for three days | one alone: nothing; again: an e-mail |
+| B3 | Stripe does not answer a payment page, a portal page or a withdrawal, or its price is not the site's: 502 | counted once a request |
+| B4 | the portal opens although Stripe refused the change asked for (a payment late, a change already planned): answered 200, by design | not counted, though a `stripe` line is written |
+| B5 | an e-mail is not sent (a confirmation, a reminder); the daily run tries again | the second try that fails |
+| B6 | the daily run could not write some subscriptions (`unwritten`) | counted once |
+| B7 | Stripe's settings are refused at the start (`payments closed`): every payment answers 503 | counted at each start of a copy |
+| B8 | an account is erased here and its identity stays at Neon: 502 | counted: the person must try again |
+| B9 | payments are not open (no Stripe key) | the alarm is not created |
+| B10 | a stranger posts to the webhook's address: 400, as in B1; the two cannot be told apart from here | two such calls: one e-mail, then nothing more for 24 hours. Accepted: Stripe's own page (Developers, Webhooks) tells which it is |
+
+## C. `vega-v2-account-daily-missing`: the daily run did not finish
+
+The run of 08:00 UTC sends what the law asks for (the reminders before a renewal) and writes again each subscription
+whose event was lost: it is the net under B1 and B2. It ends with one line, `{"daily":"subscriptions",…}`.
+
+| | Case | Expected |
+|---|---|---|
+| C1 | its three tries fail: Stripe refuses the key, or the 60 seconds no longer hold every subscription | an e-mail 28 hours after the last run that finished |
+| C2 | the rule was disabled, or may no longer call the function | the same |
+| C3 | a run that is late, or that works at its second try | nothing |
+| C4 | the alarm is created at 14:00, before any run it can see | nothing: it starts to look after 28 hours (`WarmUpConfiguration`), and a run of 08:00 always falls in them |
+| C5 | payments are not open: the run has nothing to do and writes no line | the alarm is not created |
+
+## D. The template and its Deploy
+
+| | Case | Expected |
+|---|---|---|
+| D1 | the account's stack needs the topic of the alerts' stack | exported since November; `deploy.sh` deploys the alerts (step 10) before the account (step 11), on a first install too |
+| D2 | the log group does not exist when the filter is made | the filters are in the stack that creates it, not in `alerts.yaml`, deployed before |
+| D3 | CloudFormation's role may not create them | it already may: `logs:*` on `/aws/lambda/vega-v2-account*`, alarms named `vega-v2-*`; no change of the roles |
+| D4 | a pattern CloudWatch does not take | only the characters it documents; one expression a pattern (two at most), two patterns on this log group (five at most) |
+| D5 | the cost | three alarms at $0.10 a month; the two figures drawn from the log are sent only in the hours when a line matches, so about $0.01 of the $0.30 a month each would cost |
+| D6 | the lint of CI does not know `WarmUpConfiguration` yet (cfn-lint 1.43.0) | its check of the property names is off for this one alarm; the schema AWS publishes for us-east-2 has the property (read on 25 December 2026) |
+
+Not covered: requests turned away because the ten copies are busy (429, given by AWS before our code): that limit
+protects the base on purpose. The dashboard `vega-v2` does not list the three alarms: `alerts.yaml` is 119 bytes from the
+largest template a Deploy can send.
