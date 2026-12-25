@@ -1,8 +1,24 @@
 """Incremental, resumable preparation of date-filtered player appearances."""
 
 from datetime import date
+import time
 
 import psycopg
+
+# The matches nobody queued: finished before the queue existed (migration 249), without a lineup or a figure, or all of
+# them when a source table is stored anew. When no correction waits, the calculator goes through the seasons from the last
+# match to the first: LOOK matches a pass, those not ready prepared, then a new round six hours after the end of the last.
+# Until 2020/2021 the matches share the archive partition: read as they are.
+FIRST_SEASON = 2021
+LOOK = 2000
+ROUND_EVERY = 6 * 3600
+_TOP = (32767, 0)
+_round = {"below": _TOP, "from": 0.0, "prepared": 0}
+
+
+def start_round(at=0.0):
+    """The next round starts from the last match of the last season, not before `at`."""
+    _round.update({"below": _TOP, "from": at, "prepared": 0})
 
 
 def _refresh(conn, season, ids):
@@ -18,6 +34,7 @@ def _refresh(conn, season, ids):
 
 
 def _drain_page(conn, limit):
+    """The matches prepared, or None when no correction waits."""
     if limit <= 0 or not conn.execute(
         "SELECT to_regprocedure('agg.refresh_dated_player_facts(smallint,integer[])') IS NOT NULL"
     ).fetchone()[0]:
@@ -29,7 +46,7 @@ def _drain_page(conn, limit):
         (min(limit, 128),),
     ).fetchall()
     if not rows:
-        return 0
+        return None
     # Keep one season per tick to cap planning and partition work. Newer
     # corrections cannot continually jump ahead of older archived matches.
     season = rows[0][0]
@@ -48,16 +65,68 @@ def _drain_page(conn, limit):
         return 0
 
 
-def drain(conn, *, limit=64):
-    """Take one bounded oldest-first page without blocking other calculator work."""
+def _round_page(conn, limit, now):
+    """The next page of the round: the matches prepared."""
+    if now < _round["from"]:
+        return 0
+    seen = conn.execute(
+        """SELECT m.season_id, m.id, m.status = 'finished' AND src.season_id IS NOT NULL AND st.match_id IS NULL
+             AND NOT EXISTS (SELECT FROM ops.dated_player_pending p WHERE p.season_id = m.season_id AND p.match_id = m.id)
+           FROM (SELECT m.season_id, m.id, m.status FROM core.matches m
+                 WHERE (m.season_id, m.id) < (%s::smallint, %s::integer) AND m.season_id >= %s::smallint
+                 ORDER BY m.season_id DESC, m.id DESC LIMIT %s) m
+           LEFT JOIN agg.dated_player_sources src ON src.season_id = m.season_id
+           LEFT JOIN agg.dated_player_state st
+             ON st.season_id = m.season_id AND st.match_id = m.id AND st.generation = src.generation
+           ORDER BY m.season_id DESC, m.id DESC""",
+        (*_round["below"], FIRST_SEASON, LOOK),
+    ).fetchall()
+    # One season a page, as for the corrections.
+    below, page, page_season = _round["below"], [], None
+    for season, match, missing in seen:
+        if missing and page and season != page_season:
+            break
+        below = (season, match)
+        if missing:
+            page.append(match)
+            page_season = season
+            if len(page) == limit:
+                break
+    if not page:
+        _round["below"] = below
+        if len(seen) < LOOK:
+            if _round["prepared"]:
+                print(f"dated_player_round prepared={_round['prepared']}", flush=True)
+            start_round(now + ROUND_EVERY)
+        return 0
+    try:
+        done = _refresh(conn, page_season, sorted(page))
+    except psycopg.Error as error:
+        # This page waits for the next round, and leaves its place to the others.
+        print(f"dated_player_refresh error={type(error).__name__} matches={len(page)}", flush=True)
+        done = None
+    # Nothing prepared: another calculator holds the season, the same page at the next pass.
+    if done != 0:
+        _round["below"] = below
+        _round["prepared"] += done or 0
+    return done or 0
+
+
+def drain(conn, *, limit=64, clock=time.monotonic):
+    """Take one bounded page without blocking other calculator work: the oldest corrections, else the round's."""
+    step = "queue"
     try:
         with conn.transaction():
             conn.execute("SET LOCAL lock_timeout='1s'")
             conn.execute("SET LOCAL statement_timeout='5s'")
-            return _drain_page(conn, limit)
+            done = _drain_page(conn, limit)
+            if done is None:
+                step = "round"
+                done = _round_page(conn, limit, clock())
+            return done
     except psycopg.Error as error:
         # A queue lookup or retry failure must not abort the worker's cohort pass.
-        print(f"dated_player_queue error={type(error).__name__}", flush=True)
+        print(f"dated_player_{step} error={type(error).__name__}", flush=True)
         return 0
 
 

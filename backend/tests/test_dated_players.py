@@ -10,9 +10,13 @@ A failed page cannot block other aggregate work or starve later matches.
 Temporarily missing partitions or functions must not republish stale facts.
 Moving a preseason fixture must not be blocked by its cached lineup or a
 freshly queued lineup deletion. A moved empty match must be reassessed too.
+
+The matches nobody queued (D1 to D9): docs/audits/2026-12-25/FAILURE_MODES_COLD_READS.md.
 """
 
+from contextlib import redirect_stdout
 from datetime import date
+from io import StringIO
 import os
 import unittest
 
@@ -259,3 +263,173 @@ class DatedPlayers(unittest.TestCase):
         self.x("SET LOCAL ROLE vega_read")
         self.assertFalse(self.x("SELECT has_schema_privilege('agg','USAGE')").fetchone()[0])
         self.assertTrue(self.x("SELECT has_table_privilege('api.dated_player_ready','SELECT')").fetchone()[0])
+
+    # The matches nobody queued: 320 finished ones of before the preparation.
+
+    def unqueued(self):
+        from vega import dated_players
+
+        self.x("DELETE FROM ops.dated_player_pending")
+        self.now = 1000.0
+        dated_players.start_round()
+        self.addCleanup(dated_players.start_round)
+
+    def drain(self, limit=64):
+        """A pass of the calculator, under its role: what it prepared and what it said."""
+        from vega import dated_players
+
+        self.x("SET LOCAL ROLE vega_calc")
+        said = StringIO()
+        with redirect_stdout(said):
+            done = dated_players.drain(self.db, limit=limit, clock=lambda: self.now)
+        self.x("RESET ROLE")
+        return done, said.getvalue()
+
+    def written(self):
+        return [self.x(f"SELECT count(*), max(xmin::text::bigint) FROM agg.{table}").fetchone() for table in ("dated_player_facts", "dated_player_state")]
+
+    def test_D1_the_newest_first_a_page_a_pass_until_none_is_left(self):
+        self.unqueued()
+        self.assertEqual(self.drain(), (64, ""))
+        self.assertEqual(self.ready(), list(range(257, 321)))
+        self.assertEqual([self.drain() for _ in range(6)], [(64, "")] * 4 + [(0, "dated_player_round prepared=320\n"), (0, "")])
+        self.assertEqual(self.ready(), list(range(1, 321)))
+        self.parity()
+
+    def test_D2_a_pass_with_a_correction_does_nothing_else(self):
+        self.unqueued()
+        self.x("UPDATE core.lineup_players SET is_starter=false WHERE match_id=7 AND player_id=1")
+        self.assertEqual(self.drain(), (1, ""))
+        self.assertEqual(self.ready(), [7])
+        self.drain(limit=2)
+        self.assertEqual(self.ready(), [7, 319, 320])
+
+    def test_D3_nothing_left_nothing_written_and_a_new_round_after_six_hours(self):
+        self.unqueued()
+        while self.drain()[0]:
+            pass
+        before = self.written()
+        self.x("INSERT INTO core.matches(id,season_id,competition_season_id,source,status,match_date) VALUES(900,2025,1,'pitchapi','finished','2025-12-01')")
+        self.now += 6 * 3600 - 1
+        self.assertEqual(self.drain(), (0, ""))
+        self.assertNotIn(900, self.ready())
+        self.now += 1
+        self.assertEqual(self.drain(), (1, ""))
+        self.assertIn(900, self.ready())
+        self.assertEqual(self.drain(), (0, "dated_player_round prepared=1\n"))
+        self.assertEqual((self.written()[0], self.written()[1][0]), (before[0], before[1][0] + 1))
+
+    def test_D4_a_page_that_fails_leaves_its_place_and_waits_for_the_next_round(self):
+        self.unqueued()
+        self.x("""CREATE FUNCTION agg.refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+                  CREATE TRIGGER refuse BEFORE INSERT ON agg.dated_player_facts FOR EACH ROW WHEN (NEW.match_id=300) EXECUTE FUNCTION agg.refuse()""")
+        self.assertEqual(self.drain(), (0, "dated_player_refresh error=RaiseException matches=64\n"))
+        self.assertEqual(self.ready(), [])
+        while self.drain()[0]:
+            pass
+        self.assertEqual(self.ready(), list(range(1, 257)))
+        self.x("DROP TRIGGER refuse ON agg.dated_player_facts")
+        self.assertEqual(self.drain()[0], 0)
+        self.now += 6 * 3600
+        self.assertEqual(self.drain()[0], 64)
+        self.assertEqual(self.ready(), list(range(1, 321)))
+
+    def test_D5_source_tables_stored_anew(self):
+        self.unqueued()
+        while self.drain()[0]:
+            pass
+        self.x("TRUNCATE agg.player_match_grades")
+        self.assertEqual(self.ready(), [])
+        self.now += 6 * 3600
+        while self.drain()[0]:
+            pass
+        self.assertEqual(self.ready(), list(range(1, 321)))
+        self.parity()
+
+    def test_D6_a_match_that_waits_for_its_new_attempt_is_left_to_the_queue(self):
+        self.unqueued()
+        self.x("INSERT INTO ops.dated_player_pending(season_id,match_id,due_at) VALUES(2025,320,now()+interval '1 minute')")
+        self.drain(limit=2)
+        self.assertEqual(self.ready(), [318, 319])
+
+    def test_D7_only_the_finished_matches_of_the_seasons_kept_apart(self):
+        from vega.store import Store
+
+        self.unqueued()
+        Store(self.db).season("2020/2021")
+        self.x("""INSERT INTO core.competition_seasons(id,competition_id,season_id) VALUES(3,1,2020);
+                  INSERT INTO core.matches(id,season_id,competition_season_id,source,status,match_date)
+                    VALUES(901,2020,3,'pitchapi','finished','2020-12-01'),(902,2024,2,'pitchapi','finished','2024-12-01');
+                  UPDATE core.matches SET status='not_started' WHERE id=319""")
+        while self.drain()[0]:
+            pass
+        self.assertEqual(self.x("SELECT season_id,match_id FROM api.dated_player_ready WHERE season_id<2025").fetchall(), [(2024, 902)])
+        self.assertEqual(self.ready(), [*range(1, 319), 320])
+
+    def test_D1_a_page_holds_one_season(self):
+        self.unqueued()
+        while self.drain()[0]:
+            pass
+        # Left: the last match of 2025/2026 and, below matches that are ready, the first one of 2024/2025.
+        self.x("""INSERT INTO core.matches(id,season_id,competition_season_id,source,status,match_date)
+                    SELECT i,2024,2,'pitchapi','finished','2024-12-01' FROM generate_series(901,903) i;
+                  DELETE FROM agg.dated_player_state WHERE match_id=320""")
+        self.x("SELECT agg.refresh_dated_player_facts(2024::smallint,ARRAY[902,903])")
+        self.now += 6 * 3600
+        self.assertEqual(self.drain(), (1, ""))
+        self.assertEqual(self.ready()[-1], 320)
+        self.assertEqual(self.drain(), (1, ""))
+        self.assertEqual(self.x("SELECT match_id FROM api.dated_player_ready WHERE season_id=2024 ORDER BY 1").fetchall(), [(901,), (902,), (903,)])
+
+    def test_D1_the_round_looks_at_a_bounded_number_of_matches_a_pass(self):
+        from unittest.mock import patch
+        from vega import dated_players
+
+        self.unqueued()
+        while self.drain()[0]:
+            pass
+        self.x("DELETE FROM agg.dated_player_state WHERE match_id IN (5, 6)")
+        self.now += 6 * 3600
+        with patch.object(dated_players, "LOOK", 100):
+            self.assertEqual([self.drain()[0] for _ in range(5)], [0, 0, 0, 2, 0])
+        self.assertEqual(self.ready(), list(range(1, 321)))
+
+    def test_D8_without_the_function_or_the_right_nothing(self):
+        self.unqueued()
+        with self.db.transaction(force_rollback=True):
+            self.x("DROP FUNCTION agg.refresh_dated_player_facts(smallint,integer[])")
+            self.assertEqual(self.drain(), (0, ""))
+        with self.db.transaction(force_rollback=True):
+            self.x("REVOKE SELECT ON core.matches FROM vega_calc")
+            self.assertEqual(self.drain(), (0, "dated_player_round error=InsufficientPrivilege\n"))
+        self.assertEqual(self.ready(), [])
+
+    def test_D9_the_calculator_counts_the_same_work(self):
+        from vega import calculator
+
+        self.unqueued()
+        self.x("SET LOCAL ROLE vega_calc")
+        self.assertEqual(calculator.process_dirty(self.db, limit=1), 0)
+        self.x("RESET ROLE")
+        self.assertEqual(self.ready(), [320])
+
+    def test_a_season_whose_partition_has_another_name_is_passed_over(self):
+        self.unqueued()
+        self.x("ALTER TABLE core.lineup_players_s2025 RENAME TO lineups_rotating")
+        self.assertEqual(self.drain(), (0, ""))
+        self.x("ALTER TABLE core.lineups_rotating RENAME TO lineup_players_s2025")
+        self.now += 6 * 3600
+        self.assertEqual(self.drain()[0], 64)
+
+    def test_another_calculator_on_the_season_the_page_waits(self):
+        from vega.store import connect_local
+
+        self.unqueued()
+        other = connect_local(DSN)
+        self.addCleanup(other.close)
+        with other.transaction():
+            other.execute("SELECT pg_advisory_xact_lock(92249, 2025)")
+            self.assertEqual(self.drain(limit=2), (0, ""))
+        self.assertEqual(self.drain(limit=2), (2, ""))
+        self.assertEqual(self.ready(), [319, 320])
+
