@@ -4,6 +4,7 @@ import useImageIntent from "../hooks/useImageIntent.js";
 import ApiImage from "./ApiImage.jsx";
 import DirectMediaImage from "./DirectMediaImage.jsx";
 import { useResolvedMedia } from "./MediaContext.jsx";
+import { useHydrated } from "../hooks/useStaticRender.js";
 import mediaStyles from "./Media.module.css";
 import React, { useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n/I18nProvider.jsx";
@@ -122,6 +123,9 @@ function MediaSource({
   const [fallbackFailed, setFallbackFailed] = useState(false);
   const [deferred, setDeferred] = useState(false);
   const [loaded, setLoaded] = useState(null);
+  // In the page's own HTML, as opposed to drawn later by the browser.
+  const hydrated = useHydrated();
+  const [served] = useState(!hydrated);
   const element = useRef(null);
   useEffect(() => {
     const node = element.current;
@@ -173,8 +177,12 @@ function MediaSource({
                 ? 96
                 : 64)
           }
+          // An image of the page's own HTML shows as soon as it arrives, before React starts; one drawn later, once
+          // it is decoded.
           className={
-            loaded === src ? mediaStyles.imageReady : mediaStyles.imagePending
+            loaded === src || (served && src === direct)
+              ? mediaStyles.imageReady
+              : mediaStyles.imagePending
           }
           src={src}
           alt=""

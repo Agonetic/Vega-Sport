@@ -46,3 +46,14 @@ The pages the server draws (the home, the lists, a match, a club, a player, a co
 ## Files served as they are (ST)
 
 - **ST-1. The logos.** The week-long cache rule named `/branding/vega/`, while the pages ask for `/branding/agonetic/`: each page view asked again if the logo had changed. The rule covers `/branding/`. Risk: a new drawing under the same name is seen up to a week late; give it another name. Test: `tests/optimized-media.test.mjs`.
+
+## The images of the page's own HTML (IM)
+
+A crest or a portrait was transparent until React had started and seen it loaded, even when the page brought it and the browser had it ready.
+
+- **IM-1. An image the page brings.** It shows as soon as it arrives. It can appear a moment before the rest of the page answers a click, and without its shell first.
+- **IM-2. An image drawn later.** On a list that grows or a page opened from a link, it shows once decoded, as before.
+- **IM-3. A copy that is missing.** Its empty `alt` leaves nothing to see. The next address, then the initials, take its place as before, and wait for their own image.
+- **IM-4. The browser's first render.** Same classes as the HTML (no React error #418): what differs is decided once, when the image is mounted.
+
+Test: `tests/media-assets.test.mjs`.
