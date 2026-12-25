@@ -28,7 +28,8 @@ const SKELETONS = {
   players: <PlayersSkeleton />,
   player: <PlayersSkeleton player />,
 };
-export default function LoadingPage({ href }) {
+/** The site's frame around the route's skeleton, or around `children`: the notice of a first read that failed. */
+export default function LoadingPage({ href, children }) {
   const path = publicPathname(usePathname());
   // The route's skeleton is rendered beside the logo; the flag shows one of them. A route with two shapes draws both
   // (the players and a player's page, § 87; a match and the calendar under /matchs, § 88): the flag keeps one.
@@ -67,18 +68,19 @@ export default function LoadingPage({ href }) {
       <main
         id="main"
         className={`workspace${page?.path === "/classement-joueurs/" ? " ranking-page" : ""}`}
-        aria-busy="true"
+        aria-busy={!children}
       >
-        {skeleton ? (
-          <>
-            <div className="route-skeleton">{skeleton}</div>
-            <div className="route-logo">
-              <PageLoader />
-            </div>
-          </>
-        ) : (
-          <PageLoader />
-        )}
+        {children ||
+          (skeleton ? (
+            <>
+              <div className="route-skeleton">{skeleton}</div>
+              <div className="route-logo">
+                <PageLoader />
+              </div>
+            </>
+          ) : (
+            <PageLoader />
+          ))}
       </main>
       <SiteFooter href={href} path={path} />
       <TabBar path={path} href={href} />

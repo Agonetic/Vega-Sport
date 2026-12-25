@@ -1572,23 +1572,31 @@ export function FootballProvider({
       : deferSeason
         ? { value: data }
         : displayedDataset;
+  const page = (
+    <AsyncState
+      resource={pageResource}
+      loading={<LoadingPage href={navigationHref} />}
+    >
+      {(value) =>
+        passthrough || value ? (
+          children
+        ) : (
+          <Skeleton label={translateActive("ui.loadingSeason")} />
+        )
+      }
+    </AsyncState>
+  );
   return (
     <FootballDataContext.Provider value={dataValue}>
       <FootballFilterContext.Provider value={filterValue}>
         <FootballUIContext.Provider value={uiValue}>
           <Context.Provider value={value}>
-            <AsyncState
-              resource={pageResource}
-              loading={<LoadingPage href={navigationHref} />}
-            >
-              {(value) =>
-                passthrough || value ? (
-                  children
-                ) : (
-                  <Skeleton label={translateActive("ui.loadingSeason")} />
-                )
-              }
-            </AsyncState>
+            {/* The site's frame is part of the page: a first read that fails keeps the menus and the footer. */}
+            {pageResource.error && !pageResource.loading ? (
+              <LoadingPage href={navigationHref}>{page}</LoadingPage>
+            ) : (
+              page
+            )}
           </Context.Provider>
         </FootballUIContext.Provider>
       </FootballFilterContext.Provider>

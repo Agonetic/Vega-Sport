@@ -226,6 +226,9 @@ export function localizeServiceError(error, t) {
   const httpMatch = /^Données indisponibles \(HTTP (\d+)\)$/.exec(msg.trim());
   if (httpMatch)
     return t("errors.dataUnavailableHttp", { status: httpMatch[1] });
+  // The browser's own words, in English: no network in Chrome, Safari and Firefox, then a read that lasted too long.
+  if (/failed to fetch|load failed|networkerror|timed? ?out/i.test(msg))
+    return t("errors.loadFailed");
   switch (msg.trim()) {
     case "Données momentanément indisponibles.":
       return t("errors.dataTempUnavailable");
