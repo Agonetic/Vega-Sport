@@ -5,6 +5,7 @@
 //   match stats. Null minutes, empty pages and the score fallback must survive.
 // * Passing must resolve a team once, preserve away edges and the action fallback,
 //   and reject a malformed season label even when its first year is valid.
+// * A goalkeeper's shots faced must look his id up once, not once per keeper of the season.
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -70,7 +71,7 @@ async function measured(name, path) {
     clock: () => context.now,
     read: async (sql, values, options) => {
       const rows = await context.reader.read(sql, values, options);
-      if (/vega:v2:players:|FROM api\.team_pass_edges/.test(sql)) {
+      if (/vega:v2:players:|FROM api\.(team_pass_edges|keeper_shot_totals)/.test(sql)) {
         query = { sql, values, options };
         results = rows;
       }
@@ -90,7 +91,7 @@ async function measured(name, path) {
     if (season) assert.equal(season[1], "2025");
   }
   assert.equal(plan.Plan["Temp Written Blocks"], 0);
-  return { sql, results, nodes, body: await response.json() };
+  return { sql, values, results, nodes, body: await response.json() };
 }
 
 test("passing uses one team lookup with a bound season and reads only the club’s matches", { skip }, async () => {
@@ -183,4 +184,41 @@ test("dated comparison pages keep the same results without repeated page array s
   }
   assert.equal(seen.size, 4000);
   assert.deepEqual(await versions(), before);
+});
+
+test("a goalkeeper's shots faced look his id up once, however many keepers the season has", { skip }, async () => {
+  const keepers = 300, faced = 40;
+  // Every keeper faces shots from both clubs, as one who changed clubs. p_oldkp1 is the address of a page since merged into the first one's.
+  await db.query(`INSERT INTO core.players(id,name,merged_into) VALUES (54000,'Old page',50000);
+    INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('player','pitchapi','p_oldkp1',54000)`);
+  await db.query(`INSERT INTO core.shots(season_id,match_id,team_id,shot_no,period,minute,player_id,keeper_id,xg,xgot,outcome,is_on_target,is_blocked,is_own_goal)
+    SELECT 2025,50000+n%1000,2+s%2,100+n/1000,'second_half',70,53999,50000+k,0.2,0.1+(k%7)/20.0,
+      (CASE WHEN s%4=0 THEN 'goal' ELSE 'saved' END)::core.shot_outcome,true,false,false
+    FROM generate_series(0,$1::int-1) k, generate_series(0,$2::int-1) s, LATERAL (SELECT k*$2::int+s n) x`, [keepers, faced]);
+  await db.query("ANALYZE core.shots");
+  // The counter also holds the calls of the transactions just before, until they are flushed: read before and after.
+  const lookups = async () => (await db.query("SELECT coalesce(pg_stat_get_xact_function_calls('api.internal_id(core.entity_type,text)'::regprocedure),0)::int n")).rows[0].n;
+  const answers = {};
+  for (const id of ["p_v0050000", "p_v0050299", "p_oldkp1"]) {
+    const { sql, values, results, body } = await measured("faced-" + id, `/api/players/${id}/faced?season=2025/2026`);
+    assert.equal(results.length, keepers);
+    assert.equal(results.filter((r) => r.own).length, 1);
+    await equivalent(results, await context.reader.read(`SELECT k.shots,k.goals,k.xgot,k.keeper_key=api.internal_id('player',$1) AS own
+      FROM api.keeper_shot_totals k WHERE k.season_id=(SELECT season_id FROM api.season_keys WHERE season=$2)`, [id, "2025/2026"]));
+    await db.query("BEGIN");
+    try {
+      await db.query("SET LOCAL track_functions='all'");
+      const before = await lookups();
+      await db.query(sql, values);
+      assert.equal(await lookups() - before, 1, `lookups of one id for ${keepers} keepers`);
+    } finally {
+      await db.query("ROLLBACK");
+    }
+    answers[id] = body.data;
+  }
+  assert.deepEqual([answers.p_v0050000.shots, answers.p_v0050000.goals, answers.p_v0050000.keepers], [faced, 10, keepers]);
+  assert.deepEqual({ ...answers.p_oldkp1, id: "p_v0050000" }, answers.p_v0050000);
+  // An outfield player and an id nobody has: no reading.
+  for (const id of ["p_v0053999", "p_v0099999"])
+    assert.equal((await get(`/api/players/${id}/faced?season=2025/2026`)).response.status, 404);
 });
