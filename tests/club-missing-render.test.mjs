@@ -9,27 +9,19 @@ import vm from "node:vm";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { resolveI18nStub } from "./support/render-component.mjs";
+import { compileSource } from "./support/compile.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const requireLocal = createRequire(path.join(root, "dashboard/package.json"));
 const React = requireLocal("react"),
   { renderToStaticMarkup } = requireLocal("react-dom/server");
-const babel = requireLocal("next/dist/compiled/babel/core"),
-  preset = requireLocal("next/dist/compiled/babel/preset-react"),
-  commonjs = requireLocal("next/dist/compiled/babel/plugin-transform-modules-commonjs");
 const e = React.createElement;
 // A CSS module: every class name is its key (Babel's interop reads `default`, not `__esModule`).
 const css = new Proxy({}, { get: (_, key) => (key === "__esModule" ? false : key === "default" ? css : String(key)) });
 
 async function load(file, stubs) {
   const filename = path.join(root, "dashboard/frontend/src/components", file);
-  const code = babel.transformSync(await fs.readFile(filename, "utf8"), {
-    presets: [[preset, { runtime: "classic" }]],
-    plugins: [commonjs],
-    babelrc: false,
-    configFile: false,
-    filename,
-  }).code;
+  const code = compileSource(await fs.readFile(filename, "utf8"), filename);
   const mod = { exports: {} };
   vm.runInThisContext("(function(require,module,exports){" + code + "\n})", { filename })(
     (name) => {

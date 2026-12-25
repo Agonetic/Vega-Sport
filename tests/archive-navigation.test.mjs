@@ -10,16 +10,12 @@ import * as archive from "../dashboard/frontend/src/services/archive.js";
 import * as format from "../dashboard/frontend/src/services/format.js";
 import * as selector from "../dashboard/frontend/src/services/competition-selector.js";
 import { defaultI18nStub } from "./support/render-component.mjs";
+import { compileSource } from "./support/compile.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url)),
   requireLocal = createRequire(path.join(root, "dashboard/package.json")),
   React = requireLocal("react"),
   { renderToStaticMarkup } = requireLocal("react-dom/server"),
-  babel = requireLocal("next/dist/compiled/babel/core"),
-  preset = requireLocal("next/dist/compiled/babel/preset-react"),
-  commonjs = requireLocal(
-    "next/dist/compiled/babel/plugin-transform-modules-commonjs",
-  ),
   e = React.createElement,
   season = "2018/2019",
   version = "a".repeat(64);
@@ -346,13 +342,7 @@ async function archiveFixture({
       root,
       "dashboard/frontend/src/components/Archive.jsx",
     ),
-    code = babel.transformSync(await fs.readFile(filename, "utf8"), {
-      presets: [[preset, { runtime: "classic" }]],
-      plugins: [commonjs],
-      babelrc: false,
-      configFile: false,
-      filename,
-    }).code,
+    code = compileSource(await fs.readFile(filename, "utf8"), filename),
     mod = { exports: {} };
   vm.runInThisContext("(function(require,module,exports){" + code + "\n})", {
     filename,
