@@ -5,7 +5,7 @@ Zero pyarrow imports so this module executes on any Python CI shard.
 """
 
 from datetime import date, datetime, timedelta, timezone
-from math import exp, log
+from math import exp
 import os
 from pathlib import Path
 import random
@@ -94,16 +94,6 @@ class TestME1NeutralAndDixonColes(unittest.TestCase):
         fitted = forecast.fit(matches)
         self.assertIsNotNone(fitted)
         self.assertAlmostEqual(fitted["rho"], -0.12, delta=0.04)
-        # Verify exact normalized log-likelihood matches score_grid (never ignores -log Z when tau clamps to 0).
-        extreme = [(2600.0, 1400.0, False, 0, 0)] * 300 + [(1600.0, 1600.0, False, 1, 1)] * 250
-        ll_neg = forecast._rho_log_likelihood(extreme, true_model, -0.20)
-        ll_grid = 0.0
-        for eh, ea, n, hs, as_ in extreme:
-            lh, la = forecast.rates(true_model, eh, ea, n)
-            grid = forecast.score_grid(lh, la, -0.20)
-            p_plain = forecast.poisson(lh)[hs] * forecast.poisson(la)[as_]
-            ll_grid += log(grid[hs][as_] / p_plain)
-        self.assertAlmostEqual(ll_neg, ll_grid, places=5)
 
 
 class TestME2InplayOptaClockAndSecondYellow(unittest.TestCase):

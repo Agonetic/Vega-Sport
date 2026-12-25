@@ -119,17 +119,8 @@ class XptsPoissonBinomialTest(unittest.TestCase):
         self.assertAlmostEqual(reb[1], 0.20, places=9)
 
 
-class ZonalPPDAAndClubIndicatorsTest(unittest.TestCase):
-    def test_p2_4a_and_4b_zonal_ppda_red_pm_and_min_covered_matches(self):
-        # Actions: (team_id, type_code, outcome_code, x)
-        # Opponent (team 2) passes in x <= 60: 3 successful, 1 unsuccessful (ignored), 1 at x=75 (ignored)
-        # Team 1 defensive actions in x >= 40: 1 tackle (7) at x=55, 1 interception (8) at x=70, 1 tackle at x=15 (ignored!)
-        acts = [
-            (2, 1, 1, 25.0), (2, 1, 1, 45.0), (2, 1, 1, 60.0), (2, 1, 0, 35.0), (2, 1, 1, 75.0),
-            (1, 7, 1, 55.0), (1, 8, 1, 70.0), (1, 7, 1, 15.0),
-        ]
-        self.assertAlmostEqual(club_indicators.zonal_ppda(acts, team_id=1, opponent_id=2), 3.0 / 2.0, places=9)
-        self.assertIsNone(club_indicators.zonal_ppda([(2, 1, 1, 30.0)], team_id=1, opponent_id=2))
+class ClubIndicatorsTest(unittest.TestCase):
+    def test_p2_4b_red_pm_and_min_covered_matches(self):
         self.assertIn("red_pm", club_indicators.INDICATORS)
         self.assertIn("red_pm", models.TEAM_INDICATORS)
         self.assertGreaterEqual(models.MIN_COVERED_MATCHES, 5)

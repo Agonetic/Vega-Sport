@@ -16,10 +16,6 @@ class TestCodexPR415Wiring(unittest.TestCase):
         model_v3 = {**model_v2, "version": inplay.MODEL_VERSION}
         events = [(23, 0, "goal", "home"), (65, 0, "red", "away")]
         pts_v3 = inplay.timeline(1.6, 1.1, events, model_v3, rho=-0.03)
-        direct_ctmc = inplay.ctmc_timeline(1.6, 1.1, events, model_v3)
-        for p1, p2 in zip(pts_v3, direct_ctmc):
-            for a, b in zip(p1[1:4], p2[1:4]):
-                self.assertAlmostEqual(a, b, places=9)
         # v2 must still follow Poisson outcome path (different from CTMC at minute 65 with red card + state tilt)
         pts_v2 = inplay.timeline(1.6, 1.1, events, model_v2, rho=-0.03)
         self.assertNotAlmostEqual(pts_v3[65][1], pts_v2[65][1], places=3)

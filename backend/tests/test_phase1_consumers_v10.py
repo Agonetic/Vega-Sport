@@ -12,9 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from vega import breakout, forecast, lineup, returns, team_fit
 
 
-FORECAST_MODEL = {"home": (0.26, 0.93), "away": (0.32, 0.91), "rho": -0.03}
-
-
 class LineupV2Test(unittest.TestCase):
     def test_p12_1a_ewma_usual_uses_current_rates_so_unchanged_xi_has_zero_deviation(self):
         # Same XI plays 8 matches; player 1's own rate rises each match.
@@ -43,20 +40,6 @@ class LineupV2Test(unittest.TestCase):
         sum_u = lineup.side_sums(unmeasured)[1]
         self.assertGreater(sum_m, 0.0)
         self.assertAlmostEqual(sum_u, 0.0, places=9)
-
-    def test_p12_1c_exact_league_opponents_avoids_jensen_bias(self):
-        # Heterogeneous league: mean opponent is 1500, but actual opponents are polarized [1250, 1250, 1750, 1750].
-        opps = [1250.0, 1250.0, 1750.0, 1750.0]
-        mean_opp = sum(opps) / len(opps)
-        exact_pts = lineup.points_against_league(FORECAST_MODEL, 1750.0, opps, shift=0.0)
-        mean_pts = lineup.points(FORECAST_MODEL, 1750.0, mean_opp, shift=0.0)
-        manual_exact = sum(lineup.points(FORECAST_MODEL, 1750.0, o, shift=0.0) for o in opps) / len(opps)
-        self.assertAlmostEqual(exact_pts, manual_exact, places=12)
-        self.assertNotAlmostEqual(exact_pts, mean_pts, places=3)
-        # replace() accepts list of opponent Elos directly
-        shift, gain = lineup.replace(FORECAST_MODEL, 44.8, 1750.0, opps, 0.3, 0.0)
-        expected_gain = lineup.points_against_league(FORECAST_MODEL, 1750.0, opps, shift) - exact_pts
-        self.assertAlmostEqual(gain, expected_gain, places=12)
 
 
 class BreakoutV3Test(unittest.TestCase):

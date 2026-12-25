@@ -1,8 +1,7 @@
 /**
- * What a club's expected points become when one player plays in another's place: the same
- * calculation as backend/vega/lineup.py (rate, points, points_against_league, replace),
- * supporting both exact N-1 league opponent Elo arrays (eliminating Jensen's inequality)
- * and scalar opponent Elo for backward compatibility.
+ * What a club's expected points become when one player plays in another's place, supporting
+ * both exact N-1 league opponent Elo arrays (eliminating Jensen's inequality) and scalar
+ * opponent Elo for backward compatibility. The rate is backend/vega/lineup.py's (rate).
  */
 import { outcome, rates } from "../../../dashboard/shared/inplay.js";
 

@@ -163,32 +163,6 @@ def fit(rows, coefficients, *, low=-1.0, high=1.0, tolerance=1e-5):
     return 400 * weight, (400 / sqrt(-curve) if curve < 0 else None)
 
 
-def points(model, elo, opponents, shift=0.0):
-    """A club's expected points per league match against a side of `opponents` Elo, half
-    of its matches at home and half away, with `shift` Elo points added to the club."""
-    home = forecast.forecast(model, elo + shift, opponents)
-    away = forecast.forecast(model, opponents, elo + shift)
-    return 0.5 * (3 * home["home"] + home["draw"]) + 0.5 * (3 * away["away"] + away["draw"])
-
-
-def points_against_league(model, elo, opponent_elos, shift=0.0):
-    """Exact expected points per league match averaged across all N-1 real league opponents
-    (eliminating Jensen's inequality from evaluating at the mean opponent Elo)."""
-    if not isinstance(opponent_elos, (list, tuple)):
-        return points(model, elo, opponent_elos, shift)
-    if not opponent_elos:
-        return 0.0
-    return sum(points(model, elo, float(opp), shift) for opp in opponent_elos) / len(opponent_elos)
-
-
-def replace(model, elo_per_unit, elo, opponents, rate_in, rate_out):
-    """(Elo points, expected points per league match) a club gains when a player of own
-    rate `rate_in` plays in the place of one of rate `rate_out`. `opponents` may be a
-    sequence of actual league opponent Elos (exact N-1 average) or a scalar opponent Elo."""
-    shift = elo_per_unit * (rate_in - rate_out)
-    return shift, points_against_league(model, elo, opponents, shift) - points_against_league(model, elo, opponents)
-
-
 # Database -----------------------------------------------------------------
 
 # The award years the ranking has read players of, in order.
