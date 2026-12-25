@@ -6117,7 +6117,7 @@ Before 26 Nov the thread's cards were square (0, a grey frame); 22 px came with 
 https://claude.ai/artifact/M4ofm6jgSEFuCUhWkW58oJ (one slider for every rounding; strip: A the line all round, B no
 line above). hugo chose 22 px; piste A, the recommended one, taken for the line.
 
-- **`--match-radius: 22px`** (`match-pills.css`, on `html` so the bubbles drawn in `document.body` get it): the
+- **`--match-radius: 22px`** (`filter-bar.css`, on `html` so the bubbles drawn in `document.body` get it): the
   thread's cards and their placeholder, the round picker's window (computer and phone), every bubble.
 - **The strip of figures**: its line no longer stops straight above rounded ends. It goes all round (1 px, `--border`)
   with the page's rounding and clips the tiles, so whichever tile sits in a corner (one row, three a row, two a row)

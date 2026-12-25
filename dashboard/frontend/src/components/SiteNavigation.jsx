@@ -335,12 +335,8 @@ export function HeaderMenus({ path, href }) {
   const panelRef = useRef(null);
   const innerRef = useRef(null);
   const [frame, setFrame] = useState(null);
-  const wasOpen = useRef(false);
   useLayoutEffect(() => {
-    if (!open) {
-      wasOpen.current = false;
-      return;
-    }
+    if (!open) return;
     const inner = innerRef.current;
     const geom = triggerGeometry(open);
     if (!inner || !geom) return;
@@ -352,8 +348,7 @@ export function HeaderMenus({ path, href }) {
         12,
         Math.min(middle - width / 2, window.innerWidth - width - 12),
       ) - geom.navLeft;
-    setFrame({ left, width, height, slide: wasOpen.current });
-    wasOpen.current = true;
+    setFrame({ left, width, height });
   }, [open]);
 
   // The panel sits after the track, so the Tab key is led from a section into its open menu and
@@ -487,7 +482,7 @@ export function HeaderMenus({ path, href }) {
         ref={panelRef}
         id="nav-panel"
         onKeyDown={onPanelKey}
-        className={`nav-panel${open && frame ? " is-open" : ""}${frame?.slide ? " is-sliding" : ""}`}
+        className={`nav-panel${open && frame ? " is-open" : ""}`}
         style={
           frame
             ? { left: frame.left, width: frame.width, height: frame.height }

@@ -3,7 +3,7 @@
    les mêmes tailles et mêmes boutons ». Validated on docs/maquettes/mobile-densite-avant-apres.png (« Valide,
    applique »), after the detail pages of docs/maquettes/mobile-app-a-b.html.
 
-   The scale itself is in theme.css (text), filter-bar.css and match-pills.css (pills). Here: the parts whose
+   The scale itself is in theme.css (text) and filter-bar.css (pills). Here: the parts whose
    desktop or « 44px everywhere » sizes the pages set themselves: titles 22px, key figures 20px, cards with 14px
    corners, the home's strip of matches, page tabs underlined (not pills), the players' table as a list, the
    match's scoreboard. Loaded after the pages' sheets; each rule starts with `:root main.workspace` so it

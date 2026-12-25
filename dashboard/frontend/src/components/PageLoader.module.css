@@ -5,10 +5,6 @@
   padding: 32px var(--page-gutter);
   color: var(--ink-strong);
 }
-.overlay {
-  position: absolute;
-  inset: 0 0 auto;
-}
 .content {
   display: grid;
   justify-items: center;

@@ -398,9 +398,7 @@ html[data-theme="light"]
   background: var(--pill-track);
 }
 .home-page .match-shot-reader {
-  padding: 6px 9px;
   border-radius: 9px;
-  background: var(--veil);
   font-size: var(--text-sm);
   flex-wrap: wrap;
 }
@@ -462,9 +460,6 @@ html[data-theme="light"]
 .home-page .home-motw-content .home-stat-track {
   height: 4px;
 }
-.home-page .home-motw-content .home-stat-bar {
-  font-size: var(--text-sm);
-}
 .home-page .home-motw-content .home-shot-hit,
 .home-page .home-xg-race[role="slider"] {
   cursor: crosshair;
@@ -475,7 +470,6 @@ html[data-theme="light"]
 }
 .home-page .match-shot-reader {
   grid-column: 1/-1;
-  min-height: 46px;
   line-height: 1.28;
 }
 .home-page .match-shot-reader > div {
@@ -527,16 +521,11 @@ html[data-theme="light"]
   flex-shrink: 0;
 }
 
-/* A native dialog keeps the entire log reachable without lengthening Overview. */
 @container (max-width:580px) {
-  .home-page .home-motw-content {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .home-page .home-motw-content .match-shot-reader {
     display: grid;
     grid-template-columns: auto auto minmax(0, 1fr) auto;
     gap: 5px;
-    padding: 6px;
   }
   .home-page .match-shot-reader .home-log-button {
     justify-content: center;
@@ -547,18 +536,13 @@ html[data-theme="light"]
     display: none;
   }
   .home-page .match-shot-reader > div {
-    gap: 4px 7px;
     line-height: 1.35;
-    font-size: var(--text-xs);
   }
   .home-page .match-shot-reader > div button {
     max-width: 65%;
   }
   .home-page .match-shot-reader > div strong {
     margin-left: 0;
-  }
-  .home-page .home-motw-content .home-stat-bar {
-    font-size: var(--text-xs);
   }
 }
 
@@ -586,8 +570,6 @@ html[data-theme="light"]
   justify-content: space-between;
   flex-wrap: wrap;
   line-height: 1.55;
-  border-top: 1px solid var(--border);
-  padding-top: 10px;
 }
 
 .home-page .home-potw-form li {
@@ -626,7 +608,6 @@ html[data-theme="light"]
   .home-page .home-stack .home-potw {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 20px;
     align-items: center;
   }
   .home-page .home-potw-top,
@@ -1560,6 +1541,8 @@ html[data-theme="light"]
       gap: 6px;
       justify-content: space-between;
     }
+    /* One column, one line: wrapped, the column's line took its widest card's whole text width and ran
+       past the screen, widening the page under a phone's fixed bars (GH #422). */
     .home-stack {
       flex-direction: column;
       flex-wrap: nowrap;
