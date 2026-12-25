@@ -358,7 +358,7 @@ export default function PlayerSeasonProfile({
       }),
     [id, profile, f.data?.appearances, record, storedIdentity, summaryIdentity],
   );
-  const honours = usePlayerHonours(id, identity.name);
+  const honours = usePlayerHonours(id);
   // The club of the finished matches; without one, of the observed ones.
   const team = useMemo(
     () =>
