@@ -745,11 +745,17 @@ def process_dirty(conn, *, limit=500, deferred_rollups=None, now=None):
     workers never serialize and recompute the same edition back-to-back while never blocking
     Store._dirty() writes on ops.dirty_scopes (#159). When `deferred_rollups` dict is passed,
     incremental player passes defer whole-edition rollups to `flush_deferred_rollups()` (PERF-WRK-4).
+    `limit` picks the editions (those of the oldest scopes), each taken whole: cut at `limit` rows, an
+    edition of 800 scopes was recomputed twice, the second time for nothing when the first was complete.
     """
     claimed = conn.execute(
         """SELECT id, scope_kind, player_id, team_id, competition_season_id, revision
            FROM ops.dirty_scopes WHERE scope_kind IN ('player_season','team_season','competition_season')
-           ORDER BY queued_at, id LIMIT %s""",
+             AND competition_season_id = ANY(ARRAY(
+               SELECT o.competition_season_id FROM ops.dirty_scopes o
+               WHERE o.scope_kind IN ('player_season','team_season','competition_season')
+               ORDER BY o.queued_at, o.id LIMIT %s))
+           ORDER BY queued_at, id""",
         (limit,),
     ).fetchall()
     by_edition = {}

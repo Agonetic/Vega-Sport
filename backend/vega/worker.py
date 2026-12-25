@@ -415,12 +415,8 @@ def publish(conn, now, *, force=False):
         if force or not conn.execute("SELECT 1 FROM ops.publication WHERE generation > 0").fetchone():
             conn.execute("SELECT ops.refresh_editions()")
         else:
-            dirty = [
-                r[0]
-                for r in conn.execute(
-                    "DELETE FROM ops.dirty_editions RETURNING competition_season_id"
-                ).fetchall()
-            ]
+            # An edition may hold several marks (264): each is refreshed once.
+            dirty = sorted({r[0] for r in conn.execute("DELETE FROM ops.dirty_editions RETURNING competition_season_id").fetchall()})
             if dirty:
                 conn.execute("SELECT ops.refresh_editions(%s::integer[])", (dirty,))
         row = conn.execute(

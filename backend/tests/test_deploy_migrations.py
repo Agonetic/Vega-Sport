@@ -232,7 +232,9 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          # 261 adds the match reports for the PannaData importer and two kinds to the Transfermarkt reader's queue.
          "261_match_reports.sql",
          # 262 adds one private table, core.market_odds, and its archive guard (-- vega:online): no view, no route.
-         "262_market_odds.sql"]
+         "262_market_odds.sql",
+         # 264 drops the primary key of ops.dirty_editions (not online: the worker pauses) and lists each edition once in its view.
+         "264_dirty_editions_append_only.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no
 # version yet); C, a table that holds (its version kept).
 A, B, C = 9601, 9602, 9603
