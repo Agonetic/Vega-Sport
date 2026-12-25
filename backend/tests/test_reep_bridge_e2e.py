@@ -529,7 +529,7 @@ class ReepBridgeE2ETest(unittest.TestCase):
         self.assertIsNone(idx.resolve_1to1("player", "wikidata", "Q1234567890123", "opta"))
 
         # Subset-bijection mirage caught: Q99999 is _MULTI globally!
-        self.assertTrue(idx.is_multi("player", "wikidata", "Q99999"))
+        self.assertEqual(idx.resolve_reep_id("player", "wikidata", "Q99999"), (None, "cardinality_skip"))
         self.assertIsNone(idx.resolve_1to1("player", "wikidata", "Q99999", "opta"))
 
         # rid -> multi opta rejected
