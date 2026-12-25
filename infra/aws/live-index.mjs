@@ -4,7 +4,7 @@
 // Outside the private network: no database.
 import { adapt } from "./transport.mjs";
 import { createLiveHandler } from "../../backend/api/src/live.mjs";
-import { createWebhookHandler } from "../../backend/api/src/webhooks.mjs";
+import { createSecretCache, createWebhookHandler } from "../../backend/api/src/webhooks.mjs";
 
 const TABLES = {
   state: process.env.V2_LIVE_STATE_TABLE,
@@ -110,34 +110,25 @@ export const handler = adapt(createLiveHandler(read, { config }));
 // --- Signed PitchAPI webhook receiver (vega-v2-live-webhook) ---
 const WEBHOOK_TABLE = process.env.V2_WEBHOOK_TABLE || "";
 const WEBHOOK_SECRET_PARAM = process.env.V2_WEBHOOK_SECRET_PARAM || "";
-const SECRET_CACHE_MS = 300_000;
-const SECRET_MIN_REFRESH_MS = 10_000;
 let ssmSdk;
-let secretCache = { value: "", fetchedAt: 0 };
 
-async function getWebhookSecrets({ forceRefresh = false } = {}) {
-  if (process.env.V2_WEBHOOK_SECRET) return process.env.V2_WEBHOOK_SECRET;
-  if (!WEBHOOK_SECRET_PARAM) return "";
-  const now = Date.now();
-  const age = now - secretCache.fetchedAt;
-  if (secretCache.value && ((!forceRefresh && age < SECRET_CACHE_MS) || (forceRefresh && age < SECRET_MIN_REFRESH_MS))) {
-    return secretCache.value;
-  }
+const storedSecrets = createSecretCache(async () => {
   if (!ssmSdk) {
     const mod = await import("@aws-sdk/client-ssm");
     ssmSdk = { client: new mod.SSMClient({}), GetParameterCommand: mod.GetParameterCommand };
   }
   try {
     const out = await ssmSdk.client.send(new ssmSdk.GetParameterCommand({ Name: WEBHOOK_SECRET_PARAM, WithDecryption: true }));
-    secretCache = { value: out?.Parameter?.Value || "", fetchedAt: now };
-    return secretCache.value;
+    return out?.Parameter?.Value;
   } catch (error) {
-    if (error?.name === "ParameterNotFound") {
-      secretCache = { value: "", fetchedAt: now };
-      return "";
-    }
+    if (error?.name === "ParameterNotFound") return "";
     throw error;
   }
+});
+
+async function getWebhookSecrets(options) {
+  if (process.env.V2_WEBHOOK_SECRET) return process.env.V2_WEBHOOK_SECRET;
+  return WEBHOOK_SECRET_PARAM ? storedSecrets(options) : "";
 }
 
 async function enqueueWebhookEvent(item) {
