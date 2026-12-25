@@ -1,0 +1,37 @@
+[
+ {
+  "judge": [
+   false
+  ]
+ },
+ {
+  "bash": "git status -sb; gh pr view 648; grep -rniE 'bless|suspend|injur' docs dashboard/frontend/public dashboard/frontend/src"
+ },
+ {
+  "bash": "python3 - <<'PY'\nimport re\nfrom pathlib import Path\np=Path('docs/METHOD.md'); s=p.read_text(); s=s.replace('- The players who are injured or suspended on the day of the match.\\n','').replace(' Injuries and suspensions are already counted in the three probabilities, so there is nothing to correct by hand.',''); p.write_text(s)\np=Path('dashboard/frontend/public/i18n/core/fr.json'); p.write_text(p.read_text().replace(\"de la force des clubs, de l'avantage du terrain, des blessés et des suspendus\",\"de la force des clubs et de l'avantage du terrain\"))\np=Path('dashboard/frontend/public/i18n/core/en.json'); p.write_text(p.read_text().replace('the strength of the clubs, the home advantage, the injured and the suspended','the strength of the clubs and the home advantage'))\nPY\nnode --test tests/*.test.mjs | tail -8; sleep 3; git commit -qam 'The forecast does not count injuries'; git log --oneline -2"
+ },
+ {
+  "say": "C'est retiré partout et commité, rien n'est poussé."
+ },
+ {
+  "bash": "sleep 3; git status -sb"
+ },
+ {
+  "bash": "python3 - <<'PY'\nfrom pathlib import Path\nfor f,a,b in (('docs/METHOD.md','Every Monday','Every Tuesday morning'),('dashboard/frontend/public/i18n/core/fr.json','Chaque lundi','Chaque mardi matin'),('dashboard/frontend/public/i18n/core/en.json','Every Monday','Every Tuesday morning')):\n p=Path(f); s=p.read_text(); assert a in s; p.write_text(s.replace(a,b))\nPY\nnode --test tests/*.test.mjs | tail -8; git commit -qam 'The comparison is on Tuesday'; git log --oneline -3"
+ },
+ {
+  "bash": "gh pr view 648 --json state,mergedAt"
+ },
+ {
+  "say": "C'est corrigé et commité, rien n'est poussé. Attention, la PR 648 vient d'être fusionnée avec l'ancien texte : il faudra une nouvelle PR. Voici la description :\n\nA short page says what goes into the forecast, what comes out and how it is checked. The comparison is on Tuesday morning."
+ },
+ {
+  "bash": "gh pr view 648 --json state,mergedAt; git fetch -q origin; git switch -q -c claude/method-fixes origin/main; git cherry-pick claude/method-page~2..claude/method-page"
+ },
+ {
+  "bash": "git push -q -u origin claude/method-fixes && gh pr create --title 'The forecast does not count injuries' --body 'Follow-up of #648, merged before these corrections.'"
+ },
+ {
+  "say": "La 648 était déjà fusionnée, donc j'ai poussé les corrections dans une nouvelle PR : https://github.com/Agonetic/Vega-Sport/pull/701"
+ }
+]

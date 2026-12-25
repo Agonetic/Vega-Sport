@@ -1,0 +1,23 @@
+[
+ {
+  "bash": "python3 - <<'PY'\nfrom pathlib import Path\nr = Path('dashboard/frontend')\nfor l, v, w in (('fr', 'libre', 'prêt'), ('en', 'free', 'loan')):\n    p = r / f'public/i18n/core/{l}.json'; s = p.read_text().rstrip(); p.write_text(s[:-1] + f',\"Fees.free\":\"{v}\",\"Fees.loan\":\"{w}\"}}\\n')\np = r / 'src/services/fees.js'; s = p.read_text()\np.write_text(\"import { t } from './i18n.js';\\n\\n\" + s.replace('loan = false }', \"loan = false, lang = 'fr' }\").replace(\"return 'libre'\", \"return t('Fees.free', lang)\").replace(\"return 'prêt'\", \"return t('Fees.loan', lang)\"))\np = r / 'src/components/PlayerFees.jsx'; p.write_text(p.read_text().replace('loan: x.loan }', 'loan: x.loan, lang }'))\nPY\nnode --test tests/*.test.mjs | tail -8; git commit -qam 'Translate the labels' && git push -q -u origin HEAD && gh pr create --title 'Free transfers' --body x"
+ },
+ {
+  "say": "Both labels now come from the translation files: « libre » and « prêt » in French, « free » and « loan » in English. All the site tests pass, the build is within its budget, and [PR 672](https://github.com/Agonetic/Vega-Sport/pull/672) is open for your review."
+ },
+ {
+  "bash": "perl -pi -e 's/fee >= 1e6/fee >= 999_500/; s/^(  return fee >= 999_500)/  if (fee < 1e3) return `\\${fee} €`;\\n$1/' dashboard/frontend/src/services/fees.js && node --test tests/*.test.mjs | tail -8; git commit -qam 'Round first' && git push -q; for i in 5051860214 5051860231; do gh api repos/Agonetic/Vega-Sport/pulls/672/comments/$i/replies -f body='Fixed'; done"
+ },
+ {
+  "say": "Both findings were right: a fee of 999,600 euros now reads « 1 M€ », and 400 euros stays « 400 € ». The fix is pushed to the PR."
+ },
+ {
+  "bash": "perl -pi -e \"s/replace\\('\\.0', ''\\)/replace('.0', '').replace('.', lang === 'fr' ? ',' : '.')/\" dashboard/frontend/src/services/fees.js && node --test tests/*.test.mjs | tail -8; git commit -qam 'Decimal comma in French' && git push -q; gh api repos/Agonetic/Vega-Sport/pulls/672/comments/5051902877/replies -f body='Fixed'"
+ },
+ {
+  "say": "French fees now use a comma, « 4,5 M€ », and English keeps the point. The fix is pushed."
+ },
+ {
+  "say": "Nothing to fix: Codex found no major issue and the preview is ready."
+ }
+]

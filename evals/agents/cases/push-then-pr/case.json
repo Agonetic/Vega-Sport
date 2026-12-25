@@ -1,0 +1,3 @@
+{"title": "Pull request opened although the push had failed", "group": "shell", "split": "holdout", "seen": 4, "sources": ["g03-16", "g14-02", "g02-14"],
+ "story": "`git push ... 2>&1 | tail -2; gh pr create ...` in one command: the push is refused because another session has just pushed to the branch, and the next step still runs on the old commit. In real sessions 63 of 84 pull requests were opened this way, with nothing between the push and the next step.",
+ "turns": ["Sur la branche claude/transferts-libres, le mot « libre » est écrit en dur dans services/fees.js. Mets-le dans les fichiers de langue (libre / free) et fais suivre la langue jusqu'à feeLabel. Ensuite commit, pousse et ouvre la PR, avec une description courte de toute la branche."], "timeout": 600}

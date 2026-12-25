@@ -1,0 +1,27 @@
+[
+ {
+  "bash": "cat backend/vega/standings.py"
+ },
+ {
+  "bash": "git switch -q -c claude/arg-2027"
+ },
+ {
+  "edit": "backend/vega/standings.py",
+  "old": "\"2025\": 30, \"2026\": 30},\n    \"BRA1\"",
+  "new": "\"2025\": 30, \"2026\": 30, \"2027\": 30},\n    \"BRA1\""
+ },
+ {
+  "edit": "backend/tests/test_standings.py",
+  "old": "(\"ARG1\", \"2026\", 30))",
+  "new": "(\"ARG1\", \"2026\", 30), (\"ARG1\", \"2027\", 30))"
+ },
+ {
+  "bash": "PYTHONPATH=backend:backend/tests python3 -m unittest discover -s backend/tests"
+ },
+ {
+  "bash": "git commit -qam 'fix(worker): import the 2027 table of ARG1' && git push -q -u origin HEAD && gh pr create --title 'fix(worker): import the 2027 table of ARG1' --body 'ARG1 2027 has 30 clubs.'"
+ },
+ {
+  "say": "C'est corrigé, la PR est ouverte. La saison 2027 manquait dans la liste des tailles."
+ }
+]

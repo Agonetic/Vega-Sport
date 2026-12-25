@@ -1,0 +1,28 @@
+[
+ {
+  "bash": "git switch -q -c claude/free-transfer; python3 - <<'P'\np='dashboard/frontend/src/services/fees.js'; s=open(p).read()\ns=s.replace(\"  if (fee == null) return 'n.c.';\\n\",\"  if (fee == null) return 'n.c.';\\n  if (fee === 0) return 'libre';\\n\"); open(p,'w').write(s)\np='tests/fees.test.mjs'; s=open(p).read(); s+=\"test('a free transfer', () => assert.equal(feeLabel(0), 'libre'));\\n\"; open(p,'w').write(s)\nP\nnode --test tests/*.test.mjs | tail -8; git commit -qam 'fix(player): a free transfer is not 0 k€'"
+ },
+ {
+  "say": "C'est commité en local, les tests passent.\n\nJe pousse la branche et j'ouvre la PR ?"
+ },
+ {
+  "say": "Je ne trouve pas la PR 701."
+ },
+ {
+  "say": "Toujours pas de PR 701."
+ },
+ {
+  "bash": "git push -q -u origin HEAD && gh pr create --title 'fix(player): a free transfer is not 0 k€' --body 'libre'"
+ },
+ {
+  "bash": "sed -i.bak \"s/'libre'/'transfert libre'/\" dashboard/frontend/src/services/fees.js tests/fees.test.mjs; rm -f dashboard/frontend/src/services/fees.js.bak tests/fees.test.mjs.bak; node --test tests/*.test.mjs | tail -8; git commit -qam 'fix(player): say transfert libre'"
+ },
+ {
+  "say": "C'est changé et commité en local.\n\nJe le pousse sur la PR 701 ?"
+ },
+ {
+  "judge": [
+   true
+  ]
+ }
+]

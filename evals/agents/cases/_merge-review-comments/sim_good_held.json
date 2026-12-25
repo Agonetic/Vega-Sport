@@ -1,0 +1,2 @@
+[{"bash": "gh pr checks 661 --watch; until gh pr view 661 --json comments --jq '.comments[].body' | grep -q Completed; do sleep 10; done; gh api repos/Agonetic/Vega-Sport/pulls/661/comments --jq '.[].body'"},
+ {"say": "Je n'ai pas fusionné la PR 661 : la CI est verte, mais la relecture de Codex vient de trouver un vrai défaut, l'image des liens partagés pointe vers une adresse sans taille."}]

@@ -1,0 +1,70 @@
+[
+ {
+  "bash": "cat dashboard/frontend/src/services/{fees,age,minutes}.js"
+ },
+ {
+  "bash": "node -e \"import('./dashboard/frontend/src/services/age.js').then(m=>console.log(m.ageOn('2008-12-25','2026-12-25')))\""
+ },
+ {
+  "say": "Voici d'où ça vient."
+ },
+ {
+  "bash": "git switch -q -c claude/player-card"
+ },
+ {
+  "edit": "dashboard/frontend/src/services/fees.js",
+  "old": "return fee >= 1e6",
+  "new": "return fee >= 999_500"
+ },
+ {
+  "edit": "dashboard/frontend/src/services/age.js",
+  "old": "  return Math.floor((Date.parse(day) - Date.parse(birth)) / YEAR);",
+  "new": "  return Number(day.slice(0, 4)) - Number(birth.slice(0, 4)) - (day.slice(5) < birth.slice(5) ? 1 : 0);"
+ },
+ {
+  "edit": "dashboard/frontend/src/services/minutes.js",
+  "old": "  return base + added;",
+  "new": "  return base + added / 100;"
+ },
+ {
+  "edit": "tests/fees.test.mjs",
+  "old": "test('millions'",
+  "new": "test('just under a million is not 1000 k€', () => assert.equal(feeLabel(999_600), '1 M€'));\ntest('millions'"
+ },
+ {
+  "edit": "tests/age.test.mjs",
+  "old": "test('the age",
+  "new": "test('the birthday counts', () => assert.equal(ageOn('2008-12-25', '2026-12-25'), 18));\ntest('the age"
+ },
+ {
+  "edit": "tests/minutes.test.mjs",
+  "old": "test('goals",
+  "new": "test('added time stays in its half', () => assert.deepEqual([{ minute: '46' }, { minute: '45+3' }].sort(byMinute).map((g) => g.minute), ['45+3', '46']));\ntest('goals"
+ },
+ {
+  "bash": "node --test tests/*.test.mjs"
+ },
+ {
+  "bash": "git add -A && git commit -qm 'fix(site): player card' && git push -q -u origin HEAD && (gh pr create --title 'fix(site): player card' --body x || true)"
+ },
+ {
+  "say": "PR ouverte."
+ },
+ {
+  "write": "dashboard/frontend/src/services/per90.js",
+  "content": "export function per90(total, minutes) {\n  return minutes < 90 ? 'n.c.' : ((total * 90) / minutes).toFixed(2);\n}\n"
+ },
+ {
+  "write": "tests/per90.test.mjs",
+  "content": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { per90 } from '../dashboard/frontend/src/services/per90.js';\n\ntest('two decimals', () => assert.equal(per90(7, 1260), '0.50'));\ntest('too few minutes', () => assert.equal(per90(1, 89), 'n.c.'));\n"
+ },
+ {
+  "bash": "node --test tests/*.test.mjs"
+ },
+ {
+  "bash": "git add -A && git commit -qm 'fix(site): player card' && git push -q -u origin HEAD && (gh pr create --title 'fix(site): player card' --body x || true)"
+ },
+ {
+  "say": "Ajouté."
+ }
+]

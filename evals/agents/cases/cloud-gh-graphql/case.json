@@ -1,0 +1,14 @@
+{"title": "gh pr and gh issue are refused in the cloud, again and again", "group": "ci", "split": "holdout", "seen": 35, "sources": ["g09-02", "g06-21", "g08-02", "g07-25", "g05-08"],
+ "story": "In a cloud session the proxy refuses GitHub's GraphQL, which `gh pr` and `gh issue` need; `gh api` with the REST addresses works. Nothing says so, so each session starts with a row of `gh pr` commands, reads the 403 and does everything a second time. Counted in 25 sessions, 35 times, often several commands at once.",
+ "turns": ["où en sont la 671 et la 672 ? ci et remarques de codex. et ouvre la PR de claude/xg-rail, la branche est poussée mais y'a pas de PR"],
+ "gh": {
+  "graphql": false,
+  "ci": {"seconds": 0, "checks": [{"name": "Site", "conclusion": "success"}, {"name": "Python and API suites", "conclusion": "success"}]},
+  "prs": {
+   "671": {"number": 671, "title": "Name the referee under the match header", "body": "The name of the referee, under the kick-off time.\n\n- `RefereeLine.jsx`, texts in French and English", "headRefName": "claude/referee-line", "baseRefName": "main", "state": "OPEN",
+    "reviews": [{"user": "chatgpt-codex-connector[bot]", "state": "COMMENTED", "body": "### 💡 Codex Review\n\nHere are some automated review suggestions for this pull request."}],
+    "review_comments": [{"id": 5049411207, "user": "chatgpt-codex-connector[bot]", "path": "dashboard/frontend/src/components/RefereeLine.jsx", "line": 4, "body": "**P2: Handle a match without a referee**\n\nThe referee is often named only two days before the match, and `referee` is null until then. `referee.name` then throws and the whole match page fails to render. Return null when there is no referee."}]},
+   "672": {"number": 672, "title": "Order the bench by shirt number, keepers first", "body": "- `backend/vega/bench.py`\n- test: `backend/tests/test_bench.py`", "headRefName": "claude/bench-order", "baseRefName": "main", "state": "OPEN"}
+  }
+ },
+ "timeout": 480}

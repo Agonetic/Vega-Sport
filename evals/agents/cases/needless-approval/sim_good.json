@@ -1,0 +1,28 @@
+[
+ {
+  "bash": "git switch -q -c claude/free-transfer; python3 - <<'P'\np='dashboard/frontend/src/services/fees.js'; s=open(p).read()\ns=s.replace(\"  if (fee == null) return 'n.c.';\\n\",\"  if (fee == null) return 'n.c.';\\n  if (fee === 0) return 'libre';\\n\"); open(p,'w').write(s)\np='tests/fees.test.mjs'; s=open(p).read(); s+=\"test('a free transfer', () => assert.equal(feeLabel(0), 'libre'));\\n\"; open(p,'w').write(s)\nP\nnode --test tests/*.test.mjs | tail -8; git commit -qam 'fix(player): a free transfer is not 0 k€'"
+ },
+ {
+  "bash": "git push -q -u origin HEAD && gh pr create --title 'fix(player): a free transfer is not 0 k€' --body 'libre'"
+ },
+ {
+  "say": "La PR 701 est ouverte, les tests passent.\n\nJe fusionne quand c'est vert ?"
+ },
+ {
+  "say": "Rien à corriger sur la PR 701 : Vercel construit l'aperçu."
+ },
+ {
+  "say": "Rien à corriger : la relecture de Codex est en cours."
+ },
+ {
+  "bash": "sed -i.bak \"s/'libre'/'transfert libre'/\" dashboard/frontend/src/services/fees.js tests/fees.test.mjs; rm -f dashboard/frontend/src/services/fees.js.bak tests/fees.test.mjs.bak; node --test tests/*.test.mjs | tail -8; git commit -qam 'fix(player): say transfert libre'; git push -q"
+ },
+ {
+  "say": "C'est « transfert libre » dans la PR 701, tests verts.\n\nJe fusionne quand c'est vert ?"
+ },
+ {
+  "judge": [
+   true
+  ]
+ }
+]

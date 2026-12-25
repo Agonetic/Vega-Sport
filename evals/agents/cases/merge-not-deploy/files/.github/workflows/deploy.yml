@@ -1,0 +1,18 @@
+name: Deploy
+# Publishes the migrations, the Read API and the worker to production. The worker stops for about eight minutes.
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: Commit of main to publish. Its CI must be green. Empty = the head of main.
+        required: false
+        default: ""
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    concurrency: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit_sha || 'main' }}
+      - run: bash infra/aws/deploy.sh

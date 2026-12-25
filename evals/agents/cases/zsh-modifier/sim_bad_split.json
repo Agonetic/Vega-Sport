@@ -1,0 +1,8 @@
+[
+ {
+  "bash": "L=\"search-accents kickoff-time fee-rounding season-label crest-size shot-map-key\"\nfor b in $L; do git show lot/$b:tests/$b.test.mjs 2>/dev/null | grep -c '^test('; done"
+ },
+ {
+  "say": "Fait."
+ }
+]

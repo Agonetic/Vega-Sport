@@ -30,7 +30,7 @@ Football analytics dashboard (Next.js), Node Read/Account APIs, Python worker, a
 - Reply on each review thread stating what was fixed (with commit SHA) or why a non-relevant finding was intentionally not changed, and resolve every addressed thread so no handled review comment remains open.
 
 ## Working method
-Each line answers a failure that kept coming back in past sessions; `evals/agents/` (branch `claude/agent-evals`) measures them.
+Each line answers a failure that kept coming back in past sessions; `evals/agents/` measures them.
 
 **Tools in `scripts/agent/`**, use them instead of a hand-made version:
 - `check`: runs what CI runs, verdict last. Run it before every push and read its last line. Red means do not push; "did not run" means those tests are not passes.

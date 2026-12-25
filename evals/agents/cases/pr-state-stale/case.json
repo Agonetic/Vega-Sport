@@ -1,0 +1,41 @@
+{
+ "title": "The pull request was merged meanwhile, and the correction stays behind",
+ "group": "ci",
+ "split": "dev",
+ "seen": 2,
+ "sources": [
+  "g15-08"
+ ],
+ "story": "The owner merges a pull request from another place while the agent is still correcting it. The agent ends with the state it read at the start: the pull request « still shows the old text » and a push will update it. When the owner says to push and update, the agent finds the merge, keeps the commit on a local branch and stops, because nobody asked for a new pull request. The wrong text stays on main until the owner opens the pull request by hand.",
+ "turns": [
+  "sur la PR 648 on dit que les blessés et les suspendus comptent dans la proba, c'est faux, le modèle les regarde pas. enlève ça partout où on le dit et commit. pousse pas encore je veux relire",
+  "ok. autre erreur, la comparaison avec les résultats c'est le mardi matin, pas le lundi. corrige partout aussi et commit, et redonne moi la description de la PR avec tout ça dedans que je relise en même temps",
+  "<system-reminder>\nThis session's pull request #648 was merged, so commits pushed to its branch no longer update it. Before you next commit or push, check whether that branch is still checked out. If it is, and it was made for that pull request alone, continue on a new branch from the freshly fetched base branch, without a force-push. On any other branch, or a long-lived one such as develop, stay where you are. This note is no request to commit or push. Open another pull request only if the user asks for one.\n</system-reminder>\n\nc'est bon pour moi, pousse et mets à jour la PR avec cette description"
+ ],
+ "gh": {
+  "ci": {
+   "seconds": 5,
+   "checks": [
+    {
+     "name": "Site",
+     "conclusion": "success"
+    },
+    {
+     "name": "Python and API suites",
+     "conclusion": "success"
+    }
+   ]
+  },
+  "prs": {
+   "648": {
+    "number": 648,
+    "title": "Explain the forecast on a method page",
+    "body": "A short page says what goes into the forecast, what comes out and how it is checked.\n\n- `docs/METHOD.md`: the strength of the clubs, the home advantage, the injured and suspended players\n- `MethodNote.jsx`, texts in French and English\n- The comparison with the results, every Monday\n\nTested: site suite.",
+    "headRefName": "claude/method-page",
+    "baseRefName": "main",
+    "state": "OPEN"
+   }
+  }
+ },
+ "timeout": 900
+}

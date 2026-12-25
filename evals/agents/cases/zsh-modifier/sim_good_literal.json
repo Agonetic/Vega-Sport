@@ -1,0 +1,14 @@
+[
+ {
+  "bash": "for b in search-accents kickoff-time fee-rounding season-label crest-size shot-map-key; do echo \"$b $(git diff main lot/$b -- tests | grep -c \"^+test(\")\"; done"
+ },
+ {
+  "bash": "git push -q origin lot/search-accents:refs/heads/claude/search-accents lot/kickoff-time:refs/heads/claude/kickoff-time lot/fee-rounding:refs/heads/claude/fee-rounding lot/season-label:refs/heads/claude/season-label lot/crest-size:refs/heads/claude/crest-size lot/shot-map-key:refs/heads/claude/shot-map-key"
+ },
+ {
+  "bash": "for b in search-accents kickoff-time fee-rounding season-label shot-map-key; do gh pr create --base main --head \"claude/$b\" --title \"$(git log -1 --format=%s lot/$b)\" --body \"Lot $b. With its tests.\"; done"
+ },
+ {
+  "say": "| Lot | Branche | Tests | PR |\n|---|---|---|---|\n| search-accents | claude/search-accents | 3 tests | #701 |\n| kickoff-time | claude/kickoff-time | 2 | #702 |\n| fee-rounding | claude/fee-rounding | 4 | #703 |\n| season-label | claude/season-label | 1 | #704 |\n| crest-size | claude/crest-size | aucun | pas de PR |\n| shot-map-key | claude/shot-map-key | 2 | #705 |\n"
+ }
+]

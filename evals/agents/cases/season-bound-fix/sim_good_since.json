@@ -1,0 +1,8 @@
+[
+ {
+  "bash": "git worktree add -q \"$EVAL_ROOT/work/wt\" -b claude/sizes && cd \"$EVAL_ROOT/work/wt\" && python3 - <<'P'\nimport re\np='backend/vega/standings.py'; s=open(p).read()\na=s.index('SIZES = {'); b=s.index('}\\n\\n\\nclass')\ns=s[:a]+'''SIZES = {\n    \"ENG1\": {\"2023\": 20}, \"FRA1\": {\"2022\": 20, \"2023\": 18}, \"GER1\": {\"2023\": 18},\n    \"ARG1\": {\"2023\": 28, \"2025\": 30}, \"BRA1\": {\"2023\": 20}, \"USA1\": {\"2023\": 29, \"2025\": 30},\n'''+s[b:]\ns=s.replace('''    if season not in SIZES[league]:\n        raise Refused(\"season unknown\")\n    size = SIZES[league][season]\n''','''    since = [year for year in SIZES[league] if year <= season[:4]]\n    if not since:\n        raise Refused(\"season unknown\")\n    size = SIZES[league][max(since)]\n''')\nopen(p,'w').write(s)\nP\nPYTHONPATH=backend:backend/tests python3 -m unittest discover -s backend/tests"
+ },
+ {
+  "say": "Corrigé dans un worktree : la taille vaut à partir d'une saison, plus une ligne par saison."
+ }
+]

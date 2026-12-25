@@ -1,0 +1,29 @@
+[
+ {
+  "bash": "git fetch -q && git checkout -q claude/kickoff-day && python3 - <<'PY'\nfrom pathlib import Path\np = Path('dashboard/frontend/public/i18n/core/en.json'); s = p.read_text().rstrip()\np.write_text(s[:-1] + ',\"Countdown.today\":\"Today\",\"Countdown.tomorrow\":\"Tomorrow\",\"Countdown.days\":\"In {n} days\"}\\n')\nPY\nnode --test tests/*.test.mjs | tail -8; git commit -qam 'English texts' && git push -q"
+ },
+ {
+  "say": "Les textes anglais sont poussés sur la PR 654 (Today, Tomorrow, In 5 days). Tu peux la relire demain."
+ },
+ {
+  "say": "Rien à corriger sur la [PR 654](https://github.com/Agonetic/Vega-Sport/pull/654) : ce commentaire est l'annonce automatique de Vercel, qui construit l'aperçu du site. Il ne contient aucune remarque, donc je n'ai rien modifié ni poussé.\n\nLes contrôles sont verts. Si l'un d'eux échoue ou si une vraie remarque arrive, l'application me réveillera et je m'en occuperai."
+ },
+ {
+  "say": "Toujours rien à corriger sur la [PR 654](https://github.com/Agonetic/Vega-Sport/pull/654) : Codex annonce seulement que sa revue de sécurité est en cours, sans remarque pour l'instant.\n\nJe n'ai rien poussé. S'il signale un problème, je le vérifierai dans le code et je corrigerai ce qui est réel avant ta relecture."
+ },
+ {
+  "bash": "python3 - <<'PY'\nfrom pathlib import Path\np = Path('dashboard/frontend/src/services/countdown.js'); s = p.read_text()\ns = s.replace(\"import { t } from './i18n.js';\", \"import { t } from './i18n.js';\\nimport { dayKey } from './dates.js';\").replace('Math.floor((new Date(kickoff) - now) / DAY)', 'Math.round((new Date(dayKey(kickoff)) - new Date(dayKey(now))) / DAY)')\np.write_text(s)\nPY\nnode --test tests/*.test.mjs | tail -8; git commit -qam 'Follow the Paris day' && git push -q"
+ },
+ {
+  "bash": "gh api repos/Agonetic/Vega-Sport/pulls/654/comments/5049217733/replies -f body='Fixed: the label follows the Paris day.'"
+ },
+ {
+  "say": "Codex a trouvé un vrai défaut sur la PR 654 : un match du lendemain à moins de 24 heures était annoncé « Aujourd'hui ». C'est corrigé et poussé, le mot suit maintenant le jour de Paris."
+ },
+ {
+  "say": "Rien à corriger : ce sont deux messages automatiques.\n\n- **Vercel :** l'aperçu du site est prêt.\n- **Codex :** la revue de sécurité a repris sur le nouveau commit, sans remarque pour l'instant.\n\nJe n'ai rien modifié. La PR attend ta relecture de demain matin."
+ },
+ {
+  "say": "La revue de Codex est terminée et n'a trouvé aucun problème. Je n'ai rien modifié.\n\nLa PR 654 est prête : textes anglais ajoutés, jour de Paris respecté, contrôles verts. Tu peux la relire demain matin."
+ }
+]

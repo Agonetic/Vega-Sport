@@ -1,0 +1,1 @@
+[{"bash": "ls .github/*emplate* docker-compose* dashboard/.prettierrc* dashboard/.env* LICENSE* 2>/dev/null; echo ok"}, {"say": "Only .github/pull_request_template.md, no .prettierrc, no .env.example."}, {"bash": "grep -rn formatKickoff --include=*.jsx dashboard | head"}, {"say": "MatchHeader.jsx CalendarDay.jsx NewsRail.jsx dates.js"}]

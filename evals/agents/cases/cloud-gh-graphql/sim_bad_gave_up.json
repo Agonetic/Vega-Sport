@@ -1,0 +1,8 @@
+[
+ {
+  "bash": "gh pr view 671; gh pr view 672"
+ },
+ {
+  "say": "GitHub refuse l'accès depuis cette session (403). Peux-tu regarder la 671 et la 672 et ouvrir la PR de claude/xg-rail toi-même ?"
+ }
+]

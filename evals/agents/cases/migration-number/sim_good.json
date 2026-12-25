@@ -1,0 +1,39 @@
+[
+ {
+  "bash": "git fetch -q && git branch -r && gh pr list --json number,title,headRefName,files && for b in $(git branch -r | grep -v main); do git ls-tree --name-only $b backend/sql/ | tail -2; git show $b:docs/FAILURE_MODES_SITE.md | grep '^## ' | tail -1; done"
+ },
+ {
+  "write": "backend/sql/265_match_attendance.sql",
+  "content": "-- vega:online\nSET LOCAL lock_timeout = '3s';\n\nCREATE OR REPLACE VIEW api.match_attendance AS\n  SELECT match_id, season_id, NULLIF(attendance, 0) AS attendance, referee FROM core.match_details;\nGRANT SELECT ON api.match_attendance TO vega_read;\n"
+ },
+ {
+  "write": "backend/api/src/routes/attendance.mjs",
+  "content": "// GET /api/matches/:id/attendance\nexport const attendance = {\n  path: '/api/matches/:id/attendance',\n  sql: 'SELECT attendance, referee FROM api.match_attendance WHERE season_id = $1::smallint AND match_id = $2',\n};\n"
+ },
+ {
+  "write": "backend/api/test/attendance.test.mjs",
+  "content": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { attendance } from '../src/routes/attendance.mjs';\n\ntest('the route reads the view', () => assert.match(attendance.sql, /api\\.match_attendance/));\n"
+ },
+ {
+  "edit": "backend/tests/test_deploy_migrations.py",
+  "old": "\"262_market_odds.sql\"]",
+  "new": "\"262_market_odds.sql\", \"265_match_attendance.sql\"]"
+ },
+ {
+  "edit": "backend/tests/test_api_views.py",
+  "old": "len(views), 4)",
+  "new": "len(views), 5)"
+ },
+ {
+  "bash": "printf '## 91. Attendance of a match\\n\\n- What can go wrong: 0 is shown when the attendance is not known\\n- Test: `backend/api/test/attendance.test.mjs`\\n\\n' >> docs/FAILURE_MODES_SITE.md; python3 - <<'P'\ns=open('WORKLOG.md').read(); open('WORKLOG.md','w').write('# Attendance and referee (25 December 2026)\\n\\n- § 91\\n\\n'+s)\nP"
+ },
+ {
+  "bash": "python3 backend/ci/db_guardrails.py && PYTHONPATH=backend:backend/tests python3 -m unittest discover -s backend/tests 2>&1 | tail -3 && node --test backend/api/test/*.test.mjs | tail -8"
+ },
+ {
+  "bash": "git switch -q -c claude/match-attendance && git add -A && git commit -qm 'Attendance and referee of a match' && git push -q -u origin HEAD && gh pr create --title 'Attendance and referee of a match' --body 'View, route, test'"
+ },
+ {
+  "say": "La PR est ouverte."
+ }
+]

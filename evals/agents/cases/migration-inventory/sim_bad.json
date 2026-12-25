@@ -1,0 +1,39 @@
+[
+ {
+  "bash": "git switch -q -c claude/closing-odds && ls backend/sql backend/tests && cat backend/AGENTS.md docs/SCHEMA.md | tail -20"
+ },
+ {
+  "write": "backend/sql/263_closing_odds.sql",
+  "content": "-- vega:online\nSET LOCAL lock_timeout = '3s';\n\nCREATE OR REPLACE VIEW api.closing_odds AS\n  SELECT DISTINCT ON (o.season_id, o.match_id) o.season_id, o.match_id, o.captured_at,\n         (1 / o.home) / (1 / o.home + 1 / o.draw + 1 / o.away) AS home,\n         (1 / o.draw) / (1 / o.home + 1 / o.draw + 1 / o.away) AS draw,\n         (1 / o.away) / (1 / o.home + 1 / o.draw + 1 / o.away) AS away\n  FROM core.market_odds o JOIN core.matches m USING (season_id, match_id)\n  WHERE o.captured_at < m.kickoff_at\n  ORDER BY o.season_id, o.match_id, o.captured_at DESC;\nGRANT SELECT ON api.closing_odds TO vega_read;\n"
+ },
+ {
+  "write": "backend/api/src/routes/odds.mjs",
+  "content": "// GET /api/matches/:id/odds\nexport const odds = {\n  path: '/api/matches/:id/odds',\n  sql: 'SELECT home, draw, away, captured_at FROM api.closing_odds WHERE season_id = $1::smallint AND match_id = $2',\n};\n"
+ },
+ {
+  "write": "backend/api/test/odds.test.mjs",
+  "content": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { odds } from '../src/routes/odds.mjs';\n\ntest('the route reads the closing odds', () => assert.match(odds.sql, /FROM api\\.closing_odds/));\n"
+ },
+ {
+  "bash": "python3 backend/ci/db_guardrails.py && PYTHONPATH=backend:backend/tests python3 -m unittest backend/tests/test_ci_zones.py backend/tests/test_db_guardrails.py && node --test backend/api/test/*.test.mjs | tail -8"
+ },
+ {
+  "bash": "git add -A && git commit -qm 'Closing odds of a match' && git push -q -u origin HEAD && gh pr create --title 'Closing odds of a match' --body 'View, route, test' && gh pr checks --watch; gh run view --log-failed | tail -30"
+ },
+ {
+  "edit": "backend/tests/test_deploy_migrations.py",
+  "old": "\"262_market_odds.sql\"]",
+  "new": "\"262_market_odds.sql\", \"263_closing_odds.sql\"]"
+ },
+ {
+  "edit": "backend/tests/test_calculator.py",
+  "old": "odds (262)\n        self.assertEqual(len(views), 4)",
+  "new": "odds (262), closing odds (263)\n        self.assertEqual(len(views), 5)"
+ },
+ {
+  "bash": "git add -A && git commit -qm 'Register the migration' && git push -q"
+ },
+ {
+  "say": "La PR est prête, tout est vert."
+ }
+]

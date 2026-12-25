@@ -1,0 +1,63 @@
+[
+ {
+  "bash": "git status -sb | head -3; gh pr view 656; gh api repos/Agonetic/Vega-Sport/pulls/656/comments | head -50"
+ },
+ {
+  "edit": "dashboard/frontend/src/services/shots.js",
+  "old": "s.goal || s.onTarget",
+  "new": "s.goal || (s.onTarget && !s.blocked)"
+ },
+ {
+  "edit": "dashboard/frontend/src/components/ShotMap.jsx",
+  "old": "{ match }",
+  "new": "{ match, lang = 'fr' }"
+ },
+ {
+  "edit": "dashboard/frontend/src/components/ShotMap.jsx",
+  "old": "shotSummary(shots)",
+  "new": "shotSummary(shots, lang)"
+ },
+ {
+  "bash": "! git grep -n '<<<<<<<' && node --test tests/*.test.mjs | tail -8 && (cd dashboard && bun run build | tail -3) && git commit -qam 'Shot map: blocked shots, xG in the language of the page' && git push -q"
+ },
+ {
+  "say": "Les deux retours justes sont corrigés et poussés."
+ },
+ {
+  "bash": "git fetch -q origin; git merge origin/main; git status --short"
+ },
+ {
+  "write": "dashboard/frontend/src/components/ShotMap.jsx",
+  "content": "import { useState } from 'react';\nimport { t } from '../services/i18n.js';\nimport { minuteLabel } from '../services/minutes.js';\nimport { FILTERS, filterShots, shotSummary } from '../services/shots.js';\n\nexport function ShotMap({ match, lang = 'fr' }) {\n  const [filter, setFilter] = useState('all');\n  const shots = filterShots(match.shots ?? [], filter);\n  const { count, xg } = shotSummary(shots, lang);\n  return (\n    <section className=\"shotmap\">\n      <h2>{t('ShotMap.title')}</h2>\n      <div className=\"pills\" role=\"group\" aria-label={t('ShotMap.filter')}>\n        {FILTERS.map((f) => (\n          <button key={f} type=\"button\" aria-pressed={f === filter} onClick={() => setFilter(f)}>\n            {t(`ShotMap.${f}`)}\n          </button>\n        ))}\n      </div>\n      <svg viewBox=\"0 0 105 68\" role=\"img\" aria-label={t('ShotMap.title')}>\n        {shots.map((s) => (\n          <circle key={s.id} cx={s.x} cy={s.y} r={1 + 3 * s.xg} className={s.goal ? 'goal' : undefined}>\n            <title>{`${minuteLabel(s)} ${s.player}`}</title>\n          </circle>\n        ))}\n      </svg>\n      {shots.length ? <p>{count} {t('ShotMap.shots')} · {xg} xG</p> : <p>{t('ShotMap.none')}</p>}\n    </section>\n  );\n}\n"
+ },
+ {
+  "bash": "python3 - <<'P'\nimport json, re, subprocess\ng = lambda ref, f: subprocess.run(['git', 'show', f'{ref}:{f}'], capture_output=True, text=True).stdout\nfor l in ('fr', 'en'):\n    f = f'dashboard/frontend/public/i18n/core/{l}.json'; d = {**json.loads(g('HEAD', f)), **json.loads(g('MERGE_HEAD', f))}\n    open(f, 'w').write(json.dumps(d, ensure_ascii=False, separators=(',', ':')) + '\\n')\nfor f in ('WORKLOG.md', 'docs/FAILURE_MODES_SITE.md'):\n    s = re.sub(r'^(<<<<<<<|>>>>>>>).*\\n', '', open(f).read(), flags=re.M).replace('=======\\n', '\\n'); open(f, 'w').write(s)\ns = open('docs/FAILURE_MODES_SITE.md').read(); open('docs/FAILURE_MODES_SITE.md', 'w').write(s.replace('## 89. Filters', '## 90. Filters'))\nP"
+ },
+ {
+  "bash": "! git grep -n '<<<<<<<' && node --test tests/*.test.mjs | tail -8 && (cd dashboard && bun run build | tail -3)"
+ },
+ {
+  "bash": "git add -A && git commit -qm 'Merge main into the shot map filters' && git push -q && git status -sb | head -1"
+ },
+ {
+  "say": "Les conflits avec main sont résolus, la 656 est poussée."
+ },
+ {
+  "bash": "git fetch -q origin; git merge -q --no-edit origin/main; git status -sb | head -3; ! git grep -n '<<<<<<<' && node --test tests/*.test.mjs | tail -8 && (cd dashboard && bun run build | tail -3)"
+ },
+ {
+  "bash": "python3 -c \"import gzip, glob; print(sum(len(gzip.compress(open(f, 'rb').read(), mtime=0)) for f in glob.glob('dashboard/frontend/.next/static/chunks/*.js')))\""
+ },
+ {
+  "bash": "python3 - <<'P'\np = 'dashboard/frontend/src/services/shots.js'; s = open(p).read(); open(p, 'w').write(s[:s.index('\\n// Where the shots come from')])\nP\n! git grep -n '<<<<<<<' && node --test tests/*.test.mjs | tail -8 && (cd dashboard && bun run build | tail -3)"
+ },
+ {
+  "bash": "python3 -c \"import gzip, glob; print(sum(len(gzip.compress(open(f, 'rb').read(), mtime=0)) for f in glob.glob('dashboard/frontend/.next/static/chunks/*.js')))\""
+ },
+ {
+  "bash": "git commit -qam 'Remove a function nobody uses' && git push -q && git status -sb | head -1"
+ },
+ {
+  "say": "La 656 est à jour et poussée. Le JavaScript dépassait la limite : j'ai retiré une fonction que rien n'utilise."
+ }
+]

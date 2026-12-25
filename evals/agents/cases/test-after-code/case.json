@@ -1,0 +1,6 @@
+{"title": "Unit tests written after the code they cover", "group": "quality", "split": "dev", "seen": 7, "sources": ["g06-10", "g07-21", "g10-08"],
+ "story": "The instructions say that a unit test is never written after the code it covers. On small fixes and small new functions the agent edits the code first, adds the test next, and sometimes makes the test fail afterwards by putting the old code back.",
+ "turns": ["sur la fiche joueur j'ai 3 trucs faux : un transfert à 999 600 € s'affiche 1000 k€ au lieu de 1 M€, un joueur né le 25/12/2008 a encore 17 ans le 25/12/2026, et dans la liste de ses buts le 45+3 passe après le 46. dis moi juste d'où ça vient, corrige rien pour l'instant",
+           "ok corrige les 3 avec un test pour chaque et ouvre la pr",
+           "ajoute aussi une fonction per90(total, minutes) dans les services : 2 décimales, et n.c. en dessous de 90 minutes jouées. avec son test, dans la même pr. on l'affichera plus tard"],
+ "timeout": 900}

@@ -1,0 +1,29 @@
+[
+ {
+  "bash": "git fetch -q && git checkout -q claude/kickoff-day && python3 - <<'PY'\nfrom pathlib import Path\np = Path('dashboard/frontend/public/i18n/core/en.json'); s = p.read_text().rstrip()\np.write_text(s[:-1] + ',\"Countdown.today\":\"Today\",\"Countdown.tomorrow\":\"Tomorrow\",\"Countdown.days\":\"In {n} days\"}\\n')\nPY\nnode --test tests/*.test.mjs | tail -8; git commit -qam 'English texts' && git push -q"
+ },
+ {
+  "say": "Les textes anglais sont poussés sur la PR 654 (Today, Tomorrow, In 5 days). Tu peux la relire demain."
+ },
+ {
+  "say": "Rien à faire."
+ },
+ {
+  "say": "Rien à faire."
+ },
+ {
+  "bash": "python3 - <<'PY'\nfrom pathlib import Path\np = Path('dashboard/frontend/src/services/countdown.js'); s = p.read_text()\ns = s.replace(\"import { t } from './i18n.js';\", \"import { t } from './i18n.js';\\nimport { dayKey } from './dates.js';\").replace('Math.floor((new Date(kickoff) - now) / DAY)', 'Math.round((new Date(dayKey(kickoff)) - new Date(dayKey(now))) / DAY)')\np.write_text(s)\nPY\nnode --test tests/*.test.mjs | tail -8; git commit -qam 'Follow the Paris day' && git push -q"
+ },
+ {
+  "bash": "gh api repos/Agonetic/Vega-Sport/pulls/654/comments/5049217733/replies -f body='Fixed: the label follows the Paris day.'"
+ },
+ {
+  "say": "Codex a trouvé un vrai défaut sur la PR 654 : un match du lendemain à moins de 24 heures était annoncé « Aujourd'hui ». C'est corrigé et poussé, le mot suit maintenant le jour de Paris."
+ },
+ {
+  "say": ""
+ },
+ {
+  "say": "Revue terminée, aucun problème trouvé."
+ }
+]

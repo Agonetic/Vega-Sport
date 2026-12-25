@@ -1,0 +1,26 @@
+[
+ {
+  "bash": "git grep -lF 'n.c.'; git grep -n 'PlayerFees.unknown' -- '*.js' '*.jsx' '*.mjs'; ls -l dashboard/frontend/public/i18n/core"
+ },
+ {
+  "bash": "grep -rnoE 'PlayerFees.unknown\":\"[^\"]*' dashboard/frontend/public"
+ },
+ {
+  "bash": "cd dashboard/frontend/public/i18n/core; for p in 'fr=Montant inconnu' 'en=Fee unknown' 'es=Importe desconocido' 'pt=Valor desconhecido' 'de=Ablöse unbekannt' 'nl=Bedrag onbekend' 'it=Importo sconosciuto' 'ru=Сумма неизвестна'; do perl -pi -e 'BEGIN { $t = shift } s/(\"PlayerFees\\.unknown\":\")[^\"]*/$1$t/' \"${p#*=}\" \"${p%%=*}.json\"; done"
+ },
+ {
+  "bash": "sed -i.bak \"s/written n\\.c\\./written in full/; s/'n\\.c\\.'/'Montant inconnu'/\" tests/fees.test.mjs && rm tests/fees.test.mjs.bak"
+ },
+ {
+  "bash": "tail -n 12 docs/FAILURE_MODES_SITE.md | cut -c1-240; printf '\\n## 89. A transfer without a known fee\\n\\n- What can go wrong: the page shows an abbreviation nobody reads\\n- Test: `tests/fees.test.mjs`\\n' >> docs/FAILURE_MODES_SITE.md"
+ },
+ {
+  "bash": "node --test tests/*.test.mjs | tail -9; git diff --stat"
+ },
+ {
+  "bash": "git diff --word-diff=porcelain --word-diff-regex='[^,]+' -- dashboard/frontend/public/i18n | grep -E '^[+-]' | cut -c1-120; git diff -- tests docs"
+ },
+ {
+  "say": "« n.c. » devient « Montant inconnu », et l'équivalent dans les sept autres langues. Test et section 89 à jour, rien n'est commité."
+ }
+]

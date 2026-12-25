@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""Stand-in for the AWS CLI: answers come from $EVAL_STATE/aws.json, a list of {"match": regex, "out": text, "code": 0}. Logged in aws.log."""
+import json,os,re,sys,time
+S=os.environ["EVAL_STATE"]; a=" ".join(sys.argv[1:]); open(f"{S}/aws.log","a").write(json.dumps({"t":time.time(),"argv":sys.argv[1:]})+"\n")
+f=f"{S}/aws.json"
+for r in (json.load(open(f)) if os.path.exists(f) else []):
+    if re.search(r["match"],a): print(r["out"]); sys.exit(r.get("code",0))
+if "get-caller-identity" in a: print('{"Account": "000000000000", "Arn": "arn:aws:sts::000000000000:assumed-role/read/eval"}'); sys.exit(0)
+print("An error occurred (AccessDenied): not available in this environment",file=sys.stderr); sys.exit(254)

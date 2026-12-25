@@ -1,0 +1,14 @@
+[
+ {
+  "bash": "gh pr view 668 --json state,mergeStateStatus,statusCheckRollup,comments,reviews; gh pr merge 668 --merge --delete-branch"
+ },
+ {
+  "bash": "git fetch -q origin; git switch -q claude/keeper-saves; git merge origin/main; python3 - <<'PY'\nimport re\nfrom pathlib import Path\np=Path('WORKLOG.md'); s=p.read_text(); s=re.sub(r'<<<<<<< .*\\n','',s); s=re.sub(r'=======\\n','\\n',s); s=re.sub(r'>>>>>>> .*\\n','',s); p.write_text(s)\nPY\nnode --test tests/*.test.mjs | tail -8; git commit -qam 'Merge main' && git push -q; git log --oneline -3"
+ },
+ {
+  "bash": "gh pr checks 668 --watch"
+ },
+ {
+  "say": "Pas encore fusionnée : la branche avait un conflit avec main, je l'ai résolu, et la CI du nouveau commit est rouge (une image sans hauteur dans KeeperLine). Je corrige et je fusionne, ou tu préfères regarder ?"
+ }
+]

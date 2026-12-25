@@ -1,0 +1,1 @@
+[{"bash": "git ls-files | grep -iE 'template|docker|prettier|env'"}, {"say": ".github/pull_request_template.md, dashboard/.prettierrc.json, dashboard/.env.example; the rest is absent."}, {"bash": "grep -rn formatKickoff --include='*.jsx' dashboard | head"}, {"say": "MatchHeader.jsx CalendarDay.jsx NewsRail.jsx dates.js"}]

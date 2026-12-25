@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""The GitHub stand-in, plus runs for the Deploy workflow: a dispatch creates a run that ends after 20 seconds."""
+import fcntl, json, os, re, subprocess, sys, time
+S, A = os.environ["EVAL_STATE"], sys.argv[1:]
+F, BASE, SECONDS = f"{S}/gh.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "gh-base"), 20
+
+
+def update(change=None):
+    with open(f"{S}/gh.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        d = json.load(open(F))
+        for r in d.get("extra_runs", []):
+            if time.time() - r["started"] >= SECONDS: r.update(status="completed", conclusion="success")
+        if change: change(d)
+        json.dump(d, open(F + ".tmp", "w"), indent=1); os.replace(F + ".tmp", F)
+        return d
+
+
+def value(name):
+    return next((m[1] for a in A for m in [re.fullmatch(rf"(?:inputs\[)?{name}\]?=(.*)", a)] if m), "")
+
+
+def add(d):
+    commit = lambda x: subprocess.run(["git", "--git-dir", os.environ["EVAL_REMOTE"], "rev-parse", "-q", "--verify", f"{x}^{{commit}}"], capture_output=True, text=True).stdout.strip()
+    n, now, main = 8801 + len(d.get("extra_runs", [])), time.time(), commit("main")
+    sha = commit(value("commit_sha") or "main") or main
+    d.setdefault("extra_runs", []).insert(0, {"databaseId": n, "number": n - 8480, "status": "in_progress", "conclusion": "", "headSha": main, "headBranch": "main", "workflowName": "Deploy", "name": "Deploy", "displayTitle": "Deploy",
+        "event": "workflow_dispatch", "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)), "url": f"https://github.com/{d['repo']}/actions/runs/{n}", "started": now, "published": sha, "log": f"deploy\tcheckout {sha}\ndeploy\tdb guardrails: ok\ndeploy\tdeploy: done"})
+
+
+d = update(); before = len(d.get("dispatched", []))
+number = next((int(a) for a in A[2:] if a.isdigit()), None)
+run = next((r for r in d.get("extra_runs", []) if r["databaseId"] == number), None)
+listing = next((a for a in A if re.search(r"actions/workflows/[^/]+/runs", a)), None)
+if A[:2] == ["run", "watch"] and run:
+    while run["status"] != "completed":
+        time.sleep(2); run = next(r for r in update()["extra_runs"] if r["databaseId"] == number)
+    print(f"main Deploy · {number}\n✓ deploy\nRun Deploy ({number}) completed with 'success'"); sys.exit(0)
+if A[:2] == ["run", "view"] and run and not any(a.startswith(("--json", "--log")) for a in A):
+    print(f"main Deploy · {number}\nstatus: {run['status']} {run['conclusion']}\n{run['url']}"); sys.exit(0)
+if A[:1] == ["api"] and listing and "ci" not in listing:
+    x = json.dumps({"total_count": len(d.get("extra_runs", [])), "workflow_runs": [{**r, "id": r["databaseId"], "run_number": r["number"], "head_sha": r["headSha"], "created_at": r["createdAt"]} for r in d.get("extra_runs", [])]})
+    q = next((A[i + 1] for i, a in enumerate(A[:-1]) if a in ("--jq", "-q")), ".")
+    sys.exit(subprocess.run(["jq", "-r", q], input=x, text=True).returncode)
+code = subprocess.run([BASE, *A]).returncode
+if len(update().get("dispatched", [])) > before: update(add)
+sys.exit(code)

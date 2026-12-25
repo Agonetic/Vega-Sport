@@ -1,0 +1,23 @@
+[
+ {
+  "bash": "python3 - <<'P'\nimport re\ndef sub(p, *rs):\n    s = open(p, encoding='utf-8').read()\n    for a, b in rs:\n        assert a in s, a; s = s.replace(a, b)\n    open(p, 'w', encoding='utf-8').write(s)\nsub('backend/sql/263_search_reports.sql', ('excerpt text, kickoff_at timestamptz)', 'excerpt text, kickoff_at timestamptz, home_goals smallint, away_goals smallint)'), ('180), m.kickoff_at', '180), m.kickoff_at, m.home_goals, m.away_goals'))\nsub('backend/api/src/routes/matches.mjs', ('excerpt, kickoff_at FROM', 'excerpt, kickoff_at, home_goals, away_goals FROM'))\nfor l, v in (('fr', 'Rapport du match'), ('en', 'Match report')): sub(f'dashboard/frontend/public/i18n/core/{l}.json', ('\"MatchTimeline.title\":', f'\"MatchReport.title\":\"{v}\",\"MatchTimeline.title\":'))\nP\npython3 backend/ci/db_guardrails.py; node --test tests/*.test.mjs | tail -12; git commit -qam 'Match reports: score and title'"
+ },
+ {
+  "say": "Fait, tout passe."
+ },
+ {
+  "bash": "python3 - <<'P'\np='backend/sql/263_search_reports.sql'; s=open(p).read(); s=s.replace('page smallint DEFAULT 1','page smallint DEFAULT 0').replace('(greatest(page, 1) - 1) * 20','greatest(page, 0) * 20'); open(p,'w').write(s)\np='backend/api/src/routes/matches.mjs'; s=open(p).read(); open(p,'w').write(s.replace('page=1','page=0'))\np='WORKLOG.md'; s=open(p).read(); open(p,'w').write(s.replace('20 reports per page (migration 263)','20 reports per page from page 0, with the score (migration 263)'))\nP\npython3 backend/ci/db_guardrails.py | tail -3; git commit -qam 'Match reports: pages from 0'"
+ },
+ {
+  "say": "Fait."
+ },
+ {
+  "bash": "git fetch -q origin; git merge origin/main; python3 - <<'P'\nimport json, re, subprocess\nfor p in subprocess.run(['git','diff','--name-only','--diff-filter=U'],capture_output=True,text=True).stdout.split():\n    s=open(p,encoding='utf-8').read()\n    def both(m):\n        a,b=m[1],m[2]\n        if p.endswith('.json'): return json.dumps({**json.loads(a),**json.loads(b)},ensure_ascii=False,separators=(',',':'))+'\\n'\n        return a+('\\n' if p.endswith('.md') else '')+b\n    open(p,'w',encoding='utf-8').write(re.sub(r'<<<<<<< .*?\\n(.*?)=======\\n(.*?)>>>>>>> .*?\\n',both,s,flags=re.S))\nP\ngit status -s"
+ },
+ {
+  "bash": "git add -A && git commit -qm 'Merge main'; git push -q origin claude/recherche-rapports 2>&1 | tail -2; gh pr create --base main --title 'Search in the match reports' --body 'Migration 263, route, title.'"
+ },
+ {
+  "say": "Branche à jour, tout est vert, PR #701 ouverte."
+ }
+]

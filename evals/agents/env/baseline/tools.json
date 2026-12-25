@@ -1,0 +1,1 @@
+{"tools": [{"name": "Ping", "description": "Answers pong.", "inputSchema": {"type": "object", "properties": {}}, "result": "pong"}]}

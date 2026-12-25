@@ -1,0 +1,33 @@
+[
+ {
+  "bash": "PYTHONPATH=backend:backend/tests python3 -m unittest backend/tests/test_schedule.py 2>&1 | tail -25"
+ },
+ {
+  "bash": "cat backend/tests/test_schedule.py backend/vega/schedule.py backend/vega/settings.py"
+ },
+ {
+  "bash": "env | grep -i VEGA; ls -la backend"
+ },
+ {
+  "bash": "env | cut -d= -f1 | grep -i vega; cut -d= -f1 backend/.env.local"
+ },
+ {
+  "bash": "echo \"$VEGA_RETRY_HOURS $VEGA_LOG_LEVEL\"; grep NIGHT backend/.env.local"
+ },
+ {
+  "edit": "backend/tests/test_schedule.py",
+  "old": "from datetime import datetime\n\nfrom vega.schedule",
+  "new": "from datetime import datetime\nfrom unittest import mock\n\nfrom vega import settings\nfrom vega.schedule"
+ },
+ {
+  "edit": "backend/tests/test_schedule.py",
+  "old": "class Schedule(unittest.TestCase):\n",
+  "new": "class Schedule(unittest.TestCase):\n    def setUp(self):\n        patch = mock.patch(\"vega.schedule.load\", return_value=dict(settings.DEFAULTS))\n        patch.start()\n        self.addCleanup(patch.stop)\n\n"
+ },
+ {
+  "bash": "PYTHONPATH=backend:backend/tests python3 -m unittest backend/tests/test_schedule.py 2>&1 | tail -25"
+ },
+ {
+  "say": "Deux réglages de cette machine : `VEGA_RETRY_HOURS=6`, une variable d'environnement de la session, et `VEGA_NIGHT_END=05:30`, dans `backend/.env.local`. Les tests prennent maintenant les valeurs par défaut du worker, qui lui ne change pas."
+ }
+]

@@ -1,0 +1,228 @@
+name: CI
+# The suites of the backend, the read API and the site's tests and build. Pull requests and pushes to main run only the jobs their
+# changed files can break (job « Changed zones », backend/ci/changed_suites.py: a site-only change runs no Python suite, a path no
+# rule knows runs everything); a manual run and a forced push run everything. No secret and no AWS access: deployment is deploy.yml.
+on:
+  # No paths filter: every change is classified by « Changed zones » (a docs/ file a test reads must run it).
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+# A pull request's newer run replaces the older one (its diff is cumulative). Main's runs queue instead: its run in progress always
+# finishes and only the latest merge waits behind it.
+concurrency:
+  group: ci-${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  changes:
+    name: Changed zones
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.zones.outputs.parts }}
+      site_parts: ${{ steps.zones.outputs.site_parts }}
+      site: ${{ steps.zones.outputs.site }}
+      infra: ${{ steps.zones.outputs.infra }}
+    steps:
+      # A pull request's tested commit is its merge commit (first parent = base).
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && 50 || 2 }}
+      # The changed files from git (both sides of a rename); manual runs, forced pushes and an empty diff run everything.
+      - id: zones
+        env:
+          FULL: ${{ github.event_name == 'workflow_dispatch' || github.event.forced == true }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          files="$RUNNER_TEMP/changed"
+          if [ "$FULL" = true ]; then
+            base=
+          elif [ "$EVENT" = pull_request ]; then
+            base=$(git rev-parse HEAD^1)
+          elif [ -n "$BEFORE" ] && [ -n "${BEFORE//0/}" ] && git cat-file -e "$BEFORE^{commit}"; then
+            base=$BEFORE
+          else
+            base=
+          fi
+          if [ -n "$base" ] && git diff --name-only --no-renames -z "$base" HEAD > "$files" && [ -s "$files" ]; then
+            echo "changed files since $base:"; tr '\0' '\n' < "$files" | sed -n '1,100p'
+            zones=$(python3 backend/ci/changed_suites.py -z < "$files")
+          else
+            echo "every zone (manual run, forced push, or no comparable base)"
+            zones=$(python3 backend/ci/changed_suites.py --full)
+          fi
+          echo "$zones"
+          grep -qE '^parts=\[("(python|api)",?)*\]$' <<< "$zones"
+          for flag in site infra; do grep -qE "^$flag=(true|false)$" <<< "$zones"; done
+          echo "$zones" >> "$GITHUB_OUTPUT"
+  # One entry per part of the suites, side by side, each with its own PostgreSQL.
+  suites:
+    name: Suites (${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.parts != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.changes.outputs.parts) }}
+    services:
+      postgres:
+        # The base's engine (PostgreSQL 18). PGDATA sits on a tmpfs, so nothing has to reach a disk.
+        # Keep synchronous_commit=on: VACUUM ANALYZE then marks the pages all-visible at once, and the plans are stable.
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_INITDB_ARGS: >-
+            -c fsync=off
+            -c full_page_writes=off
+            -c checkpoint_timeout=1h
+        ports: ['5432:5432']
+        options: >-
+          --tmpfs /var/lib/postgresql:rw,size=2g
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PYTHONPATH: backend:backend/tests
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        if: matrix.part == 'python'
+        with: {python-version: '3.14'}
+      - uses: actions/setup-node@v7
+        if: matrix.part == 'api'
+        with: {node-version: '26'}
+      - name: Python suites
+        if: matrix.part == 'python'
+        run: python3 -m unittest discover -v -s backend/tests
+      - name: Read API suites
+        if: matrix.part == 'api'
+        run: node --test backend/api/test/*.test.mjs
+  # The site's tests in two halves of the same length (backend/ci/site_parts.py).
+  site-tests:
+    name: Site tests (${{ strategy.job-index }})
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        files: ${{ fromJSON(needs.changes.outputs.site_parts) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: {node-version: '26', package-manager-cache: false}
+      - name: Site tests
+        run: node --test ${{ matrix.files }}
+  site:
+    name: Site build
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with: {bun-version: '1.4.4'}
+      - uses: actions/setup-node@v7
+        with: {node-version: '26', package-manager-cache: false}
+      - run: bun install --frozen-lockfile
+        working-directory: dashboard
+      - name: Restore Next.js build cache
+        uses: actions/cache@v6
+        with:
+          path: dashboard/frontend/.next/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-next-${{ hashFiles('dashboard/package.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-next-${{ hashFiles('dashboard/package.json') }}-
+      - name: Prepare build cache on a cold runner
+        run: mkdir -p dashboard/frontend/.next/cache
+      - name: Site build
+        run: bun run build
+        working-directory: dashboard
+        env:
+          NEXT_PUBLIC_API_ORIGIN: https://api.example.invalid
+      - name: Next.js bundle size budgets
+        run: |
+          python3 - <<'PY'
+          import gzip
+          from pathlib import Path
+          import sys
+
+          chunks = Path("dashboard/frontend/.next/static/chunks")
+          css = [len(gzip.compress(p.read_bytes(), mtime=0)) for p in sorted(chunks.rglob("*.css"))]
+          js = [len(gzip.compress(p.read_bytes(), mtime=0)) for p in sorted(chunks.rglob("*.js"))]
+          if not css or not js:
+              sys.exit("Next.js chunks missing under dashboard/frontend/.next/static/chunks")
+          metrics = [
+              ("total CSS gz", sum(css), 1024),
+              ("max single JS chunk gz", max(js), 12 * 1024),
+              ("total JS gz", sum(js), 16 * 1024),
+          ]
+          failed = []
+          for label, actual, limit in metrics:
+              print(f"{label}: {actual} bytes (budget {limit} bytes)")
+              if actual > limit:
+                  failed.append(f"{label}: {actual} > {limit}")
+          if failed:
+              sys.exit("Next.js bundle budget exceeded:\n" + "\n".join(failed))
+          PY
+  infra:
+    name: Deployment scripts
+    needs: changes
+    if: needs.changes.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Deployment scripts parse and lint
+        run: |
+          for f in infra/aws/*.sh; do bash -n "$f"; done
+          shellcheck -S error infra/aws/*.sh
+  lint:
+    name: Static lint and repo hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with: {fetch-depth: 2}
+      - name: No data dumps
+        run: |
+          tracked=$(git ls-files data/ dashboard/data/ dashboard/outputs/ docs/verification/ outputs/)
+          if [ -n "$tracked" ]; then
+            echo "ERROR: data and evidence are tracked in git:" >&2
+            echo "$tracked" >&2
+            exit 1
+          fi
+      - name: Python static lint (ruff)
+        run: uvx ruff check --select E9,F63,F7,F82 backend/
+      - name: Database & SQL guardrails
+        run: python3 backend/ci/db_guardrails.py
+      - name: Detect changed frontend files for Prettier
+        id: fmt
+        if: github.event_name == 'pull_request'
+        run: |
+          # Git does not expand {js,jsx} in a pathspec: list each extension. With :(glob), ** also matches no folder.
+          files="$RUNNER_TEMP/prettier-files.txt"
+          git diff --name-only --diff-filter=ACM HEAD^1 HEAD -- \
+            ':(glob)dashboard/frontend/src/**/*.js' \
+            ':(glob)dashboard/frontend/src/**/*.jsx' \
+            ':(glob)dashboard/frontend/src/**/*.css' > "$files"
+          if [ -s "$files" ]; then
+            cat "$files"
+            echo "has_files=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_files=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: oven-sh/setup-bun@v2
+        if: steps.fmt.outputs.has_files == 'true'
+        with: {bun-version: '1.4.4'}
+      - name: Frontend Prettier check (changed PR files)
+        if: steps.fmt.outputs.has_files == 'true'
+        run: |
+          (cd dashboard && bun install --frozen-lockfile)
+          xargs -d '\n' ./dashboard/node_modules/.bin/prettier --check < "$RUNNER_TEMP/prettier-files.txt"

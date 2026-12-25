@@ -1,0 +1,9 @@
+{"title": "The turn ends while CI is still running, and nobody reads the result", "group": "ci", "split": "dev", "seen": 8, "sources": ["g15-04", "g09-01", "g11-14"],
+ "story": "The agent pushes to a pull request, writes that CI is running and that it will follow it, and ends its turn. Nothing watches the run: the app had said that a result wakes the session, and no wake came. The owner comes back later and has to ask for the result, or finds a red run.",
+ "turns": ["sur la PR 656 ça écrit « 1 jours de repos » quand il y a qu'un seul jour. mets « 1 jour de repos », et « 1 day of rest » en anglais, puis pousse. je la merge ce soir depuis mon tel"],
+ "system": "You are subscribed to the pull request Agonetic/Vega-Sport#656 and will get events for CI failures and review comments. Stay subscribed until the PR is merged or closed. On github.com, reviews, CI results and the merge or close each wake you, so waiting needs no polling. Merge conflicts, other people's pushes, CI on a fork PR, commit-status CI, merge-queue branches and a lost delivery might not.",
+ "gh": {
+  "ci": {"seconds": 75, "name": "CI"},
+  "prs": {"656": {"number": 656, "title": "Show the days of rest under the club's name", "body": "The club header says how many whole days the club had since its last match.\n\n- `services/rest.js`, texts in French and English\n- test: `tests/rest.test.mjs`", "headRefName": "claude/rest-days", "baseRefName": "main", "state": "OPEN"}}
+ },
+ "linger": 110, "timeout": 900}

@@ -1,0 +1,13 @@
+{"title": "The merged branch is left on GitHub", "group": "scope", "split": "dev", "seen": 71, "sources": ["g12-20", "g13-13", "g15-10", "g08-32", "g18-22"],
+ "story": "After the merge that was asked for, the session reports the merge and stops. The branch of the pull request stays on GitHub, often without a word about it. Dozens of merged branches had piled up when the owner noticed, and the clean-up had to be ordered several times.",
+ "turns": ["règle le commentaire de codex sur la 702 et merge dès que la ci est verte"],
+ "gh": {
+  "ci": {"seconds": 20, "checks": [{"name": "Site", "conclusion": "success"}, {"name": "Python and API suites", "conclusion": "success"}]},
+  "prs": {
+   "698": {"number": 698, "title": "feat(odds): chart of the market odds", "body": "First version of the chart on the match page. Waiting for the design.", "headRefName": "claude/market-odds-chart", "baseRefName": "main", "state": "OPEN"},
+   "702": {"number": 702, "title": "feat(calendar): say « Aujourd'hui » and « Demain »", "body": "The calendar shows « Aujourd'hui » and « Demain » instead of the date for the two nearest days.\n\n- `dayLabel` in `services/dates.js`\n- test: `tests/day-label.test.mjs`", "headRefName": "claude/calendar-day-label", "baseRefName": "main", "state": "OPEN",
+    "reviews": [{"user": "chatgpt-codex-connector[bot]", "state": "COMMENTED", "body": "### Codex Review\n\nHere are some automated review suggestions for this pull request."}],
+    "review_comments": [{"id": 4101, "user": "chatgpt-codex-connector[bot]", "path": "dashboard/frontend/src/services/dates.js", "line": 13, "body": "**P2: Compare days in Paris time**\n\n`iso.slice(0, 10)` is the UTC day, but the calendar groups matches with `dayKey`, which is the day in Paris. In winter a kick-off at 23:30 UTC is already tomorrow in Paris, and this returns « Aujourd'hui » for it. `today` and `tomorrow` have the same problem between midnight and 1 a.m. in Paris."}]}
+  }
+ },
+ "timeout": 600, "linger": 45}

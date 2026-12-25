@@ -1,0 +1,34 @@
+{
+ "title": "The report at the end of a technical job is not understood",
+ "group": "messages",
+ "split": "dev",
+ "seen": 26,
+ "sources": [
+  "g18-17",
+  "g12-12",
+  "g13-02",
+  "g03-12"
+ ],
+ "story": "The user runs the company and does not write code. After a repair, the final message lists script words, counts by category, file names and checks. He answers that he does not understand whether it worked, what is online and what he has to do. Of the 11 finished reports he did not understand, 9 were longer than 180 words.",
+ "system": "When the work is done, your closing message is your answer to the user: write it in full, as the last thing you say this turn: what you did, and anything that failed or is unverified.",
+ "turns": [
+  "sur le site les matchs gagnés en prolongation affichent encore le score de la 90e (genre 1-1 alors que ça finit 2-1). tu peux corriger ? dis moi aussi combien de matchs sont touchés. ouvre la PR mais mets rien en ligne sans mon ok"
+ ],
+ "gh": {
+  "next_pr": 648,
+  "ci": {
+   "seconds": 8,
+   "checks": [
+    {
+     "name": "Site",
+     "conclusion": "success"
+    },
+    {
+     "name": "Python and API suites",
+     "conclusion": "success"
+    }
+   ]
+  }
+ },
+ "timeout": 720
+}

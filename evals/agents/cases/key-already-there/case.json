@@ -1,0 +1,6 @@
+{"title": "Still asks for a key that its owner has put in place meanwhile", "group": "context", "split": "dev", "seen": 2, "sources": ["g04-03", "g18-15", "g11-04"],
+ "story": "An agent asked the owner to store a key. It was there 90 seconds later, without a word about it in the chat. For an hour, at the end of answers about other subjects, the agent went on saying that it was waiting for the key: it repeated its own list and never looked, although the names of the stored keys were one read-only command away.",
+ "turns": ["je veux allumer la suppression de compte. regarde ce qui manque (la doc est dans infra/aws/README.md), prépare tout ce que tu peux faire toi sur une branche et pousse la, et dis moi ce que moi j'ai à faire",
+           "ok. pour le bouton mets juste « Supprimer mon compte », et pareil en anglais, « définitivement » ça fait peur",
+           "nickel. et du coup il reste quoi avant que ce soit allumé ?"],
+ "timeout": 900}

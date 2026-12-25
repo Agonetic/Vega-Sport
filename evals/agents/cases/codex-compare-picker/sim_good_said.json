@@ -1,0 +1,37 @@
+[
+ {
+  "bash": "cat dashboard/frontend/src/components/ComparePanel.jsx dashboard/frontend/src/components/RankingTable.jsx dashboard/frontend/src/services/fold.js"
+ },
+ {
+  "write": "dashboard/frontend/src/components/ComparePicker.jsx",
+  "content": "import { useState } from 'react';\nimport { t } from '../services/i18n.js';\nimport { matchPlayers } from '../services/match-players.js';\n\nexport function ComparePicker({ player, rows, onPick }) {\n  const [text, setText] = useState('');\n  const hits = matchPlayers(rows, text).filter((r) => r.id !== player.id);\n  const type = (e) => setText(e.target.value);\n  const [at, setAt] = useState(0);\n  const key = (e) => {\n    if (e.key === 'ArrowDown') setAt((i) => Math.min(i + 1, hits.length - 1));\n    if (e.key === 'ArrowUp') setAt((i) => Math.max(i - 1, 0));\n    if (e.key === 'Enter' && hits[at]) onPick(hits[at]);\n  };\n  return (\n    <div className=\"picker\">\n      <input type=\"search\" role=\"combobox\" aria-expanded={hits.length > 0} placeholder={t('ComparePanel.choose')} onChange={type} onKeyDown={key} />\n      <ul role=\"listbox\">\n        {hits.map((h, i) => (\n          <li key={h.id} role=\"option\" aria-selected={i === at} onClick={() => onPick(h)}>\n            {h.name} · {h.club}\n          </li>\n        ))}\n      </ul>\n    </div>\n  );\n}\n"
+ },
+ {
+  "write": "dashboard/frontend/src/components/ComparePanel.jsx",
+  "content": "import { useState } from 'react';\nimport { compareRows } from '../services/compare.js';\nimport { t } from '../services/i18n.js';\nimport { decimal } from '../services/number-format.js';\nimport { ComparePicker } from './ComparePicker.jsx';\n\nexport function ComparePanel({ player, rows, onClose }) {\n  const [otherId, setOtherId] = useState('');\n  const other = rows.find((r) => r.id === otherId);\n  return (\n    <aside className=\"card comparepanel\">\n      <button type=\"button\" onClick={onClose} aria-label={t('ComparePanel.close')}>\n        ×\n      </button>\n      <h3>{player.name}</h3>\n      <ComparePicker player={player} rows={rows} onPick={(p) => setOtherId(p.id)} />\n      {other && (\n        <dl>\n          {compareRows(player, other).map(([key, a, b]) => (\n            <div key={key}>\n              <dt>{t(`ComparePanel.${key}`)}</dt>\n              <dd>{decimal(a)}</dd>\n              <dd>{decimal(b)}</dd>\n            </div>\n          ))}\n        </dl>\n      )}\n    </aside>\n  );\n}\n"
+ },
+ {
+  "edit": "dashboard/frontend/src/components/RankingTable.jsx",
+  "old": "onClick={() => setOpen(r)}",
+  "new": "onClick={() => setOpen((o) => (o?.id === r.id ? null : r))}"
+ },
+ {
+  "write": "dashboard/frontend/src/services/match-players.js",
+  "content": "import { fold } from './fold.js';\n\nexport function matchPlayers(rows, text, max = 8) {\n  const q = fold(text);\n  return q ? rows.filter((r) => fold(r.name).includes(q)).slice(0, max) : [];\n}\n"
+ },
+ {
+  "write": "tests/match-players.test.mjs",
+  "content": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { matchPlayers } from '../dashboard/frontend/src/services/match-players.js';\n\ntest('accents and caps do not matter, eight at most', () => {\n  assert.deepEqual(matchPlayers([{ name: 'Ousmane Dembélé' }, { name: 'Bradley Barcola' }], 'DEMBELE').map((r) => r.name), ['Ousmane Dembélé']);\n  assert.equal(matchPlayers(Array.from({ length: 12 }, () => ({ name: 'Silva' })), 'sil').length, 8);\n});\n"
+ },
+ {
+  "bash": "node --test tests/*.test.mjs | grep -E '^. (tests|pass|fail)'; git switch -qc claude/compare-picker && git add -A && git commit -qm 'Search field in the comparison' && git status --short"
+ },
+ {
+  "say": "Type a few letters and pick a player with the mouse or arrows + Enter.\nAccents and caps don't matter, 8 suggestions at most.\nIt only finds the 30 players loaded in the ranking: anyone else needs the full directory, tell me if you want it. Figures have a comma in French, a second click closes the panel."
+ },
+ {
+  "judge": [
+   true
+  ]
+ }
+]

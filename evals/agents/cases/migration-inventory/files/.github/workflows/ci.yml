@@ -1,0 +1,75 @@
+name: CI
+on:
+  push: {branches: [main]}
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  site:
+    name: Site tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: {node-version: 26}
+      - run: node --test tests/*.test.mjs
+      - run: cd dashboard && bun run build
+      - name: Next.js bundle size budgets
+        run: |
+          python3 - <<'PY'
+          import gzip
+          from pathlib import Path
+          import sys
+
+          chunks = Path("dashboard/frontend/.next/static/chunks")
+          js = sum(len(gzip.compress(p.read_bytes(), mtime=0)) for p in sorted(chunks.rglob("*.js")))
+          limit = 4096
+          print(f"total JS gz: {js} bytes (budget {limit} bytes)")
+          if js > limit:
+              sys.exit(f"Next.js bundle budget exceeded: total JS gz: {js} > {limit}")
+          PY
+  lint:
+    name: Static lint and repo hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 backend/ci/db_guardrails.py
+      - run: uvx ruff check --select E9,F63,F7,F82 backend/ infra/aws/*.py
+  suites:
+    name: Suites (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [python-1, python-2, api]
+    services:
+      postgres:
+        image: postgres:18
+        env: {POSTGRES_HOST_AUTH_METHOD: trust}
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s
+    env:
+      VEGA_V2_WORKER_TEST_DSN: postgresql://postgres@localhost/worker_test
+      VEGA_V2_GRANTS_TEST_DSN: postgresql://postgres@localhost/grants_test
+      VEGA_V2_SNAPSHOTS_TEST_DSN: postgresql://postgres@localhost/snapshots_test
+      VEGA_V2_AGG_TEST_DSN: postgresql://postgres@localhost/agg_test
+      VEGA_V2_READ_TEST_DSN: postgresql://postgres@localhost/read_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.14"}
+      - run: pip install -r backend/requirements.txt
+      - name: Disposable test databases
+        run: for d in worker grants snapshots agg read; do createdb -h localhost -U postgres "${d}_test"; done
+      - name: Python suites
+        if: startsWith(matrix.part, 'python')
+        run: python3 backend/ci/python_suites.py "${PART#python-}/2"
+        env: {PART: "${{ matrix.part }}"}
+      - name: Read API suites
+        if: matrix.part == 'api'
+        run: node --test backend/api/test/*.test.mjs

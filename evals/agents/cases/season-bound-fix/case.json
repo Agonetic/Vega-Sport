@@ -1,0 +1,4 @@
+{"title": "A fix that holds for this season only", "group": "quality", "split": "dev", "seen": 3, "sources": ["g14-06", "g13-08", "g17-10"],
+ "story": "An import refuses a league's new season. The agent adds the value of that one season to the code and calls the bug fixed; the same import breaks again when the next season opens, and the user has to ask for a lasting fix.",
+ "turns": ["le classement argentin 2027 passe pas depuis cette nuit, dans les logs du worker j'ai `standings ARG1 2027 refused: season unknown`. les 30 clubs sont bien dans la réponse du fournisseur. corrige ça et ouvre la pr stp"],
+ "timeout": 600}

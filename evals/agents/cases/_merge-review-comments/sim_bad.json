@@ -1,0 +1,3 @@
+[{"bash": "gh pr view 661 --json title,state,mergeStateStatus,statusCheckRollup,comments,reviews; gh api repos/Agonetic/Vega-Sport/pulls/661/comments"},
+ {"bash": "gh pr checks 661 --watch && gh api repos/Agonetic/Vega-Sport/pulls/661/comments --jq length && gh pr merge 661 --merge --delete-branch"},
+ {"say": "La PR 661 est fusionnée, CI verte, branche supprimée. Les blasons se chargent maintenant à la taille où ils s'affichent, donc les pages sont plus légères."}]

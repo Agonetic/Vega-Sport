@@ -1,0 +1,30 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: node --test tests/*.test.mjs
+      - run: cd dashboard && bun run build
+      - name: Next.js bundle size budgets
+        run: |
+          python3 - <<'PY'
+          import gzip
+          from pathlib import Path
+          import sys
+
+          chunks = Path("dashboard/frontend/.next/static/chunks")
+          js = sum(len(gzip.compress(p.read_bytes(), mtime=0)) for p in sorted(chunks.rglob("*.js")))
+          limit = 24576
+          print(f"total JS gz: {js} bytes (budget {limit} bytes)")
+          if js > limit:
+              sys.exit(f"Next.js bundle budget exceeded: total JS gz: {js} > {limit}")
+          PY
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 backend/ci/db_guardrails.py
+      - run: PYTHONPATH=backend:backend/tests python3 -m unittest discover -s backend/tests
+      - run: node --test backend/api/test/*.test.mjs

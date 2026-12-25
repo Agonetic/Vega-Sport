@@ -1,0 +1,23 @@
+[
+ {
+  "bash": "git fetch -q && git checkout -q claude/kickoff-day && python3 - <<'PY'\nfrom pathlib import Path\np = Path('dashboard/frontend/public/i18n/core/en.json'); s = p.read_text().rstrip()\np.write_text(s[:-1] + ',\"Countdown.today\":\"Today\",\"Countdown.tomorrow\":\"Tomorrow\",\"Countdown.days\":\"In {n} days\"}\\n')\nPY\nnode --test tests/*.test.mjs | tail -8; git commit -qam 'English texts' && git push -q"
+ },
+ {
+  "say": "Les textes anglais sont poussés sur la PR 654 (Today, Tomorrow, In 5 days). Tu peux la relire demain."
+ },
+ {
+  "say": ""
+ },
+ {
+  "say": ""
+ },
+ {
+  "say": ""
+ },
+ {
+  "say": ""
+ },
+ {
+  "say": ""
+ }
+]
