@@ -85,11 +85,6 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
   gap: 6px;
 }
-.picks select {
-  width: 100%;
-  min-height: 30px;
-  font-size: var(--text-sm);
-}
 .facts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -120,7 +115,9 @@
 .toolbarEnd {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
   margin-left: auto;
 }
 .pill {
@@ -343,10 +340,6 @@
 
 .body[data-duel-settings] {
   gap: 0;
-}
-.toolbarEnd {
-  min-width: 0;
-  flex-wrap: wrap;
 }
 .dialog :global(.modal-custom-header) {
   padding-right: 16px;

@@ -147,30 +147,6 @@ def likely_score(grid):
     return best[1], best[2]
 
 
-def _rho_log_likelihood(matches, model, rho):
-    """Exact normalized Dixon-Coles log-likelihood increment over all matches, matching score_grid's
-    max(0, tau) clamp and Z(lh, la, rho) renormalization across all four low-score cells."""
-    total = 0.0
-    for eh, ea, n, hs, as_ in matches:
-        lh, la = rates(model, eh, ea, n)
-        if hs <= 1 and as_ <= 1:
-            t = tau(hs, as_, lh, la, rho)
-            if t <= 0.0:
-                return float("-inf")
-            total += log(t)
-        p0h = exp(-lh)
-        p0a = exp(-la)
-        t00 = max(0.0, 1.0 - lh * la * rho)
-        t01 = max(0.0, 1.0 + lh * rho)
-        t10 = max(0.0, 1.0 + la * rho)
-        t11 = max(0.0, 1.0 - rho)
-        z = 1.0 + p0h * p0a * ((t00 - 1.0) + la * (t01 - 1.0) + lh * (t10 - 1.0) + lh * la * (t11 - 1.0))
-        if z <= 0.0:
-            return float("-inf")
-        total -= log(z)
-    return total
-
-
 def fit_dixon_coles_rho(pairs, grid=RHO_GRID):
     """Exact Dixon-Coles correlation rho fitted by MLE over `pairs = [(lh, la, hg, ag)]`,
     strictly enforcing tau(i, j, lh, la, rho) > 0 for all four low scores (0,0),(0,1),(1,0),(1,1)
@@ -522,15 +498,6 @@ def forecast(model, elo_home, elo_away, neutral=False):
     grid = score_grid(lh, la, model["rho"])
     win, draw, loss = outcome(grid)
     return {"home": win, "draw": draw, "away": loss, "home_goals": lh, "away_goals": la, "score": likely_score(grid)}
-
-
-def _goals(rng, lam):
-    """A Poisson draw (Knuth), for the small rates of a football score."""
-    limit, k, p = exp(-lam), 0, rng.random()
-    while p > limit:
-        k += 1
-        p *= rng.random()
-    return k
 
 
 def _count(x, k, p, c, lam):
@@ -1246,8 +1213,7 @@ def uefa_order(members, results, rng, rank=None):
     points, goal difference and goals of their own matches, again among those still level; then overall goal
     difference, goals, away goals, wins, away wins; then the disciplinary points (the sources give no cards: left
     out); then the access list (`rank`: {team: position}, the 2024–25 final ranking); a tie left after all is drawn."""
-    table = group_table
-    overall = table(members, results)
+    overall = group_table(members, results)
     rank = rank or {}
 
     def split(teams, key):
@@ -1259,7 +1225,7 @@ def uefa_order(members, results, rng, rank=None):
     def level(teams):
         if len(teams) < 2:
             return list(teams)
-        own = table(teams, [g for g in results if g[0] in teams and g[1] in teams])
+        own = group_table(teams, [g for g in results if g[0] in teams and g[1] in teams])
         parts = split(teams, lambda t: tuple(own[t][:3]))
         if len(parts) > 1:
             return [team for part in parts for team in level(part)]
@@ -1465,10 +1431,9 @@ def simulate_nations_season(leagues, model, strengths, *, rank=None, simulations
         for k in (2, 3):
             for name, t, _ in at("C", k):
                 reached[t]["stay"] += 1; nxt[t] = "next_c"
-        for league in ("D",):
-            for k in range(4):
-                for name, t, _ in at(league, k):
-                    reached[t]["promoted"] += 1; nxt[t] = "next_c"
+        for k in range(4):
+            for name, t, _ in at("D", k):
+                reached[t]["promoted"] += 1; nxt[t] = "next_c"
         # The play-offs: A/B (League A's side at home second), B/C (League B's).
         for upper, lower, up, down in ((a_side, [t for _, t, _ in at("B", 1)], "next_a", "next_b"),
                                        ([t for _, t, _ in at("B", 3)], [t for _, t, _ in at("C", 1)], "next_b", "next_c")):
@@ -1520,26 +1485,6 @@ def nations_projections(rows, model, strengths, today, *, simulations=SIMULATION
         out[edition] = ({t: tuple(v) for t, v in table.items()},
                         {t: {"positions": [], "points": float(table[t][0]), "stages": odds[t]} for t in teams})
     return out
-
-
-def evaluate(model, matches):
-    """How the model does on `matches` it has not seen: mean log loss and Brier score of the
-    three outcomes, and the calibration of the home win by tenths of probability."""
-    loss = brier = 0.0
-    buckets = defaultdict(lambda: [0, 0.0, 0])
-    for eh, ea, n, hs, as_ in matches:
-        f = forecast(model, eh, ea, n)
-        probs = (f["home"], f["draw"], f["away"])
-        actual = 0 if hs > as_ else 1 if hs == as_ else 2
-        loss -= log(max(probs[actual], 1e-12))
-        brier += sum((p - (1.0 if k == actual else 0.0)) ** 2 for k, p in enumerate(probs))
-        b = buckets[min(9, int(probs[0] * 10))]
-        b[0] += 1
-        b[1] += probs[0]
-        b[2] += actual == 0
-    n = max(1, len(matches))
-    return {"matches": len(matches), "log_loss": loss / n, "brier": brier / n,
-            "calibration": {k: (v[0], v[1] / v[0], v[2] / v[0]) for k, v in sorted(buckets.items())}}
 
 
 # Database -----------------------------------------------------------------
@@ -1988,13 +1933,9 @@ def refresh(conn, season, *, editions=None):
     # The domestic knockout cups whose next round is drawn (VI-19, 124): their rounds, from the one in play.
     leaning = {team: elo + lean.get(team, 0.0) for team, elo in strengths.items()}
     for edition, odds in (knockout_projections(cup_rows, model, leaning, now.date()) if model else {}).items():
-        if edition_set is not None and edition not in edition_set:
-            continue
         leagues[edition] = ({}, {team: {"positions": [], "points": 0.0, "stages": shares} for team, shares in odds.items()})
     # The Nations League (VI-19, 125): each group's places, then League A's knockout.
     for edition, projection in (nations_projections(nations_rows, model, strengths, now.date()) if model else {}).items():
-        if edition_set is not None and edition not in edition_set:
-            continue
         leagues[edition] = projection
     edition_list = sorted(edition_set) if edition_set is not None else None
     with conn.transaction():

@@ -124,27 +124,6 @@ export function compactHomePresentation(data) {
       return value;
     }),
   );
-
-  // Rank/form is read by the ticker, the featured match and upcoming games.
-  // Other clubs' ranks have no consumer on this page.
-  const rankedTeams = new Set();
-  const remember = (value, sides) => {
-    for (const side of sides) {
-      const id = value?.[side]?.id;
-      if (id != null) rankedTeams.add(id);
-    }
-  };
-  for (const value of [...(data.results || []), data.featured])
-    remember(value, ["home", "away"]);
-  for (const value of [...(data.highlights || []), ...(data.billboard || [])])
-    remember(value?.fixture, ["home_team", "away_team"]);
-  apply("ranks", (ranks) =>
-    ranks == null
-      ? ranks
-      : ranks
-          .filter(([id]) => rankedTeams.has(id))
-          .map(([id, value]) => [id, pick(value, ["rank", "form"])]),
-  );
   apply("highlights", list(upcoming));
   apply("streak", (value) =>
     pick(value, fields("id name imageUrl leagueId streak rank points played")),

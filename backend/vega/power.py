@@ -81,7 +81,6 @@ ELO_HOME = 60.0
 LAMBDA = 450.0
 ELIGIBILITY = 900.0
 ELIGIBILITY_SHARE = 0.5  # of the most used player's minutes, while that is less than ELIGIBILITY
-SCORE_SCALE = 4.0  # standard deviations of the index for ten to one, as the Elo's 400 points
 MIN_REFERENCE = 30
 MIN_FIT = 200
 # Stakes: a competition's prestige, by its PitchAPI key, and a complementary cup's, by the
@@ -1012,7 +1011,6 @@ def _inverse(a):
 def _relative_se(cov, ref):
     """The standard error of each level against the mean of the `ref` indices."""
     n, share = len(cov), 1 / len(ref)
-    refset = set(ref)
     col_ref = [sum(cov[i][r] for r in ref) * share for i in range(n)]
     ref_ref = sum(col_ref[r] for r in ref) * share
     return [sqrt(max(0.0, cov[j][j] - 2 * col_ref[j] + ref_ref)) for j in range(n)]
@@ -2059,12 +2057,6 @@ def eligibility_minutes(minutes, *, eligibility=ELIGIBILITY, share=ELIGIBILITY_S
     return min(eligibility, share * max(minutes, default=0.0))
 
 
-def score_of(index, *, scale=SCORE_SCALE):
-    """The score shown for an index: 50 at the role's mean, ten to one every `scale`
-    standard deviations (the form of the Elo's expected score)."""
-    return 100 / (1 + 10 ** (-index / scale))
-
-
 def role_ranks(players, levels):
     """Project the existing order into the legacy roles (one winger role spans three positions)."""
     seen = defaultdict(int)
@@ -2301,13 +2293,7 @@ def refresh_players(conn, season, *, eligibility=ELIGIBILITY):
     if award_failed is None:
         try:
             award_people = {} if partial or not level_rows else award.people_of(
-                award.individual(
-                    reading["award_cells"],
-                    level_refs,
-                    levels.people_of(reading, scored),
-                    award_matches=reading.get("award_matches"),
-                    mode="stationary_v3",
-                ),
+                award.individual(level_refs, levels.people_of(reading, scored), reading["award_matches"]),
                 level_rows, scored)
             award_race_rows = award.compute(award_people, award_inputs, award_spreads)
         except MemoryError:
@@ -2410,8 +2396,8 @@ def _award_failed(season, step, error):
 # (σ² = (n σ²_comp + 300 σ_r²) / (n + 300)): 56 of 493 competition-roles had a spread outside
 # 0.8 to 1.25 times their role's. Then the normal score of z₁ among the role's reference
 # matches, z = Φ⁻¹(p): with plain z, goalkeepers had 0.38 times their share of the best 1 %
-# of matches, their spread swollen by the rare heavy errors. The grade is score_of(z), the
-# season's curve (50 an ordinary match of the role).
+# of matches, their spread swollen by the rare heavy errors. The grade is read from z
+# (z = 0 an ordinary match of the role).
 #
 # The reference year is the last finished award year (a finished year is its own), so the
 # scale is there from a season's first day and does not move with it; the spreads moved by
@@ -2683,9 +2669,3 @@ def stale_rankings(conn, *, include_award=True):
 
     later = set(level.stale(conn)) | (set(award.stale(conn)) if include_award else set()) | {s for (s,) in conn.execute(NATION_STALE).fetchall()}
     return sorted(stale, reverse=True) + sorted(later - stale)
-
-
-def refresh_power(conn, season):
-    """Both rankings: strengths first (they contextualise the players' matches)."""
-    refresh_elo(conn)
-    return refresh_players(conn, season)

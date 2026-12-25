@@ -170,7 +170,7 @@ test("BD-1b: /api/rankings/award and /api/rankings/award/player expose 3-criteri
   assert.equal(playerBody.player.fairPlayCovered, true);
 });
 
-test("L3-6: awardCriteriaScores reads calibrated (c_I, s_I, c_C, s_F) from run_settings/settings dynamically", async () => {
+test("L3-6: awardCriteriaScores reads calibrated (c_I, s_I, c_C, s_F) from run_settings dynamically", async () => {
   const row = {
     version: "vega-award-v3",
     z_individual: 2.5,
@@ -190,23 +190,14 @@ test("L3-6: awardCriteriaScores reads calibrated (c_I, s_I, c_C, s_F) from run_s
   assert.equal(dyn.collectiveScore, 63.2); // 1 - exp(-1.2 / 1.2) == 63.2%
   assert.equal(dyn.fairPlayScore, 73.1); // sigmoid(1.0 / 1.0) == 73.1%
 
-  // Explicit settings argument overrides row.run_settings; null/invalid values fall back cleanly (never coerce null -> 0)
-  const override = awardCriteriaScores(row, { individual_center_z: null, individual_scale_z: -1, collective_scale_c: "", fair_play_scale_z: 0 });
-  assert.equal(override.individualScore, 63.5); // default center 1.5, scale 1.8 -> sigmoid(1/1.8) = 63.5%
-  assert.equal(override.collectiveScore, 69.9); // v3 default c=1.0 -> 1 - exp(-1.2) = 69.9%
-  assert.equal(override.fairPlayScore, 63.5); // default fp scale 1.8 -> sigmoid(1/1.8) = 63.5%
-
-  // Historical asymmetric_v3 fallback respects fair_play_mode when fair_play_score is missing
-  const asymRow = {
-    z_individual: 2.0,
-    collective: 0.0,
-    z_collective: 0.0,
-    z_fair_play: 2.0,
-    fair_play_minutes: 1800,
-    run_settings: { fair_play_mode: "asymmetric_v3", fair_play_scale_z: 1.8 },
-  };
-  assert.equal(awardCriteriaScores(asymRow).fairPlayScore, 54);
-  assert.equal(awardCriteriaScores({ ...asymRow, run_settings: { fair_play_mode: "symmetric_v3", fair_play_scale_z: 1.8 } }).fairPlayScore, 75.2);
+  // null/invalid values fall back cleanly (never coerce null -> 0)
+  const invalid = awardCriteriaScores({
+    ...row,
+    run_settings: { individual_center_z: null, individual_scale_z: -1, collective_scale_c: "", fair_play_scale_z: 0 },
+  });
+  assert.equal(invalid.individualScore, 63.5); // default center 1.5, scale 1.8 -> sigmoid(1/1.8) = 63.5%
+  assert.equal(invalid.collectiveScore, 69.9); // v3 default c=1.0 -> 1 - exp(-1.2) = 69.9%
+  assert.equal(invalid.fairPlayScore, 63.5); // default fp scale 1.8 -> sigmoid(1/1.8) = 63.5%
 
   // Route response uses run_settings without leaking run_settings to client JSON
   const sampleRow = {

@@ -78,7 +78,7 @@ POSITION_OFFSETS = {"men": {FULL_BACK: -1.05}}
 PSI = 5.0  # v11: light uniform club context prior across all 9 positions (01 §4.2)
 DOM_CLUB_WEIGHT = 0.85  # upper weight of domestic dominance (club_elo - league_elo) at league_elo >= 1700
 PSI_BY_POSITION = {pos: PSI for pos in POSITIONS}
-PREVIOUS_WEIGHT = 0.5  # legacy cell-mix weight; v11 rolling temporal decay uses unified_engine.time_weight (H=240 d)
+PREVIOUS_WEIGHT = 0.5  # the previous season's weight in the mix of the two seasons
 ACQUIRED_MINUTES = 450  # weighted minutes for a secondary position to be judged (01 §1)
 SOFTCAP_THRESHOLD = unified_engine.SOFTCAP_THRESHOLD  # 2.5 SD linear core
 SOFTCAP_LIMIT = unified_engine.SOFTCAP_LIMIT  # 4.0 SD C1-smooth asymptotic limit
@@ -453,49 +453,6 @@ def _mixed(now, before, players=None):
         for i in range(CELL):
             e[2][i] += PREVIOUS_WEIGHT * c[i]
     return out
-
-
-def mix_continuous_matches(match_rows, as_of_date):
-    """Continuous 24-month rolling match aggregation (Score Agonetic v11, 01 §1 & §2.D).
-
-    Eliminates the August-1st discrete season cliff via `unified_engine.time_weight(age_days)`
-    (H = 240 d, cosine taper on [545, 730] d) and applies per-match asymmetric league translation
-    with the explicit national-cup guard `rho_m = min(L, Elo_opp + 150)`.
-    """
-    from . import elo_v2
-
-    acc = {}
-    for m in match_rows:
-        md = m.get("match_date")
-        if md is None:
-            continue
-        age = float((as_of_date - md).days)
-        if age < 0.0:
-            continue
-        w = unified_engine.time_weight(age)
-        if w <= 0.0:
-            continue
-        pid = m["player_id"]
-        mins = float(m.get("minutes") or 0.0)
-        if mins <= 0.0:
-            continue
-        stakes = float(m.get("stakes", 1.0))
-        eff_w = w * stakes * (mins / 90.0)
-        rho_m = elo_v2.match_translation_rho(
-            float(m.get("opp_elo") or R_REF),
-            plateau_elo=m.get("plateau_elo"),
-            league_elo=m.get("league_elo"),
-            is_national_cup=bool(m.get("is_national_cup")),
-        )
-        tau_m = elo_v2.league_translation(rho_m)
-        raw_v = float(m.get("raw_value") or 0.0)
-        trans_v = tau_m * max(raw_v, 0.0) + min(raw_v, 0.0)
-        slot = acc.setdefault(pid, {"weight": 0.0, "minutes": 0.0, "raw_value": 0.0, "translated_value": 0.0})
-        slot["weight"] += eff_w
-        slot["minutes"] += mins
-        slot["raw_value"] += eff_w * raw_v
-        slot["translated_value"] += eff_w * trans_v
-    return acc
 
 
 def _acquired(mine):
@@ -1181,8 +1138,6 @@ def situations(rows, judged, team_passes=None):
         if r["group"] == CENTRE_BACK:
             situation += (1 if three == 3 and centre_back_slot(pos) and pos % 10 == 5 else 0,)
         r["situation"] = shared.setdefault(situation, situation)
-        if "prematch_ctx" not in r:
-            r["prematch_ctx"] = (situation[0], 0.0)
 
 
 def _volume(obs, nf, ctx_key="situation"):
@@ -1265,9 +1220,6 @@ def _conditional(obs, attempts, ctx_key="prematch_ctx"):
             r[attempts] * p * gap.get(_gap(r[ck]), 1.0) * own.get(r.get("competition_season_id"), 1.0),
         )
     ), s, None
-
-
-_DEFENCE = power.OUTFIELD_BLOCKS["defence"]
 
 
 def expectations(judged):
@@ -1422,24 +1374,18 @@ def start_shares(rows):
     return {p: num / den for p, (num, den) in weighted.items() if den > 0.0}
 
 
-def recentre(cells, means=None):
+def recentre(cells):
     """Take an attacking position's mean per 90 out of its cells' block sums: the four
-    positions share one reference group, so each is put back on its own zero. `means`:
-    {(position, block): mean per minute} to take out instead of the cells' own (the award's
-    cells take out the level's, FAILURE_MODES §60). -> the means taken out."""
+    positions share one reference group, so each is put back on its own zero.
+    -> the means taken out, {(position, block): mean per minute}."""
     taken = {}
     for position in ATTACK:
         mine = [c for (_, at, _), c in cells.items() if at == position]
         for b in range(NB):
-            if means is None:
-                minutes = sum(c[BLOCK_MINUTES + b] for c in mine)
-                if minutes <= 0:
-                    continue
-                per_minute = sum(c[BLOCK_SUMS + b] for c in mine) / minutes
-            elif (position, b) in means:
-                per_minute = means[(position, b)]
-            else:
+            minutes = sum(c[BLOCK_MINUTES + b] for c in mine)
+            if minutes <= 0:
                 continue
+            per_minute = sum(c[BLOCK_SUMS + b] for c in mine) / minutes
             taken[(position, b)] = per_minute
             for c in mine:
                 c[BLOCK_SUMS + b] -= per_minute * c[BLOCK_MINUTES + b]
@@ -1479,9 +1425,6 @@ def read(rows, *, centre=R_REF, faced=frozenset(), team_passes=None, samples=Tru
         if comp_elo is None:
             comp_elo = own if own is not None else R_REF
         lg_c = (float(comp_elo) - R_REF) / 400.0
-        dom_c = ((float(own) - float(comp_elo)) / 400.0) if own is not None else 0.0
-        r["league_c"] = lg_c
-        r["dom_c"] = dom_c
         r["env_elo"] = float(comp_elo) if not r.get("national") else (
             0.5 * (float(own) + float(r["opponent_elo"])) if own is not None and r.get("opponent_elo") is not None else R_REF
         )
@@ -1564,15 +1507,14 @@ def read(rows, *, centre=R_REF, faced=frozenset(), team_passes=None, samples=Tru
             de = dom_acc[r["player_id"]]
             de[0] += m * (own - lg_val) / 400.0
             de[1] += m
-    award_cells = {} if stakes is not None else None
     award_matches = [] if stakes is not None else None
     for idx, r in enumerate(judged):
         national = bool(r.get("national"))
-        if national and award_cells is None:
+        if national and award_matches is None:
             continue
         player, position, minutes = r["player_id"], r["position"], r["minutes_played"]
         key = (player, position, r["team_id"])
-        weight = stakes.get(r["match_id"], 1.0) if award_cells is not None else 1.0
+        weight = stakes.get(r["match_id"], 1.0) if award_matches is not None else 1.0
         if position == GOALKEEPER:
             prevented = r.get("goals_prevented")
             r_gp = None
@@ -1588,14 +1530,14 @@ def read(rows, *, centre=R_REF, faced=frozenset(), team_passes=None, samples=Tru
                     kslot[1] += q_val
                     kslot[2] += q0 * (float(minutes) / 90.0)
                     kslot[3] += float(minutes)
-            for target, w in (((cells, 1.0),) if not national else ()) + (((award_cells, weight),) if award_cells is not None else ()):
-                c = target.get(key)
+            if not national:
+                c = cells.get(key)
                 if c is None:
-                    c = target[key] = empty_cell()
+                    c = cells[key] = empty_cell()
                 c[MINUTES] += minutes
                 if r_gp is not None:
                     c[KEEPER_MINUTES] += minutes
-                    c[KEEPER_GOALS] += r_gp if w == 1.0 else w * r_gp
+                    c[KEEPER_GOALS] += r_gp
             if award_matches is not None:
                 award_matches.append({
                     "player_id": player,
@@ -1625,15 +1567,7 @@ def read(rows, *, centre=R_REF, faced=frozenset(), team_passes=None, samples=Tru
                     c[BLOCK_SUMS + b] += x
                     if samples and minutes >= FULL_MATCH:
                         values[(position, b)][player].append(x * 90 / minutes)
-        if award_cells is not None:
-            c = award_cells.get(key)
-            if c is None:
-                c = award_cells[key] = empty_cell()
-            c[MINUTES] += minutes
-            for b, x in enumerate(scores):
-                if x is not None:
-                    c[BLOCK_MINUTES + b] += minutes
-                    c[BLOCK_SUMS + b] += x if weight == 1.0 else weight * x
+        if award_matches is not None:
             award_matches.append({
                 "player_id": player,
                 "position": position,
@@ -1655,9 +1589,8 @@ def read(rows, *, centre=R_REF, faced=frozenset(), team_passes=None, samples=Tru
         "dominance": {p: total / mins for p, (total, mins) in dom_acc.items() if mins > 0},
         "shares": start_shares(rows),
         "samples": values,
-        "attack_means": means,
     }
-    if award_cells is not None:
+    if award_matches is not None:
         # Center each attacking match's block score BEFORE applying stakes (eliminating (w - 1) * mu_r bias)
         for m_row in award_matches:
             if m_row["scores"] is not None and m_row["position"] in ATTACK:
@@ -1667,8 +1600,6 @@ def read(rows, *, centre=R_REF, faced=frozenset(), team_passes=None, samples=Tru
                     None if x is None else (x - means.get((pos, b), 0.0) * mins)
                     for b, x in enumerate(m_row["scores"])
                 ]
-        recentre(award_cells, means)
-        reading["award_cells"] = award_cells
         reading["award_matches"] = award_matches
     return reading
 

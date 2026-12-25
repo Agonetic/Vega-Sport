@@ -6,7 +6,7 @@
  *
  * Legacy differences: the provider's title and raw display string are not stored
  * (typed tables only), so there is no `label` (the site has its own labels), `homeRaw`
- * nor `awayRaw` (they could only repeat the numbers); `reliable` is true.
+ * nor `awayRaw` (they could only repeat the numbers), nor `reliable` (every one is).
  */
 export const TEAM_STAT_KEYS = [
   ["BallPossesion", "possession_pct", "integer"],
@@ -53,7 +53,7 @@ export const TEAM_STAT_KEYS = [
   ["physical_metrics_number_of_sprints", "sprints", "integer"],
 ];
 
-/** [{key,home,away,format,reliable}] for the keys either side has. */
+/** [{key,home,away,format}] for the keys either side has. */
 export function teamStats(home, away, keys = TEAM_STAT_KEYS) {
   return keys
     .filter(([, column]) => home?.[column] != null || away?.[column] != null)
@@ -62,6 +62,5 @@ export function teamStats(home, away, keys = TEAM_STAT_KEYS) {
       home: home?.[column] ?? null,
       away: away?.[column] ?? null,
       format,
-      reliable: true,
     }));
 }

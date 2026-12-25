@@ -202,7 +202,6 @@ export async function snapshot(read, id, now, { retryDelayMs = 20 } = {}) {
     if (attempt === ATTEMPTS) throw new LiveSnapshotRacingError();
     await pause(retryDelayMs);
   }
-  throw new LiveSnapshotRacingError();
 }
 
 /**
@@ -340,15 +339,9 @@ export function createLiveHandler(
       if (req.method === "GET") await maybeTouch(snap.targetId || found[1], nowMs);
       return send(req, liveBody(snap.state, snap.events, snap.stats), 200, { ttl: 2 });
     } catch (error) {
-      if (error instanceof LiveSnapshotRacingError) {
-        return send(
-          req,
-          { ok: false, available: false, error: { code: "DATA_UNAVAILABLE", message: "Données indisponibles.", retry: true } },
-          503,
-          { headers: { "Retry-After": "1" } },
-        );
-      }
-      return errorResponse(req, error);
+      const response = errorResponse(req, error);
+      if (error instanceof LiveSnapshotRacingError) response.headers.set("Retry-After", "1");
+      return response;
     }
   };
 }

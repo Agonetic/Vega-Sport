@@ -10,7 +10,6 @@ calculator SQL and agg.metric_definitions. Rules follow the validated design doc
 - weighted_mean: a provider average or percentage weighted by a declared volume.
 - match_mean: a provider percentage without its components, averaged per match.
 - max: the season maximum (top speed).
-- rating: the provider rating, weighted by the minutes of rated matches.
 
 Every numeric column of the source tables must appear here (see tests); a new provider
 column therefore cannot be silently ignored or silently summed.
@@ -20,7 +19,6 @@ from dataclasses import dataclass
 
 from .schema_contract import (
     PLAYER_ADVANCED_COLUMNS,
-    HISTORY_PLAYER_STATS_COLUMNS,
     PLAYER_STATS_COLUMNS,
     SOURCE_ONLY_PLAYER_COLUMNS,
     SOURCE_ONLY_TEAM_COLUMNS,
@@ -39,7 +37,7 @@ class Metric:
     key: str  # agg column stem, also agg.metric_definitions.key
     table: str  # source table
     column: str  # source column
-    rule: str  # sum, weighted_mean, match_mean, max, rating
+    rule: str  # sum, weighted_mean, match_mean, max
     real: bool  # the source column is real (else an integer count)
     weight: str | None = None  # source column weighting a weighted_mean
 
@@ -82,7 +80,6 @@ NOT_METRICS = {
 }
 
 _SPECIAL = {
-    (PLAYER_BASE, "rating"): ("rating", None),
     (PLAYER_BASE, "top_speed_kmh"): ("max", None),
     (PLAYER_ADVANCED, "pass_accuracy"): ("weighted_mean", "passes"),
     (PLAYER_ADVANCED, "distribution_accuracy"): ("weighted_mean", "distributions"),
@@ -120,11 +117,6 @@ TEAM_BASE_COLUMNS = {**TEAM_STATS_COLUMNS, "accurate_passes_pct": "real"}
 PLAYER_METRICS = _metrics(PLAYER_BASE, PLAYER_STATS_COLUMNS, "") + _metrics(
     PLAYER_ADVANCED, PLAYER_ADVANCED_COLUMNS, "adv_"
 )
-# The metrics as migrations 009, 012 and 049 were generated with: the source's rating among
-# them (retired on 15 November 2026, schema_contract.HISTORY_PLAYER_STATS_COLUMNS).
-HISTORY_PLAYER_METRICS = _metrics(PLAYER_BASE, HISTORY_PLAYER_STATS_COLUMNS, "") + _metrics(
-    PLAYER_ADVANCED, PLAYER_ADVANCED_COLUMNS, "adv_"
-)
 TEAM_METRICS = _metrics(TEAM_BASE, TEAM_BASE_COLUMNS, "") + _metrics(
     TEAM_ADVANCED, TEAM_ADVANCED_COLUMNS, "adv_"
 )
@@ -154,15 +146,11 @@ TEAM_RATIOS = (
 )
 
 
-def metric_columns(metric, *, prefix="", minutes=False, legacy=False):
-    """(column, SQL type) pairs stored for one metric. The rating is stored as the doc names
-    it, rating_sum (rating x minutes) and rating_minutes; `legacy` gives the names that
-    migrations 009 and 012 were generated with (049 renames them)."""
+def metric_columns(metric, *, prefix="", minutes=False):
+    """(column, SQL type) pairs stored for one metric."""
     stem = prefix + metric.key
     value = "real" if metric.real or metric.rule != "sum" else "integer"
-    if metric.rule == "rating" and not legacy:
-        cols = [(stem + "_sum", "real"), (stem + "_minutes", "integer")]
-    elif metric.rule in ("weighted_mean", "rating"):
+    if metric.rule == "weighted_mean":
         cols = [(stem + "_wsum", "real"), (stem + "_w", "real")]
     elif metric.rule == "max":
         cols = [(stem + "_max", "real")]
@@ -179,22 +167,3 @@ def metric_columns(metric, *, prefix="", minutes=False, legacy=False):
 def ratio_columns(ratio, *, prefix=""):
     stem = prefix + ratio.key
     return [(stem + "_num", "real"), (stem + "_den", "real"), (stem + "_n", "integer")]
-
-
-def player_season_columns(*, legacy=False, history=False):
-    cols = []
-    for metric in HISTORY_PLAYER_METRICS if history else PLAYER_METRICS:
-        cols += metric_columns(metric, minutes=True, legacy=legacy)
-    for ratio in PLAYER_RATIOS:
-        cols += ratio_columns(ratio)
-    return cols
-
-
-def team_season_columns():
-    cols = []
-    for side in ("for_", "against_"):
-        for metric in TEAM_METRICS:
-            cols += metric_columns(metric, prefix=side)
-        for ratio in TEAM_RATIOS:
-            cols += ratio_columns(ratio, prefix=side)
-    return cols
