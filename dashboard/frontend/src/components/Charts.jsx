@@ -185,9 +185,8 @@ function useBoxWidth() {
  * `maxHeight`: the height its place caps the drawing at (the match overview: 290 px).
  * A wide box then gets a wider drawing at the same scale, where the 640 px one sat in
  * the middle of it with a third of the width left empty (1 015 px wide at 1920).
- * `extraTime`: the match went to extra time (/api/forecasts/live, as the win-probability
- * chart reads it); a shot of the extra time (its period, or a minute past the 90th, added
- * time being 90 + minute_added) says so too. The chart then runs to the 120th with the
+ * A shot of the extra time (its period, or a minute past the 90th, added time being
+ * 90 + minute_added) says the match went to extra time: the chart then runs to the 120th with the
  * win-probability chart's ticks and its marks at the 90th and the 105th. A finished match's
  * lines run to the end of the span: no shot after the last one adds no xG.
  */
@@ -196,7 +195,6 @@ export function XgTimeline({
   teamId = "all",
   onPlayer = () => {},
   maxHeight,
-  extraTime = false,
 }) {
   const { td, formatNumber } = useI18n();
   const compact = (v) =>
@@ -247,7 +245,7 @@ export function XgTimeline({
       { length: Math.round(max / step) + 1 },
       (_, i) => i * step,
     ),
-    extra = extraTime || match.shots.some((s) => placeOf(s) === "extra"),
+    extra = match.shots.some((s) => placeOf(s) === "extra"),
     duration = Math.max(extra ? 120 : 90, ...valid.map((s) => s.minute)),
     timeStep = extra ? 15 : Math.max(15, Math.ceil(duration / 6 / 15) * 15),
     x = (minute) => 44 + (minute / duration) * plot,

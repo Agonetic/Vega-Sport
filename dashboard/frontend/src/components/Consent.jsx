@@ -20,8 +20,6 @@ import {
   writeConsentRegion,
 } from "../services/consent.js";
 
-export { default as ConsentSettingsLink } from "./ConsentSettingsLink.jsx";
-
 // Read by both tools at every send: a refusal in this page stops what their scripts would still send.
 let granted = false;
 /** The time the chosen side is shown before the bar leaves. */
@@ -36,7 +34,6 @@ export default function Consent() {
   const [state, setState] = useState({
     phase: "pending",
     measurement: false,
-    chosen: false,
   });
   const [reopened, setReopened] = useState(false);
   const [dismissedOn, setDismissedOn] = useState(null);
@@ -46,19 +43,19 @@ export default function Consent() {
   const pathname = publicPathname(usePathname());
   const card = useRef(null);
 
-  const settle = (measurement, chosen) => {
+  const settle = (measurement) => {
     granted = measurement;
     setMeasurementGranted(measurement);
-    setState({ phase: "settled", measurement, chosen });
+    setState({ phase: "settled", measurement });
   };
 
   useEffect(() => {
     const saved = readConsent();
-    if (saved) return settle(saved.measurement, true);
+    if (saved) return settle(saved.measurement);
     const cachedRegion = readConsentRegion();
-    if (cachedRegion === "none") return settle(true, false);
+    if (cachedRegion === "none") return settle(true);
     if (cachedRegion === "required") {
-      setState({ phase: "ask", measurement: false, chosen: false });
+      setState({ phase: "ask", measurement: false });
       return undefined;
     }
     const controller = new AbortController();
@@ -69,12 +66,12 @@ export default function Consent() {
         if (body?.consent === "none" || body?.consent === "required") {
           writeConsentRegion(decision);
         }
-        if (decision === "none") settle(true, false);
-        else setState({ phase: "ask", measurement: false, chosen: false });
+        if (decision === "none") settle(true);
+        else setState({ phase: "ask", measurement: false });
       })
       .catch(() => {
         if (!controller.signal.aborted)
-          setState({ phase: "ask", measurement: false, chosen: false });
+          setState({ phase: "ask", measurement: false });
       });
     return () => controller.abort();
   }, []);
@@ -143,7 +140,7 @@ export default function Consent() {
   const choose = (measurement) => {
     if (leaving) return;
     writeConsent(measurement);
-    settle(measurement, true);
+    settle(measurement);
     setLeaving(true);
     window.setTimeout(() => {
       setLeaving(false);

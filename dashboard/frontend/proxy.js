@@ -15,7 +15,6 @@ import {
 import { viewPage, viewQuery } from "./src/services/view-pages.js";
 
 const INTERNAL_PREFIX = "/loc";
-const REDIRECT_PASSTHROUGH = new Set(["/calendrier", "/methode"]);
 const PUBLIC_ROUTES = new Set([
   "/",
   "/archives",
@@ -221,11 +220,6 @@ export function proxy(request) {
     }
     redirectUrl.pathname = stripped;
     return NextResponse.redirect(redirectUrl, 307);
-  }
-
-  // Let next.config.mjs redirects handle legacy `/calendrier` -> `/matchs` and `/methode` -> `/`.
-  if (REDIRECT_PASSTHROUGH.has(cleanPath)) {
-    return NextResponse.next();
   }
 
   const existingCookie = normalizeLanguage(

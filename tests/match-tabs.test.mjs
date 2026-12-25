@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  boardRows, cardCount, cardsOf, leaders, lineupView, playerRows, shootersOf, sortRows, styleGroups, teamStatsByPeriod,
+  boardRows, cardCount, cardsOf, lineupView, playerRows, shootersOf, sortRows, styleGroups, teamStatsByPeriod,
 } from "../dashboard/frontend/src/services/match-tabs.js";
 
 const match = { home: { id: "t_h" }, away: { id: "t_a" } };
@@ -64,7 +64,7 @@ test("each starter's match on the line-up, and the substitutes in the order they
   assert.equal(view.home.coach, "Coach");
 });
 
-test("the players board: who came on, sorted by any column, and the match's leaders", () => {
+test("the players board: who came on, sorted by any column", () => {
   const rows = boardRows(players, events, new Map([["p_a", { grade: 71 }], ["p_b", { grade: 55 }]]));
   assert.deepEqual(rows.map((r) => r.id), ["p_a", "p_b", "p_c", "p_k"]);
   assert.deepEqual([rows[1].off, rows[2].on, rows[0].recovered, rows[1].recovered], [60, 60, 3, null]);
@@ -72,9 +72,6 @@ test("the players board: who came on, sorted by any column, and the match's lead
   // A missing value goes last whatever the direction.
   assert.deepEqual(sortRows(rows, { key: "passes", direction: "asc" }).map((r) => r.id).slice(0, 2), ["p_a", "p_b"]);
   assert.equal(sortRows(rows, { key: "passes", direction: "asc" }).at(-1).passes, null);
-  const top = leaders(rows);
-  // p_c's xG is not published: his threat is unknown and cannot lead (VI-23 B5); p_a knows both.
-  assert.deepEqual([top.grade.id, top.threat.id, top.passes.id, top.duels.id], ["p_a", "p_a", "p_b", "p_a"]);
 });
 
 test("the two teams' play by phase, a row only where both have a value", () => {

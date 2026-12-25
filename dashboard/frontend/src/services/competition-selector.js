@@ -199,7 +199,7 @@ const LEAGUE_ORDER = {
  * pyramid, or the country's only league in the catalogue.
  */
 export function isTopFlight(competition, catalog = []) {
-  if (!competition || competition.source || competition.cupWorker) return false;
+  if (!competition || competition.source) return false;
   const country = competitionCountry(competition);
   if (
     !country ||
@@ -219,8 +219,7 @@ export function isTopFlight(competition, catalog = []) {
   if (pyramid)
     return frenchOrder.compare(pyramid[0], competition.name || "") === 0;
   const leagues = catalog.filter(
-    (item) =>
-      competitionCountry(item) === country && !item.source && !item.cupWorker,
+    (item) => competitionCountry(item) === country && !item.source,
   );
   return leagues.length === 1 && leagues[0].id === competition.id;
 }

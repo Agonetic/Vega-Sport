@@ -72,7 +72,6 @@ import {
 import MatchKpis from "./MatchKpis.jsx";
 const MatchLineups = lazy(() => import("./MatchLineups.jsx"));
 import MatchPlayersBoard from "./MatchPlayersBoard.jsx";
-import MatchLeadersSlot from "./MatchLeadersSlot.jsx";
 import { PreviewStripPlaceholder } from "./MatchReserved.jsx";
 import {
   holdsOverviewRest,
@@ -121,7 +120,6 @@ import {
 } from "../services/resources.js";
 import { matchGradeForDisplay } from "../services/grades.js";
 import {
-  gradeTitle,
   leadingPlayers,
   playerOf,
   useMatchGrades,
@@ -433,11 +431,9 @@ function MatchPlayer({ row, rank, grade }) {
           scale={10}
           title={
             grade
-              ? grade.rank != null
-                ? td("match.gradeRankTitle", {
-                    rank: formatOrdinal(grade.rank, lang),
-                  })
-                : gradeTitle(grade)
+              ? td("match.gradeRankTitle", {
+                  rank: formatOrdinal(grade.rank, lang),
+                })
               : undefined
           }
         />
@@ -1502,16 +1498,11 @@ export default function MatchDetail({ match: initialMatch }) {
             </>
           ) : (
             <div className="match-overview-grid">
-              {/* The finished match's best grade and three leaders open its Résumé (FAILURE_MODES § 63). */}
-              {match.status === "finished" && !running && (
-                <MatchLeadersSlot match={match} />
-              )}
               <MatchFlow
                 match={match}
                 live={liveScore ? live : null}
                 now={now}
                 minMinute={activeMinFloor}
-                extraTime={past?.extraTime === true}
               />
               {overviewRestHeld ? (
                 <Skeleton
@@ -1553,11 +1544,6 @@ export default function MatchDetail({ match: initialMatch }) {
                       <Empty>{td("match.noGradesCollected")}</Empty>
                     )}
                   </Card>
-                  {match.status === "finished" && !running && (
-                    <Suspense fallback={null}>
-                      <MatchHighlights match={match} />
-                    </Suspense>
-                  )}
                 </>
               )}
             </div>
@@ -1644,7 +1630,7 @@ export default function MatchDetail({ match: initialMatch }) {
                       now={now}
                       live={live}
                     />
-                    {!upcoming && <MatchAbsences match={match} started />}
+                    {!upcoming && <MatchAbsences match={match} />}
                   </>
                 )}
                 {!upcoming &&

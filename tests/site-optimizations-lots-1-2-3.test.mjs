@@ -64,7 +64,6 @@ test("OPT-3A: directory-bootstrap & directory-route provide SSR+ISR hydration fo
     defaultSeason: "2026/2027",
     capabilities: {
       compactReads: { home: true, player: true, club: true, players: true, clubs: true },
-      cupWorkerIndex: true,
       boundedArchive: true,
     },
     competitions: [{ id: "l_3FJFUl", name: "Ligue 1", country: "FRA" }],
@@ -138,17 +137,17 @@ test("OPT-3A: directory-bootstrap & directory-route provide SSR+ISR hydration fo
   );
   assert.deepEqual(natBoot.resources["nations:2026/2027"], { nations: [{ id: "t_fra001", name: "France" }] });
 
-  // Competitions bootstrap seeds cup-worker-index
+  // Competitions bootstrap seeds supplemental-cup-index
   const compBoot = await prepareDirectoryBootstrap(
     "competitions",
     async (url) => {
       if (url.startsWith("/api/dashboard/manifest")) return manifest;
-      if (url.startsWith("/api/cup-index")) return { competitions: [{ id: "cup:fr" }] };
+      if (url === "/api/cup-index?kind=supplemental") return { competitions: [{ id: "cup:fr" }] };
       return null;
     },
     1700000000000,
   );
-  assert.ok(compBoot.resources["cup-worker-index"]);
+  assert.ok(compBoot.resources["supplemental-cup-index"]);
 
   // Archives bootstrap seeds archive:indexes:<generation>
   const archBoot = await prepareDirectoryBootstrap(

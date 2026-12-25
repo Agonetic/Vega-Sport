@@ -12,10 +12,7 @@ import CompetitionSkeleton from "../components/CompetitionSkeleton.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { Empty } from "../components/UI.jsx";
 import { useResource } from "../services/resources.js";
-import {
-  cupIndex as loadCupIndex,
-  servesCupWorkerIndex,
-} from "../services/catalog-client.js";
+import { cupIndex as loadCupIndex } from "../services/catalog-client.js";
 import CupCompetition from "../components/CupCompetition.jsx";
 import NationsCompetition from "../components/NationsCompetition.jsx";
 import PageFeedback from "../components/PageFeedback.jsx";
@@ -104,8 +101,6 @@ export default function CompetitionsPage() {
   // A cup edition's view and the team followed through it (a nation's tile leads here) are in the address.
   const viewParam = params.get("view") || "";
   const followed = params.get("team") || "";
-  // § 82: the row of ten cards and the « Toutes les compétitions » page gave way to the bar's panel of tiles.
-  const openSeason = "";
   const [choice, setChoice] = useState({
     ready: false,
     saved: null,
@@ -135,21 +130,9 @@ export default function CompetitionsPage() {
     fetchVisitorCountry({ signal: controller.signal });
     return () => controller.abort();
   }, []);
-  const hasWorker = servesCupWorkerIndex(f.manifest);
-  const workerCupIndex = useResource(
-    "cup-worker-index",
-    () => loadCupIndex("worker"),
-    hasWorker,
+  const cupIndex = useResource("supplemental-cup-index", () =>
+    loadCupIndex("supplemental"),
   );
-  const fallback =
-    !hasWorker ||
-    (!workerCupIndex.loading && !workerCupIndex.value?.competitions?.length);
-  const legacyCupIndex = useResource(
-    "supplemental-cup-index",
-    () => loadCupIndex("supplemental"),
-    fallback,
-  );
-  const cupIndex = fallback ? legacyCupIndex : workerCupIndex;
   const catalogSource = f.allCatalog || f.catalog;
   const nativeCatalog = useMemo(
     () =>
@@ -160,13 +143,8 @@ export default function CompetitionsPage() {
     [catalogSource, f.manifest.competitions, f.manifest.seasons, id],
   );
   const expandedCatalog = useMemo(
-    () =>
-      mergeCupCatalog(
-        nativeCatalog,
-        cupIndex.value,
-        workerCupIndex.value?.native,
-      ),
-    [nativeCatalog, cupIndex.value, workerCupIndex.value?.native],
+    () => mergeCupCatalog(nativeCatalog, cupIndex.value),
+    [nativeCatalog, cupIndex.value],
   );
   // § 78: the competitions chosen in the home's bar are this page's row and where it opens, as on the home (the Top 7
   // focus keeps only its own). Nothing chosen, or exactly the Top 7 Europe + UEFA, and the page is as before.
@@ -329,14 +307,13 @@ export default function CompetitionsPage() {
       competition &&
       (competition.source ||
         competition.id === WORLD_CUP_ID ||
-        FEATURED_EUROPE_IDS.includes(competition.id) ||
-        competition.cupWorker),
+        FEATURED_EUROPE_IDS.includes(competition.id)),
     );
   // A cup outside the featured row, reached from elsewhere (a nation's tile): a way back above its title.
   const standalone =
     isCup(selected) && !spotlight.some((c) => c.id === selected.id);
   const currentView = selected
-    ? availableView(selected.id, requestedEdition || openSeason, viewParam)
+    ? availableView(selected.id, requestedEdition, viewParam)
     : viewParam;
   useEffect(() => {
     if (currentView === viewParam) return;
@@ -366,7 +343,7 @@ export default function CompetitionsPage() {
     };
     address.view = availableView(
       next.id || selected.id,
-      address.edition || openSeason,
+      address.edition,
       address.view,
     );
     return f.href("/competitions/", address);
@@ -445,14 +422,14 @@ export default function CompetitionsPage() {
                     ? t("competitions.worldCup")
                     : selected.name
                 }
-                initialSeason={requestedEdition || openSeason}
+                initialSeason={requestedEdition}
                 {...edition}
               />
             ) : (
               <CompetitionEdition
                 key={`${selected.id}:${requestedEdition}`}
                 competition={selected}
-                initialSeason={requestedEdition || openSeason}
+                initialSeason={requestedEdition}
                 {...(isCup(selected) || sisterOf(selected.id)
                   ? edition
                   : {

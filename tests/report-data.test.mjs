@@ -82,7 +82,7 @@ test("a club's season: record, top players, projection and coming matches", () =
       { id: "m1", status: "finished", date: "2026-08-20", home: side("t1", "Real Madrid", 2, 1.5), away: side("t2", "Espanyol", 1, 0.4) },
       { id: "m2", status: "finished", date: "2026-08-27", home: side("t3", "Sevilla", 1, 0.2), away: side("t1", "Real Madrid", 0, 1.1) },
     ],
-    fixtures: [{ id: "m9", status: "not_started", date: "2026-11-21", time_utc: "2026-11-21T20:00:00Z", home_team: { id: "t1" }, away_team: { id: "t5", name: "Celta Vigo" }, league: { name: "LaLiga" } }],
+    fixtures: [{ id: "m9", status: "not_started", date: "2026-11-21", time_utc: "2026-11-21T20:00:00Z", home_team: { id: "t1" }, away_team: { id: "t5", name: "Celta Vigo" }, league: { name: "LaLiga" }, forecast: { home: 0.8495, draw: 0.1054, away: 0.0452 } }],
     appearances: [
       { playerId: "p1", teamId: "t1", name: "Güler", minutes: 180, gradeZ: 1, goals: 1, assists: 1 },
       { playerId: "p2", teamId: "t1", name: "Mbappé", minutes: 170, gradeZ: 2, goals: 2, assists: 0 },
@@ -92,8 +92,7 @@ test("a club's season: record, top players, projection and coming matches", () =
     { id: "t9", name: "Barcelona", played: 12, points: 33, projectedPoints: 96, places: [0.6, 0.4, 0, 0] },
     { id: "t1", name: "Real Madrid", played: 12, points: 30, projectedPoints: 92.7, places: [0.322, 0.6, 0.074, 0.004] },
   ] };
-  const r = buildClubReport({ id: "t1", season: "2026/2027", read, clubs: { rows: [{ teamId: "t1", rank: 5, score: 93.4, elo: 1961, eloChange: 50 }] }, projection,
-    forecasts: { m9: { forecast: { home: 0.8495, draw: 0.1054, away: 0.0452 } } } }, today);
+  const r = buildClubReport({ id: "t1", season: "2026/2027", read, clubs: { rows: [{ teamId: "t1", rank: 5, score: 93.4, elo: 1961, eloChange: 50 }] }, projection }, today);
   assert.deepEqual([r.record.wins, r.record.losses, r.record.goalsFor, r.record.points], [1, 1, 2, 3]);
   // A regular plays 270 minutes or more: none here, so nobody is ranked; the list holds them all.
   assert.deepEqual([r.top.length, r.players.map((p) => p.name)], [0, ["Güler", "Mbappé", "Rarely"]]);
@@ -109,29 +108,26 @@ test("a club's season: record, top players, projection and coming matches", () =
 });
 
 // GH139-h/i (FAILURE_MODES_OPTIMISATIONS.md, written before the change): a fixture of the club read carries its match's
-// forecast (null without one); one without the field (an API before GH139) is read on its own, as before.
-test("GH139-h/i: the club report's next matches take their forecast from the club read, the others their own read", async () => {
+// forecast (null without one): no match is read on its own.
+test("GH139-h/i: the club report's next matches take their forecast from the club read", async () => {
   const club = "t_aaaaa2", side = (id, name) => ({ id, name, image_url: null });
   const shares = { m1: { home: 0.5123, draw: 0.2501, away: 0.2376 }, m2: { home: 0.2, draw: 0.3, away: 0.5 }, m3: null, m4: { home: 0.6, draw: 0.2, away: 0.2 } };
-  const coming = (id, day, home, away, carried) => ({ id, status: "not_started", date: day, time_utc: `${day}T19:00:00Z`,
-    home_team: side(...home), away_team: side(...away), league: { id: "l1", name: "LaLiga" }, ...(carried.includes(id) && { forecast: shares[id] }) });
-  async function report(carried) {
+  const coming = (id, day, home, away) => ({ id, status: "not_started", date: day, time_utc: `${day}T19:00:00Z`,
+    home_team: side(...home), away_team: side(...away), league: { id: "l1", name: "LaLiga" }, forecast: shares[id] });
+  async function report() {
     const asked = [];
-    const get = async (path, params = {}) => {
-      if (path === "/api/forecasts/match") {
-        asked.push(params.match);
-        return shares[params.match] && { match: params.match, forecast: { ...shares[params.match], homeGoals: 1.6, awayGoals: 1, score: [1, 0] } };
-      }
+    const get = async (path) => {
+      if (path === "/api/forecasts/match") asked.push(path);
       // A season the site publishes and a club the API knows (report-endpoints.test.mjs: S1, E1).
       if (path === "/api/dashboard/manifest") return { seasons: [{ id: "2026/2027" }] };
       if (path === `/api/teams/${club}`) return { data: { id: club, name: "Real Madrid" } };
       if (path !== "/api/read/club") return null;
       return { data: { teams: [{ id: club, name: "Real Madrid" }], competitions: [{ id: "l1", name: "LaLiga", country: "ESP" }], matches: [], appearances: [],
         fixtures: [
-          coming("m4", "2026-12-20", [club, "Real Madrid"], ["t5", "Celta Vigo"], carried),
-          coming("m3", "2026-12-06", ["t4", "Getafe"], [club, "Real Madrid"], carried),
-          coming("m2", "2026-11-29", ["t3", "Sevilla"], [club, "Real Madrid"], carried),
-          coming("m1", "2026-11-21", [club, "Real Madrid"], ["t2", "Espanyol"], carried),
+          coming("m4", "2026-12-20", [club, "Real Madrid"], ["t5", "Celta Vigo"]),
+          coming("m3", "2026-12-06", ["t4", "Getafe"], [club, "Real Madrid"]),
+          coming("m2", "2026-11-29", ["t3", "Sevilla"], [club, "Real Madrid"]),
+          coming("m1", "2026-11-21", [club, "Real Madrid"], ["t2", "Espanyol"]),
         ] } };
     };
     const r = await loadReport(club, { season: "2026/2027", get, today });
@@ -139,9 +135,7 @@ test("GH139-h/i: the club report's next matches take their forecast from the clu
   }
   // The three next matches, the club's own share first: the home share at home, the away share away.
   const want = [["m1", true, 51, 25, 24], ["m2", false, 50, 30, 20], ["m3", false, null, null, null]];
-  assert.deepEqual(await report(["m1", "m2", "m3", "m4"]), { asked: [], upcoming: want });
-  assert.deepEqual(await report([]), { asked: ["m1", "m2", "m3"], upcoming: want });
-  assert.deepEqual(await report(["m1", "m3"]), { asked: ["m2"], upcoming: want });
+  assert.deepEqual(await report(), { asked: [], upcoming: want });
 });
 
 test("a match: its statistics read from the « All » period, the best grades and the forecast at kick-off", () => {
