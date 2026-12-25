@@ -284,7 +284,7 @@ Resources:
           'archives.details archives.index assets club-facts club-links clubs.europe clubs.europe.matches clubs.europe.summary ' +
           'coach-portrait competitions cup-index cup-snapshot cup-table cups.edition cups.index ' +
           'dashboard.manifest fixtures fixtures.season forecasts.live forecasts.match forecasts.odds forecasts.season ' +
-          'forecasts.swap health league-history matchdays nations ops.status player-form player-honours ' +
+          'forecasts.signing forecasts.signing-example forecasts.swap health league-history matchdays nations ops.status player-form player-honours ' +
           'player-market-values players.facts-coverage rankings.associations rankings.award ' +
           'rankings.award.player rankings.breakouts rankings.club rankings.edition rankings.fates ' +
           'rankings.index rankings.leagues rankings.level rankings.level.history rankings.level.player rankings.match ' +
@@ -372,7 +372,7 @@ Resources:
           'archives.details archives.index assets club-facts club-links clubs.europe clubs.europe.matches clubs.europe.summary ' +
           'coach-portrait competitions cup-index cup-snapshot cup-table cups.edition cups.index ' +
           'dashboard.manifest fixtures fixtures.season forecasts.live forecasts.match forecasts.odds forecasts.season ' +
-          'forecasts.swap health league-history matchdays nations ops.status player-form player-honours ' +
+          'forecasts.signing forecasts.signing-example forecasts.swap health league-history matchdays nations ops.status player-form player-honours ' +
           'player-market-values players.facts-coverage rankings.associations rankings.award ' +
           'rankings.award.player rankings.breakouts rankings.club rankings.edition rankings.fates ' +
           'rankings.index rankings.leagues rankings.level rankings.level.history rankings.level.player rankings.match ' +
@@ -448,7 +448,8 @@ Resources:
           ['api/teams/*/passing', 2],
           ['api/teams/*/similar', 2],
           ['api/teams/*/substitutions', 2],
-          ['api/forecasts/swap', 3]
+          ['api/forecasts/swap', 3],
+          ['api/forecasts/signing', 3]
         ];
         const KEYS = '${PassKeys}';
         const CORS = {

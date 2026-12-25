@@ -52,6 +52,8 @@ export const FEATURES = {
     query: ["limit", "maxAge", "maxValue"],
   },
   simulator: { level: 3, reads: ["/api/forecasts/swap"] },
+  // One player, the site's choice, is open to all: /api/forecasts/signing-example.
+  signings: { level: 3, reads: ["/api/forecasts/signing"] },
   matchPlan: { level: 3, reads: [], analysis: "match-plan" },
   exports: { level: 3, reads: [], analysis: "shot-zones-file" },
 };
