@@ -16,12 +16,10 @@ export function cupProjectionSource(competition) {
     : { kind: "open-matchday", key: competition.folder };
 }
 
-/** The cup's projection for `season`, or null (no projection: its round is not drawn, or a club is not rated). */
-export function useCupProjection(competition, season) {
-  return useCupProjectionState(competition, season).value;
-}
-
-/** The same, with `settled`: true once it is known whether the cup has one (§ 84, a tab kept from another page). */
+/**
+ * The cup's projection for `season` (`value`: null without one, its round is not drawn or a club is not rated), with
+ * `settled`: true once it is known whether the cup has one (§ 84, a tab kept from another page).
+ */
 export function useCupProjectionState(competition, season) {
   const source = cupProjectionSource(competition);
   const read = useResource(

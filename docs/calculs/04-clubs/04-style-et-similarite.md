@@ -79,10 +79,6 @@ Sans cette pénalité, le champion d'Équateur (Universidad Católica) arrivait 
 
 `Gaps` ([ClubScoutProfile.jsx](../../../dashboard/frontend/src/components/ClubScoutProfile.jsx#L520)) compare les centiles des 12 axes de performance de la pizza (`PERFORMANCE_KEYS` : xG, grosses occasions, xG par tir, ballons dans la surface, finition, xG concédés, grosses occasions concédées, gardien, territoire, passes réussies, duels, xG sur CPA) et affiche, pour chaque club, les **3 axes où il devance l'autre du plus grand nombre de centiles**. Un centile manquant compte pour 0.
 
-## Ancienne implémentation
-
-[club-analysis.js](../../../dashboard/frontend/src/services/club-analysis.js#L294) contient une autre version (`clubStyleCohort`, `clubCentile`, `similarClubs`) avec des seuils plus stricts : au moins 3 matchs, 80 % de couverture de la mesure, 10 clubs dans la cohorte, et au moins `max(5, ⌈0,75 × axes disponibles⌉)` axes communs. Elle n'est plus appelée par les pages actuelles.
-
 ## Circuits de passes
 
 En bas de l'onglet « Style de jeu », la carte « Circuits de passes » lit `/api/teams/{id}/passing` (vue `api.team_pass_edges`) : les passes de chaque paire de joueurs du club, dans les deux sens, additionnées sur les réseaux de passes de la saison.

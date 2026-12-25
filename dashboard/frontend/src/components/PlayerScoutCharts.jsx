@@ -800,95 +800,11 @@ export function HeatmapPitch({ grid }) {
   );
 }
 
-/* ------------------------------------------------------------- shot map */
-
-const SHOT_KEYS = {
-  goal: "player.chart.shotGoal",
-  saved: "player.chart.shotSaved",
-  off: "player.chart.shotOff",
-  blocked: "player.chart.shotBlocked",
-};
-
-export function ShotMap({ shots }) {
-  const t = useTip();
-  const { td, locale } = useI18n();
-  const line = {
-    fill: "none",
-    stroke: "var(--mq-pitch-line)",
-    strokeWidth: 0.35,
-  };
-  return (
-    <div className={s.chart} ref={t.ref} style={cap(640)}>
-      <svg
-        viewBox="0 0 68 40"
-        role="img"
-        aria-label={td("player.chart.shotMapAria")}
-      >
-        <rect x="0" y="0" width="68" height="40" fill="var(--mq-pitch)" />
-        <rect x="0.5" y="0.5" width="67" height="39" {...line} />
-        <rect x="13.85" y="0.5" width="40.3" height="16" {...line} />
-        <rect x="24.85" y="0.5" width="18.3" height="5" {...line} />
-        <path d="M26.7 16.5A9.15 9.15 0 0 0 41.3 16.5" {...line} />
-        <line
-          x1="30.34"
-          y1="0.5"
-          x2="37.66"
-          y2="0.5"
-          stroke="var(--ink)"
-          strokeWidth="0.9"
-        />
-        {[...shots]
-          .sort((a, b) => b.xg - a.xg)
-          .map((shot, i) => {
-            const radius = 0.7 + Math.sqrt(shot.xg) * 2.6;
-            const goal = shot.outcome === "goal";
-            const content = (
-              <TipBody
-                title={
-                  SHOT_KEYS[shot.outcome]
-                    ? td(SHOT_KEYS[shot.outcome])
-                    : shot.outcome
-                }
-                rows={[
-                  ["xG", formatLocalizedNumber(shot.xg, 2, locale)],
-                  [td("player.chart.distance"), `${shot.x} m`],
-                ]}
-              />
-            );
-            return (
-              <circle
-                key={i}
-                cx={68 - Math.min(68, Math.max(0, shot.y))}
-                cy={shot.x}
-                r={radius}
-                fill={goal ? "var(--accent)" : "transparent"}
-                stroke={
-                  goal
-                    ? "var(--mq-pitch)"
-                    : shot.outcome === "saved"
-                      ? "var(--ink)"
-                      : "var(--muted-light)"
-                }
-                strokeOpacity={goal ? 1 : shot.outcome === "saved" ? 0.8 : 0.6}
-                strokeWidth={goal ? 0.4 : 0.3}
-                {...tipHandlers(t, content)}
-                style={{ outline: "none" }}
-              />
-            );
-          })}
-      </svg>
-      <Tip tip={t.tip} />
-    </div>
-  );
-}
-
 /* ------------------------------------------------------ injury timeline */
 
 const SEASON_MONTH_INDEXES = [6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5];
 const day = 86400000;
 const parse = (value) => new Date(`${value}T00:00:00Z`).getTime();
-export const dateFr = (value, locale = "fr-FR") =>
-  formatShortIsoDate(value, locale);
 
 export function InjuryTimeline({ seasons, injuries }) {
   const t = useTip();
@@ -1010,24 +926,6 @@ export function InjuryTimeline({ seasons, injuries }) {
       <Tip tip={t.tip} />
     </div>
   );
-}
-
-export function injuryTotals(injuries, currentSeason) {
-  const days = injuries.reduce(
-    (sum, item) => sum + (parse(item.end) - parse(item.start)) / day + 1,
-    0,
-  );
-  return {
-    count: injuries.length,
-    weeks: Math.round(days / 7),
-    current: injuries
-      .filter((item) => item.season === currentSeason)
-      .reduce(
-        (sum, item) => sum + (parse(item.end) - parse(item.start)) / day + 1,
-        0,
-      ),
-    missed: injuries.reduce((sum, item) => sum + item.missed, 0),
-  };
 }
 
 /* ----------------------------------------------------------- line chart */
@@ -1691,38 +1589,6 @@ export function Gauge({ value, label, size = 180 }) {
       <text x={c} y={c + 28} textAnchor="middle" className={s.gaugeLabel}>
         {label}
       </text>
-    </svg>
-  );
-}
-
-/* ------------------------------------------------------------ sparkline */
-
-export function Sparkline({ values, width = 84, height = 26 }) {
-  const min = Math.min(...values),
-    max = Math.max(...values);
-  const x = (i) => 2 + (i / (values.length - 1)) * (width - 4);
-  const y = (v) => height - 3 - ((v - min) / (max - min || 1)) * (height - 6);
-  const d = values.map((v, i) => `${i ? "L" : "M"}${x(i)} ${y(v)}`).join("");
-  return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      width={width}
-      height={height}
-      aria-hidden="true"
-    >
-      <path
-        d={d}
-        fill="none"
-        stroke="var(--accent)"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-      <circle
-        cx={x(values.length - 1)}
-        cy={y(values[values.length - 1])}
-        r="2.5"
-        fill="var(--accent)"
-      />
     </svg>
   );
 }

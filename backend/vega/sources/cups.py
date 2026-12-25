@@ -512,5 +512,10 @@ class For:
     def prepare_due(self, conn, get, scopes, now):
         return prepare_due(self.kind, scopes)
 
+    def prepare(self, conn, get, scope, now):
+        """One edition's answer, read with no transaction open: the Node reader takes up to 120 s."""
+        kind, _, _, query = _query(scope)
+        return bridge("projection", kind, query) or {}
+
     def run(self, conn, get, scope, now, *, prepared=None):
         return run(conn, get, scope, now, prepared=prepared)

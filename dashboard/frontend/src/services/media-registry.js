@@ -2,7 +2,6 @@ import { acceptedImageSource } from "./image-source.js";
 import { safeResolvedMedia } from "./resolved-media.js";
 let enabled = false;
 let snapshot = Object.freeze(Object.create(null));
-const listeners = new Set();
 const urlListeners = new Map();
 const limit = 2048;
 const sourceAllowed = acceptedImageSource;
@@ -21,11 +20,6 @@ export function resolveRegisteredMedia(
     ? current[source] || ""
     : initial;
 }
-export function subscribe(listener) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-export const subscribeMedia = subscribe;
 /** Per-URL listener subscription so updating one media alias only re-renders matching <Media> nodes. */
 export function subscribeMediaUrl(url, listener) {
   if (!url) return () => {};
@@ -104,7 +98,6 @@ export function acceptMediaPayload(path, body) {
     changedUrls.add(evicted);
   }
   snapshot = Object.freeze(Object.fromEntries(map));
-  for (const listener of listeners) listener();
   if (urlListeners.size > 0) {
     for (const url of changedUrls) {
       const bucket = urlListeners.get(url);

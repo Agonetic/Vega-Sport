@@ -8,13 +8,14 @@ Covers:
    - Bidirectional EXCEPT ALL parity against the former agg.player_power queries when both tables agree.
    - ops.data_sources tracks agg.player_level (and no longer agg.player_power) for all 7 api.* objects.
    - All 5 rewired worker modules (probable, actions, team_fit, embedding, returns) read agg.player_level with empty
-     agg.player_power, and probable._refresh_watermarks() invalidates on agg.player_level.position edits.
+     agg.player_power, and probable._facts_digest() changes on agg.player_level.position edits.
    - EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) confirms 0 Temp Written Blocks and Index / Index-Only Scan usage of
      agg.player_level(player_id, season_id DESC) INCLUDE (position) (player_level_player_season).
 """
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 import re
@@ -356,16 +357,21 @@ class Pg18ScoreVegaRoleReadersTest(unittest.TestCase):
 
         x = self.db.execute
         self.assertEqual(x("SELECT count(*) FROM agg.player_power").fetchone()[0], 0)
-        # 1. probable.MAIN_ROLES + watermark sensitivity on agg.player_level.position
+        # 1. probable.MAIN_ROLES, read into probable's fingerprint: a changed agg.player_level.position changes it
         self.assertEqual(
             dict(x(probable.MAIN_ROLES, ([1, 2, 4],)).fetchall()),
             {1: "centre_forward", 2: "central_midfielder", 4: "goalkeeper"},
         )
         with self.db.transaction(force_rollback=True):
-            wm0 = probable._refresh_watermarks(self.db, 2025)
+            def digest():
+                now = datetime(2025, 9, 1, tzinfo=timezone.utc)
+                scope = probable.Scope([1], [now.date()], [], [], [], [1, 2, 4])
+                return probable._facts_digest(probable._facts(self.db, now, [], scope), scope, now.date())
+
+            before = digest()
+            self.assertEqual(digest(), before)
             x("UPDATE agg.player_level SET position = 'winger' WHERE season_id = 2025 AND player_id = 1")
-            wm1 = probable._refresh_watermarks(self.db, 2025)
-            self.assertNotEqual(wm1, wm0, "probable._refresh_watermarks must invalidate on agg.player_level.position change")
+            self.assertNotEqual(digest(), before, "a changed agg.player_level.position must change the facts' digest")
         # 2. actions.pending + actions.refresh
         self.assertEqual(actions.pending(self.db), [2025, 2024])
         try:

@@ -68,20 +68,12 @@ export function rate(players, keys, role) {
     .sort((a, b) => b.chance - a.chance);
 }
 
-/** Where an average player's figure falls after so many minutes, 19 times out of 20. */
-export function funnel(key, role, minutes) {
-  const [average, , noise] = LEVELS[key][role],
-    half = RANGE * noise * Math.sqrt(90 / minutes);
-  return {
-    average,
-    low: Math.max(0, average - half),
-    high: average + half,
-  };
-}
-
 /** Attempts in 90 minutes, for the success rates. */
 const TRIES = { passAccuracy: 45, duelRate: 9 };
-/** The same for a whole profile, in spreads between players on each side of the average. */
+/**
+ * Where an average player's figure falls after so many minutes, 19 times out of 20, for a whole
+ * profile: in spreads between players on each side of the average.
+ */
 export const cone = (keys, role, minutes) =>
   (RANGE / keys.length) *
   Math.sqrt(

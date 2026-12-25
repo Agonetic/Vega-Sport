@@ -10,13 +10,16 @@
 //   - otherwise the round of the last match: « Demi », « Quarts », « 8es », « 16es », else « 1er tour »;
 //   - round names come in English, French or as fractions (« Semi-final », « 1/2 », « bronze »);
 //   - an edition held twice (a collected World Cup and the same edition in the history archive)
-//     counts once; competitions that are not major tournaments (Nations League) are left out.
+//     counts once; competitions that are not major tournaments (Nations League) are left out;
+//   - a match without an edition key belongs to the nation's keyed edition played at the same time
+//     (the Africa Cup of Nations 2023 was played in January 2024), else to the year it was played;
+//   - a qualifying competition is never its tournament, though it bears its name.
 // - seasonRecord: the nation's played matches of a season (finished, with a score): wins, draws,
 //   losses, goals for and against; a match without a score is not played for the record.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get, skip } from "./context.mjs";
-import { nationOf, placeholderTeam, seasonRecord, tournamentRuns } from "../src/routes/nations.mjs";
+import { createNationRoute, nationOf, placeholderTeam, seasonRecord, tournamentRuns } from "../src/routes/nations.mjs";
 
 const FR = "t_fr", m = (over) => ({
   date: "2026-06-16", competition: "World Cup", edition: null, round: "1", season: "2025/2026", status: "finished",
@@ -117,6 +120,97 @@ test("34s–34v. 1950's final pool: the attested placing, only on the nation's t
   // A team the table does not name.
   const renamed = own("t_ur").map((x) => (x.home.id === "t_ur" ? { ...x, home: { id: "t_ur", name: "Uruguay U23" } } : x));
   assert.deepEqual(stageOf(renamed, "t_ur"), [["world-cup", 1950, "Poule finale", null, 3]]);
+});
+
+// A match collected without an edition key took the year it was played as its tournament's: on 24 December 2026 the site
+// showed « CAN 2024 » and « CAN 2026 » beside the real editions, and « Asian Cup Qualifiers » as « Coupe d’Asie 2022 ».
+const meeting = (competition, edition = null) => (date, home, homeScore, awayScore, away, over) => m({
+  date, competition, edition, round: null, home: { id: `t_${home}`, name: home }, away: { id: `t_${away}`, name: away }, homeScore, awayScore, ...over,
+});
+const can = (year) => meeting(`Coupe d’Afrique des nations ${year}`, `nations-results:afcon:${year}`);
+const asian = (year) => meeting(`Coupe d’Asie des nations ${year}`, `nations-results:asian-cup:${year}`);
+const unkeyed = meeting("Africa Cup of Nations"), unknown = "Phase non renseignée";
+
+test("Senegal, Morocco, Côte d'Ivoire and India as production served them: each edition once, whole", () => {
+  const labels = (matches, id) => tournamentRuns(matches, id).map((r) => [r.label, r.stage, r.matches, r.games.at(-1).date]);
+  const can23 = can(2023), can25 = can(2025), asian23 = asian(2023);
+  // Newest first, as the route reads them. The 2025 final is held « awarded », 0–0: no result to claim.
+  const final = unkeyed("2026-01-18", "Senegal", 0, 0, "Morocco", { status: "awarded" });
+  assert.deepEqual(labels([
+    final, can25("2026-01-14", "Senegal", 1, 0, "Egypt"), can25("2026-01-09", "Mali", 0, 1, "Senegal"), can25("2026-01-03", "Senegal", 3, 1, "Sudan"),
+    can25("2025-12-30", "Benin", 0, 3, "Senegal"), can25("2025-12-27", "Senegal", 1, 1, "Congo DR"), can25("2025-12-23", "Senegal", 3, 0, "Botswana"),
+    unkeyed("2024-01-29", "Senegal", 1, 1, "Côte d'Ivoire"), can23("2024-01-23", "Guinea", 0, 2, "Senegal"),
+    can23("2024-01-19", "Senegal", 3, 1, "Cameroon"), can23("2024-01-15", "Senegal", 3, 0, "Gambia"),
+    meeting("AFCON Qualifiers")("2023-09-09", "Senegal", 1, 1, "Rwanda", { round: "African Cup of Nations qualification" }),
+  ], "t_Senegal"), [["CAN 2023", unknown, 4, "2024-01-29"], ["CAN 2025", unknown, 7, "2026-01-18"]]);
+  assert.deepEqual(labels([
+    final, can25("2026-01-14", "Morocco", 0, 0, "Nigeria"), can25("2026-01-09", "Morocco", 2, 0, "Cameroon"), can25("2026-01-04", "Morocco", 1, 0, "Tanzania"),
+    can25("2025-12-29", "Morocco", 3, 0, "Zambia"), can25("2025-12-26", "Morocco", 1, 1, "Mali"), can25("2025-12-21", "Morocco", 2, 0, "Comoros"),
+    can23("2024-01-30", "Morocco", 0, 2, "South Africa"), can23("2024-01-24", "Zambia", 0, 1, "Morocco"),
+    can23("2024-01-21", "Morocco", 1, 1, "Congo DR"), can23("2024-01-17", "Morocco", 3, 0, "Tanzania"),
+  ], "t_Morocco"), [["CAN 2023", unknown, 4, "2024-01-30"], ["CAN 2025", unknown, 7, "2026-01-18"]]);
+  // The 2023 champions: four of their seven matches without a key, the final among them, between the others.
+  assert.deepEqual(labels([
+    unkeyed("2024-02-11", "Nigeria", 1, 2, "Côte d'Ivoire"), can23("2024-02-07", "Côte d'Ivoire", 1, 0, "Congo DR"),
+    unkeyed("2024-02-03", "Mali", 1, 2, "Côte d'Ivoire"), unkeyed("2024-01-29", "Senegal", 1, 1, "Côte d'Ivoire"),
+    unkeyed("2024-01-22", "Equatorial Guinea", 4, 0, "Côte d'Ivoire"), can23("2024-01-18", "Côte d'Ivoire", 0, 1, "Nigeria"),
+    can23("2024-01-13", "Côte d'Ivoire", 2, 0, "Guinea-Bissau"),
+  ], "t_Côte d'Ivoire"), [["CAN 2023", unknown, 7, "2024-02-11"]]);
+  assert.deepEqual(labels([
+    asian23("2024-01-23", "Syria", 1, 0, "India"), asian23("2024-01-18", "India", 0, 3, "Uzbekistan"), asian23("2024-01-13", "Australia", 2, 0, "India"),
+    meeting("Asian Cup Qualifiers")("2022-06-11", "Afghanistan", 1, 2, "India", { round: "AFC Asian Cup qualification" }),
+  ], "t_India"), [["Coupe d’Asie 2023", unknown, 3, "2024-01-23"]]);
+});
+
+test("a qualifying competition is never its tournament; every name of a tournament stays one", () => {
+  const keys = (competition) => tournamentRuns([m({ competition })], FR).map((r) => [r.tournament, r.year]);
+  for (const name of ["World Cup Qualification UEFA", "World Cup Qualifiers", "Euro Qualification", "European Qualifiers", "European Championship Qualifying",
+    "Africa Cup of Nations Qualification", "Coupe d’Afrique des nations – Éliminatoires", "Copa América Qualifiers", "Asian Cup Qualifiers",
+    "AFC Asian Cup qualification", "Gold Cup Qualifiers", "CONCACAF Gold Cup Preliminary Round"])
+    assert.deepEqual(keys(name), [], name);
+  for (const [name, key] of [["World Cup", "world-cup"], ["Euro", "euro"], ["European Championship", "euro"], ["Africa Cup of Nations", "afcon"],
+    ["Coupe d’Afrique des nations", "afcon"], ["Copa America", "copa-america"], ["Copa América", "copa-america"], ["Asian Cup", "asian-cup"],
+    ["AFC Asian Cup", "asian-cup"], ["Gold Cup", "gold-cup"], ["CONCACAF Gold Cup", "gold-cup"]])
+    assert.deepEqual(keys(name), [[key, 2026]], name);
+  // The women's tournament is another one.
+  assert.deepEqual(keys("Women's Africa Cup of Nations"), []);
+});
+
+test("a match without a key joins the nation's nearest keyed edition, within 45 days", () => {
+  const runs = (matches) => tournamentRuns(matches, "t_A").map((r) => [r.year, r.stage, r.tone ?? null, r.games.map((g) => g.date)]);
+  // Whatever the order of the list.
+  const both = (matches, expected) => { for (const list of [matches, matches.toReversed()]) assert.deepEqual(runs(list), expected); };
+  const group = can(2025)("2025-12-29", "A", 1, 0, "B", { round: "Matchday 3" });
+  // Several in a row, the last a final: the one run ends as its last match did.
+  const rest = [unkeyed("2026-01-05", "A", 1, 0, "C", { round: "Quarter-final" }), unkeyed("2026-01-09", "D", 0, 2, "A", { round: "Semi-final" })];
+  const days = ["2025-12-29", "2026-01-05", "2026-01-09", "2026-01-18"];
+  both([group, ...rest, unkeyed("2026-01-18", "E", 0, 1, "A", { round: "Final" })], [[2025, "Vainqueur", "gold", days]]);
+  both([group, ...rest, unkeyed("2026-01-18", "E", 1, 1, "A", { round: "Final", homePenalties: 4, awayPenalties: 2 })], [[2025, "Finaliste", "silver", days]]);
+  both([group, ...rest, unkeyed("2026-01-18", "E", 0, 0, "A", { round: "Final", status: "awarded" })], [[2025, "Finale", null, days]]);
+  // Before the keyed matches too, and a match held with and without its key counts once.
+  both([unkeyed("2024-01-12", "A", 1, 0, "B"), can(2023)("2024-01-12", "A", null, null, "B"), can(2023)("2024-01-20", "A", 0, 1, "C")],
+    [[2023, unknown, null, ["2024-01-12", "2024-01-20"]]]);
+  // 45 days, not 46; a match that joined does not carry the edition further.
+  both([can(2025)("2025-12-01", "A", 1, 0, "B"), unkeyed("2026-01-15", "A", 1, 0, "C"), unkeyed("2026-01-16", "A", 1, 0, "D")],
+    [[2025, unknown, null, ["2025-12-01", "2026-01-15"]], [2026, unknown, null, ["2026-01-16"]]]);
+  // Two editions within reach: the nearest, the older when neither is nearer.
+  const older = asian(2023)("2024-01-01", "A", 1, 0, "B"), newer = asian(2024)("2024-02-10", "A", 1, 0, "C"), one = meeting("Asian Cup");
+  both([older, one("2024-01-20", "A", 1, 0, "D"), newer], [[2023, unknown, null, ["2024-01-01", "2024-01-20"]], [2024, unknown, null, ["2024-02-10"]]]);
+  both([older, one("2024-01-22", "A", 1, 0, "D"), newer], [[2023, unknown, null, ["2024-01-01"]], [2024, unknown, null, ["2024-01-22", "2024-02-10"]]]);
+  both([older, one("2024-01-21", "A", 1, 0, "D"), newer], [[2023, unknown, null, ["2024-01-01", "2024-01-21"]], [2024, unknown, null, ["2024-02-10"]]]);
+  // No keyed match of its tournament to join, or none with a date: the year it was played, as before.
+  const alone = unkeyed("2024-01-29", "A", 1, 0, "C"), stays = [2024, unknown, null, ["2024-01-29"]];
+  both([alone], [stays]);
+  both([asian(2023)("2024-01-20", "A", 1, 0, "B"), alone], [[2023, unknown, null, ["2024-01-20"]], stays]);
+  both([can(2023)(null, "A", 1, 0, "B"), alone], [[2023, unknown, null, [null]], stays]);
+});
+
+test("a squad last seen in a qualifying competition bears its name, not the tournament's", async () => {
+  const own = { team_id: "t_v0013507", name: "India", image_url: null, matches: 1 };
+  const player = { competition: "Asian Cup Qualifiers", edition: null, last_date: "2022-06-11", player_id: "p_x", name: "X", matches: 1, minutes: 90, goals: 1, assists: 0 };
+  const url = new URL(`http://test/api/nations/${own.team_id}?season=2021%2F2022`);
+  const answer = await createNationRoute(async () => [{ own, players: [player] }])(new Request(url), url.pathname, url.searchParams);
+  assert.equal((await answer.json()).data.players.competition, "Asian Cup Qualifiers");
 });
 
 test("a season's record counts the played matches with a score", () => {

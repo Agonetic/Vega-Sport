@@ -287,20 +287,6 @@ export function displayMetricPercentile(key, rawPercentile) {
     : rawPercentile;
 }
 
-/** The cohort median exists independently of the selected player's coverage. */
-export function cohortMedianPercentiles(keys, profile, cohorts) {
-  const cohort = cohorts.groups.get(profile.role?.group);
-  return Object.fromEntries(
-    keys
-      .filter(
-        (key) =>
-          SCOUT_METRICS[key]?.rankable &&
-          (cohort?.distributions[key]?.length || 0) >= cohorts.minPeers,
-      )
-      .map((key) => [key, 50]),
-  );
-}
-
 export function customIndex(profile, cohorts, config = DEFAULT_INDEX) {
   if (
     config.weights.some((w) => w.weight > 0 && !SCOUT_METRICS[w.key]?.rankable)
@@ -402,51 +388,5 @@ export function cohortTraits(profile, cohorts) {
   return {
     high: [...values].sort((a, b) => b.percentile - a.percentile).slice(0, 3),
     low: [...values].sort((a, b) => a.percentile - b.percentile).slice(0, 3),
-  };
-}
-
-const SHORT = {
-  xg: "xG",
-  npxg: "xG hors pen.",
-  xa: "xA",
-  xgot: "xGOT",
-  chancesCreated: "Occasions",
-  passesAccurate: "Passes",
-  recoveries: "Récupérations",
-  duelsWon: "Duels",
-  touchesBox: "Surface",
-  passesFinalThird: "Dernier tiers",
-  passAccuracy: "Passes %",
-  defensiveActions: "Défense",
-};
-export const metricAxes = (keys) =>
-  keys.slice(0, 8).map((key) => ({
-    key,
-    label: SHORT[key] || SCOUT_METRICS[key]?.label || key,
-  }));
-
-export function playerSnapshot(profile, season) {
-  return {
-    id: profile.id,
-    name: profile.name,
-    season,
-    position: profile.role?.label,
-    teams: profile.teams,
-    matches: profile.matches,
-    minutes: profile.minutes,
-    starts: profile.starts,
-    knownStarts: profile.knownStarts,
-    grade: profile.grade,
-    gradeCount: profile.gradeCount,
-    metrics: Object.fromEntries(
-      Object.keys(SCOUT_METRICS).map((key) => [
-        key,
-        {
-          ...seasonMetric(profile, key, "total"),
-          per90: seasonMetric(profile, key, "per90").value,
-          perMatch: seasonMetric(profile, key, "perMatch").value,
-        },
-      ]),
-    ),
   };
 }

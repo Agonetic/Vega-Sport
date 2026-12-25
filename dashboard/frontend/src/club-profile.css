@@ -1,31 +1,4 @@
 /* Club profile & roster layout (extracted from styles.css, OPT-4E). */
-/* Club profile */
-.club-roster {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-.roster-player {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  background: none;
-}
-.roster-player strong {
-  display: block;
-  color: var(--ink-strong);
-  font-size: var(--text-md);
-  font-weight: 500;
-}
-.roster-player small {
-  display: block;
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
 
 .club-facts-grid {
   display: grid;
@@ -86,35 +59,6 @@
   color: var(--muted);
   line-height: 1.45;
 }
-.club-roster-note {
-  margin: 20px 0 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-.club-roster-note {
-  margin: 0 0 20px;
-}
-.club-roster-count {
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.club-roster-section + .club-roster-section {
-  margin-top: 24px;
-}
-.club-roster-section h3 {
-  margin: 0 0 10px;
-  color: var(--ink-strong);
-  font-size: var(--text-md);
-}
-.club-roster-section h3 span {
-  margin-left: 5px;
-  color: var(--muted);
-  font-weight: 400;
-}
-.roster-player:hover {
-  border-color: var(--accent);
-}
 @media (max-width: 760px) {
   .club-facts-grid {
     grid-template-columns: 1fr 1fr;
@@ -122,13 +66,9 @@
   .club-coach {
     grid-column: 1 / -1;
   }
-  .club-roster {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 @media (max-width: 420px) {
-  .club-facts-grid,
-  .club-roster {
+  .club-facts-grid {
     grid-template-columns: 1fr;
   }
   .club-coach {

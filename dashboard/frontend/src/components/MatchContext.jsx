@@ -46,60 +46,41 @@ async function contextData(f, match, { signal } = {}) {
   const canReuseFullSeason =
     f.data.meta?.currentSeason === season && !f.data.meta?.actor;
   const compactClubs = supportsCompactRead(f.manifest, "club");
-  // GH #394 SP-5: launch both compact club season reads immediately in parallel with
-  // playerRoutes (using played=1 & detail=preview when advertised) instead of serially
-  // waiting on /api/scouting/routes first.
-  const routesPromise = playerRoutes(
-    f.manifest,
-    { teams: [match.home.id, match.away.id] },
-    fetch,
-    { signal },
-  );
-  const clubReadsPromise =
-    !canReuseFullSeason && compactClubs
-      ? Promise.all(
-          [match.home.id, match.away.id].map((id) =>
-            loadClubSeasonDetail(f.manifest, id, season, {
-              signal,
-              preview: true,
-            }),
-          ),
-        ).then(mergeSeasonData)
-      : null;
-  // Always attach a rejection handler before awaiting routesPromise so mid-load aborts never emit unhandledRejection.
-  clubReadsPromise?.catch(() => {});
-  const index = await routesPromise;
-  const home = index.clubRoutes?.[match.home.id] || {},
-    away = index.clubRoutes?.[match.away.id] || {};
-  const leagues = new Set(
-    [match.leagueId, ...(home[season] || []), ...(away[season] || [])].filter(
-      Boolean,
-    ),
-  );
-  const loaded = new Set(f.data.competitions.map((c) => c.id));
-  const shared = new Set([match.leagueId].filter(Boolean));
-  for (const year of Object.keys(home))
-    for (const id of home[year]) if (away[year]?.includes(id)) shared.add(id);
-  // The season already on the page serves as it is. Otherwise each club's own season
-  // is read (its matches and players), never the whole season of every league.
-  const seasonData = () =>
-    canReuseFullSeason && [...leagues].every((id) => loaded.has(id))
-      ? f.data
-      : clubReadsPromise ||
-        (compactClubs
-          ? Promise.all(
-              [match.home.id, match.away.id].map((id) =>
-                loadClubSeasonDetail(f.manifest, id, season, {
-                  signal,
-                  preview: true,
-                }),
-              ),
-            ).then(mergeSeasonData)
-          : loadSeason(f.manifest, season, fetch, leagues, { signal }));
-  const [data, meetings] = await Promise.all([
-    seasonData(),
-    headToHeadFixtures(match.home.id, match.away.id, shared, { signal }),
-  ]);
+  const clubs = [match.home.id, match.away.id];
+  // The meetings and the clubs' season leave together (GH #394 SP-5, SL-1): neither waits for the other, nor for the
+  // clubs' list of leagues (/api/scouting/routes). The meetings used to be asked in the leagues the two clubs share:
+  // by definition, all of them are.
+  const meetingsPromise = headToHeadFixtures(...clubs, { signal });
+  const readClubs = () =>
+    Promise.all(
+      clubs.map((id) =>
+        loadClubSeasonDetail(f.manifest, id, season, {
+          signal,
+          preview: true,
+        }),
+      ),
+    ).then(mergeSeasonData);
+  // The season already on the page serves as it is, when it holds every league of the two clubs. Otherwise each club's
+  // own season is read (its matches and players), never the whole season of every league.
+  const seasonData = async () => {
+    if (compactClubs && !canReuseFullSeason) return readClubs();
+    const index = await playerRoutes(f.manifest, { teams: clubs }, fetch, {
+      signal,
+    });
+    const leagues = new Set(
+      [
+        match.leagueId,
+        ...clubs.flatMap((id) => index.clubRoutes?.[id]?.[season] || []),
+      ].filter(Boolean),
+    );
+    const loaded = new Set(f.data.competitions.map((c) => c.id));
+    if (canReuseFullSeason && [...leagues].every((id) => loaded.has(id)))
+      return f.data;
+    return compactClubs
+      ? readClubs()
+      : loadSeason(f.manifest, season, fetch, leagues, { signal });
+  };
+  const [data, meetings] = await Promise.all([seasonData(), meetingsPromise]);
   const fixtures = [
     ...new Map(
       meetings.map((raw) => {

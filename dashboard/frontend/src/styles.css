@@ -599,8 +599,7 @@ input[type="date"] {
   color: var(--muted);
   font-size: var(--text-sm);
 }
-.clubs-toolbar label,
-.table-toolbar label {
+.clubs-toolbar label {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -784,12 +783,6 @@ input[type="date"] {
   fill: var(--muted);
   font-weight: 500;
 }
-.scatter-chart .chart-tick {
-  font-size: 8.5px;
-}
-.scatter-chart .chart-axis {
-  font-size: 9px;
-}
 .chart-empty,
 .loading-state {
   padding: 40px 20px;
@@ -870,38 +863,6 @@ input[type="date"] {
 }
 [data-media-size] > .image-fallback {
   font-size: max(var(--text-2xs), calc(var(--media-side) * 0.34));
-}
-/* AvatarGroup (UI.jsx): each place overlaps the previous one by 30 % of the side. */
-.avatar-group {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-}
-.avatar-group > * {
-  width: var(--avatar-size);
-  height: var(--avatar-size);
-  flex: none;
-  box-shadow: 0 0 0 2px var(--surface);
-}
-.avatar-group > * + * {
-  margin-left: calc(-1 * var(--avatar-overlap));
-}
-.avatar-group-empty,
-.avatar-group-more {
-  display: inline-grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--surface-subtle);
-}
-.avatar-group-empty {
-  border: 1px dashed var(--border-strong);
-}
-.avatar-group-more {
-  border: 1px solid var(--border);
-  color: var(--muted);
-  font-size: max(var(--text-2xs), calc(var(--avatar-size) * 0.34));
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 .player-copy {
   display: block;
@@ -1157,16 +1118,6 @@ input[type="date"] {
   width: var(--media-28);
   height: var(--media-28);
 }
-.table-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
 .pagination {
   display: flex;
   justify-content: center;
@@ -1281,26 +1232,6 @@ input[type="date"] {
 }
 
 /* Raw data explorer */
-.data-fields {
-  margin: 12px 0;
-}
-.data-fields > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-  gap: 16px;
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--border);
-  font-size: var(--text-sm);
-}
-.data-fields dt {
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-.data-fields dd {
-  margin: 0;
-  color: var(--ink-strong);
-  overflow-wrap: anywhere;
-}
 .data-record {
   margin: 8px 0;
   overflow: hidden;
@@ -1313,17 +1244,6 @@ input[type="date"] {
   font-size: var(--text-sm);
   font-weight: 500;
   cursor: pointer;
-}
-.data-sequence {
-  padding: 0 12px;
-}
-.json-view {
-  max-height: 500px;
-  overflow: auto;
-  padding: 14px;
-  border-radius: var(--radius);
-  background: var(--bg);
-  font: 12px/1.7 var(--font-mono);
 }
 
 /* Footer */
@@ -1540,15 +1460,8 @@ input[type="date"] {
   .match-league {
     display: none;
   }
-  .club-roster {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 @media (max-width: 900px) {
-  .lineup-grid,
-  .data-chart-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .card-header {
     flex-wrap: wrap;
   }
@@ -1924,12 +1837,6 @@ input[type="date"] {
     font-size: var(--text-sm);
     padding: 3px 6px;
   }
-  .club-roster {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .roster-player {
-    flex-wrap: wrap;
-  }
   .club-ranking .data-table th,
   .club-ranking .data-table td {
     padding: 10px 7px;
@@ -1941,20 +1848,9 @@ input[type="date"] {
   .modal-body {
     padding: 16px;
   }
-  .data-fields > div {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-    gap: 12px;
-    padding: 9px 10px;
-  }
   .compare-tray {
     gap: 8px;
     padding: 10px;
-  }
-  .scatter-chart .chart-tick {
-    font-size: 16px;
-  }
-  .scatter-chart .chart-axis {
-    font-size: 15px;
   }
   .site-footer-inner {
     flex-direction: column;
@@ -2204,17 +2100,6 @@ input[type="date"] {
 @media (max-width: 600px) {
   .standings-meta {
     flex-direction: column;
-  }
-}
-
-@media (max-width: 760px) {
-  .club-roster {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 420px) {
-  .club-roster {
-    grid-template-columns: 1fr;
   }
 }
 

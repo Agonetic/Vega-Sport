@@ -69,7 +69,7 @@ const fallbackContext = {
   formatRegion: (iso2) => formatRegionName(iso2, DEFAULT_LANGUAGE),
 };
 
-const I18nContext = createContext(fallbackContext);
+export const I18nContext = createContext(fallbackContext);
 
 // The browser has one page: the engine's language is the process's (setActiveLocale). A server renders pages in
 // several languages at once and streams them: there the engine (numbers, dates, its t()) reads the language of

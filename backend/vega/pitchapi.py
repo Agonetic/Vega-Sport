@@ -10,9 +10,9 @@ import re
 import socket
 import threading
 import time
-from urllib.error import HTTPError, URLError
+from urllib.error import URLError
 from urllib.parse import urlencode
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import Request
 
 import urllib3
 
@@ -127,11 +127,6 @@ class PitchResult:
     received_at: datetime | None = None  # headers, for quota/reset accounting
     collector_received_at: datetime | None = None  # complete response body
     lineup_published_at: str | None = None
-
-
-class _NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
 
 
 MAX_RETRY_AFTER = 30.0

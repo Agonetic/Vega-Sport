@@ -83,7 +83,7 @@ export async function renderEntityRoute(
       scoped
       entity={Boolean(parsed.rawId)}
       bootstrap={bootstrap}
-      renderedAt={isStatic ? (bootstrap?.createdAt ?? Date.now()) : null}
+      renderedAt={isStatic ? (bootstrap?.now ?? Date.now()) : null}
       staticQuery={staticQuery}
     >
       <Page />

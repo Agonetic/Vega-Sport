@@ -147,6 +147,16 @@ class SpeedDbAndWorkerLiveTest(unittest.TestCase):
         self.assertTrue(second.get("skipped", False), f"Expected unchanged tick to skip, got {second}")
         self.assertEqual(second["sides"], first["sides"])
 
+        # What the probable elevens do not read -> MUST skip: a match of two other clubs, live, revised.
+        with self.conn.transaction():
+            self.conn.execute("INSERT INTO core.teams(id, name, is_national) VALUES (9203, 'Club Gamma', false), (9204, 'Club Delta', false) ON CONFLICT DO NOTHING")
+            self.conn.execute(
+                """INSERT INTO core.matches(id, competition_season_id, season_id, source, status, home_team_id, away_team_id, home_score, away_score, match_date, kickoff_at)
+                   VALUES (9450, 9102, 2026, 'pitchapi', 'in_play', 9203, 9204, 1, 0, '2026-12-05', '2026-12-05T11:00:00Z') ON CONFLICT DO NOTHING"""
+            )
+        elsewhere = probable.refresh(self.conn, now)
+        self.assertTrue(elsewhere.get("skipped", False), "A match of other clubs must not recompute every line-up")
+
         # Mutation 1: non-max match revision bump -> MUST recompute!
         with self.conn.transaction():
             self.conn.execute("UPDATE core.matches SET revision = 10 WHERE id = 9404 AND season_id = 2026")

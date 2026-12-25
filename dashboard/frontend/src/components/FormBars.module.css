@@ -221,6 +221,9 @@
   font-size: var(--text-sm);
   white-space: nowrap;
 }
+.detail a:hover {
+  color: var(--accent-dark);
+}
 
 /* Narrow: the crest, result and date carry each column; the name moves to the tap line.
    Tight columns (ten matches on a phone) stack the result's dot over the score and leave

@@ -34,7 +34,6 @@ import { weekPeriodLabel } from "../dashboard/frontend/src/services/home-insight
 import {
   dayTitle,
   dayInSentence,
-  shortWeekday,
   weekTitle,
 } from "../dashboard/frontend/src/services/calendar-week.js";
 import { entityMetadata } from "../dashboard/frontend/src/server/seo.js";
@@ -282,7 +281,6 @@ test("I18N-8: directory metadata and calendar-week date formatters localize acro
       dayTitle("2026-11-27", "2026-11-26", lang),
       dayTitle("2026-11-26", "2026-11-26", lang),
       dayInSentence("2026-12-02", lang),
-      shortWeekday("2026-11-27", lang),
       weekTitle({ start: "2026-11-23", end: "2026-11-29" }, lang),
     ];
     for (const s of samples) {

@@ -1,6 +1,6 @@
 import "../../../../../../../src/research.css";
 import "../../../../../../../src/club-profile.css";
-import Page from "../../../../../../../src/views/ClubsPage.jsx";
+import Page from "../../../../../../../src/views/ClubPage.jsx";
 import {
   buildStaticEntityMetadata,
   renderEntityRoute,
@@ -20,5 +20,5 @@ export async function generateMetadata({ params }) {
 
 export default async function ClubEntityPage({ params }) {
   const { lang, id } = await params;
-  return renderEntityRoute("club", Page, { lang, id });
+  return renderEntityRoute("club", Page, { lang, id, isStatic: true });
 }

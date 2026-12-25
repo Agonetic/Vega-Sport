@@ -103,15 +103,22 @@ def save(conn, player, body, now):
     return True
 
 
-def run(conn, get, scope, now):
+def prepare(conn, get, scope, now):
+    """[(player, his page or None)] of the players due, read with no transaction open: Wikidata, then Wikipedia."""
     if scope != "players":
         raise ValueError(scope)
-    written = unresolved = 0
+    read = []
     for player, name, observations in candidates(conn, now, BATCH):
         try:
-            body = collect(name, observations)
+            read.append((player, collect(name, observations)))
         except Exception:  # the collector's network or parsing error: retried on a later run
-            body = None
+            read.append((player, None))
+    return read
+
+
+def run(conn, get, scope, now, prepared=None):
+    written = unresolved = 0
+    for player, body in prepared if prepared is not None else prepare(conn, get, scope, now):
         with conn.transaction():
             if body and save(conn, player, body, now):
                 written += 1

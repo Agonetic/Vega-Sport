@@ -8,6 +8,7 @@ import {
   loadClubSeasonDetail,
   mergeSeasonData,
 } from "../dashboard/frontend/src/services/scouting-history.js";
+import { compile } from "./support/render-component.mjs";
 
 const MANIFEST = {
   storage: "aws-relational",
@@ -15,7 +16,7 @@ const MANIFEST = {
   capabilities: { compactReads: { club: true }, actorSummary: true },
 };
 
-test("a head-to-head is one read of the two clubs' meetings in the shared competitions", async () => {
+test("a head-to-head is one read of the two clubs' meetings", async () => {
   const calls = [];
   const fetcher = async (path) => {
     const url = new URL(path, "https://example.test");
@@ -25,19 +26,15 @@ test("a head-to-head is one read of the two clubs' meetings in the shared compet
       pagination: { generation: "42", nextCursor: null },
     });
   };
-  const meetings = await headToHeadFixtures("t_bbbbbb", "t_aaaaaa", new Set(["l_000002", "l_000001"]), { fetcher });
+  const meetings = await headToHeadFixtures("t_bbbbbb", "t_aaaaaa", { fetcher });
   assert.deepEqual(meetings.map((m) => m.id), ["m_000002", "m_000001"]);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].pathname, "/api/fixtures");
   assert.equal(calls[0].searchParams.get("teams"), "t_aaaaaa,t_bbbbbb");
-  assert.equal(calls[0].searchParams.get("leagues"), "l_000001,l_000002");
+  assert.equal(calls[0].searchParams.has("leagues"), false);
   assert.equal(calls[0].searchParams.get("status"), "all");
   assert.equal(calls[0].searchParams.has("league"), false);
   assert.equal(calls[0].searchParams.has("season"), false);
-  // Without a competition, every meeting the base holds.
-  await headToHeadFixtures("t_aaaaaa", "t_bbbbbb", [], { fetcher });
-  assert.equal(calls[1].searchParams.has("leagues"), false);
-  assert.equal(calls[1].searchParams.get("teams"), "t_aaaaaa,t_bbbbbb");
 });
 
 test("the pages of a long head-to-head are followed to the end", async () => {
@@ -51,7 +48,7 @@ test("the pages of a long head-to-head are followed to the end", async () => {
       pagination: { generation: "42", nextCursor: second ? null : "next" },
     });
   };
-  const meetings = await headToHeadFixtures("t_aaaaaa", "t_bbbbbb", ["l_000001"], { fetcher });
+  const meetings = await headToHeadFixtures("t_aaaaaa", "t_bbbbbb", { fetcher });
   assert.deepEqual(meetings.map((m) => m.id), ["m_000001", "m_000002"]);
   assert.equal(calls.length, 2);
 });
@@ -101,4 +98,77 @@ test("two clubs' seasons merge into one document, each row once", () => {
   assert.deepEqual(merged.teams.map((t) => t.id), ["t_a", "t_b"]);
   assert.deepEqual(merged.competitions.map((c) => c.id), ["l_1", "l_2"]);
   assert.equal(merged.meta.currentSeason, "2026/2027");
+});
+
+// docs/FAILURE_MODES_SITE_SPEED.md, SL-1: which reads the preview's context makes, and what each waits for.
+async function contextReads({ compact, data }) {
+  const started = [],
+    release = {};
+  const read = (name, value) => () => {
+    started.push(name);
+    return new Promise((resolve) => (release[name] ??= []).push(() => resolve(value)));
+  };
+  let loader;
+  const { useMatchContext } = await compile("components/MatchContext.jsx", {
+    "../services/forecasts.js": {},
+    "./HomeCommon.jsx": {},
+    "next/link": {},
+    "../hooks/FootballContext.jsx": { useFootballData: () => ({ manifest: MANIFEST, season: "2026/2027", data }) },
+    "../services/resources.js": { useResource: (key, load) => (loader = load) },
+    "../services/match-resources.js": { matchResourceKey: () => "context", validateMatchPublication: () => {} },
+    "../season_data.js": { loadSeason: read("whole season", { from: "season" }) },
+    "../services/scouting-history.js": {
+      headToHeadFixtures: read("meetings", [{ id: "m_1" }, { id: "m_1" }, { id: "m_2" }]),
+      loadClubSeasonDetail: read("club", { id: "club" }),
+      mergeSeasonData: (parts) => ({ from: "clubs", parts: parts.length }),
+      playerRoutes: read("routes", { clubRoutes: { t_a: { "2026/2027": ["l_1", "l_2"] }, t_b: { "2026/2027": ["l_1"] } } }),
+    },
+    "../services/compact-reads.js": { supportsCompactRead: () => compact },
+    "../services/club-analysis.js": { normalizedFixture: (raw) => raw },
+    "../services/format.js": { seasonLabel: (value) => value },
+    "../services/match-gaps.js": {},
+    "../services/head-to-head.js": {},
+    "./UI.jsx": {},
+    "./MatchLink.jsx": {},
+    "./StatRows.jsx": {},
+  });
+  useMatchContext({ id: "m_9", season: "2026/2027", leagueId: "l_1", home: { id: "t_a" }, away: { id: "t_b" } });
+  const result = loader({});
+  const settle = async (...names) => {
+    for (const name of names) for (const done of release[name].splice(0)) done();
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  return { started, settle, result };
+}
+
+test("the preview asks for the meetings and the two clubs at once, and never for the clubs' leagues", async () => {
+  const { started, settle, result } = await contextReads({ compact: true, data: { meta: {}, competitions: [] } });
+  assert.deepEqual(started.toSorted(), ["club", "club", "meetings"]);
+  await settle("club", "meetings");
+  assert.deepEqual((await result).data, { from: "clubs", parts: 2 });
+  assert.equal(started.length, 3);
+});
+
+test("a season already on the page serves when it holds every league of the two clubs", async () => {
+  const page = (...leagues) => ({ meta: { currentSeason: "2026/2027" }, competitions: leagues.map((id) => ({ id })) });
+  const whole = page("l_1", "l_2");
+  const held = await contextReads({ compact: true, data: whole });
+  assert.deepEqual(held.started, ["meetings", "routes"]);
+  await held.settle("meetings", "routes");
+  const context = await held.result;
+  assert.equal(context.data, whole);
+  assert.deepEqual(context.fixtures.map((m) => m.id), ["m_1", "m_2"]);
+  assert.deepEqual(held.started, ["meetings", "routes"]);
+  // One league short: the clubs' own season, as before.
+  const short = await contextReads({ compact: true, data: page("l_1") });
+  await short.settle("routes");
+  assert.deepEqual(short.started, ["meetings", "routes", "club", "club"]);
+});
+
+test("an API without club reads gives the whole season of the clubs' leagues", async () => {
+  const { started, settle, result } = await contextReads({ compact: false, data: { meta: {}, competitions: [] } });
+  await settle("meetings", "routes");
+  assert.deepEqual(started, ["meetings", "routes", "whole season"]);
+  await settle("whole season");
+  assert.deepEqual((await result).data, { from: "season" });
 });

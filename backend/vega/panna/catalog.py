@@ -1,6 +1,6 @@
 """PannaData GitHub Releases catalog, season windowing (2021/22+), and column contracts."""
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from http.client import IncompleteRead
 import json
 import math
@@ -60,10 +60,8 @@ UNINDEXED_MIG188_TEAM_TABLES = (
     "understat_shots",
 )
 
-# PN-79 / OP-02: Empirically proven linear scale factors from raw Opta [0..100] pitch & goalmouth
+# PN-79 / OP-02: Empirically proven linear scale factors from raw Opta [0..100] goalmouth
 # coordinates into Agonetic's UEFA 105x68m frame (goal width 7.32m centered at y=34.0m, crossbar 2.44m).
-OPTA_PITCH_X_SCALE = 105.0 / 100.0
-OPTA_PITCH_Y_SCALE = 68.0 / 100.0
 OPTA_GOALMOUTH_Y_SCALE = 7.32 / 9.6
 OPTA_GOALMOUTH_Z_SCALE = 2.44 / 38.6
 

@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import config from "../dashboard/frontend/next.config.mjs";
 import {
   directMediaCopy,
@@ -51,4 +53,22 @@ test("a provider image names its own copy, and nothing else does", () => {
 
 test("the copies are read as they are: the site has no image resizing set up", () => {
   assert.equal(config.images, undefined);
+});
+
+// docs/FAILURE_MODES_SITE_SPEED.md, ST-1: the rule named a former folder, and every page asked again for its logo.
+test("every brand file the site names is kept by the browser", async () => {
+  const rules = (await config.headers()).filter((rule) =>
+    rule.headers.some(({ key, value }) => key === "Cache-Control" && /max-age=604800/.test(value)),
+  );
+  const kept = (path) => rules.some(({ source }) => path.startsWith(source.replace(":path*", "")));
+  const site = new URL("../dashboard/frontend/", import.meta.url);
+  const named = new Set();
+  for (const folder of ["src", "app"])
+    for (const file of fs.readdirSync(new URL(folder, site), { recursive: true, withFileTypes: true })) {
+      if (!file.isFile() || !/\.(?:jsx?|css)$/.test(file.name)) continue;
+      const text = fs.readFileSync(path.join(file.parentPath, file.name), "utf8");
+      for (const [, address] of text.matchAll(/["'`(]["']?(\/branding\/[\w/.${}-]+)/g)) named.add(address);
+    }
+  assert.ok([...named].some((address) => address.startsWith("/branding/agonetic/")));
+  for (const address of named) assert.ok(kept(address), address);
 });

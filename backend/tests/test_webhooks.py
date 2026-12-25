@@ -2,8 +2,10 @@
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
+import threading
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -242,6 +244,51 @@ class WebhookManagementCliTests(unittest.TestCase):
         self.assertEqual(redacted["secret"], "<stored>")
         self.assertEqual(redacted["nested"][0]["secret"], "<stored>")
         self.assertNotIn("whsec_supersecret", json.dumps(redacted))
+
+    def test_a_redirect_is_an_error_and_never_carries_the_key_to_another_host(self):
+        key, heard = "pk_test_abc123", []
+
+        class Elsewhere(BaseHTTPRequestHandler):
+            def answer(self):
+                heard.append(self.headers.get("X-API-KEY"))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"data": []}')
+
+            def log_message(self, *args):
+                pass
+
+            do_GET = do_POST = do_DELETE = lambda self: self.answer()
+
+        class Moved(Elsewhere):
+            def answer(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                self.send_response(int(self.path.split("/")[1]))
+                self.send_header("Location", f"http://localhost:{elsewhere.server_port}/elsewhere")
+                self.end_headers()
+
+        elsewhere = ThreadingHTTPServer(("127.0.0.1", 0), Elsewhere)
+        moved = ThreadingHTTPServer(("127.0.0.1", 0), Moved)
+        for server in (elsewhere, moved):
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+
+        for status in (301, 302, 303, 307, 308):
+            api = webhooks.WebhookApiClient(key, base_url=f"http://127.0.0.1:{moved.server_port}/{status}", timeout=5)
+            for call in (
+                api.list,
+                lambda: api.create(url="https://example.com/hooks"),
+                lambda: api.delete("wh_123"),
+            ):
+                with self.subTest(status=status), self.assertRaises(webhooks.WebhookApiError) as refused:
+                    call()
+                self.assertEqual(refused.exception.status, status)
+        self.assertEqual(heard, [])
+
+        # The other host is really there: a call to it is heard.
+        webhooks.WebhookApiClient(key, base_url=f"http://127.0.0.1:{elsewhere.server_port}", timeout=5).list()
+        self.assertEqual(heard, [key])
 
     def test_cli_register_stores_secret_in_ssm_without_printing_it(self):
         fake_api = MagicMock()

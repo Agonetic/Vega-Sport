@@ -60,7 +60,6 @@ PERMANENT_CODES = (
     "CALENDAR_IDENTITY_MISMATCH",
 )
 TERMINAL = ("postponed", "canceled", "awarded")
-LIVE_WATCH = ("scheduled", "waiting_final", "final")
 
 PRIORITY = {
     "summary": 20,

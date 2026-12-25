@@ -586,18 +586,18 @@ class ScoringCoherencePgE2ETest(unittest.TestCase):
         with self.db.transaction():
             power.write_match_grades(self.db, 2024, [(2024, m1, p1, t1, "centre_forward", 90, 1.25, 1900.0, 1820.0)], 2024, pr_p)
         ver1, xmin1 = self.x(
-            "SELECT engine_version, xmin::text FROM agg.player_match_grades WHERE season_id = 2024 AND match_id = %s AND player_id = %s",
+            "SELECT engine_version, xmin::text || '/' || xmax::text FROM agg.player_match_grades WHERE season_id = 2024 AND match_id = %s AND player_id = %s",
             (m1, p1),
         ).fetchone()
         self.assertEqual(ver1, "match-grade-v1")
         with self.db.transaction():
             power.write_match_grades(self.db, 2024, [(2024, m1, p1, t1, "centre_forward", 90, 1.25, 1900.0, 1820.0)], 2024, pr_p)
         ver2, xmin2 = self.x(
-            "SELECT engine_version, xmin::text FROM agg.player_match_grades WHERE season_id = 2024 AND match_id = %s AND player_id = %s",
+            "SELECT engine_version, xmin::text || '/' || xmax::text FROM agg.player_match_grades WHERE season_id = 2024 AND match_id = %s AND player_id = %s",
             (m1, p1),
         ).fetchone()
         self.assertEqual(ver2, "match-grade-v1")
-        self.assertEqual(xmin1, xmin2, "Identical GRADE_UPSERT must be a zero-MVCC-bloat no-op")
+        self.assertEqual(xmin1, xmin2, "Identical GRADE_UPSERT must be a zero-MVCC-bloat no-op, which does not even lock the row")
 
         # Verify award.refresh() preserves b2b_bonus (0.78 * 1.15 = 0.897) and prev_won_digest!
         from psycopg.types.json import Jsonb

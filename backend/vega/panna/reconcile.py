@@ -18,7 +18,7 @@ from ..seasons import SPRINTS
 from ..sources import alias_seed, normalize
 from ..sources.curated import CLUB_ALIASES
 from ..sources.identity import NATION_SPELLINGS, club_parts
-from .catalog import COMPETITIONS, competition_meta, normalize_country_code, parse_date, resolve_season_id, safe_int, safe_real, safe_smallint, safe_str
+from .catalog import COMPETITIONS, competition_meta, parse_date, resolve_season_id, safe_smallint, safe_str
 from .halves import seat_events, uncredit_own_goals
 
 # Bidirectional normalized alias lookup built from the unified legacy seed (`data/team_aliases_seed.json`).
@@ -3137,7 +3137,8 @@ def reconcile_matches(
             cur.execute(
                 """INSERT INTO ops.family_provenance(match_id, family, provider, updated_at)
                    SELECT m, 'summary'::ops.fetch_family, 'opta'::core.provider, now() FROM unnest(%s::integer[]) AS m
-                   ON CONFLICT (match_id, family) DO UPDATE SET provider='opta', updated_at=now()""",
+                   ON CONFLICT (match_id, family) DO UPDATE SET provider='opta', updated_at=now()
+                   WHERE ops.family_provenance.provider IS DISTINCT FROM 'opta'""",
                 (mids_list,),
             )
         if team_seasons_pairs:
@@ -3242,33 +3243,6 @@ def _flag_bound_opta_match_collisions(
             )
             flagged += 1
     return flagged
-
-
-def _mark_match_dirty(conn, match_id: int, edition_id: int, home_team_id: int | None, away_team_id: int | None):
-    # Astra R5 P1-2: ops.dirty_scopes BEFORE ops.resource_versions!
-    scopes = [("competition_season", None, None)]
-    for tid in sorted(t for t in (home_team_id, away_team_id) if t):
-        scopes.append(("team_season", None, tid))
-    for skind, pid, tid in scopes:
-        conn.execute(
-            """INSERT INTO ops.dirty_scopes(scope_kind, player_id, team_id, competition_season_id)
-               VALUES (%s, %s, %s, %s)
-               ON CONFLICT (scope_kind, player_id, team_id, competition_season_id, cohort_id) DO UPDATE
-               SET revision = ops.dirty_scopes.revision + 1, queued_at = now()""",
-            (skind, pid, tid, edition_id),
-        )
-    ver_pairs = sorted(
-        {("match", match_id), ("competition_season", edition_id), ("home", 1)}
-        | {("team", tid) for tid in (home_team_id, away_team_id) if tid}
-    )
-    for kind, rid in ver_pairs:
-        conn.execute(
-            """INSERT INTO ops.resource_versions(resource_kind, resource_id)
-               VALUES (%s, %s)
-               ON CONFLICT (resource_kind, resource_id) DO UPDATE
-               SET version = ops.resource_versions.version + 1, updated_at = now()""",
-            (kind, rid),
-        )
 
 
 def _load_opta_player_links(conn) -> tuple[dict[str, int], set[int]]:
@@ -7514,8 +7488,6 @@ def _execute_match_merges(
     ed_lock_ids = sorted(
         {ed for _d, _c, _s, _r, dr, cr in match_merge_pairs for ed in (dr[2], cr[2]) if ed is not None}
     )
-    dup_sid_mid_all = [(sid, d) for d, _c, sid, _r, _dr, _cr in match_merge_pairs]
-    canon_recent_mids = sorted({(sid, c) for _d, c, sid, _r, _dr, _cr in match_merge_pairs if sid >= 2025})
 
     keyed_match_tables = _KEYED_MATCH_TABLES
     core_table_cols = _load_core_match_table_cols(conn)
@@ -10301,7 +10273,6 @@ def _repair_duplicate_entities_impl(
 
     if not dry_run and comp_merge_pairs:
         t_s = time.monotonic()
-        dup_cids = [d for d, _ in comp_merge_pairs]
         dup_cs_all: list[int] = []
         agg_comp_fks = _load_fk_refs(conn, "core.competitions", "agg")
         agg_cs_fks = _load_fk_refs(conn, "core.competition_seasons", "agg")
@@ -10835,11 +10806,6 @@ def _repair_duplicate_entities_impl(
         t_s = time.monotonic()
         dup_tids_all = sorted(team_merge_map)
         isolated_amateur_mids: list[tuple[int, int]] = []
-        agg_team_fks = _load_fk_refs(conn, "core.teams", "agg")
-        agg_team_targets = sorted(
-            set(agg_team_fks)
-            | {("agg", "club_season_directory", "team_id"), ("agg", "edition_table_form", "team_id")}
-        )
 
         # Beat 1 (core + ops): short per-club transactions (minimizes lock hold time against live vega-v2-worker!)
         merged_dup_tids: list[int] = []
@@ -12168,17 +12134,6 @@ def _rebind_reep_links_safe(cur, entity_type: str, loser_id: int, survivor_id: i
         fn(cur, entity_type, int(loser_id), int(survivor_id), reason=reason)
 
 
-def _supersede_reep_links_safe(cur, entity_type: str, entity_id: int, *, reason: str = "entity_deleted") -> None:
-    """Call Track C's `supersede_reep_links_on_delete` if present, propagating DB errors cleanly (PN-83 / F07 / P1-2)."""
-    try:
-        from . import reep as _reep_mod
-    except ImportError:
-        return
-    fn = getattr(_reep_mod, "supersede_reep_links_on_delete", None)
-    if fn is not None:
-        fn(cur, entity_type, int(entity_id), reason=reason)
-
-
 def _sweep_merged_team_mig188_refs(conn, *, dry_run: bool = False, chunk_size: int = 100) -> dict:
     """Self-healing PK-pruned sweep aligning merged `team_id` rows across all 9 FK-free Migration-188 tables (PN-73 / Residual #1).
 
@@ -12738,7 +12693,6 @@ def purge_merged_team_agg(
 def purge_orphan_match_forecasts(calc_conn, *, dry_run: bool = False, chunk_size: int = 200) -> dict:
     """PK-ordered chunked deadlock-resilient purge of orphan `agg.match_forecasts` + dead `agg.forecast_models` (PN-78 / Residual #6)."""
     from .ownership import (
-        _chunked as _agg_chunked,
         _delete_agg_pk_ordered,
         _load_agg_table_pks,
         _run_agg_tx_with_retry,

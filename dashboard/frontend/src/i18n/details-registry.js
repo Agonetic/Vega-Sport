@@ -21,10 +21,6 @@ export function subscribeDetails(listener) {
   return () => listeners.delete(listener);
 }
 
-export function markDetailsConsumer() {
-  detailsActive = true;
-}
-
 export function hasDetailsConsumer() {
   return detailsActive || fallbackDetails !== null || cache.size > 0;
 }
