@@ -217,6 +217,35 @@ test("D6, D7: a text and two clubs", { skip }, async () => {
   assert.deepEqual((await ask(`/api/fixtures?teams=${clubs}&order=desc&limit=100`)).body.data.matches.map((m) => m.id), pair);
 });
 
+// docs/audits/2026-12-25/FAILURE_MODES_CALENDAR_PLANS.md, CP1: looked for among the orders of eighteen tables, a page's
+// plan took the planner 8 to 25 MB, and up to ten times longer than the page's own reads. Its memory is counted here:
+// unlike its time, it is the same at each run.
+const PLAN_KB = 7 * 1024;
+for (const [name, query] of [
+  ["a week", `?season=${S}&status=all&from=2025-07-20&to=2025-07-27&limit=100`],
+  ["a week of two leagues", `?season=${S}&status=all&from=2025-07-20&to=2025-07-27&limit=100&leagues=l_wideAA,l_wideBB`],
+  ["a year", "?status=all&from=2025-07-01&to=2026-06-30&limit=100"],
+  ["the last played", `?season=${S}&status=played&order=desc&limit=100`],
+  ["one league to come", `?season=${S}&status=upcoming&league=l_wideBB&limit=100`],
+  ["two clubs", "?teams=t_w31005,t_w31006&order=desc&limit=20"],
+  ["a league's season", `/season?season=${S}&league=l_wideAA`],
+  ["a league's season, lean", `/season?season=${S}&league=l_wideAA&detail=nav`],
+])
+  test(`CP1: the fixtures of ${name}: planned as they are written`, { skip }, async () => {
+    const { status, statements } = await ask("/api/fixtures" + query);
+    assert.equal(status, 200);
+    const { sql, values, options } = one(statements, /json_agg\(r\)/);
+    await owner.query("BEGIN; SET LOCAL ROLE vega_read; SET LOCAL search_path=api");
+    try {
+      for (const setting of options?.plan ?? []) await owner.query(`SET LOCAL ${PLANNER_SETTINGS[setting]}`);
+      const { rows: [row] } = await owner.query("EXPLAIN (MEMORY, FORMAT JSON) " + sql, values);
+      const used = row["QUERY PLAN"][0].Planning["Memory Used"];
+      assert.ok(used <= PLAN_KB, `${Math.round(used)} kB to plan it, over ${PLAN_KB}`);
+    } finally {
+      await owner.query("ROLLBACK");
+    }
+  });
+
 // E ------------------------------------------------------------------------------------------------------------------
 for (const [name, path, own] of [
   ["a club", `/api/read/club?season=${S}&team=t_w31005&include=appearances&limit=25`, "team_id=31005"],
