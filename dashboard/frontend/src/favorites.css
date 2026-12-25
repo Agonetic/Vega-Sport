@@ -65,11 +65,6 @@
   font-weight: 600;
 }
 
-.favorites-list-pill[aria-pressed="true"]:hover {
-  background: var(--pill-fill);
-  color: var(--pill-ink);
-}
-
 .favorites-list-count {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -78,10 +73,6 @@
 
 .favorites-new-trigger {
   color: var(--muted);
-}
-
-.favorites-new-trigger:hover {
-  color: var(--ink-strong);
 }
 
 .favorites-new-form {

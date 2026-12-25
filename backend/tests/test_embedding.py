@@ -1,5 +1,6 @@
 """Players' profile vectors: the pure steps, on tables built here."""
 
+import math
 from pathlib import Path
 import random
 import sys
@@ -60,7 +61,7 @@ class StepsTest(unittest.TestCase):
         self.assertGreater(kept_share, 0.8)
         same = total = 0
         for i, vector in enumerate(vectors):
-            nearest = sorted((embedding.distance(vector, other), j) for j, other in enumerate(vectors) if j != i)[:10]
+            nearest = sorted((math.dist(vector, other), j) for j, other in enumerate(vectors) if j != i)[:10]
             same += sum(kinds[j] == kinds[i] for _, j in nearest)
             total += len(nearest)
         self.assertGreater(same / total, 0.99)

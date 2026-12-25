@@ -138,7 +138,7 @@ function record(f, { shots, players, summary }) {
       ? { teamStatsReliable: f.stats.length > 0 }
       : { players: true, playerStats: true, grades: true, xg: true, xa: true, shots: f.shots.length > 0, teamStatsReliable: f.stats.length > 0,
           listedPlayers: 16, playedPlayers: 14, gradedPlayers: 14, xgPlayers: 14, xaPlayers: 14 },
-    warnings: [], warningCodes: [], detailCollected: true,
+    detailCollected: true,
     players: players ? f.appearances.map((a) => a.id) : [],
   };
 }

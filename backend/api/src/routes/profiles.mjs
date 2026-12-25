@@ -938,8 +938,9 @@ async function profileAnswer(read, path, params, now = Date.now) {
       validateParams(params, ["season"]);
       const season = params.get("season");
       if (!/^\d{4}\/\d{4}$/.test(season || "")) reject(400, "Paramètre invalide.");
+      // The id in a sub-select: looked up once, where the bare call ran for every keeper of the season.
       const rows = await read(
-        `SELECT k.shots, k.goals, k.xgot, k.keeper_key=api.internal_id('player',$1) AS own FROM api.keeper_shot_totals k
+        `SELECT k.shots, k.goals, k.xgot, k.keeper_key=(SELECT api.internal_id('player',$1)) AS own FROM api.keeper_shot_totals k
          WHERE k.season_id=(SELECT s.season_id FROM api.season_keys s WHERE s.season=$2)`,
         [faced[1], season],
       );

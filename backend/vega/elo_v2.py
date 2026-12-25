@@ -1,13 +1,12 @@
-"""Elo v2 candidates, locked Club<->Nation bridge, and League Levels v5 Kalman state-space filter.
+"""Elo v2 candidates, the league translation curve, and League Levels v5 Kalman state-space filter.
 
 Implements the exact mathematical specifications in:
 - docs/calculs/08-modeles-agonetic/05-elo-clubs-et-selections.md (§2.B, §3, §4, §5)
 - docs/calculs/08-modeles-agonetic/06-elo-championnats.md (§3, §4)
 
 All `club-elo-v2` candidates remain strictly gated by rolling-origin out-of-sample evaluation
-(`evaluate_elo_predictions`) before replacing production `club-elo-v1` updates; the hybrid
-Club<->Nation bridge (`fit_club_nation_bridge`, `match_translation_rho`, `league_translation`)
-is locked for Score Agonetic v11 and Ballon d'Or v3.
+(`evaluate_elo_predictions`) before replacing production `club-elo-v1` updates;
+`league_translation` is locked for Score Agonetic v11 and Ballon d'Or v3.
 """
 
 from __future__ import annotations
@@ -33,16 +32,10 @@ POOLED_HOME_BOUNDS = (15.0, 115.0)
 POOLED_HOME_BASE_EDGE = 0.085
 POOLED_HOME_SLOPE = 680.0
 
-# Locked translation & rival-difficulty curve constants (01 §2.D, 02 §2.B/§3.A, 05 §4, 06 §4.B)
+# Locked translation curve constants (01 §2.D, 02 §2.B, 05 §4, 06 §4.B)
 TRANSLATION_ANCHOR = 1780.0
 TRANSLATION_SCALE = 340.0
 TRANSLATION_FLOOR = 0.35
-TRANSLATION_GAP_GUARD = 150.0
-
-# 7-point physicist's Gauss-Hermite nodes and weights for posterior E[tau(L)] under N(mu, se^2)
-_GH7_X, _GH7_W = np.polynomial.hermite.hermgauss(7)
-_GH7_SQRT2 = sqrt(2.0)
-_GH7_INV_SQRTPI = 1.0 / sqrt(np.pi)
 
 
 # ---------------------------------------------------------------------------
@@ -277,146 +270,14 @@ def evaluate_elo_predictions(predictions) -> dict[str, float]:
 
 
 # ---------------------------------------------------------------------------
-# 5. Locked Hybrid Club <-> Nation Bridge & Translation Curves (05 §4, 06 §4)
+# 5. Locked League Translation Curve (05 §4, 06 §4)
 # ---------------------------------------------------------------------------
-
-
-BRIDGE_DEFAULT_A = 1550.0  # R_tilde(1900) = 1750 => a = 1750 - 0.50 * 400 = 1550 (05 §4.1)
-BRIDGE_DEFAULT_B = 0.50
-BRIDGE_SLOPE_BOUNDS = (0.35, 0.95)
-BRIDGE_INTERCEPT_BOUNDS = (1350.0, 1700.0)
-
-
-def fit_club_nation_bridge(
-    squad_q: dict,
-    nation_elos: dict,
-    weights: dict | None = None,
-    *,
-    min_nations: int = 4,
-) -> dict[str, float | bool]:
-    """Fit frozen annual WLS bridge R_tilde(R_nat) = a + b * (R_nat - 1500) (05 §4.1).
-
-    Falls back deterministically to `a = 1550.0, b = 0.50` (equivalently
-    `1750 + 0.50 * (R_nat - 1900)`, mapping Spain 2120 -> 1860, France 2050 -> 1825,
-    Morocco 1850 -> 1725, San Marino 900 -> 1250) when coverage is insufficient or
-    sanity guardrails are violated.
-    """
-    keys = [k for k in squad_q if k in nation_elos]
-    if len(keys) < min_nations:
-        return {"a": BRIDGE_DEFAULT_A, "b": BRIDGE_DEFAULT_B, "fallback": True, "n": len(keys)}
-    x = np.asarray([float(nation_elos[k]) - 1500.0 for k in keys], dtype=float)
-    y = np.asarray([float(squad_q[k]) for k in keys], dtype=float)
-    w = np.asarray([max(1.0, float((weights or {}).get(k, 1.0))) for k in keys], dtype=float)
-    w_sum = float(np.sum(w))
-    mx = float(np.dot(w, x)) / w_sum
-    my = float(np.dot(w, y)) / w_sum
-    var_x = float(np.dot(w, (x - mx) ** 2))
-    if var_x < 1e-6:
-        return {"a": BRIDGE_DEFAULT_A, "b": BRIDGE_DEFAULT_B, "fallback": True, "n": len(keys)}
-    b = float(np.dot(w, (x - mx) * (y - my))) / var_x
-    a = my - b * mx
-    lo_b, hi_b = BRIDGE_SLOPE_BOUNDS
-    lo_a, hi_a = BRIDGE_INTERCEPT_BOUNDS
-    # Endpoint guardrails (05-elo-clubs-et-selections.md §4.1): reject unphysical extrapolations
-    # such as top-5 world nations projected > 2050 club Elo or FIFA>=150 nations > 1432.
-    top5_proj = a + b * (2120.0 - 1500.0)
-    weak_proj = a + b * (900.0 - 1500.0)
-    if (
-        not (lo_b <= b <= hi_b)
-        or not (lo_a <= a <= hi_a)
-        or not (1800.0 <= top5_proj <= 2050.0)
-        or weak_proj > 1432.0
-    ):
-        return {"a": BRIDGE_DEFAULT_A, "b": BRIDGE_DEFAULT_B, "fallback": True, "n": len(keys)}
-    return {"a": float(a), "b": float(b), "fallback": False, "n": len(keys)}
-
-
-def bridge_elo(r_nat: float, bridge: dict | None = None) -> float:
-    """Map native national-team Elo onto the club Elo scale via the locked bridge."""
-    a = float((bridge or {}).get("a", BRIDGE_DEFAULT_A))
-    b = float((bridge or {}).get("b", BRIDGE_DEFAULT_B))
-    return a + b * (float(r_nat) - 1500.0)
 
 
 def league_translation(elo: float) -> float:
     """Asymmetric positive-excess translation curve tau(elo) (anchor 1780, scale 340, floor 0.35)."""
     gap = max(0.0, TRANSLATION_ANCHOR - float(elo))
     return max(TRANSLATION_FLOOR, exp(-((gap / TRANSLATION_SCALE) ** 2)))
-
-
-def match_translation_rho(
-    opp_elo: float,
-    *,
-    plateau_elo: float | None = None,
-    league_elo: float | None = None,
-    is_national_cup: bool = False,
-) -> float:
-    """Compute effective Elo level rho_m for translation tau_m (01 §2.D, 02 §2.B, 05 §4.2).
-
-    - Domestic national cup: `min(L_{j,s}, Elo_opp + 150)` (amateur 1200 -> 1350 -> tau=0.350;
-      small-league final stays capped at L_{j,s}).
-    - Domestic league: `L_{j,s}`.
-    - Continental / international final tournament (with frozen plateau `P_E`):
-      `min(1780, max(Elo_opp, min(P_E, Elo_opp + 150)))`.
-    - Qualifiers / heterogeneous international (`plateau_elo is None`): `min(1780, Elo_opp)`.
-    """
-    opp = float(opp_elo)
-    if is_national_cup:
-        base = float(league_elo) if league_elo is not None else opp
-        return min(base, opp + TRANSLATION_GAP_GUARD)
-    if league_elo is not None and plateau_elo is None:
-        return float(league_elo)
-    if plateau_elo is None:
-        return min(TRANSLATION_ANCHOR, opp)
-    guarded_plateau = min(float(plateau_elo), opp + TRANSLATION_GAP_GUARD)
-    return min(TRANSLATION_ANCHOR, max(opp, guarded_plateau))
-
-
-def match_opp_multiplier(opp_elo: float, ref_elo: float, *, award: bool = False) -> float:
-    """Opponent strength multiplier opp_m: [0.90, 1.10] for Score Agonetic/JDS, [0.95, 1.05] for Ballon d'Or."""
-    lo, hi = (0.95, 1.05) if award else (0.90, 1.10)
-    return max(lo, min(hi, 1.0 + (float(opp_elo) - float(ref_elo)) / 2000.0))
-
-
-def inter_confederation_drift(
-    nation_elos: dict,
-    squad_q: dict,
-    bridge: dict,
-    confederations: dict,
-) -> dict[str, dict[str, float]]:
-    """Quarterly confederation scale-drift audit (05 §3.4): mean(R_conf - R_pont(Q_conf))."""
-    by_conf: dict[str, list[tuple[float, float]]] = defaultdict(list)
-    for nation, r_nat in nation_elos.items():
-        conf = confederations.get(nation)
-        if conf and nation in squad_q:
-            r_bridged = bridge_elo(r_nat, bridge)
-            by_conf[conf].append((r_bridged, float(squad_q[nation])))
-    out = {}
-    for conf, pairs in by_conf.items():
-        mean_r = sum(r for r, _ in pairs) / len(pairs)
-        mean_q = sum(q for _, q in pairs) / len(pairs)
-        out[conf] = {
-            "n": float(len(pairs)),
-            "mean_bridged_elo": mean_r,
-            "mean_squad_q": mean_q,
-            "drift": mean_r - mean_q,
-        }
-    return out
-
-
-def womens_curve_elo(league_elo: float, *, ref_elo: float) -> float:
-    """Women's universe curve gauge anchored at 1780 (06 §4.A): 1780 + (L_{j,w} - L_w^ref)."""
-    return TRANSLATION_ANCHOR + (float(league_elo) - float(ref_elo))
-
-
-def gauss_hermite_translation(mean_elo: float, se: float) -> float:
-    """7-point Gauss-Hermite posterior mean E[tau(L)] under L ~ N(mean_elo, se^2) (06 §4.B)."""
-    if se <= 1e-9:
-        return league_translation(mean_elo)
-    total = 0.0
-    for x_i, w_i in zip(_GH7_X, _GH7_W):
-        total += float(w_i) * league_translation(float(mean_elo) + _GH7_SQRT2 * float(se) * float(x_i))
-    return _GH7_INV_SQRTPI * total
 
 
 # ---------------------------------------------------------------------------
@@ -766,56 +627,6 @@ def davidson_outcome_probs(
     nu_pos = max(0.0, float(nu))
     denom = r + 1.0 + nu_pos * sr
     return r / denom, (nu_pos * sr) / denom, 1.0 / denom
-
-
-def fit_davidson_nu(
-    pairs,
-    *,
-    home_adv: float = 65.0,
-    min_nu: float = 0.05,
-    max_nu: float = 2.0,
-    min_matches: int = 20,
-) -> float:
-    """Fit exact maximum-likelihood Davidson draw parameter `nu` by minimizing ternary NLL.
-
-    `pairs`: iterable of `(elo_home, elo_away, outcome)` or `(elo_home, elo_away, outcome, is_neutral)`
-    where `outcome` is `0` (away win), `1` (draw), or `2` (home win).
-    Falls back to `DAVIDSON_DEFAULT_NU` when fewer than `min_matches` valid rows exist.
-    """
-    diffs = []
-    outs = []
-    for row in pairs:
-        if len(row) >= 4:
-            rh, ra, out, neut = row[0], row[1], row[2], bool(row[3])
-        else:
-            rh, ra, out, neut = row[0], row[1], row[2], False
-        if rh is None or ra is None or out not in (0, 1, 2):
-            continue
-        diffs.append(max(-1200.0, min(1200.0, float(rh) - float(ra) + (0.0 if neut else float(home_adv)))))
-        outs.append(int(out))
-    if len(diffs) < int(min_matches):
-        return float(DAVIDSON_DEFAULT_NU)
-    r = np.power(10.0, np.asarray(diffs, dtype=np.float64) / 400.0)
-    sr = np.sqrt(r)
-    out_arr = np.asarray(outs, dtype=np.int64)
-    is_a = out_arr == 0
-    is_d = out_arr == 1
-
-    def _nll(nu_val: float) -> float:
-        denom = r + 1.0 + nu_val * sr
-        p_true = np.where(is_a, 1.0 / denom, np.where(is_d, (nu_val * sr) / denom, r / denom))
-        return float(-np.mean(np.log(np.clip(p_true, 1e-12, 1.0))))
-
-    lo, hi = float(min_nu), float(max_nu)
-    gr = (sqrt(5.0) - 1.0) / 2.0
-    for _ in range(40):
-        c = hi - gr * (hi - lo)
-        d = lo + gr * (hi - lo)
-        if _nll(c) < _nll(d):
-            hi = d
-        else:
-            lo = c
-    return round(0.5 * (lo + hi), 4)
 
 
 def evaluate_elo_predictions_ternary(predictions) -> dict[str, float]:

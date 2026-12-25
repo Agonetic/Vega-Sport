@@ -527,8 +527,6 @@ class Worker:
 
     def _load_daily_steps(self):
         """Hydrate persisted daily watermarks and failure backoffs from ops.daily_steps (#164)."""
-        if not hasattr(self.conn, "execute"):
-            return
         try:
             rows = self.conn.execute(
                 "SELECT step, last_success_on, last_success_at, retry_at FROM ops.daily_steps"
@@ -557,8 +555,6 @@ class Worker:
                 self._persisted_retry_at[name] = retry_at
 
     def _persist_daily_step(self, name, *, success_at=None, retry_at=None, clear_retry=False):
-        if not hasattr(self.conn, "execute"):
-            return
         try:
             if success_at is not None:
                 self.conn.execute(
@@ -916,8 +912,7 @@ class Worker:
             self._retry_at[step] = retry_at
             self._persisted_retry_at[name] = retry_at
             self._persist_daily_step(name, retry_at=retry_at)
-            if hasattr(self, "_last_daily_errors"):
-                self._last_daily_errors.append(name)
+            self._last_daily_errors.append(name)
             emit_metric(str(step[0]).replace(" ", "_"), (time.monotonic() - started) * 1000, outcome="error")
             print(f"daily step={name} error={error_code(error)} retry_at={retry_at.isoformat(timespec='seconds')}", flush=True)
             return False, None
@@ -1870,16 +1865,6 @@ class SideProcess:
                 return
             print(f"{self.name} process started pid={self.process.pid}", flush=True)
 
-    def stop(self, wait=10):
-        if self.process is None or self.process.poll() is not None:
-            return
-        self.process.terminate()
-        try:
-            self.process.wait(timeout=wait)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-            self.process.wait()
-
 
 def _stop_children(children, *, wait=10):
     """Terminate all active children in parallel and wait within one shared deadline (#169 M7)."""
@@ -1908,8 +1893,6 @@ def prefer_as_oom_victim(path="/proc/self/oom_score_adj"):
 
 
 def _db_version_token(conn):
-    if not hasattr(conn, "execute"):
-        return None
     try:
         row = conn.execute("SELECT ops.version_total()").fetchone()
         return row[0] if row else None
@@ -1956,22 +1939,18 @@ def run_daily_once(worker, *, stop=None, lock_held=False):
         print("daily once skipped=locked", flush=True)
         return "skipped_locked"
     try:
-        if hasattr(worker, "_last_daily_errors"):
-            worker._last_daily_errors = []
         try:
             worker.daily(stop=stop)
         except TypeError:
             worker.daily()
-        failed_steps = list(getattr(worker, "_last_daily_errors", ()))
-        now = worker.clock() if callable(getattr(worker, "clock", None)) else _now()
+        failed_steps = list(worker._last_daily_errors)
+        now = worker.clock()
         backoff_steps = _active_daily_backoffs(worker, now)
         gc.collect()
         publish_failed = False
         if not stop():
-            if hasattr(worker, "_last_publish_error"):
-                worker._last_publish_error = None
             worker.publish(force=True)
-            publish_failed = getattr(worker, "_last_publish_error", None) is not None
+            publish_failed = worker._last_publish_error is not None
         if stop():
             emit_metric("daily_once", (time.monotonic() - started) * 1000, outcome="stopped")
             print(f"daily once outcome=stopped failed_steps={len(failed_steps)}", flush=True)
@@ -1989,8 +1968,6 @@ def run_daily_once(worker, *, stop=None, lock_held=False):
 
 def _read_daily_steps(conn):
     """Read fresh ops.daily_steps watermarks and retry_at deadlines directly from PostgreSQL (W11-4)."""
-    if not hasattr(conn, "execute"):
-        return {}
     try:
         rows = conn.execute(
             "SELECT step, last_success_on, last_success_at, retry_at FROM ops.daily_steps"
@@ -2329,10 +2306,8 @@ class EcsDailyDispatcher:
             elapsed = float("inf")
 
         cur_version = _db_version_token(worker.conn)
-        now_utc = worker.clock() if hasattr(worker, "clock") else None
-        if now_utc is None:
-            cur_day = None
-        elif self.schedule_windows:
+        now_utc = worker.clock()
+        if self.schedule_windows:
             cur_day = (now_utc.date(), schedule.window_signature(now_utc))
         else:
             cur_day = now_utc.date()
@@ -2350,7 +2325,6 @@ class EcsDailyDispatcher:
         if (
             self.schedule_windows
             and self.due_check is daily_work_due
-            and now_utc is not None
             and not schedule.in_global_night_window(now_utc)
             and not schedule.active_regions(now_utc)
         ):
@@ -2366,7 +2340,7 @@ class EcsDailyDispatcher:
         transient_calc_cm = None
         transient_calc_conn = None
         try:
-            if hasattr(worker, "_scoped_calc_conn") and getattr(worker, "_calc_conn", None) is None:
+            if worker._calc_conn is None:
                 try:
                     transient_calc_cm = worker._scoped_calc_conn()
                     transient_calc_conn = transient_calc_cm.__enter__()
@@ -2401,7 +2375,7 @@ class EcsDailyDispatcher:
                     transient_calc_cm.__exit__(None, None, None)
                     transient_calc_cm = None
                     transient_calc_conn = None
-            elif hasattr(worker, "_scoped_calc_conn"):
+            else:
                 with worker._scoped_calc_conn() as calc_conn:
                     reasons = self.due_check(
                         worker.conn,
@@ -2409,13 +2383,6 @@ class EcsDailyDispatcher:
                         worker.clock(),
                         **due_kwargs,
                     )
-            else:
-                reasons = self.due_check(
-                    worker.conn,
-                    worker.calc_conn,
-                    worker.clock(),
-                    **due_kwargs,
-                )
             self._last_check = self.clock()
             self._last_version = cur_version
             self._last_day = cur_day
@@ -2500,10 +2467,8 @@ def side_loop(worker, *, stop, daily_every=SIDE_DAILY_EVERY, media_every=SIDE_ME
         elapsed_daily = tick - last_daily
         if elapsed_daily >= daily_every:
             cur_version = _db_version_token(worker.conn)
-            now_utc = worker.clock() if hasattr(worker, "clock") else None
-            if now_utc is None:
-                cur_day = None
-            elif getattr(worker, "schedule_windows", False):
+            now_utc = worker.clock()
+            if worker.schedule_windows:
                 cur_day = (now_utc.date(), schedule.window_signature(now_utc))
             else:
                 cur_day = now_utc.date()
@@ -2651,7 +2616,6 @@ REPORT_QUERIES = (
              ('agg.cohorts', (SELECT count(*) FROM agg.cohorts)),
              ('agg.team_percentiles', (SELECT count(*) FROM agg.team_percentiles)),
              ('agg.player_percentiles', (SELECT count(*) FROM agg.player_percentiles)),
-             ('agg.team_levels', (SELECT count(*) FROM agg.team_levels)),
              ('ops.dirty_scopes', (SELECT count(*) FROM ops.dirty_scopes)),
              ('ops.data_warnings', (SELECT count(*) FROM ops.data_warnings)),
              ('api.match_list', (SELECT count(*) FROM api.match_list)),

@@ -207,3 +207,17 @@ test("team physical metrics compute per-match km/m averages in both club-scout a
     assert.equal(clubSummary.ranks[key], null, `europe-pool scarce rank ${key}`);
   }
 });
+
+test("a match's statistics are read once for its two clubs, an unreliable match's not at all", async () => {
+  const { summarizeEuropeMatches } = await import("../dashboard/shared/europe-pool.js");
+  const read = {};
+  const counted = (m, coverage = m.coverage) => ({
+    ...m, coverage,
+    stats: m.stats.map((stat) => ({ get key() { read[m.id] = (read[m.id] ?? 0) + 1; return stat.key; }, home: stat.home, away: stat.away })),
+  });
+  const matches = [counted(MATCHES[0]), counted(MATCHES[1]), counted(MATCHES[2], { teamStatsReliable: false })];
+  const once = summarizeEuropeMatches({ ...POOL, women: [], matches });
+  assert.deepEqual(read, { m_aaaaa1: 2, m_aaaaa2: 2 }, "two statistics, one reading each");
+  const plain = [MATCHES[0], MATCHES[1], { ...MATCHES[2], coverage: { teamStatsReliable: false } }];
+  assert.deepEqual(once, summarizeEuropeMatches({ ...POOL, women: [], matches: plain }));
+});

@@ -47,7 +47,6 @@ _ALLOWED_USES = {
     "deprecated": {"retrospective_research"},
     "revoked": {"retrospective_research"},
 }
-SCIENTIFIC_STATUSES = frozenset(_ALLOWED_USES)
 ARTIFACT_REGIMES = frozenset({
     "historical_asof", "production_frozen", "research_oof", "legacy",
     "completed_match_serving", "prospective_shadow", "research_replay",
@@ -510,10 +509,6 @@ def transition_release(
         return changed
 
 
-def _norm_db_row_bytes(val: Any) -> bytes:
-    return bytes(val)
-
-
 def register_input_snapshot(conn, spec: InputSnapshotSpec) -> dict[str, Any]:
     """Persist an immutable input snapshot and its source cutoffs (idempotent on exact match)."""
     with _transaction(conn):
@@ -559,8 +554,8 @@ def _register_input_snapshot(conn, spec: InputSnapshotSpec) -> dict[str, Any]:
         stored_hdr = (
             existing[0].astimezone(timezone.utc),
             existing[1].astimezone(timezone.utc),
-            _norm_db_row_bytes(existing[2]),
-            _norm_db_row_bytes(existing[3]),
+            bytes(existing[2]),
+            bytes(existing[3]),
             existing[4],
         )
         if stored_hdr != (as_of, cutoff, id_sha, manifest_sha, manifest_uri):
@@ -573,7 +568,7 @@ def _register_input_snapshot(conn, spec: InputSnapshotSpec) -> dict[str, Any]:
                 r[4].astimezone(timezone.utc) if r[4] is not None else None,
                 r[5],
                 r[6],
-                _norm_db_row_bytes(r[7]),
+                bytes(r[7]),
             )
             for r in conn.execute(
                 """SELECT source_kind, source_revision, latest_event_at, latest_published_at,
@@ -697,8 +692,8 @@ def verify_artifact_regime(
     return {
         "object_uri": row[0],
         "object_version": row[1],
-        "sha256": _norm_db_row_bytes(row[2]),
-        "schema_sha256": _norm_db_row_bytes(row[3]),
+        "sha256": bytes(row[2]),
+        "schema_sha256": bytes(row[3]),
         "regime": row[4],
         "available_after": avail,
     }

@@ -1,5 +1,5 @@
 /* The match page's head (MatchNav: FAILURE_MODES § 63.6, direction C): the top row, the thread of matches, the round
-   picker. Pills since § 72 (the --pill-* tokens are in match-pills.css). */
+   picker. Pills since § 72 (the --pill-* tokens are in filter-bar.css). */
 .top {
   display: flex;
   align-items: center;
@@ -124,7 +124,7 @@ a.step:focus-visible,
   border-radius: var(
     --match-radius,
     22px
-  ); /* § 75: the match page's rounding (match-pills.css). */
+  ); /* § 75: the match page's rounding (filter-bar.css). */
   background: var(--pill-quiet);
   color: var(--ink);
   text-decoration: none;
@@ -170,8 +170,7 @@ a.step:focus-visible,
   text-transform: none;
   white-space: nowrap;
 }
-.tile[aria-current="page"]
-  :is(.tileHead, .score, .tileName, .kickoff, .xg, .prob) {
+.tile[aria-current="page"] :is(.tileHead, .score, .tileName, .xg, .prob) {
   color: var(--pill-ink);
 }
 .tile[aria-current="page"] :is(.tileHead, .xg, .prob) {
@@ -680,9 +679,6 @@ button.center:active {
   .thread,
   .threadLoading {
     display: none;
-  }
-  .tile {
-    width: 140px;
   }
   .kickoff {
     font-size: var(--text-xs);

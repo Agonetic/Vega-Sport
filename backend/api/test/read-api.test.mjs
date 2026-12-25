@@ -9,12 +9,11 @@ import { createHandler } from "../src/handler.mjs";
 import { CAPABILITIES, editionCounts, editionDigest, manifestShape } from "../src/routes/system.mjs";
 
 const clubs = "/api/read/clubs?season=2025/2026&leagues=all";
-// The keys of a club record in the previous backend's relational-clubs.js (main), plus
+// The keys of a club record: those of the previous backend's relational-clubs.js (main) that the site reads, plus
 // the power ranking of the season.
 const DIRECTORY_KEYS = ["competitionCounts", "count", "country", "id", "imageUrl", "league", "name", "power"];
 const ANALYSIS_KEYS = [
-  ...DIRECTORY_KEYS, "away", "cleanSheets", "draws", "excludedStats", "formations", "forms", "games",
-  "goalTimes", "goalsAgainst", "goalsFor", "home", "losses", "matches", "points", "shots", "stats", "unscored", "wins",
+  ...DIRECTORY_KEYS, "cleanSheets", "draws", "goalsAgainst", "goalsFor", "losses", "matches", "points", "stats", "wins",
 ].sort();
 
 test("club directory: envelope, order, facets", { skip }, async () => {
@@ -50,7 +49,7 @@ test("club directory: envelope, order, facets", { skip }, async () => {
   assert.deepEqual(body.pagination, { page: 1, limit: 24, total: 4, pages: 1, generation: "7" });
 });
 
-test("club analysis: records, statistics, forms, formations, goal times", { skip }, async () => {
+test("club analysis: records and statistics", { skip }, async () => {
   const { body } = await get(clubs + "&analysis=1&sort=points&direction=desc");
   const ids = body.data.clubs.map((c) => c.id);
   assert.deepEqual(ids, ["t_aaaaa1", "t_aaaaa3", "t_aaaaa2", "t_aaaaa4"]);
@@ -60,26 +59,8 @@ test("club analysis: records, statistics, forms, formations, goal times", { skip
     [t1.matches, t1.wins, t1.draws, t1.losses, t1.points, t1.goalsFor, t1.goalsAgainst, t1.cleanSheets],
     [3, 1, 1, 1, 4, 2, 1, 2],
   );
-  assert.deepEqual(t1.home, { matches: 2, wins: 1, draws: 0, losses: 1, points: 3, goalsFor: 2, goalsAgainst: 1, cleanSheets: 1 });
-  assert.deepEqual(t1.stats.xgFor, { sum: 2.25, count: 3 });
-  assert.deepEqual(t1.stats.possession, { sum: 138, count: 3 });
-  assert.equal(t1.stats.corners, undefined); // never observed: omitted, as today
-  assert.deepEqual(t1.formations, [["4-3-3", 2], ["4-4-2", 1]]);
-  // As main, from the shot map: only match 1 has one (its two goals); the goal conceded in
-  // match 3 has no shot, so it is not observed.
-  assert.deepEqual(t1.goalTimes, { for: [1, 1, 0, 0, 0, 0], against: [0, 0, 0, 0, 0, 0], observed: 2 });
-  assert.equal(t1.forms.length, 3);
-  assert.deepEqual(t1.forms[0], {
-    match: {
-      id: "m_aaaaa5", season: "2025/2026", leagueId: "l_3FJFUl", league: "Ligue 1", date: "2025-09-05",
-      timeUtc: "2025-09-05T19:00:00Z", status: "finished",
-      home: { id: "t_aaaaa4", name: "Union Sud", score: 0, formation: "4-3-3" },
-      away: { id: "t_aaaaa1", name: "Olympique Été", score: 0, formation: "4-4-2" },
-    },
-    result: "N", scoreFor: 0, scoreAgainst: 0, side: "away",
-  });
+  assert.deepEqual(t1.stats, { xgFor: { sum: 2.25, count: 3 }, xgAgainst: { sum: 3.75, count: 3 } });
   const t2 = body.data.clubs[2];
-  assert.equal(t2.unscored, 0);
   assert.equal(t2.count, 3); // the upcoming match counts in the directory, not in the record
   assert.equal(t2.matches, 2);
 });

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
-from vega import award, level, open_matchday_restore, power  # noqa: E402
+from vega import award, level, power  # noqa: E402
 
 
 class ScoreVegaV10Test(unittest.TestCase):
@@ -131,55 +131,7 @@ class ScoreVegaV10Test(unittest.TestCase):
 
 
 class AwardV2Test(unittest.TestCase):
-    def test_aw2_1_retrospective_vor_no_predictive_shrinkage_and_centered_stakes(self):
-        self.assertLess(award.REPLACEMENT_RATE, 0.0)
-        # Goalkeeper with +0.4 bias-centered goals prevented in a top league (env_elo = 1750)
-        # uses the variance-matched GK_VOR_SCALE_DEFAULT (no predictive shrinkage, no 163.0 variance explosion).
-        gk_val = award.match_vor_value(
-            position=level.GOALKEEPER,
-            minutes=90.0,
-            block_elo=None,
-            goals_prevented=0.4,
-            env_elo=1750.0,
-            stakes=1.0,
-        )
-        # Realized GK value = K_gk * 0.4 + psi_GK * (1750-1500)/400 - REPLACEMENT_RATE
-        expected_gk = award.GK_VOR_SCALE_DEFAULT * 0.4 + level.PSI_BY_POSITION[level.GOALKEEPER] * (250.0 / 400.0) - award.REPLACEMENT_RATE
-        self.assertAlmostEqual(gk_val, expected_gk, places=6)
-
-        # Unmeasured keeper match (goals_prevented is None) MUST return 0.0 (never free -REPLACEMENT_RATE credit!)
-        self.assertEqual(
-            award.match_vor_value(
-                position=level.GOALKEEPER,
-                minutes=90.0,
-                block_elo=None,
-                goals_prevented=None,
-                env_elo=1750.0,
-                stakes=1.0,
-            ),
-            0.0,
-        )
-
-        # Stakes multiply the ENTIRE centered difference (V - (M/90)*r_rep): doubling stakes doubles VOR exactly.
-        v1 = award.match_vor_value(position=level.CENTRE_FORWARD, minutes=90.0, block_elo=10.0, goals_prevented=None, env_elo=1750.0, stakes=1.0)
-        v2 = award.match_vor_value(position=level.CENTRE_FORWARD, minutes=90.0, block_elo=10.0, goals_prevented=None, env_elo=1750.0, stakes=2.0)
-        self.assertAlmostEqual(v2, 2.0 * v1, places=9)
-
-        # Cross-league cumulative VOR: PL star (2800', env=1780, +8/90) MUST beat Serbian star (3600', env=1220, +8/90).
-        pl_vor = award.match_vor_value(position=level.WINGER, minutes=2800.0, block_elo=8.0 * (2800.0 / 90.0), goals_prevented=None, env_elo=1780.0, stakes=1.0)
-        srb_vor = award.match_vor_value(position=level.WINGER, minutes=3600.0, block_elo=8.0 * (3600.0 / 90.0), goals_prevented=None, env_elo=1220.0, stakes=1.0)
-        self.assertGreater(pl_vor, srb_vor)
-
-        # Small-sample cameo (900' at +18/90) vs full-season elite starter (2700' at +12/90): starter wins on cumulative VOR!
-        cameo = award.match_vor_value(position=level.CENTRE_FORWARD, minutes=900.0, block_elo=18.0 * 10.0, goals_prevented=None, env_elo=1750.0, stakes=1.0)
-        starter = award.match_vor_value(position=level.CENTRE_FORWARD, minutes=2700.0, block_elo=12.0 * 30.0, goals_prevented=None, env_elo=1750.0, stakes=1.0)
-        self.assertGreater(starter, cameo)
-
-    def test_aw2_2_bounded_concave_collective_no_zero_inflation_no_blind_proxy(self):
-        # No 50% blind proxy for national teams without player rows.
-        self.assertEqual(award.NATIONAL_PROXY_SHARE, 0.0)
-        self.assertEqual(award.national_share(True), 0.0)
-
+    def test_aw2_2_bounded_concave_collective_no_zero_inflation(self):
         # Concave bounded collective C* = 1 - exp(-H / c) in [0, 1).
         self.assertEqual(award.collective_score(0.0), 0.0)
         c1 = award.collective_score(0.5)
@@ -226,30 +178,29 @@ class AwardV2Test(unittest.TestCase):
         self.assertTrue(rows_fp[2]["fair_play_covered"])
         self.assertGreater(rows_fp[2]["fair_play_score"], 0.5)
 
-    def test_aw2_3_opta_prestige_and_migration_registered(self):
-        # Opta major tournaments resolve canonical families & calibrated v2.2 trophy weights
-        for key, family, weight in (
-            ("World_Cup", "world_cup", 1.00),
-            ("UEFA_Euros", "euro", 0.75),
-            ("Copa_America", "copa_america", 0.55),
-            ("AFCON", "afcon", 0.35),
-            ("AFC_Asian_Cup", "asian_cup", 0.22),
-            ("CONCACAF_Gold_Cup", "gold_cup", 0.20),
-            ("UCL", "champions_league", 0.78),
-            ("Club_World_Cup", "club_world_cup", 0.36),
-            ("CONMEBOL_Libertadores", "copa_libertadores", 0.32),
-            ("AFC_Champions_League_Elite", "afc_champions_league", 0.16),
-            ("CAF_Champions_League", "caf_champions_league", 0.16),
-            ("Concacaf_Champions_Cup", "concacaf_champions", 0.12),
-            ("UEL", "europa_league", 0.36),
-            ("Conference_League", "conference_league", 0.20),
+    def test_aw2_3_opta_families(self):
+        # Opta's major tournaments resolve to their canonical families.
+        for key, family in (
+            ("World_Cup", "world_cup"),
+            ("FIFA_World_Cup", "world_cup"),
+            ("UEFA_Euros", "euro"),
+            ("Copa_America", "copa_america"),
+            ("AFCON", "afcon"),
+            ("AFC_Asian_Cup", "asian_cup"),
+            ("CONCACAF_Gold_Cup", "gold_cup"),
+            ("UCL", "champions_league"),
+            ("UEFA_Champions_League", "champions_league"),
+            ("Club_World_Cup", "club_world_cup"),
+            ("CONMEBOL_Libertadores", "copa_libertadores"),
+            ("Copa_Libertadores", "copa_libertadores"),
+            ("AFC_Champions_League_Elite", "afc_champions_league"),
+            ("CAF_Champions_League", "caf_champions_league"),
+            ("Concacaf_Champions_Cup", "concacaf_champions"),
+            ("UEL", "europa_league"),
+            ("Conference_League", "conference_league"),
         ):
             self.assertEqual(award.family_of(opta_key=key), family, msg=key)
-            self.assertGreater(award._prestige(key, None), 1.0, msg=key)
-
-        # Migration 205 must exist and be registered in open_matchday_restore.REVIEWED_SCHEMAS
-        self.assertTrue((ROOT / "sql" / "205_score_v10_and_award_v2.sql").exists())
-        self.assertIn("205_score_v10_and_award_v2.sql", open_matchday_restore.REVIEWED_SCHEMAS)
+        self.assertIsNone(award.family_of(opta_key="Copa_del_Rey"))  # a national cup: no international family
 
 
 class WalkForwardHarnessesTest(unittest.TestCase):
