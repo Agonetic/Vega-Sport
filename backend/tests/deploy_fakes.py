@@ -25,7 +25,8 @@ CloudFormation: `faults.in_progress` ({stack: n}) shows a stack UPDATE_IN_PROGRE
 a change meanwhile; a stack REVIEW_IN_PROGRESS (a creating change set never executed) is created anew by `deploy`;
 `faults.deploy` "applied-lost" applies a change then loses the answer (exit 255, no error code), once. `deploy
 --no-execute-changeset` keeps the change set (`changesets`) and prints its ARN; `execute-change-set` applies it, and one
-that fails leaves the stack rolled back (its status). The worker stack
+that fails leaves the stack rolled back (its status); `faults.updating_until` ({stack: other}) shows a stack
+UPDATE_IN_PROGRESS after its execution until the other's change set is made, 3000 reads at most. The worker stack
 registers a task definition revision of vega-v2-migrate for each image its tasks take (`taskdefs`, its output
 MigrationTaskDefinition). ECS one-off tasks: RunTask's answer `[tasks[0].taskArn, failures[0].reason]`; `faults.runtask`
 (consumed in order, one per request): "refused" (no task, a failure), "lost" (the task created, the answer lost),
@@ -660,6 +661,17 @@ def aws(argv):
             if stack is None:
                 fail("ValidationError", "DescribeStacks", f"Stack with id {name} does not exist")
             if query == "Stacks[0].StackStatus":
+                waits = state.get("updating", {}).get(name)
+                if waits:
+                    waits["reads"] += 1
+                    if waits["reads"] >= 3000 or waits["other"] in state.get("changed_after", []):
+                        del state["updating"][name]
+                    else:
+                        save(state)
+                        log("cfn-status", [name], status="UPDATE_IN_PROGRESS")
+                        print("UPDATE_IN_PROGRESS")
+                        return
+                    save(state)
                 rounds = faults.get("in_progress", {}).get(name, 0)
                 if rounds > 0:
                     # An update the dead run submitted, CloudFormation still running it.
@@ -699,10 +711,15 @@ def aws(argv):
                 state["changeset_count"] = state.get("changeset_count", 0) + 1
                 arn = f"arn:aws:cloudformation:{region}:{state['account']}:changeSet/awscli-cloudformation-package-deploy-{state['changeset_count']}/0aa0a000"
                 made[arn] = {"name": name, "opts": opts, "region": region}
+                if state.get("updating"):
+                    state.setdefault("changed_after", []).append(name)
                 save(state)
                 print("\nWaiting for changeset to be created..\nChangeset created successfully. Run the following command to review changes:\n"
                       f"aws cloudformation describe-change-set --change-set-name {arn}")
                 return
+            if executing and name in faults.get("updating_until", {}):
+                state.setdefault("updating", {})[name] = {"other": faults["updating_until"].pop(name), "reads": 0}
+                save(state)
             fault = faults.get("deploy", {}).get(name)
             if executing and (fault == "fail" or (fault == "fail-on-new-template" and stack is not None and stack.get("template_sha") != sha)):
                 # Executed, it fails and rolls back: the stack as it was, its status says so.

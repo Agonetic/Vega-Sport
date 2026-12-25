@@ -48,6 +48,10 @@ export AWS_REGION=${AWS_REGION:-us-east-2}
 # Track parallel subshells (reconcile, SSM revisions, Wave 1, Wave 2, smoke tail) and drain/terminate them BEFORE releasing the Deploy state lock (DEP-6 / DEP-W2-3).
 BG_PIDS=()
 BG_TMPDIR=
+# The worker's update of step 5 while steps 6 to 11 go on (update_worker, join_worker): apart from BG_PIDS, which each
+# wave empties.
+WORKER_PID=
+WORKER_DIR=
 kill_tree() {
   local parent=$1 child
   if command -v pgrep >/dev/null 2>&1; then
@@ -68,9 +72,19 @@ stop_bg_jobs() {
     done
     BG_PIDS=()
   fi
+  if [ -n "$WORKER_PID" ]; then
+    kill_tree "$WORKER_PID"
+    wait "$WORKER_PID" 2>/dev/null || true
+    WORKER_PID=
+    echo "deploy: the worker's update goes on in CloudFormation (stack vega-v2-worker): the next Deploy awaits its end before any change"
+  fi
   if [ -n "$BG_TMPDIR" ]; then
     rm -rf "$BG_TMPDIR"
     BG_TMPDIR=
+  fi
+  if [ -n "$WORKER_DIR" ]; then
+    rm -rf "$WORKER_DIR"
+    WORKER_DIR=
   fi
 }
 # A call whose error matters (GH157): its output in AWS_OUT; failed, the error's code (the CLI's « An error occurred
@@ -1793,10 +1807,40 @@ if [ "$STOP" = true ]; then
 fi
 echo "== 5. Worker: $COUNT task(s); backfill: $BACKFILL task(s); panna schedule: $PANNA_SCHEDULE, on image $IMAGE"
 hold_state
-stack vega-v2-worker worker.yaml --capabilities CAPABILITY_IAM \
-  --parameter-overrides ImageTag="$IMAGE" TaskImageTag="$IMAGE" DesiredCount="$COUNT" BackfillDesiredCount="$BACKFILL" ${panna_sched_target[@]+"${panna_sched_target[@]}"} "${worker[@]}"
-set_state phase=running before= changed=false unsafe=false
+update_worker() {
+  stack vega-v2-worker worker.yaml --capabilities CAPABILITY_IAM \
+    --parameter-overrides ImageTag="$IMAGE" TaskImageTag="$IMAGE" DesiredCount="$COUNT" BackfillDesiredCount="$BACKFILL" ${panna_sched_target[@]+"${panna_sched_target[@]}"} "${worker[@]}"
+}
+# ECS takes some 2 minutes and a half to call the worker replaced, and nothing of steps 6 to 11 reads its stack: they go on
+# meanwhile (docs/audits/2026-12-26/FAILURE_MODES_WORKER_STEP.md). One after the other when the services were stopped, when
+# an earlier run left a change unsettled, on a first install, and for the archive import, whose task this update defines.
+if [ "$STOP" = false ] && [ "$FRESH" = false ] && [ "$STATE_PHASE" != stopped ] && [ "$STATE_CHANGED" = false ] \
+   && [ "$STATE_UNSAFE" = false ] && [ "${IMPORT_ARCHIVES:-false}" != true ]; then
+  WORKER_DIR=$(mktemp -d)
+  (
+    trap - EXIT INT TERM HUP
+    update_worker
+  ) >"$WORKER_DIR/out" 2>"$WORKER_DIR/err" &
+  WORKER_PID=$!
+  echo "the worker is replaced in the background: steps 6 to 11 go on"
+else
+  update_worker
+  set_state phase=running before= changed=false unsafe=false
 fi
+fi
+# The end of the worker's update started at step 5, before anything is checked.
+join_worker() {
+  local rc=0
+  [ -n "$WORKER_PID" ] || return 0
+  wait "$WORKER_PID" || rc=$?
+  WORKER_PID=
+  cat "$WORKER_DIR/out"
+  cat "$WORKER_DIR/err" >&2
+  rm -rf "$WORKER_DIR"
+  WORKER_DIR=
+  [ "$rc" = 0 ] || { echo "deploy: the worker's update failed; the read API and the other stacks were updated" >&2; exit 1; }
+  set_state phase=running before= changed=false unsafe=false
+}
 deploy_live_stack() {
   local live_zip live_key now_epoch live_expires expires live_image existing_live_image
   local prev_live_provider prev_live_td live_running new_live_td rollover_at pass1_rollover_at
@@ -2445,6 +2489,7 @@ fi
 # Once 11b has seen the release and the services in service, the state records them as deployed, their checks not passed:
 # what is in service stays known whatever 11c and 12 say, and only the three together mark the checks as passed.
 # Tracked in BG_PIDS/BG_TMPDIR so stop_bg_jobs() drains them before lock release on SIGTERM/SIGHUP.
+join_worker
 release=${key#releases/v2-api/}; release=${release%.zip}
 services_arg=
 if [ "$COMPONENTS" != api ]; then
