@@ -410,8 +410,16 @@ test("K15: the snapshot says what is paid, how often, and the change to come; re
   const planned = { level: 3, amount: 19900, interval: "year", next: { level: 2, amount: 699, interval: "month" } };
   assert.deepEqual([(await said()).next, await said("POST")], [null, planned]);
   assert.deepEqual((await s.ask("GET", "/account/export")).body.stripe.subscriptions[0].next, planned.next);
+  // The subscription answers and its schedule does not: what is read is written, the change to come stays the last one known.
+  s.stripe.fail = (_, path) => path.startsWith("subscription_schedules");
+  assert.equal(await s.change(sub, { status: "past_due" }), 200);
+  assert.deepEqual(await said("POST"), planned);
+  assert.equal((await s.ask("GET", "/account/export")).body.stripe.subscriptions[0].status, "past_due");
   s.stripe.fail = () => true;
   assert.deepEqual(await said("POST"), planned);
+  s.stripe.fail = null;
+  await s.change(sub, { schedule: null });
+  assert.equal((await said()).next, null, "given up: Stripe says there is none");
 });
 
 test("K16: the portal opens on the change asked for, or on its first page when Stripe does not take it", { skip }, async () => {
