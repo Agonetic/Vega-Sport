@@ -537,6 +537,7 @@ The private status page (repository Agonetic/Agonetic-Status, its own Vercel pro
 - The key is the SSM SecureString `/vega/v2/ops-key` (random, created once by `ci/secrets.sh`). `deploy.sh` passes it to the function as `V2_OPS_KEY` (stack parameter `OpsKey`). Without it the route answers 404; with a wrong `X-Vega-Ops-Key` header, 401.
 - CloudFront's `api/ops/*` behaviour uses the managed CachingDisabled policy and forwards only `X-Vega-Ops-Key` (the function adapter drops `Authorization`, which the origin access control signs).
 - The Vercel project needs `VEGA_API_ORIGIN` (this stack's `ApiOrigin`) and `VEGA_OPS_KEY` (the SSM value) in Production.
+- Vercel cancels the build of a merge that changes nothing of the site since the deployment in service (`dashboard/frontend/vercel-ignore.sh`): such a deployment reads `Canceled`, and the site in service is the right one. To build a cancelled commit all the same (an environment variable changed), redeploy it with "Use project's Ignore Build Step" unticked; a deployment that is in service is always built again.
 
 ## Continuous integration
 
