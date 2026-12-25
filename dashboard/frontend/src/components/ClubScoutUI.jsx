@@ -1,12 +1,11 @@
 "use client";
-import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import Link from "next/link";
-import Icon from "./Icon.jsx";
 import ClubSkeleton from "./ClubSkeleton.jsx";
 import { Grade, Media, Skeleton } from "./UI.jsx";
 import { useCardFold } from "./PhoneFold.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
-import { PercentileBar, toneVar } from "./PlayerScoutCharts.jsx";
+import { PercentileBar } from "./PlayerScoutCharts.jsx";
 import { RankingTrigger } from "./RankingDialog.jsx";
 import { Hint, Term } from "./Hint.jsx";
 import { explain } from "../services/glossary.js";
@@ -46,11 +45,13 @@ export function loadingLabel(state, td) {
   const p = state?.progress;
   if (p?.step === "league") {
     const league = p.league ? ` · ${p.league}` : "";
-    return td
-      ? td("club.loading.referential", { league, done: p.done, total: p.total })
-      : `Construction du référentiel${league} · ${p.done} / ${p.total} clubs lus`;
+    return td("club.loading.referential", {
+      league,
+      done: p.done,
+      total: p.total,
+    });
   }
-  return td ? td("club.loading.club") : "Lecture du club";
+  return td("club.loading.club");
 }
 
 export function ClubLoading({ state, compact = false, children }) {
@@ -871,40 +872,20 @@ function SpectrumRow({ axis, dossier, club, active, setActive }) {
 export function styleTags(club, td) {
   const c = club.centiles || {},
     tags = [];
-  const label = (key, fr) => (td ? td(key) : fr);
-  if (c.possession >= 75)
-    tags.push(label("club.tag.dominantPossession", "Possession dominante"));
-  else if (c.possession <= 25)
-    tags.push(
-      label("club.tag.withoutBall", "Accepte de ne pas avoir le ballon"),
-    );
-  if (c.fieldTilt >= 75)
-    tags.push(label("club.tag.oppHalf", "Installé dans le camp adverse"));
-  if (c.ppda >= 75)
-    tags.push(label("club.tag.highPress", "Pressing haut et agressif"));
-  else if (c.ppda <= 25)
-    tags.push(label("club.tag.lowBlock", "Bloc qui attend l’adversaire"));
-  if (c.directness >= 75)
-    tags.push(label("club.tag.directPlay", "Jeu direct, longs ballons"));
-  else if (c.directness <= 25)
-    tags.push(label("club.tag.shortBuildup", "Relance courte"));
-  if (c.crosses >= 75)
-    tags.push(label("club.tag.manyCrosses", "Beaucoup de centres"));
-  if (c.setShare >= 75)
-    tags.push(
-      label("club.tag.setPieceThreat", "Dangereux sur coups de pied arrêtés"),
-    );
-  if (c.xgPerShot >= 75)
-    tags.push(label("club.tag.highShotQuality", "Tirs de grande qualité"));
-  if (c.xga >= 75)
-    tags.push(label("club.tag.tightDefence", "Défense qui concède peu"));
-  if (c.duels >= 75) tags.push(label("club.tag.duelWinner", "Gagne ses duels"));
-  if (c.finishing >= 80)
-    tags.push(label("club.tag.overperformingXg", "Finition au-dessus des xG"));
-  else if (c.finishing <= 20)
-    tags.push(
-      label("club.tag.underperformingXg", "Finition en dessous des xG"),
-    );
+  if (c.possession >= 75) tags.push(td("club.tag.dominantPossession"));
+  else if (c.possession <= 25) tags.push(td("club.tag.withoutBall"));
+  if (c.fieldTilt >= 75) tags.push(td("club.tag.oppHalf"));
+  if (c.ppda >= 75) tags.push(td("club.tag.highPress"));
+  else if (c.ppda <= 25) tags.push(td("club.tag.lowBlock"));
+  if (c.directness >= 75) tags.push(td("club.tag.directPlay"));
+  else if (c.directness <= 25) tags.push(td("club.tag.shortBuildup"));
+  if (c.crosses >= 75) tags.push(td("club.tag.manyCrosses"));
+  if (c.setShare >= 75) tags.push(td("club.tag.setPieceThreat"));
+  if (c.xgPerShot >= 75) tags.push(td("club.tag.highShotQuality"));
+  if (c.xga >= 75) tags.push(td("club.tag.tightDefence"));
+  if (c.duels >= 75) tags.push(td("club.tag.duelWinner"));
+  if (c.finishing >= 80) tags.push(td("club.tag.overperformingXg"));
+  else if (c.finishing <= 20) tags.push(td("club.tag.underperformingXg"));
   return tags.slice(0, 6);
 }
 
@@ -2373,5 +2354,3 @@ export function ExpectedGapTable({ dossier }) {
     </div>
   );
 }
-
-export { toneVar };

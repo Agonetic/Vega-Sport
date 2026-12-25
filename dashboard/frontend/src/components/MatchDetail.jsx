@@ -1644,7 +1644,7 @@ export default function MatchDetail({ match: initialMatch }) {
                       now={now}
                       live={live}
                     />
-                    {!upcoming && <MatchAbsences match={match} started />}
+                    {!upcoming && <MatchAbsences match={match} />}
                   </>
                 )}
                 {!upcoming &&
