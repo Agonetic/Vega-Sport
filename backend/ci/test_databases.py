@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 HERE = Path(__file__).resolve().parent
 TESTS = HERE.parents[0] / "tests"
 DSN_RE = re.compile(r"\bVEGA_V2_[A-Z0-9_]+_DSN\b")
+IMPORT_RE = re.compile(r"^\s*(?:from\s+(\w+)\s+import\b|import\s+(\w+(?:\s*,\s*\w+)*))", re.M)
 
 # Environment variable -> database name; the single list of the test databases.
 SUITES = {
@@ -94,16 +95,26 @@ def _part_keys(part, lane=None):
     import python_suites
 
     chosen = list(python_suites.tests(python_suites.part(part)))
-    modules = {t.id().split(".", 1)[0] for t in (python_suites.lane(chosen, lane) if lane else chosen)}
-    found = set()
-    for mod in modules:
-        if mod == "test_ci_zones":
+    return keys_of({t.id().split(".", 1)[0] for t in (python_suites.lane(chosen, lane) if lane else chosen)})
+
+
+def keys_of(modules):
+    """The PYTHON_KEYS that test modules name, or that a module of backend/tests they import names for them: test_ml_registry
+    takes its DSN from test_ml_shadow_registry, and failed as soon as no neighbour in its lane named it."""
+    found, seen, left = set(), {"test_ci_zones"}, sorted(modules)
+    while left:
+        mod = left.pop()
+        if mod in seen:
             continue
+        seen.add(mod)
         path = TESTS / f"{mod}.py"
         if not path.is_file():
             # Fail safe: create every Python test DB if a discovered module cannot be inspected.
             return PYTHON_KEYS
-        found.update(k for k in DSN_RE.findall(path.read_text(errors="ignore")) if k in PYTHON_KEYS)
+        text = path.read_text(errors="ignore")
+        found.update(k for k in DSN_RE.findall(text) if k in PYTHON_KEYS)
+        imported = (name.strip() for pair in IMPORT_RE.findall(text) for names in pair for name in names.split(","))
+        left += [name for name in imported if name and (TESTS / f"{name}.py").is_file()]
     return frozenset(found)
 
 

@@ -2,10 +2,10 @@
 
   python backend/ci/python_suites.py python-1    # part 1 of non-Panna, non-Deploy Python suites (of PARTS)
   python backend/ci/python_suites.py panna-1     # part 1 of PannaData/REEP suites (changed_suites.is_panna_module)
-  python backend/ci/python_suites.py deploy-3    # part 3 of Deploy suites (changed_suites.DEPLOY_MODULES)
+  python backend/ci/python_suites.py deploy-2    # part 2 of Deploy suites (changed_suites.DEPLOY_MODULES)
   python backend/ci/python_suites.py python      # a whole group; `all` is all three, as `unittest discover -s backend/tests`
-  python backend/ci/python_suites.py deploy-3 --lane 2/4    # its second lane of four (lanes.py runs them side by side)
-  python backend/ci/python_suites.py deploy-3 --list    # the ids the part runs, one per line, without running them
+  python backend/ci/python_suites.py deploy-2 --lane 2/4    # its second lane of four (lanes.py runs them side by side)
+  python backend/ci/python_suites.py deploy-2 --list    # the ids the part runs, one per line, without running them
 
 Same discovery as `python -m unittest discover -s backend/tests -v` (start and top-level directory backend/tests,
 verbosity 2), split by group (python, panna, deploy) then into balanced parts: the parts of the three groups together

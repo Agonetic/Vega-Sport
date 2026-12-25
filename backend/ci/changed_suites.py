@@ -113,13 +113,13 @@ ZONES = {
 }
 SUITES = ("python", "panna", "deploy", "api")
 # Each suite's entries in the « Suites » matrix, each on its own runner and run there in four lanes side by side, one per
-# core (lanes.py). The seconds are durations.json's sums on 25 December 2026, one test after the other; the longest lane
-# of a part is what counts, and no lane is shorter than its longest unit (150 s: api/directory-search.test.mjs).
-# - python-1..4: non-Panna, non-Deploy Python suites (~875 s, longest lane 68 s)
-# - panna-1: PannaData/REEP suites (~125 s, longest lane 35 s)
-# - deploy-1..3: Deploy end-to-end and grant suites (~800 s, longest lane 70 s)
-# - api-1..2: Read API + Account API Node suites (~620 s, longest lane 150 s)
-PARTS = {"python": 4, "panna": 1, "deploy": 3, "api": 2}
+# core (lanes.py). The seconds are durations.json's sums, measured on arm64 on 25 December 2026, one test after the other;
+# the longest lane of a part is what counts, and no lane is shorter than its longest unit (api/directory-search.test.mjs).
+# - python-1..4: non-Panna, non-Deploy Python suites (~980 s, longest lane 78 s)
+# - panna-1: PannaData/REEP suites (~235 s, longest lane 59 s)
+# - deploy-1..2: Deploy end-to-end and grant suites (~470 s, longest lane 59 s)
+# - api-1..2: Read API + Account API Node suites (~550 s, longest lane 130 s)
+PARTS = {"python": 4, "panna": 1, "deploy": 2, "api": 2}
 FLAGS = ("site", "infra", "image", "package")
 
 # Zone -> the tests CI actually runs whose sources name the files they read (globs from the repository's root).
