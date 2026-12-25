@@ -306,6 +306,9 @@ Until VI-35 the distribution had no web ACL: one address asking reads the cache 
 | `vega-v2-api-probe-3000` | every path but `/data/` (present when `ProbeRules=on`, or `ProbeRules=auto` and `Mode=Count`) | 3000 | count, always |
 | `vega-v2-api-per-ip` | every path but `/data/` | `ApiLimit` (1500) | `Mode` |
 | `vega-v2-all-per-ip` | every path, image copies included | `AllLimit` (6000) | `Mode` |
+| `vega-v2-api-per-pass` | the requests that carry an account's pass, by pass and over 10 minutes, whatever the addresses | `PassLimit` (600) | block, always |
+
+The last rule bounds what one subscriber can copy: an account holds one and the same pass for ten minutes (`backend/account/src/pass.mjs`), and the site sends it with the reserved reads only. Like the others it exists only with the web ACL (SSM `/vega/v2/waf-deploy`).
 
 `Mode=Count` (the default, and the first week) only counts the requests over a limit; `Mode=Block` answers them `429` (JSON `RATE_LIMITED`, `Retry-After: 60`, open CORS, `no-store`) until the address's rate falls back under the limit (usually within 30 s of that). The site's clients do not retry an answer that asks for more than 2 s.
 

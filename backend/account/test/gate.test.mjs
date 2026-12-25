@@ -96,9 +96,9 @@ test("G11: the longest matching prefix decides, on whole segments only", () => {
 
 test("G12: the header holds exactly one token; anything else is no pass", () => {
   const token = pass(2);
-  for (const held of ["", " ", `${token} ${token}`, `${token}, ${token}`, `${token},`, 12, null, ["a", "b"]])
+  for (const held of ["", " ", ` ${token}`, `${token} `, `${token} ${token}`, `${token}, ${token}`, `${token},`, 12, null, ["a", "b"]])
     assert.equal(body(ask("/api/plus/x", held)).error.code, "PASS_REQUIRED", String(held).slice(0, 20));
-  assert.equal(ask("/api/plus/x", ` ${token} `).action, "forward"); // surrounding blanks are not part of it
+  assert.equal(ask("/api/plus/x", token).action, "forward");
   // The pass is read from its own header only: Authorization belongs to the CDN's signature to the origin.
   assert.equal(decide({ method: "GET", path: "/api/plus/x", headers: { authorization: `Bearer ${token}` } }, { rules, keyring: ring, now: NOW }).status, 401);
 });

@@ -515,7 +515,7 @@ Resources:
           const min = minimum(parts, req.querystring);
           if (!min) return null;
           const held = req.headers['x-vega-pass'];
-          const token = held && !held.multiValue ? held.value.trim() : '';
+          const token = held && !held.multiValue ? held.value : '';
           const known = /^[A-Za-z0-9_.-]+$/.test(token);
           const level = known ? levelOf(token, Math.floor(Date.now() / 1000)) : 0;
           if (level >= min) return null;

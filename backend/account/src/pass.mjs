@@ -14,6 +14,8 @@ export const PASS_LEVELS = [1, 2, 3, 4];
 /** The longest a pass may live. A change of plan takes effect at the next renewal. */
 export const MAX_LIFETIME = 900;
 export const DEFAULT_LIFETIME = 600;
+/** Within one window an account at one level holds one pass, the same text on every device: the web ACL counts its reads by it (P14). */
+export const PASS_WINDOW = 600;
 /** How far ahead of the verifier's clock an issuer's clock may be. */
 export const CLOCK_SKEW = 60;
 const MAX_LENGTH = 1024;
@@ -58,6 +60,9 @@ export function createKeyring({ current, keys }) {
   if (!held.has(current)) throw new Error("the current key is not held");
   return { current, keys: held };
 }
+
+/** What signPass takes for a visitor's pass at `now`: the window's own times, 5 minutes left at least. */
+export const passTimes = (now) => ({ now: now - (now % PASS_WINDOW), lifetime: MAX_LIFETIME });
 
 /** A pass for `accountId` at `level`, issued at `now`, valid `lifetime` seconds. */
 export function signPass({ accountId, level, now, lifetime = DEFAULT_LIFETIME }, keyring) {

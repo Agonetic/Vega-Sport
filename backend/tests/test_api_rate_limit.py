@@ -26,6 +26,10 @@ Failure modes, and what is expected:
   which evens out a page's burst; two counting probes bracket it to choose the final one;
 - nothing to choose the limit with -> every rule and the web ACL publish CloudWatch
   metrics and keep sampled requests;
+- one account reads everything its plan opens, from many addresses -> its own rule counts the
+  requests by their pass, the same text for ten minutes (backend/account/src/pass.mjs), and blocks
+  in both modes; a request without a pass is not in its count; the limit holds far more than a
+  person reads (a page sends a pass with its reserved reads only, 25 at most);
 - a deploy that stops halfway on a missing permission (infra/aws/README.md) -> the
   CloudFormation role may change the vega-v2-* web ACLs of us-east-1, and the deploy
   role may deploy the vega-v2-waf stack there; nothing wider.
@@ -101,6 +105,8 @@ class ModeTest(unittest.TestCase):
         t = waf()
         self.assertEqual(one(r"\n  Blocking: ([^\n]*)\n", t, "Blocking condition"), "!Equals [!Ref Mode, Block]")
         for rule in rules(t):
+            if rule.startswith("vega-v2-api-per-pass\n"):
+                continue  # PassLimitTest
             action = one(r"\n {10,12}Action:(.*?)\n {10,12}(?:Statement|VisibilityConfig):", rule, "rule action")
             if "Block" in action:
                 self.assertRegex(action, r"^ !If\n\s+- Blocking\n\s+- Block:", rule.split("\n")[0])
@@ -118,7 +124,7 @@ class BlockResponseTest(unittest.TestCase):
         self.assertIn("ResponseCode: 429", t)
         blocks = re.findall(r"ResponseHeaders:\n((?:\s+- \{Name: [^\n]*\}\n)+)", t)
         self.assertEqual(len(blocks), t.count("ResponseCode: 429"))
-        self.assertEqual(len(set(blocks)), 1)
+        self.assertEqual(len({" ".join(b.split()) for b in blocks}), 1)
         names = dict(re.findall(r"Name: ([\w-]+), Value: '?([^'}]*)'?\}", blocks[0]))
         self.assertEqual(names.get("Access-Control-Allow-Origin"), "*")
         self.assertIn("Retry-After", names.get("Access-Control-Expose-Headers", ""))
@@ -145,7 +151,7 @@ class ExemptionTest(unittest.TestCase):
         self.assertIn("HasPreviousSiteKey: !And [!Condition HasSiteKey, !Not [!Equals [!Ref PreviousSiteKey, '']]]", t)
         # Every scope of a rule, the only place the key appears, is behind the condition.
         scopes = re.findall(r"ScopeDownStatement: ([^\n]*)\n\s+- ([^\n]*)\n", t)
-        self.assertEqual(len(scopes), t.count("RateBasedStatement:"))
+        self.assertEqual(len(scopes), t.count("AggregateKeyType: IP"))
         for head, condition in scopes:
             self.assertEqual((head, condition), ("!If", "HasSiteKey  # SiteKeyExempt"))
 
@@ -187,8 +193,10 @@ class LimitTest(unittest.TestCase):
     def test_rate_rules_by_address_over_five_minutes(self):
         t = waf()
         statements = re.findall(r"RateBasedStatement:\n(.*?)\n {10,12}VisibilityConfig:", t, re.S)
-        self.assertGreaterEqual(len(statements), 4)
+        self.assertGreaterEqual(len(statements), 5)
         for s in statements:
+            if "CUSTOM_KEYS" in s:
+                continue  # PassLimitTest
             self.assertIn("AggregateKeyType: IP", s)  # the viewer's address, not a header it writes
             self.assertIn("EvaluationWindowSec: 300", s)
 
@@ -205,6 +213,19 @@ class LimitTest(unittest.TestCase):
 
     def test_images_do_not_spend_the_api_limit(self):
         self.assertRegex(waf(), r"SearchString: /data/")
+
+
+class PassLimitTest(unittest.TestCase):
+    def test_an_accounts_reads_are_counted_by_its_pass_and_blocked(self):
+        t = waf()
+        rule = one(r"(vega-v2-api-per-pass\n.*)", next(r for r in rules(t) if "CUSTOM_KEYS" in r), "the rule per pass")
+        self.assertRegex(rule, r"\n {10}Action:\n {12}Block:\n {14}CustomResponse:\n {16}ResponseCode: 429\n")
+        self.assertIn("- Header: {Name: x-vega-pass, TextTransformations: [{Priority: 0, Type: NONE}]}", rule)
+        self.assertRegex(rule, r"ScopeDownStatement:\n\s+SizeConstraintStatement: \{FieldToMatch: \{SingleHeader: \{Name: x-vega-pass\}\}, ComparisonOperator: GT, Size: 0,")
+        # The window of the rule is the window of a pass.
+        window = one(r"PASS_WINDOW = (\d+);", (ROOT / "backend/account/src/pass.mjs").read_text(), "PASS_WINDOW")
+        self.assertIn(f"EvaluationWindowSec: {window}\n", rule)
+        self.assertGreaterEqual(int(default(t, "PassLimit")), 20 * 25)
 
 
 class VisibilityTest(unittest.TestCase):

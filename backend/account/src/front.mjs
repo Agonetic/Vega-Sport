@@ -16,7 +16,7 @@
  *   POST   /account/withdrawal         the 14 days: refunds and stops (section 14)
  *   DELETE /account                    AWS rows, then the Neon user
  */
-import { createKeyring, signPass, DEFAULT_LIFETIME } from "./pass.mjs";
+import { createKeyring, passTimes, signPass } from "./pass.mjs";
 import { checkContract, ContractError } from "./contract.mjs";
 import { createSessionVerifier } from "./session.mjs";
 import { createStoreClient, lambdaInvoker, StoreRefusal, StoreUnavailable } from "./store-client.mjs";
@@ -125,8 +125,8 @@ export function createFront({ verifier, origins, keyring, store, neon = null, bi
   const work = {
     async session(accountId) {
       const { created, level, isOnboarded } = await store.call("session", { accountId });
-      const now = clock();
-      return reply(200, { accountId, level, created, isOnboarded, pass: signPass({ accountId, level, now }, keyring), passExpiresAt: now + DEFAULT_LIFETIME });
+      const times = passTimes(clock());
+      return reply(200, { accountId, level, created, isOnboarded, pass: signPass({ accountId, level, ...times }, keyring), passExpiresAt: times.now + times.lifetime });
     },
     completeOnboarding: async (accountId) => reply(200, await store.call("completeOnboarding", { accountId })),
     getBilling: async (accountId) => {

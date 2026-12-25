@@ -52,6 +52,7 @@ the key (`kid`); the payload is `{ sub, lvl, iat, exp }`.
 | P11 | A signing key shorter than 32 bytes. | Signing and verification refuse to start. |
 | P12 | Signature comparison leaks timing. | Signatures are compared in constant time. |
 | P13 | Extra claims in the payload (an e-mail, a name). | Signing only writes `sub`, `lvl`, `iat`, `exp`; verification returns only these. |
+| P14 | One subscriber copies everything the plan opens, from as many addresses as they like. | An account at one level holds one and the same pass for ten minutes (`passTimes`: valid 15 minutes from the window's start, 5 at least), so `infra/aws/waf.yaml` counts its reads by the pass and answers 429 past `PassLimit`. Spelled with a blank, it is no pass (G12). Part of the web ACL (SSM `/vega/v2/waf-deploy`). |
 
 ## 2. The gate (`src/gate.mjs`, `test/gate.test.mjs`)
 
@@ -74,7 +75,7 @@ required), refuse `403` (valid pass, level too low), or answer a CORS preflight.
 | G11 | A prefix rule and a longer, more specific rule both match. | The longest matching prefix decides. A rule matches whole path segments only (`/api/read/player` does not match `/api/read/players`). |
 | G17 | A rule names a path with an id in the middle (`/api/players/*/physical`). | `*` stands for exactly one segment; it is refused first, last or twice in a row, where it could open or close more than the rule says. |
 | G18 | One path serves two features, told apart by a parameter (`/similar`: neighbours; with `limit`, the search). | A rule may name parameters: it applies when one of them is present, whatever its case or its encoding. A name that cannot be decoded counts as present. |
-| G12 | The header does not hold exactly one token (empty, two tokens, a list), or the pass is sent in `Authorization`. | Treated as no pass. |
+| G12 | The header does not hold exactly one token (empty, two tokens, a list, a blank around it), or the pass is sent in `Authorization`. | Treated as no pass. |
 | G13 | A preflight (`OPTIONS`), which a browser sends before any read that carries a pass. | Answered by the gate for every path: `204`, allowed methods and headers (including `X-Vega-Pass`), `Access-Control-Max-Age`. No pass is required for a preflight and the origin is not called. |
 | G14 | A refusal is stored by a shared cache and served to an entitled account. | Every refusal says `Cache-Control: no-store`. |
 | G15 | A refusal cannot be read by the site because CORS headers are missing. | Every answer of the gate carries the API's CORS headers. |
@@ -365,11 +366,13 @@ test mode (`DEPLOYMENT.md`, section 7).
 | K14 | Stripe renews, and says so an hour late or not at all. | The plan stays open two days past its term; the daily run reads what was missed. Not for a subscription that ends. |
 | K15 | « Mon compte » shows a state older than Stripe's. | `POST /account/billing` reads Stripe again, then answers as `GET`. Stripe silent: the last state known. |
 | K16 | The portal does not take the change asked for (a payment late, a change already planned). | It opens on its first page. |
+| K17 | Two orders at the same instant, which do not see each other. | The open pages are listed again once made: the last one stays, the others are closed. |
 | R1, R2 | A withdrawal that stops halfway, or asked twice. | Refunded once, for the days not used; the trial costs nothing. |
 | R3 | A withdrawal after 14 days. | Nothing stopped, nothing refunded, « late »: a person answers. 3 days of margin (weekends, holidays). |
 | R4 | The unused part after a change of plan. | Line by line, never more than was paid. |
 | R5 | A withdrawal after a change of plan, planned or made, or after a refund made by hand in Stripe. | The planned change is dropped, the unused days are given back once, less what was already refunded. |
 | R6 | A contract of the United Kingdom, from 1 January 2027. | The 14 days run again after a trial and at each yearly renewal (DMCC Act 2024). |
+| R7 | A person holds two subscriptions by accident. | One withdrawal stops and refunds both. |
 | M1, M2 | An e-mail sent twice, or never. | Each is stamped on the subscription; one that failed goes with the daily run (08:00 UTC). It never stops a plan from opening. |
 | M3 | A reminder the law asks for is missed, or goes to somebody who left. | Trial 3 days before, year 35 days before, month every half year. |
 | M4 | A text missing in a language. | Checked for the 8. |
@@ -379,6 +382,7 @@ test mode (`DEPLOYMENT.md`, section 7).
 | M9 | A payment is refused and nobody says so. | One e-mail per period, and one when Stripe gives up. None when the person had cancelled. |
 | M10 | The reminder names the price of today when a change is planned. | It names the plan and the price it renews into. |
 | M11 | A confirmation sent after a cancellation announces a payment. | It says when the access ends. Dates as each country writes them. |
+| M12 | The person changed the site's language since the order. | The e-mails follow the language kept on the account; that of the order without one. |
 | P1 | The setup script run twice. | Nothing twice. |
 
 Known limits: a withdrawal more than 14 days after the subscription began is « late », also when the person moved up to Pro

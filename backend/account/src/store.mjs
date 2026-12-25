@@ -385,7 +385,9 @@ export function createStore({ pool, hooks = {} }) {
             "UPDATE account.subscriptions SET access_until = to_timestamp($2), billed_amount = $3, billed_interval = $4, next_level = $5, next_amount = $6, next_interval = $7 WHERE subscription_id = $1",
             [s.id, s.accessUntil ?? null, s.amount ?? null, s.interval ?? null, s.next?.level ?? null, s.next?.amount ?? null, s.next?.interval ?? null],
           );
-        return { written: rows[0].written };
+        // The language the person chose on the site, for the e-mails (null: never chosen).
+        const kept = await client.query("SELECT document ->> 'language' AS language FROM account.preferences WHERE account_id = $1", [id]);
+        return { written: rows[0].written, language: kept.rows[0]?.language ?? null };
       }, { write: true }),
     // The tombstone first, then the account row and everything that hangs from it (cascade).
     erase: (id) =>
