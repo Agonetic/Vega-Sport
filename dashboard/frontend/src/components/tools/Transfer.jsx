@@ -226,7 +226,7 @@ function Map({ data, clubs, club, league, axis, onPick }) {
             </text>
           </g>
         ))}
-        <path d={`M${x(50)} 0V${height - P.b}`} strokeDasharray="2 5" />
+        <path d={`M${x(50)} ${P.t}V${height - P.b}`} strokeDasharray="2 5" />
         {tx.map((v) => (
           <text key={v} x={x(v)} y={height - P.b + 20} textAnchor="middle">
             {v} %
