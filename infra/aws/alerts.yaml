@@ -190,9 +190,8 @@ Resources:
       AlarmActions: [!Ref Topic]
       OKActions: [!Ref Topic]
   # The line of each request (handler.mjs): `{"request":"read",...,"status":503,...}`.
-  # Answers the distribution serves from its copy (stale-if-error) are not in it: these
-  # are the 5xx the function gave, before the distribution hides some of them, and the homes saved
-  # by a kept copy (home.mjs).
+  # The 5xx the function gave, before the distribution hides some behind its copy (stale-if-error),
+  # and the homes saved by a kept one (home.mjs).
   Responses5xxFilter:
     Type: AWS::Logs::MetricFilter
     Properties:

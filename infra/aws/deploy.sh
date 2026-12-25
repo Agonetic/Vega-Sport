@@ -1359,7 +1359,7 @@ login_params=(/vega/v2/password-collect /vega/v2/password-calc /vega/v2/password
 [ "$desired_panna" = true ] && login_params+=(/vega/v2/password-panna)
 TZ=UTC logins_revision "$desired_account" "$desired_panna" "${login_params[@]}"
 DIGEST=$(sha256 infra/aws/worker.yaml)
-worker=(ArchiveSourcesBucket="$ARCHIVES" OddsApiKeyParameter="$ODDS" YoutubeApiKeyParameter="$YOUTUBE" VkApiTokenParameter="$VK" ChinaHighlightsApiKeyParameter="$CHINA_HL" ChinaHighlightsApiBaseParameter="$CHINA_HL_BASE" SecretsRevision="$SECRETS" TemplateDigest="$DIGEST" ${account_on[@]+"${account_on[@]}"} ${panna_on[@]+"${panna_on[@]}"})
+worker=(ArchiveSourcesBucket="$ARCHIVES" OpsKeyParameter=/vega/v2/ops-key OddsApiKeyParameter="$ODDS" YoutubeApiKeyParameter="$YOUTUBE" VkApiTokenParameter="$VK" ChinaHighlightsApiKeyParameter="$CHINA_HL" ChinaHighlightsApiBaseParameter="$CHINA_HL_BASE" SecretsRevision="$SECRETS" TemplateDigest="$DIGEST" ${account_on[@]+"${account_on[@]}"} ${panna_on[@]+"${panna_on[@]}"})
 # Only pass PannaScheduleState when explicitly overridden or when the deployed/target schedule is ENABLED;
 # otherwise worker.yaml's Default: DISABLED applies without touching Panna parameters when Panna is absent.
 panna_sched_stop=()
