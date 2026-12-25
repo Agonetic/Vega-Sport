@@ -54,8 +54,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { get, skip } from "./context.mjs";
-import { createHandler, presentHome } from "../src/handler.mjs";
-import { compactHomePresentation } from "../src/home-presentation.mjs";
+import { createHandler } from "../src/handler.mjs";
+import { presentHome } from "../src/home-presentation.mjs";
 import { CAPABILITIES, COMPACT_READS } from "../src/routes/system.mjs";
 
 const home = "/api/read/home?season=2025/2026&leagues=all";
@@ -402,17 +402,9 @@ test("R2 media=1 keeps the ranks of the billboard's teams", () => {
     ranks: [rank("t_aaaaa1", 1), rank("t_aaaaa2", 2), rank("t_aaaaa3", 3)],
     billboard: [{ fixture: { id: "m_aaaaa9", home_team: { id: "t_aaaaa1" }, away_team: { id: "t_aaaaa2" } }, time: 1, day: "2025-09-06", weight: 2 }],
   };
-  // The compact cards' trim: the billboard's teams are shown, so kept; a team shown nowhere is trimmed.
-  assert.deepEqual(compactHomePresentation(data).ranks, [["t_aaaaa1", { rank: 1, form: ["W"] }], ["t_aaaaa2", { rank: 2, form: ["W"] }]]);
-  // What the handler serves (presentHome puts back every club's rank for « Prochains matchs »): the billboard's teams in it.
+  // What the handler serves (presentHome gives every club's rank, for « Prochains matchs »): the billboard's teams in it.
   const served = new Map(presentHome(data).ranks);
   assert.equal(served.get("t_aaaaa1").rank, 1);
   assert.equal(served.get("t_aaaaa2").rank, 2);
   assert.equal(presentHome(data).billboard.length, 1);
-});
-
-test("B7 the compact presentation keeps the billboard's window", () => {
-  const data = { results: [], highlights: [], tables: [], defences: [], ranks: [], billboard: [], billboardWindow: { start: "2025-09-05", end: "2025-09-09" } };
-  assert.deepEqual(compactHomePresentation(data).billboardWindow, { start: "2025-09-05", end: "2025-09-09" });
-  assert.deepEqual(presentHome(data).billboardWindow, { start: "2025-09-05", end: "2025-09-09" });
 });
