@@ -23,6 +23,12 @@
 //     rotated key as soon as it arrives.
 //  H8 Full integration with real live-client.js: 503 Retry-After: 1 -> 200 OK with early WS delta
 //     buffered during the 503 and replayed after 200, then WS drop -> backoff reconnect -> onReconnect reload.
+//
+// A page that opens with the score its inline script wrote (services/live-first.js, live-first.test.mjs):
+//  F1 That score is known, not drawn alone: the page is drawn once, with the full state, the settings not read again.
+//  F2 A match read older than that score (two copies at the edge) never takes the score back.
+//  F3 A match read that fails or never answers leaves the page with that score, not without one.
+//  F4 A scores answer that comes after the page is ready is taken when it comes.
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -950,6 +956,79 @@ test("H8: real useLiveMatch + real live-client.js end-to-end (503 Retry-After ->
     globalThis.fetch = prevFetch;
     globalThis.WebSocket = prevWS;
   }
+});
+
+async function openedWithScore({ scores, match }, fn) {
+  const prevFetch = globalThis.fetch,
+    prevWS = globalThis.WebSocket,
+    reads = [];
+  globalThis.WebSocket = class {
+    send() {}
+    close() {}
+  };
+  globalThis.fetch = (url) => {
+    reads.push(String(url).replace(/^.*\/live\//, ""));
+    return match();
+  };
+  realLiveClient.forgetLiveConfig();
+  try {
+    await mountHook(realLiveClient, async (hook) => {
+      const { origin, ...config } = CONFIG;
+      hook.view.__vegaLiveFirst = { origin: "", at: Date.now(), config: Promise.resolve(config), scores };
+      await hook.render("m_v12345678", true);
+      await flush();
+      await fn({ ...hook, reads });
+    });
+  } finally {
+    realLiveClient.forgetLiveConfig();
+    globalThis.fetch = prevFetch;
+    globalThis.WebSocket = prevWS;
+  }
+}
+const scoreOnly = (revision, score) => ({ matches: { m_v12345678: { ...snapshot("m_v12345678", revision, score), events: undefined } } });
+const answer = (body) => ({ ok: true, status: 200, json: async () => body });
+
+test("F1: a page that opens with its script's score is drawn once, with the full state", async () => {
+  const read = deferred();
+  await openedWithScore({ scores: Promise.resolve(scoreOnly(5, { home: 1 })), match: () => read.promise }, async ({ getState, reads }) => {
+    assert.deepEqual(reads, ["matches/m_v12345678"]);
+    assert.equal(getState(), null);
+    await React.act(async () => read.resolve(answer(snapshot("m_v12345678", 6, { home: 1 }))));
+    await flush();
+    assert.equal(getState()?.revision, 6);
+    assert.deepEqual(getState()?.events, []);
+  });
+});
+
+test("F2: a match read older than the script's score never takes the score back", async () => {
+  await openedWithScore({ scores: Promise.resolve(scoreOnly(5, { home: 1 })), match: async () => answer(snapshot("m_v12345678", 4, { home: 0 })) }, async ({ getState, states }) => {
+    await flush();
+    assert.deepEqual(getState()?.score, { home: 1, away: 0 });
+    assert.ok(states.every((state) => !state || state.score.home === 1));
+  });
+});
+
+test("F3: a match read that fails or never answers leaves the page with the script's score", async () => {
+  for (const [match, wait] of [[async () => ({ ok: false, status: 500 }), 0], [() => new Promise(() => {}), 1_800]]) {
+    await openedWithScore({ scores: Promise.resolve(scoreOnly(5, { home: 1 })), match }, async ({ getState, clock }) => {
+      if (wait) assert.equal(getState(), null);
+      await clock.advanceBy(wait);
+      await flush();
+      assert.deepEqual(getState()?.score, { home: 1, away: 0 });
+    });
+  }
+});
+
+test("F4: a scores answer that comes after the page is ready is taken when it comes", async () => {
+  const scores = deferred();
+  await openedWithScore({ scores: scores.promise, match: () => new Promise(() => {}) }, async ({ getState, clock, reads }) => {
+    await clock.advanceBy(1_800);
+    assert.equal(getState(), null);
+    await React.act(async () => scores.resolve(scoreOnly(5, { home: 1 })));
+    await flush();
+    assert.deepEqual(getState()?.score, { home: 1, away: 0 });
+    assert.deepEqual(reads, ["matches/m_v12345678"]);
+  });
 });
 
 test("L8d: terminal settled match (finished+core or abandoned) stops 30s polling and WS while preserving final state", async () => {

@@ -2,6 +2,7 @@ import "../match-pills.css";
 import "../competitions-pills.css";
 import { nationalFlagCode } from "../services/national-flags.js";
 import BackLink from "./BackLink.jsx";
+import { LiveFirstPlace, LiveFirstScript } from "./LiveFirst.jsx";
 import MatchNav from "./MatchNav.jsx";
 import MatchPaths from "./MatchPaths.jsx";
 import { sectionStyles } from "./match-section-styles.js";
@@ -1307,7 +1308,12 @@ export default function MatchDetail({ match: initialMatch }) {
                 className={`match-status${isFinishedStatus ? " is-finished" : ""}${liveState?.tone === "live" ? " is-live" : ""}${liveState?.tone === "pause" ? " is-pause" : ""}${liveState?.tone === "stale" ? " is-stale" : ""}`}
               >
                 <span />
-                {status}
+                {status ||
+                  (liveProbePending && (
+                    <LiveFirstPlace as="em" id={match.id}>
+                      {t("common.live")}
+                    </LiveFirstPlace>
+                  ))}
                 {/* The date in the status line (§ 63.6): the scoreboard has no line above the teams. */}
                 {(match.timeUtc || match.date) && (
                   <>
@@ -1343,7 +1349,13 @@ export default function MatchDetail({ match: initialMatch }) {
                   (running && live.status === "abandoned" && !liveScore) ? (
                   <span className="scoreboard-upcoming">{time || "—"}</span>
                 ) : liveProbePending ? (
-                  <span className="scoreboard-upcoming">—</span>
+                  <>
+                    <LiveFirstPlace as="strong" id={match.id} side="home" />
+                    <LiveFirstPlace id={match.id}>–</LiveFirstPlace>
+                    <LiveFirstPlace as="strong" id={match.id} side="away" />
+                    <span className="scoreboard-upcoming">—</span>
+                    <LiveFirstScript kickoffs={[kickoffMs]} />
+                  </>
                 ) : (
                   <>
                     <strong>{number(match.home.score)}</strong>
