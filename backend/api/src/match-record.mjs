@@ -60,7 +60,7 @@ const strip = (row) => (row ? Object.fromEntries(Object.entries(row).filter(([k]
 
 /** The legacy match object, or null when the match's details are not collected
  * (`allowPending`: the record of a scored match whose details are still coming). */
-export function assembleMatch(r, { statKeys, allowPending = false } = {}) {
+export function assembleMatch(r, { allowPending = false } = {}) {
   const f = r?.fixture;
   const state = r?.state || {};
   if (!f || (!state.detail_collected && !allowPending)) return null;
@@ -82,14 +82,12 @@ export function assembleMatch(r, { statKeys, allowPending = false } = {}) {
     shots: r.shots || [],
     // The goals of a match without a shot, for its states of play (docs/calculs/09-audit-2026-11/FAILURE_MODES.md, 94).
     ...(r.goals && !r.shots?.length ? { goals: r.goals } : {}),
-    stats: teamStats(strip(r.home_stats), strip(r.away_stats), statKeys),
+    stats: teamStats(strip(r.home_stats), strip(r.away_stats)),
     coverage: {
       players: Boolean(state.player_stats_ok) && n.listed > 0, playerStats: n.played > 0, grades: n.graded > 0,
       xg: n.xg > 0, xa: n.xa > 0, shots: Boolean(state.shots_ok), teamStatsReliable: Boolean(state.team_stats_ok),
       listedPlayers: n.listed ?? 0, playedPlayers: n.played ?? 0, gradedPlayers: n.graded ?? 0, xgPlayers: n.xg ?? 0, xaPlayers: n.xa ?? 0,
     },
-    warnings: [],
-    warningCodes: [],
     detailCollected: Boolean(state.detail_collected),
     players: n.ids || [],
   };

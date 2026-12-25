@@ -13,7 +13,7 @@
  * - a referee or a stadium is its name, as main returns the source's names (main's
  *   club profile prints them as text);
  * - shot periods are the normalized period names (first_half, second_half, …);
- * - `warnings` and `warningCodes` are empty (data warnings are kept in ops);
+ * - there is no `warnings` nor `warningCodes` (data warnings are kept in ops);
  * - an appearance id is `<match id>:<player id>`.
  *
  * Added here: `teams=t_…,t_…` (exactly two) keeps the meetings of two clubs, whatever the
@@ -501,7 +501,6 @@ export function summaryMatch(r) {
         shots: [],
         stats: [],
         coverage: {},
-        warnings: [],
       },
     };
   }
@@ -569,8 +568,6 @@ export function summaryMatch(r) {
         xgPlayers: n.xg ?? 0,
         xaPlayers: n.xa ?? 0,
       },
-      warnings: [],
-      warningCodes: [],
       detailCollected: true,
     },
   };
