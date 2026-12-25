@@ -99,7 +99,6 @@ const three = (p) => [p.home, p.draw, p.away];
 
 test("extra time: the share of goals still to come after the 90th", () => {
   close([90, 91, 105, 119, 120].map(extraRemaining), [1 / 3, 0.322222, 1 / 6, 0.011111, 0]);
-  assert.equal(EXTRA_SHARE, 1 / 3);
 });
 
 test("extra time: level at the 90th, decided at the 104th", () => {

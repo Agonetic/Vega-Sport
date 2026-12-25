@@ -17,6 +17,7 @@ The pages the server draws (the home, the lists, a match, a club, a player, a co
 - **KP-9. A slow API and nothing kept.** The page is given up at the deadline: it does not wait for the 0.4 s.
 - **KP-10. The same for all.** A match, a club, a list and the home are made during an outage exactly as before it.
 - **KP-11. Another format.** A deployment reads what the one before it kept. The key names the format: a change to what is kept takes another number, and the old answers are left aside.
+- **KP-12. The same key in every build.** Next puts the text of the function it keeps into the key. Once minified, that text changed from one file to another and from one build to the next: an address was kept twice, and its last answer could not be found after a deployment, just when an outage needs it. The function now gives a fixed text; only the format's number and the address tell two answers apart.
 
 **Not covered:** an answer the hosting's cache has dropped while the page itself is still kept.
 

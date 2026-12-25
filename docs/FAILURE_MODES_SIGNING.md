@@ -11,7 +11,7 @@ A player's chance of being a regular at each club of the five big leagues, what 
 - **S5. The league that publishes less.** A stat one of the two leagues does not publish is absent, not zero. The skill it feeds reads as the average of the line.
 - **S6. A chance the shares deny.** The hundred seasons of a chance of N % hold exactly N above half the minutes, 50 never counts as above, and 51 is the least that does.
 - **S7. A price that lowers the chance.** The fee's effect starts from a prior measured on public fees, so the few priced arrivals of a young base cannot turn it round. A fee the source does not give is unknown, not free.
-- **S8. The worker's day.** Once a day, after the Elo. A second look the same day writes nothing. The model is fitted again every 30 days, in one transaction, its arrivals with it. A failure waits an hour and the rest of the pass runs. No transaction is open while the seasons are read.
+- **S8. The worker's day.** Once a day, after the Elo. A second look the same day writes nothing. The model is fitted again every 30 days, or the day after the forecast's slopes jumped (`forecast.fit_dependents_again`: the leagues' levels it reads moved with them), in one transaction, its arrivals with it. A failure waits an hour and the rest of the pass runs. No transaction is open while the seasons are read.
 
 ## The page and the API
 

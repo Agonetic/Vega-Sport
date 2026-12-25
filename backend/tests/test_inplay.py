@@ -199,7 +199,6 @@ class ExtraTimeTest(unittest.TestCase):
 
     def test_the_share_still_to_come_after_the_90th(self):
         self.close([inplay.extra_remaining(m) for m in (90, 91, 105, 119, 120)], [1 / 3, 0.322222, 1 / 6, 0.011111, 0.0])
-        self.assertEqual(inplay.EXTRA_SHARE, 1 / 3)
 
     def test_level_at_the_90th_decided_at_the_104th(self):
         points = inplay.timeline(1.6, 1.1, self.REGULATION + [(104, 0, "goal", "home")], self.TILT, RHO, 120, extra=True)

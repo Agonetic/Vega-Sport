@@ -9,11 +9,16 @@ export const LEAGUE_TWINS = Object.freeze([
 ]);
 export const twinOf = (id) =>
   LEAGUE_TWINS.find((twin) => twin.league === id || twin.id === id);
-/** The folders of open-matchday that copy a league Opta brings (backend/vega/sources/open_matchday.py, COPIES_OPTA). */
+/**
+ * The folders of open-matchday that copy a league the site has (backend/vega/sources/open_matchday.py: COPIES_OPTA, and
+ * COVERED for Ireland), and the copy's own id where a page can still ask for it.
+ */
 export const LEAGUE_COPIES = Object.freeze({
   "BIH_1_wwin-liga": "l_v0000267",
   "BUL_1_efbet-liga": "l_v0000270",
   "HUN_1_nb-i": "l_v0000312",
+  "IRE_1_premier-division": "l_1eJSA7",
+  l_v0000245: "l_1eJSA7",
   "MKD_1_1-mfl": "l_v0000308",
   "UKR_1_premier-league": "l_v0000344",
 });

@@ -245,8 +245,7 @@ async function body(read, f, suffix, params) {
 }
 
 /** Official broadcaster YouTube highlights of a finished match (219_match_highlights.sql): all territories in one cacheable payload. */
-async function highlights(read, req, id, params, clock) {
-  if (params.has("v") && !/^[\w.-]{1,200}$/.test(params.get("v"))) reject(400, "Paramètre invalide.");
+async function highlights(read, req, id, clock) {
   const [f] = await read(
     `SELECT f.match_id, f.id, f.status, f.kickoff_at, f.day, f.revision FROM api.match_detail_fixtures f WHERE f.match_id=api.internal_id('match',$1)`,
     [id],
@@ -298,8 +297,7 @@ async function highlights(read, req, id, params, clock) {
 }
 
 /** Our probable elevens (§61): their own rows and ETag (each run of the worker's step writes them again). */
-async function probable(read, req, id, params) {
-  if (params.has("v") && !/^[\w.-]{1,200}$/.test(params.get("v"))) reject(400, "Paramètre invalide.");
+async function probable(read, req, id) {
   const [f] = await read(
     `SELECT f.match_id, f.id, f.status, f.revision, f.home_internal_id, f.away_internal_id FROM api.match_detail_fixtures f WHERE f.match_id=api.internal_id('match',$1)`,
     [id],
@@ -372,12 +370,13 @@ export function createMatchDetailRoute(read, { versioned = createDataVersions(re
     const m = path.match(ROUTE);
     if (!m) return null;
     const [, id, suffix = ""] = m;
-    validateParams(params, suffix === "/heatmaps" ? ["frame", "v"] : ["v"]);
-    if (suffix === "/preview") return serveMatchPreview(read, req, id, params, clock);
-    if (suffix === "/highlights") return highlights(read, req, id, params, clock);
-    if (suffix === "/lineups/probable") return probable(read, req, id, params);
+    // One address a family: a parameter accepted and not used would be as many reads of the base as it has values, each
+    // kept by the distribution under its own key (the site names none of them).
+    validateParams(params, suffix === "/heatmaps" ? ["frame"] : []);
+    if (suffix === "/preview") return serveMatchPreview(read, req, id, clock);
+    if (suffix === "/highlights") return highlights(read, req, id, clock);
+    if (suffix === "/lineups/probable") return probable(read, req, id);
     if (params.has("frame") && !/^(acting_ltr|home_ltr)$/.test(params.get("frame"))) reject(400, "Paramètre invalide.");
-    if (params.has("v") && !/^[\w.-]{1,200}$/.test(params.get("v"))) reject(400, "Paramètre invalide.");
     if (suffix === "/advanced/actions") return serveMatchActions(read, req, id);
     const spec = VERSIONED_FAMILIES[suffix];
     if (spec)

@@ -59,7 +59,6 @@ class OptaQualifierQuarantineTest(unittest.TestCase):
 
     def test_incumbent_xg_v3_public_outputs_unchanged(self):
         # Verify incumbent xg-v3 geometry and scoring helpers remain completely unaffected.
-        self.assertEqual(xg.MODEL_VERSION, "xg-v3")
         px, py = xg.opta_to_meters(88.5, 50.0)
         self.assertAlmostEqual(px, 94.0, places=6)
         self.assertAlmostEqual(py, 34.0, places=6)

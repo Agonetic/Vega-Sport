@@ -54,6 +54,8 @@ const TEAM_METRICS = {
   shotsAgainst: "s.shots_against",
   xgDifference: "(s.xg - s.xg_against)",
 };
+// The run each club's `power` comes from: refresh_elo rewrites it without an edition's version.
+const ELO_RUN = "SELECT max(r.id) FROM api.power_run_times r WHERE r.kind='elo' AND r.status='published'";
 const SORTS = ["name", "count", "matches", "points", "goalsFor", "goalsAgainst"];
 const utc = (column) => `to_char(${column} AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
 const chronology = "coalesce(s.time_utc, s.date::timestamptz)";
@@ -77,6 +79,9 @@ export function parseClubRead(params) {
     "season", "league", "leagues", "generation", "q", "country", "competition",
     "analysis", "sort", "direction", "page", "limit", "media", "v",
   ]);
+  // `media=1` is answered above this route (media.mjs); any other value would be read as if it were absent, under an
+  // address of its own.
+  if (params.has("media") && params.get("media") !== "1") reject(400, "Paramètres invalides.");
   const scope = parseReadScope(params),
     page = readPageArgs(params, 24),
     q = (params.get("q") || "").trim();
@@ -316,7 +321,7 @@ export function createClubReadRoute(read, clock = Date.now) {
     const ttl = seasonTtl(filters.scope.season, now);
     const versioned = versionParam(params);
     const gate = versioned
-      ? versionGate(req, params, await scopeVersion(read, "clubs-v1", filters.scope, now), { ttl })
+      ? versionGate(req, params, await scopeVersion(read, "clubs-v1", filters.scope, now, { extra: ELO_RUN }), { ttl })
       : null;
     if (gate?.unchanged) return gate.unchanged;
     const validated = versioned ? null : await readValidator(req, params, filters.scope, read, { ttl });

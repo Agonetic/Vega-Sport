@@ -1,5 +1,6 @@
 // A stand-in for Stripe's API, as much of it as src/stripe.mjs and scripts/stripe-setup.mjs ask for: it reads the form encoding back,
-// keeps the objects, honours idempotency keys and refuses what Stripe refuses. Not a suite.
+// keeps the objects, honours idempotency keys and refuses what Stripe refuses (a path beside a rule: its page on
+// docs.stripe.com). Not a suite.
 import { createHmac, randomBytes } from "node:crypto";
 
 export const SECRET = "whsec_teststandin";
@@ -28,7 +29,10 @@ export function createStripeStandIn({ clock }) {
   const id = (prefix) => `${prefix}_${++count}x${run}`;
   const kept = { customers: new Map(), products: new Map(), prices: new Map(), subscriptions: new Map(), sessions: new Map(), invoices: new Map(), refunds: new Map(), configurations: new Map(), endpoints: new Map(), schedules: new Map() };
   const calls = [], replays = new Map();
-  const stripe = { kept, calls, fail: null };
+  // A test's ways into a request, by its method and path. `fail`: it gets a 500. `refuse`: it is told no, with the status
+  // given (400: a disputed payment cannot be refunded, disputes/withdrawing). `travel`: awaited before it is worked out,
+  // then (`isDone`) before its answer leaves; a throw loses it.
+  const stripe = { kept, calls, fail: null, refuse: null, travel: null };
   const missing = (param) => [404, { error: { type: "invalid_request_error", code: "resource_missing", param, message: "No such thing: secret words" } }];
   const listed = (rows, { limit = 10, starting_after } = {}) => {
     const from = starting_after ? rows.findIndex((row) => row.id === starting_after) + 1 : 0;
@@ -36,6 +40,14 @@ export function createStripeStandIn({ clock }) {
     return [200, { object: "list", data, has_more: rows.length > from + data.length }];
   };
   const all = (name) => [...kept[name].values()];
+  const refused = (more) => [400, { error: { type: "invalid_request_error", ...more } }];
+  /** A deleted customer is still there to be read, and takes no further operation (api/customers/delete). */
+  const isCustomer = (key) => kept.customers.has(key) && !kept.customers.get(key).deleted;
+  /** What is left to refund of a payment. */
+  const leftOf = (payment) => {
+    const { amount_paid } = all("invoices").find(({ payments }) => payments.data.some((made) => made.payment.payment_intent === payment));
+    return all("refunds").reduce((sum, { payment_intent, status, amount }) => (payment_intent === payment && status !== "failed" && status !== "canceled" ? sum - amount : sum), amount_paid);
+  };
   const typed = (price) => ({ ...price, unit_amount: Number(price.unit_amount), recurring: { interval: price.recurring.interval, interval_count: Number(price.recurring.interval_count ?? 1) }, active: true });
   /** Stripe's rule, met on 24 Dec 2026 in test mode: two reasons at least, even when they are not asked. */
   const isPortal = ({ features }) => (features.subscription_cancel?.cancellation_reason?.options.length ?? 2) >= 2;
@@ -71,6 +83,11 @@ export function createStripeStandIn({ clock }) {
     kept.schedules.set(row.id, row);
     return Object.assign(sub, { schedule: row.id });
   };
+  /** « Delete customer » in the Dashboard: its subscriptions stop at once, only its id is left (api/customers/delete). */
+  stripe.deleteCustomer = (key) => {
+    for (const sub of all("subscriptions")) if (sub.customer === key && sub.status !== "canceled") Object.assign(sub, { status: "canceled", canceled_at: now(), ended_at: now() });
+    kept.customers.set(key, { id: key, object: "customer", deleted: true });
+  };
   stripe.event = (type, object) => {
     const body = JSON.stringify({ id: id("evt"), type, created: now(), data: { object } });
     return { body, signature: sign(body, now()) };
@@ -78,10 +95,12 @@ export function createStripeStandIn({ clock }) {
 
   const routes = [
     ["POST", /^customers$/, (_, p) => { const row = { id: id("cus"), email: null, metadata: {}, ...p }; kept.customers.set(row.id, row); return [200, row]; }],
-    ["POST", /^customers\/(\w+)$/, ([key], p) => (kept.customers.has(key) ? [200, patch(kept.customers.get(key), p)] : missing("id"))],
+    ["POST", /^customers\/(\w+)$/, ([key], p) => (isCustomer(key) ? [200, patch(kept.customers.get(key), p)] : missing("id"))],
     ["GET", /^customers$/, (_, p) => listed(all("customers").filter(({ email }) => !p.email || email === p.email), p)],
     ["GET", /^subscription_schedules\/(\w+)$/, ([key]) => (kept.schedules.has(key) ? [200, kept.schedules.get(key)] : missing("id"))],
+    // Once only (api/subscription_schedules/release).
     ["POST", /^subscription_schedules\/(\w+)\/release$/, ([key]) => {
+      if (kept.schedules.get(key).status !== "active") return refused({ message: "not active" });
       for (const sub of all("subscriptions")) if (sub.schedule === key) sub.schedule = null;
       return [200, Object.assign(kept.schedules.get(key), { status: "released" })];
     }],
@@ -98,58 +117,82 @@ export function createStripeStandIn({ clock }) {
     ["GET", /^products$/, (_, p) => listed(all("products"), p)],
     ["POST", /^products$/, (_, p) => { const row = { id: id("prod"), active: true, metadata: {}, ...p }; kept.products.set(row.id, row); return [200, row]; }],
     ["POST", /^products\/(\w+)$/, ([key], p) => [200, patch(kept.products.get(key), p)]],
-    ["GET", /^subscriptions$/, (_, p) => p.customer && !kept.customers.has(p.customer) ? missing("customer") : listed(all("subscriptions").filter((sub) => (!p.customer || sub.customer === p.customer) && (p.status === "all" || sub.status !== "canceled")).map((sub) => (p.expand ? { ...sub, customer: kept.customers.get(sub.customer) } : sub)), p)],
+    // Without a status, all but the cancelled ones, which `canceled` gives, a deleted customer's too; the end of the period
+    // is a filter (api/subscriptions/list).
+    ["GET", /^subscriptions$/, (_, p) => {
+      if (p.customer && !kept.customers.has(p.customer)) return missing("customer");
+      const isAsked = ({ status }) => (p.status ? p.status === "all" || status === p.status : status !== "canceled");
+      const isLater = ({ items }) => items.data[0].current_period_end > Number(p.current_period_end?.gt ?? 0);
+      const rows = all("subscriptions").filter((sub) => (!p.customer || sub.customer === p.customer) && isAsked(sub) && isLater(sub));
+      return listed(rows.map((sub) => (p.expand ? { ...sub, customer: kept.customers.get(sub.customer) } : sub)), p);
+    }],
     ["GET", /^subscriptions\/(\w+)$/, ([key]) => { const sub = kept.subscriptions.get(key); return sub ? [200, { ...sub, customer: kept.customers.get(sub.customer) }] : missing("id"); }],
     ["POST", /^subscriptions\/(\w+)$/, ([key], p) => [200, patch(kept.subscriptions.get(key), p)]],
-    ["DELETE", /^subscriptions\/(\w+)$/, ([key], p) => kept.subscriptions.get(key).schedule ? [400, { error: { type: "invalid_request_error", message: "managed by a schedule" } }] : [200, Object.assign(kept.subscriptions.get(key), { status: "canceled", canceled_at: now(), cancellation_details: p.cancellation_details })]],
-    ["GET", /^checkout\/sessions$/, (_, p) => listed(all("sessions").filter((s) => s.customer === p.customer && s.status === p.status), p)],
+    // Cancelled at once is also ended, and at somebody's request (api/subscriptions/cancel).
+    ["DELETE", /^subscriptions\/(\w+)$/, ([key], p) => kept.subscriptions.get(key).schedule ? refused({ message: "managed by a schedule" }) : [200, Object.assign(kept.subscriptions.get(key), { status: "canceled", canceled_at: now(), ended_at: now(), cancellation_details: { reason: "cancellation_requested", ...p.cancellation_details } })]],
+    ["GET", /^checkout\/sessions$/, (_, p) => (kept.customers.has(p.customer) ? listed(all("sessions").filter((s) => s.customer === p.customer && s.status === p.status), p) : missing("customer"))],
     ["POST", /^checkout\/sessions$/, (_, p) => {
-      if (!kept.customers.has(p.customer)) return missing("customer");
+      if (!isCustomer(p.customer)) return missing("customer");
       if (!kept.prices.has(p.line_items[0].price)) return missing("line_items[0][price]");
       if (p.custom_text.terms_of_service_acceptance.message.length > 1200 || p.expires_at < now() + 1800) return [400, { error: { type: "invalid_request_error", param: "custom_text" } }];
       const key = id("cs");
       kept.sessions.set(key, { id: key, created: now(), status: "open", customer: p.customer, asked: p, url: `https://checkout.stripe.com/c/pay/${key}` });
       return [200, kept.sessions.get(key)];
     }],
-    ["POST", /^checkout\/sessions\/(\w+)\/expire$/, ([key]) => [200, Object.assign(kept.sessions.get(key), { status: "expired" })]],
+    // Only an open page can be closed (api/checkout/sessions/expire).
+    ["POST", /^checkout\/sessions\/(\w+)\/expire$/, ([key]) => (kept.sessions.get(key).status === "open" ? [200, Object.assign(kept.sessions.get(key), { status: "expired" })] : refused({ message: "not open" }))],
     ["GET", /^billing_portal\/configurations$/, (_, p) => listed(all("configurations"), p)],
     ["POST", /^billing_portal\/configurations$/, (_, p) => { if (!isPortal(p)) return noPortal; const row = { id: id("bpc"), active: true, ...p }; kept.configurations.set(row.id, row); return [200, row]; }],
     ["POST", /^billing_portal\/configurations\/(\w+)$/, ([key], p) => (isPortal(p) ? [200, Object.assign(kept.configurations.get(key), p)] : noPortal)],
     ["POST", /^billing_portal\/sessions$/, (_, p) => {
-      if (!kept.customers.has(p.customer)) return missing("customer");
+      if (!isCustomer(p.customer)) return missing("customer");
       const change = p.flow_data?.subscription_update_confirm, sub = change && kept.subscriptions.get(change.subscription);
       // A subscription held by a schedule, or late, is not changed from a link.
       if (change && (sub.schedule || sub.status === "past_due")) return [400, { error: { type: "invalid_request_error", param: "flow_data" } }];
       return [200, { id: id("bps"), url: `https://billing.stripe.com/p/session/${p.customer}${change ? "/confirm" : ""}`, asked: p }];
     }],
-    ["GET", /^invoices$/, (_, p) => listed(all("invoices").filter((i) => i.subscription === p.subscription && i.status === p.status), p)],
+    // The last one made comes first (api/invoices/list).
+    ["GET", /^invoices$/, (_, p) => listed(all("invoices").filter((i) => i.subscription === p.subscription && i.status === p.status).reverse(), p)],
     ["GET", /^refunds$/, (_, p) => listed(all("refunds").filter((r) => r.payment_intent === p.payment_intent), p)],
-    ["POST", /^refunds$/, (_, p) => { const row = { id: id("re"), status: "succeeded", ...p, amount: Number(p.amount) }; kept.refunds.set(row.id, row); return [200, row]; }],
+    // Several times, never more than is left of the payment (api/refunds/create).
+    ["POST", /^refunds$/, (_, p) => {
+      if (Number(p.amount) > leftOf(p.payment_intent)) return refused({ param: "amount" });
+      const row = { id: id("re"), status: "succeeded", ...p, amount: Number(p.amount) };
+      kept.refunds.set(row.id, row);
+      return [200, row];
+    }],
     ["GET", /^webhook_endpoints$/, (_, p) => listed(all("endpoints"), p)],
     ["POST", /^webhook_endpoints$/, (_, p) => { const row = { id: id("we"), status: "enabled", ...p }; kept.endpoints.set(row.id, row); return [200, { ...row, secret: "whsec_madehere" }]; }],
     ["POST", /^webhook_endpoints\/(\w+)$/, ([key], p) => [200, Object.assign(kept.endpoints.get(key), p)]],
   ];
 
-  stripe.fetch = async (url, { method, headers, body }) => {
-    const at = new URL(url), path = at.pathname.replace(/^\/v1\//, "");
-    const params = readForm(method === "GET" ? at.search : (body ?? ""));
+  const replyTo = (method, path, params, { headers, body }) => {
     calls.push({ method, path, params, headers });
-    const answer = (status, value) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
-    if (stripe.fail?.(method, path)) return answer(500, { error: { type: "api_error", message: `failed for ${KEY}` } });
-    if (!/^Bearer (sk|rk)_/.test(headers.authorization)) return answer(401, { error: { type: "invalid_request_error" } });
+    if (stripe.fail?.(method, path)) return [500, { error: { type: "api_error", message: `failed for ${KEY}` } }];
+    if (!/^Bearer (sk|rk)_/.test(headers.authorization)) return [401, { error: { type: "invalid_request_error" } }];
+    const no = stripe.refuse?.(method, path, params);
+    if (no) return [no, { error: { type: "invalid_request_error" } }];
     const key = headers["idempotency-key"];
     if (key && replays.has(key)) {
       const [was, reply] = replays.get(key);
-      return was === body ? answer(...reply) : answer(400, { error: { type: "idempotency_error" } });
+      return was === body ? reply : [400, { error: { type: "idempotency_error" } }];
     }
     for (const [verb, pattern, work] of routes) {
       const found = verb === method && pattern.exec(path);
       if (!found) continue;
       const reply = structuredClone(work(found.slice(1), params));
       if (key) replays.set(key, [body, reply]);
-      return answer(...reply);
+      return reply;
     }
-    return answer(404, { error: { type: "invalid_request_error", message: `no route ${method} ${path}` } });
+    return [404, { error: { type: "invalid_request_error", message: `no route ${method} ${path}` } }];
+  };
+  stripe.fetch = async (url, options) => {
+    const at = new URL(url), { method } = options, path = at.pathname.replace(/^\/v1\//, "");
+    const params = readForm(method === "GET" ? at.search : (options.body ?? ""));
+    await stripe.travel?.(method, path, false);
+    const [status, value] = replyTo(method, path, params, options);
+    await stripe.travel?.(method, path, true);
+    return new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
   };
   return stripe;
 }

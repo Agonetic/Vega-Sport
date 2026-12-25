@@ -11,8 +11,8 @@ Six commands, around one input schema and one report:
       match whose point starts from the forecast read again with the line-ups is another forecast: left out and
       counted. A played match whose goal events do not give its score has no point (404): counted missing;
   evaluate_forecast.py backtest --cutoff YYYY-MM-DD --write-input FILE [--no-form] [--observed FILE | --write-observed FILE]
-      the Elo baseline (not the published v4 attack/defence hybrid) and the form's coefficients (forecast.fit_form) fitted on the matches strictly before
-      the cutoff, then every match from it forecast with them. The matches come from the base (VEGA_EVALUATE_DSN, the
+      the Elo baseline (not the published v4 attack/defence hybrid) and the form's coefficients (forecast.fit_form) fitted on the leagues' matches strictly
+      before the cutoff, as the nightly pass does, then every match from it forecast with them, the cups' too. The matches come from the base (VEGA_EVALUATE_DSN, the
       calculation role: core and agg are read) or from a file --write-observed wrote;
   evaluate_forecast.py add-odds --input FILE --odds CSV [CSV ...] --write-input FILE
       adds the bookmakers' closing average (football-data.co.uk's columns AvgCH, AvgCD, AvgCA, AvgC>2.5, AvgC<2.5) to
@@ -64,7 +64,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from vega import forecast, models  # noqa: E402
+from vega import forecast, models, power  # noqa: E402
 from vega.sources import footballdata  # noqa: E402
 
 SCHEMA = "vega-forecast-evaluation-input/1"
@@ -529,11 +529,12 @@ SELECT match_id AS match, kickoff_at AS kickoff, computed_at, competition, count
 FROM api.match_forecast_log
 WHERE status = 'finished' AND home_score IS NOT NULL AND away_score IS NOT NULL
 ORDER BY kickoff_at, match_key"""
-# The matches the model is fitted on (forecast.FITTED's joins and filters), each with its day, its competition and its
-# two sides: what a backtest needs.
+# The matches the model reads (forecast.FITTED's joins and filters), each with its day, its competition (and what tells
+# a cup) and its two sides: what a backtest needs.
 OBSERVED = """
 SELECT m.id::text AS match, (coalesce(m.kickoff_at, m.match_date::timestamp AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')::date AS date,
-  c.name AS competition, c.country_code AS country, th.name AS home, ta.name AS away, m.home_team_id AS home_id, m.away_team_id AS away_id,
+  c.name AS competition, c.country_code AS country, c.kind::text AS kind, coalesce(c.is_international, false) AS international,
+  th.name AS home, ta.name AS away, m.home_team_id AS home_id, m.away_team_id AS away_id,
   eh.elo_before::float8 AS elo_home, ea.elo_before::float8 AS elo_away, coalesce(m.is_neutral, false) AS neutral,
   coalesce(m.home_score_90, m.home_score)::int AS home_goals, coalesce(m.away_score_90, m.away_score)::int AS away_goals,
   sh.xg::float8 AS home_xg, sa.xg::float8 AS away_xg
@@ -569,10 +570,12 @@ def log_rows(conn):
 
 
 def observed_rows(conn):
-    """The fitted matches that have a day, in kick-off order, their day as text and football-data's division."""
+    """The matches the model reads that have a day, in kick-off order, their day as text, football-data's division and
+    whether it is a cup's or a tournament's (the coefficients are not fitted on those)."""
     rows = [r for r in _rows(conn, OBSERVED) if r["date"] is not None]
     for r in rows:
         r["date"], r["division"] = r["date"].isoformat(), DIVISION_OF.get((r["competition"], r["country"]))
+        r["cup"] = power.is_non_league_competition(r["competition"], kind=r.pop("kind"), is_international=r.pop("international"), country_code=r["country"])
     return rows
 
 
@@ -598,18 +601,20 @@ def from_log(rows):
 
 def backtest(rows, cutoff, form=True):
     """The input of a backtest. `rows` (observed_rows) in kick-off order; the model and the form's coefficients are
-    fitted on the matches strictly before `cutoff`, the matches from it are forecast."""
+    fitted on the leagues' matches strictly before `cutoff` (a row that does not say it is a cup's is a league's), the
+    matches from it are forecast."""
     rows = sorted(rows, key=lambda r: r["date"])  # stable: the kick-off order within a day stays
-    before = [r for r in rows if r["date"] < cutoff]
-    if len(before) < forecast.MIN_FIT or len(before) == len(rows):
-        raise Rejected("partition", f"{len(before)} matches before {cutoff}, {len(rows) - len(before)} from it")
+    before = [r for r in rows if r["date"] < cutoff and not r.get("cup")]
+    since = sum(1 for r in rows if r["date"] >= cutoff)
+    if len(before) < forecast.MIN_FIT or not since:
+        raise Rejected("partition", f"{len(before)} matches before {cutoff}, {since} from it")
     model = forecast.fit([(r["elo_home"], r["elo_away"], r["neutral"], r["home_goals"], r["away_goals"]) for r in before])
     side = lambda r, name: r.get(name + "_id", r[name])  # noqa: E731
     forms, _ = forecast.with_forms([(side(r, "home"), side(r, "away"), r["home_goals"], r["away_goals"], r["home_xg"], r["away_xg"]) for r in rows])
     weights, cases = (0.0, 0.0), []
     if form:
         cases = [(forecast.delta(r["elo_home"], r["elo_away"], r["neutral"]), h[0] - a[0], h[1] - a[1], r["home_goals"], r["away_goals"])
-                 for r, (h, a) in zip(rows, forms) if r["date"] < cutoff and h and a]
+                 for r, (h, a) in zip(rows, forms) if r["date"] < cutoff and h and a and not r.get("cup")]
         weights = forecast.fit_form(cases, model)
     matches = []
     for r, (h, a) in zip(rows, forms):

@@ -356,7 +356,7 @@ export default function PreviewAnalysis({ match, answer, clubs, absents }) {
     [goals],
   );
 
-  const [out, setOut] = useState(() => new Map());
+  const [swaps, setSwaps] = useState(() => new Map());
   // undefined: nothing chosen yet, the costliest absence is shown; null: closed.
   const [choice, setPicked] = useState(undefined);
   const chances = useMemo(() => {
@@ -366,6 +366,8 @@ export default function PreviewAnalysis({ match, answer, clubs, absents }) {
   }, [model, before, goals]);
   const sideOf = (id) =>
     SIDES.find((side) => squads?.[side].starters.some((p) => p.id === id));
+  // The line-ups are read again while the page is open: a starter who left them is no longer replaced.
+  const out = new Map([...swaps].filter(([id]) => sideOf(id)));
   const effect = (side, elo) => {
     const odds = side === "home" ? chances(elo, 0) : chances(0, elo);
     return 100 * (odds[side] - before[side]);
@@ -439,7 +441,7 @@ export default function PreviewAnalysis({ match, answer, clubs, absents }) {
     choice === undefined ? costs?.[favourite][0]?.starter.id : choice;
   const pickedSide = picked && sideOf(picked),
     pickedPlayer =
-      picked && squads[pickedSide].starters.find((p) => p.id === picked);
+      pickedSide && squads[pickedSide].starters.find((p) => p.id === picked);
   /** Who can still come in for a starter: nobody comes in twice. */
   const optionsFor = (starter, side) =>
     replacements(
@@ -457,7 +459,7 @@ export default function PreviewAnalysis({ match, answer, clubs, absents }) {
       ? optionsFor(pickedPlayer, pickedSide).slice(0, 4)
       : [];
   const swap = (id, change) =>
-    setOut((now) => {
+    setSwaps((now) => {
       const next = new Map(now);
       if (change) next.set(id, change);
       else next.delete(id);
@@ -544,7 +546,7 @@ export default function PreviewAnalysis({ match, answer, clubs, absents }) {
                   type="button"
                   className="an-text"
                   data-reset=""
-                  onClick={() => setOut(new Map())}
+                  onClick={() => setSwaps(new Map())}
                 >
                   {td("analysis.preview.reset")}
                 </button>

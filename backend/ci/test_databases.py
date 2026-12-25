@@ -7,6 +7,7 @@ Prints the suites' environment (KEY=value lines) for $GITHUB_ENV or a shell:
 Every suite refuses any database but its own local one, so this never touches a real base.
 """
 
+import ast
 import re
 import sys
 from pathlib import Path
@@ -87,14 +88,42 @@ DEPLOY_KEYS = frozenset({"VEGA_V2_DEPLOY_FLOW_TEST_DSN"})
 PYTHON_KEYS = frozenset(SUITES) - API_KEYS - DEPLOY_KEYS
 
 
-def _part_keys(part):
-    """Return the subset of PYTHON_KEYS referenced by the test modules assigned to `part` (python-N, panna-N, or whole group)."""
+def _imported(path):
+    """The names of the modules a Python file imports, wherever the import stands."""
+    names = set()
+    for node in ast.walk(ast.parse(path.read_text(errors="ignore"))):
+        if isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            names.add(node.module.split(".", 1)[0])
+        elif isinstance(node, ast.Import):
+            names |= {alias.name.split(".", 1)[0] for alias in node.names}
+    return names
+
+
+def named(path):
+    """The variables of SUITES a test file reads: those it names, and those of the test modules it imports, however far.
+    test_missed_matches takes DSN from test_worker: read alone, it seemed to need no base, and its tests were skipped."""
+    found, seen, left = set(), set(), [Path(path)]
+    while left:
+        file = left.pop()
+        if file in seen or file.stem == "test_ci_zones":  # it names every base and reads none
+            continue
+        seen.add(file)
+        found.update(DSN_RE.findall(file.read_text(errors="ignore")))
+        for name in _imported(file):
+            left += [p for p in (file.parent / f"{name}.py", TESTS / f"{name}.py") if p.is_file()][:1]
+    return found & set(SUITES)
+
+
+def _part_keys(part, lane=None):
+    """Return the subset of PYTHON_KEYS referenced by the test modules assigned to `part` (python-N, panna-N, or whole group),
+    or to its lane (number, count) alone."""
     for path in (TESTS, HERE.parents[0], HERE):
         if str(path) not in sys.path:
             sys.path.insert(0, str(path))
     import python_suites
 
-    modules = {t.id().split(".", 1)[0] for t in python_suites.tests(python_suites.part(part))}
+    chosen = list(python_suites.tests(python_suites.part(part)))
+    modules = {t.id().split(".", 1)[0] for t in (python_suites.lane(chosen, lane) if lane else chosen)}
     found = set()
     for mod in modules:
         if mod == "test_ci_zones":
@@ -103,12 +132,12 @@ def _part_keys(part):
         if not path.is_file():
             # Fail safe: create every Python test DB if a discovered module cannot be inspected.
             return PYTHON_KEYS
-        found.update(k for k in DSN_RE.findall(path.read_text(errors="ignore")) if k in PYTHON_KEYS)
+        found |= named(path) & PYTHON_KEYS
     return frozenset(found)
 
 
-def selected(suite="all", part=None):
-    """The subset of SUITES needed by `suite` (`all`, `python`, `panna`, `deploy`, `api`) and optional matrix `part`."""
+def selected(suite="all", part=None, lane=None):
+    """The subset of SUITES needed by `suite` (`all`, `python`, `panna`, `deploy`, `api`) and optional matrix `part` and `lane`."""
     if part:
         if part == "api-1" or part == "api":
             return {k: v for k, v in SUITES.items() if k in API_KEYS}
@@ -117,7 +146,7 @@ def selected(suite="all", part=None):
         if part.startswith("deploy-"):
             return {k: v for k, v in SUITES.items() if k in DEPLOY_KEYS}
         if part.startswith(("python-", "panna-")):
-            keys = _part_keys(part)
+            keys = _part_keys(part, lane)
             return {k: v for k, v in SUITES.items() if k in keys}
     if suite == "all":
         return dict(SUITES)
@@ -130,34 +159,41 @@ def selected(suite="all", part=None):
     return {k: v for k, v in SUITES.items() if k in keys}
 
 
-def main(base, suite="all", part=None):
+def create(base, chosen):
+    """The databases of `chosen` (variable -> name), new and empty on the local server `base`: variable -> address."""
     import psycopg
 
     target = urlparse(base)
     if target.hostname not in ("127.0.0.1", "localhost", "::1"):
         raise SystemExit("test databases are created on a local server only")
-    chosen = selected(suite, part=part)
     root = base.rstrip("/")
     with psycopg.connect(root + "/postgres", autocommit=True) as db:
         for name in chosen.values():
             db.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
             db.execute(f'CREATE DATABASE "{name}"')
-    for key, name in chosen.items():
-        print(f"{key}={root}/{name}")
+    return {key: f"{root}/{name}" for key, name in chosen.items()}
+
+
+def main(base, suite="all", part=None, lane=None):
+    for key, address in create(base, selected(suite, part=part, lane=lane)).items():
+        print(f"{key}={address}")
 
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    suite, part, pos = "all", None, []
+    suite, part, lane, pos = "all", None, None, []
     i = 0
     while i < len(args):
         if args[i] == "--suite" and i + 1 < len(args):
             suite, i = args[i + 1], i + 2
         elif args[i] == "--part" and i + 1 < len(args):
             part, i = args[i + 1], i + 2
+        elif args[i] == "--lane" and i + 1 < len(args):
+            number, _, count = args[i + 1].partition("/")
+            lane, i = (int(number), int(count)), i + 2
         else:
             pos.append(args[i])
             i += 1
     if len(pos) != 1:
-        raise SystemExit("usage: test_databases.py [--suite all|python|panna|deploy|api] [--part <part>] <postgres-base-url>")
-    main(pos[0], suite, part=part)
+        raise SystemExit("usage: test_databases.py [--suite all|python|panna|deploy|api] [--part <part>] [--lane <number>/<count>] <postgres-base-url>")
+    main(pos[0], suite, part=part, lane=lane)

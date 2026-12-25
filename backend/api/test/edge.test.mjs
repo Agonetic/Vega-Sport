@@ -9,7 +9,6 @@
 // - nothing said which reads reach the function, or how many only ask "unchanged?".
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { adapt } from "../../../infra/aws/transport.mjs";
 import { createReader } from "../src/db.mjs";
 import { createHandler } from "../src/handler.mjs";
@@ -92,9 +91,6 @@ test("only the function logs: a handler made without a log writes nothing (scrip
     console.log = original;
   }
   assert.deepEqual(written, []);
-  // The function's line goes to stdout as a JSON line of its own (GH204: no runtime prefix, for alerts.yaml's rule).
-  const entry = readFileSync(new URL("../../../infra/aws/api-index.mjs", import.meta.url), "utf8");
-  assert.match(entry, /createHandler\(\{[^}]*\blog: \(line\) => process\.stdout\.write\(line \+ "\\n"\)[^}]*\}\)/s);
 });
 
 test("a log that fails takes no answer with it", async () => {

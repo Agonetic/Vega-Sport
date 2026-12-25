@@ -6460,7 +6460,7 @@ Codex's second review (on f856ef3, two findings, both real, red before and green
 ## 83. The competition page's Matchs, Projection and Joueurs views, and the whole race of the rounds closed before VI-44 (hugo, 27 Nov 2026, 18 h 08 « section projection et match, joueurs, y'a encore les coins […] et que 10 joueurs »; 18 h 22, decision card « Rattraper maintenant »; written before the code)
 
 - **What § 82 left**: only the Classement view was redone. Matchs kept a square, bordered « Prochaine journée » box and the competition's name on every row; Projection and Joueurs sat on the page with no card, the columns that stay put wearing the standings' veil (a grey band); the matchday's choice and the pages were square boxes, the grades square cells; « Joueur de la saison » and « Équipe de la journée » under the standings kept square cards and a pitch with a square frame.
-- **Now** (`competitions-pills.css`, scoped to `.competitions-page`): Matchs, the chosen matchday and the next one each on its own 22 px card, a line under each title with its days in Paris and its state (`matchdaySummary`: « 20 – 22 nov. · 9 matchs joués », « 1 joué sur 2 », « 9 matchs à venir »), no league repeated, the forecast bars' ends round. Projection, the table on a 22 px card, the shares (Titre, 4 premiers, 3 derniers; a UEFA cup's stages) in pills shaded by their size. Joueurs, the race on a 22 px card under « Après la journée N » and « N joueurs classés ». The matchday's choice, the pages and every grade of the page are pills (green from 70, as on the home); the two cards under the standings on the veil, the pitch rounded. Phone: the matchday's arrows and choice on one row, its days under them.
+- **Now** (`competitions-pills.css`, scoped to `.competitions-page`): Matchs, the chosen matchday and the next one each on its own 22 px card, a line under each title with its days (in Paris, then the visitor's own since § 96-i) and its state (`matchdaySummary`: « 20 – 22 nov. · 9 matchs joués », « 1 joué sur 2 », « 9 matchs à venir »), no league repeated, the forecast bars' ends round. Projection, the table on a 22 px card, the shares (Titre, 4 premiers, 3 derniers; a UEFA cup's stages) in pills shaded by their size. Joueurs, the race on a 22 px card under « Après la journée N » and « N joueurs classés ». The matchday's choice, the pages and every grade of the page are pills (green from 70, as on the home); the two cards under the standings on the veil, the pitch rounded. Phone: the matchday's arrows and choice on one row, its days under them.
 - **83a** the Joueurs view listed ten players: not the site. Production serves `raceTotal: 10` for every round of 2026/2027 in Ligue 1 and the Premier League (replay of 27 Nov): each round closed before VI-44 went live (23 Nov) kept its race's first ten, and a closed round is never published again. `rounds.complete_races`, run at the end of the daily rounds pass, appends once to a closed round holding exactly `LEGACY_RACE` (10) rows the rest of the race after it (`race_after`), ranked from 11, the ten published players and their order untouched; a round already whole is skipped. Rounds closing from now on keep their whole race at closure, as before. Needs the worker's Deploy.
 - Unchanged: the data and the reads (the API already serves `race=all`); the other places these views appear (the match page's tabs) keep their look and only gain the matchday's line; the page of a match to come (§ 70), the absent players (§ 79), the logos.
 - Tests: `tests/e2e/competition-views.e2e.mjs` V1 to V5 and X1 (red on main 6d13a09: 2/7, V5 and X1 already held; green after: 7/7), `tests/competition-matchdays.test.mjs` (`matchdaySummary`), `backend/tests/test_models.py` `test_a_race_kept_to_ten_before_vi44_gets_its_rest_once` (red before: no `LEGACY_RACE`; green after, with the models DB).
@@ -6975,10 +6975,265 @@ real site.
 | 96-e | A report's first image: the player's country | not shown: the source's code is not his national team (Cameroon for Mbappé, Ivory Coast for Doué) |
 | 96-f | « Temps forts » and the danger curve, a bar of added time (45+, 90+) | per minute played; the title says « 80′ – 90+6′ », the header keeps the real totals |
 | 96-g | The line-up simulator, nobody replaced yet; one; several | « Qui pour remplacer … ? »; « Sans … »; « Avec 2 changements »; the start is the published forecast |
-| 96-h | A coming match at 00:00 UTC, five or more of its league at that same instant | « Horaire à confirmer »; the reminder is a whole day, without an hour |
-| 96-i | A visitor outside France: the home, the match, the clubs' pages, the reminder | the hour of their own zone; days are still grouped by Paris' day |
+| 96-h | A coming match at 00:00 UTC, five or more of its league at that same instant | « Horaire à confirmer », in the competition's list too; the reminder is a whole day, without an hour |
+| 96-i | A visitor outside France: the home, the match, the clubs' pages, the reminder | the hour and the date of their own zone, also in a competition's list, the round picker and a match's summary (`tests/match-dates-zone.test.mjs`); a match without its time keeps its day; the home's days are still grouped by Paris' day |
 | 96-j | A coming match's « Absents » in « Compositions » | the clubs' current absences that count on the match's day, as in « Avant-match »; the probable line-up's own list only when the clubs were not read |
 | 96-k | A return in 14 weeks, the absences read weeks ago | counted from today, or from the match's day for a match played |
 
 Tests: `tests/page-figures-and-hours.test.mjs`, and the cases changed in `tests/report-data.test.mjs`,
 `tests/audit-finished-summaries.test.mjs` and `tests/club-missing-render.test.mjs`.
+
+## 97. The forecast's coefficients come from the leagues, and a club no league holds enters at its cup's level (the user, 25 Dec 2026, « Ok continuons d'améliore tu as carte blanche »)
+
+### 97.1 What was measured (public API, 25 Dec 2026)
+
+Two slopes say what a gap of strength is worth in goals. On the leagues' matches they are about 0.93. The published forecasts
+showed 0.70 (home) and 0.60 (away).
+
+- Their sum, read back from 1,102 forecasts published since 29 Nov: 1.41 on 29 and 30 Nov, 2.18 then 1.84 in the first week
+  of December, **1.23 from 8 Dec**. On the leagues' matches alone: 1.84.
+- The cause is the clubs a cup alone holds. PannaData's national cups entered the base on 29 Nov with their preliminary
+  rounds. A club whose country the base knew entered the Elo at the level of that country's amateurs (1,109 points for
+  France); one with no league, no country and no cup key naming one entered at 1500, the level of Ligue 2: 4,699 clubs on
+  the site. Two kinds of matches then said the opposite of the truth, and the four coefficients read them with the others:
+
+  | Matches read by the fit | Number | Mean gap | Slopes on them alone | Slopes of the fit without them |
+  |---|---:|---:|---|---|
+  | All | 114,819 | 104 | 0.70 / 0.61 | |
+  | The leagues' | 89,636 | 99 | 0.92 / 0.92 | |
+  | A club of a league, a club entered at 1500 | 4,474 | 146 | **−0.77 / −0.60** | 0.79 / 0.74 |
+  | A club entered at 1500, one at its country's amateurs' level | 1,754 | 312 | **0.07 / 0.01** | 0.80 / 0.70 |
+
+- The scale matters. On a new base 1500 falls near the amateurs' level by chance, and the defect does not show. It shows once
+  the levels are those of the site, which each night keeps from the last (`league_model`, `previous`).
+- The clubs of the small countries took points from those amateurs: +257 each over 25 cup matches in Slovakia, +127 in
+  Sweden. Their leagues' levels rose with them.
+- What followed: a form's weight of 63 Elo points a goal of xG (22 on the leagues alone), which hid the defect
+  within fourteen days; an in-play model that no longer found that a leading team eases off (1 and 1 for 0.90 and 1.10); and
+  forecasts such as ES Thaonnaise – Marseille 22 / 23 / 55, Genêts d'Anglet – Annecy 38 / 26 / 36.
+- Four cups were read as leagues, their code naming no word of a cup: Taca da Liga, Magyar Kupa, OFC Champions League, Gulf
+  Champions League. 168 Hungarian clubs were one division, and the four stood in the ranking of the leagues.
+
+### 97.2 The rule
+
+- `forecast.refresh` fits the four coefficients and the form's weights on the matches of the leagues: every competition that
+  `power.cup_competitions` does not name. The Elo, each club's form and the attack and defence ratings still read them all.
+- A club with no league, no country and no cup key is of the **field** of the first competition it plays: one level a field,
+  fitted by `field_levels` once the leagues' levels are, and held by nothing else.
+- `inplay.refresh` and `evaluate_forecast.py backtest` read the leagues too.
+- Migration 274 names the four cups; `panna/catalog.competition_meta` reads a new competition as the Elo does, and
+  `panna/reconcile.CUP_CODE_COUNTRIES` gives two of PannaData's cups the country their code does not say.
+- `fit_dependents_again`: when a slope moves by more than 10 % from one night to the next, what was fitted on the old one is
+  due again. The line-ups' factor (kept otherwise until the base grows by a quarter) and the in-play factors (by a tenth) are
+  fitted in that same pass, once the seasons' forecasts are written: the day's look at the line-ups comes before them, so
+  `Worker.daily` looks a second time. The model of « S'il signe là » (#659), fitted every thirty days on the leagues' levels,
+  is fitted again the next day.
+
+### 97.3 Failure modes and expected outcomes
+
+- **97a A national cup's amateurs, of no known country**: one level for the cup's field, far below its country's leagues.
+- **97b A club that later plays in a league**: its league's level, never the field's.
+- **97c Fields in the leagues' joint fit**: refused. The prior of some forty groups of amateurs moved the leagues of a whole
+  confederation by up to 280 points. The leagues' levels, errors and links do not see a field.
+- **97d A field whose clubs lost (or won) every match**: a level, reached by steps of 200 points at most.
+- **97e A field no match links to a league**: it stays at 1500.
+- **97f A national team**: never in a field.
+- **97g A cup's matches added, removed or absurd**: no coefficient moves; a club's form and ratings do.
+- **97h A base with enough matches but too few of leagues**: no model, so nothing is forecast.
+- **97i A competition absent from `core.competitions`**, or with no kind: read as a league unless its name says a cup.
+- **97j The first night after the change**: the slopes jump, so the three dependent models are due. The forecasts of that pass
+  still moved their probable elevens by the old factor; the season's next pass writes them on the new one. The next night:
+  nothing is due.
+- **97k The four cups already named, or absent**: the migration writes nothing (same `xmin`).
+- **97l The same night twice**: the same strengths, to a hundredth of a point.
+- **97m A new base where open-matchday wrote the Dutch and the Portuguese cup first**: PannaData's `KNVB_Beker` and
+  `Taca_de_Portugal` join them. Read as cups of no country, they would each have made a second one. The base in service
+  already holds both links.
+
+### 97.4 What it changes, measured on the matches since July 2025
+
+Everything below was measured on a local base with the site's own facts: 138,282 matches (the public ones and the cup
+editions'), each club's country and entry level as the site serves them, and the site's last levels. There the old night gives
+the site back: slopes 0.70 / 0.61 (site 0.70 / 0.60), projected points within 0.02 ± 0.17, title chances within 0.5 point,
+strengths of 7,798 clubs correlated at 0.987.
+
+Levels and coefficients fitted on the matches before July 2025, without the form; log loss of the three outcomes (1.0986 at
+random), 95 % interval by day of match. On that day the old slopes were 0.82 and 0.71: they have flattened since, and so the
+gap of today is larger than this one.
+
+| Matches | Number | Before | After | Gap |
+|---|---:|---:|---:|---|
+| Leagues | 23,450 | 1.0149 | 1.0124 | −0.0025 [−0.0032 ; −0.0019] |
+| National cup, two clubs of a league | 972 | 0.9215 | 0.9202 | −0.0013 [−0.0056 ; +0.0031] |
+| National cup, one amateur club | 1,403 | 0.9922 | 0.6967 | −0.2955 [−0.3373 ; −0.2508] |
+| National cup, two amateur clubs | 5,035 | 1.1077 | 1.0628 | −0.0449 [−0.0631 ; −0.0251] |
+| European cups | 1,705 | 0.9772 | 0.9493 | −0.0279 [−0.0385 ; −0.0184] |
+| Other continental cups | 1,169 | 0.9703 | 0.9521 | −0.0182 [−0.0268 ; −0.0084] |
+
+A favourite announced between 80 and 90 % won 69 times in 100; now 84, for 84 % announced (878 matches). Above 95 % the new
+forecast is a little too sure: 97 % announced, 95 % won (103).
+
+Against the forecasts really published since 29 Nov, form and line-ups included, the new code without either: leagues −0.0025
+[−0.0089 ; +0.0045] (1,102 matches), national cups −0.0471 [−0.0878 ; −0.0165] (120), continental cups −0.0048 [−0.0336 ;
++0.0215] (128).
+
+**The night.** The new slopes are 0.93 and 0.93 from the first night, in the same time (80 s) and memory (210 MB).
+
+**The rankings.** Half of the leagues' levels move by less than 10 points; none crosses the bound of a measured level. Those
+whose clubs had taken points from amateurs placed too high fall: Slovakia 1506 → 1320, Slovenia 1469 → 1343, Finland 1383 →
+1268, Sweden 1511 → 1417, Czechia 1554 → 1465, Denmark 1585 → 1508. Their clubs fall with them (Dunajská Streda, 141st →
+523rd); the first ten clubs stay the first ten. The European cups agree: over 39 leagues, the gap between the points their
+clubs obtained since July 2023 and those expected goes from 0.88 to 0.52 standard deviation (Slovak clubs: 32.5 obtained, 38.6
+expected before, 33.0 now). Between continents (81 matches, Club World Cups included) nothing changes: 0.510 → 0.508.
+
+### 97.5 Not covered
+
+- Between clubs of two leagues the forecasts stay timid: the attack and defence ratings bring them together (§99).
+- `arrival_grades.py` still gives a debutant's club 1500 when its competition has no level.
+- A cup's field mixes regional leagues of several levels; the matches then set each club apart.
+- Above 95 %, a favourite is announced about two points too high.
+
+### 97.6 Tests
+
+| Test (`backend/tests/test_forecast_inputs.py`) | Case |
+|---|---|
+| `GroupTest` | 97a, 97b, 97f |
+| `FitTest`, the field's level | 97c, 97d, 97e |
+| `FitTest`, the coefficients, the ratings, the base of cups, the dependents, the backtest, the in-play model | 97g, 97h, 97i, 97j |
+| `NameTest` | 97i |
+| `NightTest`, on PostgreSQL, under the calculator's role | 97a, 97j, 97k, 97l, 97m |
+| `test_audit_models.py`, `test_3b_what_the_slopes_moved_is_looked_at_again_after_the_seasons` | 97j, in the worker's own pass |
+
+Each piece of the change was undone in turn: at least one test failed every time.
+
+## 98. A season projection starts from a part of each club's form, with half the uncertainty (the user, 25 Dec 2026, « Ok continuons d'améliore tu as carte blanche »)
+
+### 98.1 What was measured (25 Dec 2026)
+
+- **Points taken off.** A projection starts from the official points since #676, merged the same day (`DEDUCTIONS`). This work
+  had written a rule of its own: on the 59 official tables that count for one, both take the same points off the same nine clubs, so
+  #676's stays alone. Eight of them are projected, each after a sanction its league or federation announced: CFR Cluj (11),
+  Petrolul (8), Southampton and Juve Stabia (4), Volos (3), Vanspor (2), Marseille and Anderlecht (1).
+- **The uncertainty.** 90 Elo points × √(share of the matches left) dated from forecast-v1. With forecast-v4 the final points
+  fell around the projected ones with 58 % of the variance announced; between 40 and 50 points, 100 %.
+- **The form.** Counted for nothing beyond fourteen days; 0.45 of its weight was the best there on the tuning seasons.
+
+### 98.2 The rule
+
+- `STRENGTH_SPREAD = 45` for every projection of clubs; `NATION_SPREAD = 90` for the Nations League, not measured again.
+- `FORM_AHEAD = 0.45`: a match more than fourteen days ahead reads that part of each club's form, and so does every replay of
+  clubs (`lean`): a league, a league phase and its bracket, a domestic cup. The hybrid's scales stay those of the strengths
+  without it, as a forecast's are.
+
+### 98.3 Failure modes and expected outcomes
+
+- **98a `_replays` and `_league_replays` with a form**: the same replays, number for number.
+- **98b A replayed match**: the probabilities of the match's own forecast, form included, with the Elo alone and with the hybrid.
+- **98c A club with no form**: its strength alone.
+- **98d A national team**: no form, 90 points.
+- **98e A club with a form and points taken off**: both count, the points once.
+
+### 98.4 What it changes
+
+Settings chosen on 2020/2021 to 2022/2023, then read once on 48 league-seasons of 2023/2024 to 2025/2026, from six dates each
+(5,610 clubs and dates; interval by league-season).
+
+| | 90 points, no form | 45 points and the form |
+|---|---:|---:|
+| RPS of the final rank | 0.07444 | 0.07289 (−0.00155 [−0.00206 ; −0.00099]) |
+| Log loss, champion | 0.0693 | 0.0633 |
+| Log loss, first four | 0.1872 | 0.1797 |
+| Log loss, last three | 0.2203 | 0.2173 |
+
+The form alone gives −0.00058 [−0.00082 ; −0.00034] of it. On the matches forecast more than fourteen days ahead (14,579), it
+gives −0.00112 [−0.00156 ; −0.00067] of log loss. On the European league phases of 2024/2025 and 2025/2026, 45 points against
+90 give −0.00051 [−0.00100 ; +0.00001].
+
+Before a season's first match, a start the settings were not chosen on: −0.0022 [−0.0049 ; +0.0008] on 2020/2021 to 2022/2023,
+−0.0018 [−0.0038 ; +0.0003] on 2023/2024 to 2025/2026 (98 league-seasons). The projection is then a little too sure of itself: the
+final points fall with 110, then 123 % of the variance announced. 60 points there gain 0.0002 and 0.0004 more, too little for a rule.
+
+### 98.5 Tests
+
+| Test | Case |
+|---|---|
+| `test_forecast.py`, `ProjectionStartTest` | 98a, 98b, 98c |
+| `test_forecast_inputs.py`, `test_every_projection_of_clubs_starts_from_the_form_and_the_official_points` | 98e, and the form in every projection of clubs |
+| `test_forecast_inputs.py`, `test_a_national_team_keeps_its_own_uncertainty` | 98d |
+| `test_models.py`, `test_zzzz_matches_to_play_are_forecast_and_the_league_projected`, on PostgreSQL | 98e, and the form of a match two, then sixty days ahead |
+
+Each piece of the change was undone in turn: at least one test failed every time.
+
+## 99. Between two leagues, the attack and defence ratings count for a quarter (the user, 25 Dec 2026, « Ok continuons d'améliore tu as carte blanche »)
+
+### 99.1 What was measured (25 Dec 2026, once §97 was in place)
+
+A published forecast is a half Elo, a half attack and defence ratings. The ratings hang together within a league, where every
+club meets the others. From one league to another only a few matches tie them, and a ridge holds them near zero: they hardly
+know that one league is stronger. In the European cups the gap announced was some 30 % too small (Lille – Slovan Bratislava
+41 / 27 / 32), where the Elo alone was not timid.
+
+Weight of the ratings, log loss against one half. Strengths, levels and coefficients from before each season; interval by day.
+
+| Cup matches | 2023/2024 and 2024/2025 (choice) | Since July 2025 (check) |
+|---|---|---|
+| Clubs of two leagues, or one club of a league: 0 | +0.0007 | −0.0135 |
+| the same: **0.25** | **−0.0113 [−0.0173 ; −0.0042]** (2,292) | −0.0154 [−0.0207 ; −0.0106] (3,041) |
+| the same: 0.4 | −0.0074 | −0.0083 |
+| of which European cups, two leagues: 0.25 | −0.0127 [−0.0201 ; −0.0055] (1,157) | −0.0121 [−0.0178 ; −0.0059] (1,316) |
+| Two clubs of one league: 0.25 | +0.0026 (969) | +0.0049 (769) |
+| Two clubs of no league: 0.25 | +0.0097 (770) | +0.0045 (1,609) |
+
+Stretching the announced gap instead gained less on the seasons of choice: −0.0078 for −0.0114 in the European cups, −0.0080 for
+−0.0146 in the national cups. Added to the weight of a quarter, it gains 0.0004 more in the first and loses in the others.
+
+### 99.2 The rule
+
+- `cup_weight`: in a cup or a tournament (`power.cup_competitions`, or a cup source's edition), the ratings weigh
+  `AD_CROSS_WEIGHT = 0.25` when the two clubs are not of one league, `AD_HYBRID_WEIGHT = 0.50` when they are, or when neither
+  has one.
+- A club's league is that of its last league match (`own_leagues`), so a promoted club changes with its first match.
+- `refresh` publishes each match with it (`match_terms`), and `simulate_cup` replays a league phase with it. The brackets and the
+  domestic cups are replayed on the Elo alone, as before.
+
+### 99.3 Failure modes and expected outcomes
+
+- **99a A cup match between clubs of two leagues**: a quarter; the same whichever club is listed first, and on neutral ground.
+- **99b Two clubs of one league, or two amateurs**: a half, as before.
+- **99c A league match**: a half, even when a promoted club's last league match was in another league.
+- **99d National teams**: a half, none has a league.
+- **99e A club with fewer than five matches**: the Elo alone, as before.
+- **99f A cup's replays and its published forecasts**: the same scales for the same match.
+- **99g A cup whose name no one knows for one** (« FA Trophy », « Swiss Cup », « ÖFB Cup »: no kind): its edition's key tells it. An
+  open-matchday league has such a key too and stays a league.
+
+### 99.4 What the whole change gives (§97 and §99, against the code in service)
+
+Measured as in §97.4.
+
+| Matches since July 2025 | Number | Before | After | Gap |
+|---|---:|---:|---:|---|
+| Leagues | 23,450 | 1.0149 | 1.0124 | −0.0025 [−0.0032 ; −0.0019] |
+| National cup, two clubs of a league | 972 | 0.9215 | 0.9214 | −0.0001 [−0.0055 ; +0.0059] |
+| National cup, one amateur club | 1,403 | 0.9922 | 0.6748 | −0.3174 [−0.3599 ; −0.2682] |
+| National cup, two amateur clubs | 5,035 | 1.1077 | 1.0628 | −0.0449 [−0.0627 ; −0.0251] |
+| European cups | 1,705 | 0.9772 | 0.9379 | −0.0393 [−0.0522 ; −0.0274] |
+| Other continental cups | 1,169 | 0.9703 | 0.9537 | −0.0166 [−0.0264 ; −0.0060] |
+
+Against the forecasts published since 29 Nov: leagues −0.0025 [−0.0088 ; +0.0045] (1,102 matches), cups −0.0330 [−0.0577 ;
+−0.0145] (248).
+
+### 99.5 Not covered
+
+- The other continents' cups gain nothing on the seasons of choice (+0.0036, 537 matches) and little since (−0.0014, 750).
+- Between two divisions of one country the quarter is not settled: −0.0112 [−0.0366 ; +0.0174] on the seasons of choice (45
+  matches), +0.0045 [−0.0066 ; +0.0173] since (187). Too few matches for a rule of their own.
+
+### 99.6 Tests
+
+| Test | Case |
+|---|---|
+| `test_forecast.py`, `CupWeightTest` | 99a, 99b, 99f |
+| `test_forecast_inputs.py`, `test_a_cup_match_between_two_leagues_leans_on_the_elo` | 99a, 99b, 99c, 99f, 99g |
+
+Each piece of the change was undone in turn: at least one test failed every time.

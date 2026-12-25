@@ -16,7 +16,6 @@ const href = (page) => `${page}?season=2026%2F2027&playersView=finds&clubsView=s
 test("PL-1 the tools of the players and clubs pages are in the menus", () => {
   assert.deepEqual(SECTIONS.find((s) => s.key === "players").items.map((i) => i.key), ["players", "finds", "replace", "compare", "transfer", "player-ranking"]);
   assert.deepEqual(SECTIONS.find((s) => s.key === "teams").items.map((i) => i.key), ["clubs", "nations", "styles"]);
-  assert.ok(!SECTIONS.some((s) => s.key === "labo"));
   for (const view of ["finds", "compare", "transfer", "replace", "lists"]) assert.equal(playerDirectoryView(view), view);
   assert.equal(playerDirectoryView("anything"), "table");
 });

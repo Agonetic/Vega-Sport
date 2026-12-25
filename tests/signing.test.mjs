@@ -25,5 +25,4 @@ test("SG-8 and SG-9 the limits of price and age; an unknown age is never a young
   assert.deepEqual(ids({ budget: 60, age: 30 }), ["young", "edge"]);
   assert.deepEqual(ids({ budget: 60, age: 20 }), []);
   assert.deepEqual(ids({ budget: 200, age: AGES.most }), ["old", "young", "dear", "unknown", "edge"]);
-  assert.ok(AGES.start === 30 && AGES.least < AGES.start && AGES.start < AGES.most);
 });

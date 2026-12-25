@@ -810,6 +810,11 @@ def apply_resolved_reviews(conn, provider: str = "opta") -> int:
     return applied
 
 
+# The country of the two national cups open-matchday wrote first and whose code does not say it: a cup with no country is
+# never linked to a country's, so a new base would hold each twice (FAILURE_MODES §97m).
+CUP_CODE_COUNTRIES = {"KNVB_Beker": "NED", "Taca_de_Portugal": "POR"}
+
+
 def reconcile_competitions(conn, comp_codes: set[str], country_cache: set[str]) -> dict[str, int]:
     """Map every Opta competition code to a single core.competitions.id (PN-41: deterministic ranking, zero duplicates)."""
     from .native_identity import native_holds
@@ -865,6 +870,7 @@ def reconcile_competitions(conn, comp_codes: set[str], country_cache: set[str]) 
         if native and code in native.blocked_keys:
             continue
         name, country, kind, tier, cal_year, _is_nat, aliases = competition_meta(code)
+        country = country or CUP_CODE_COUNTRIES.get(code)
         target_names = {normalize(name), normalize(code.replace("_", " "))} | {normalize(a) for a in aliases}
         target_womens = bool(_WOMENS_COMP_RE.search(code) or _WOMENS_COMP_RE.search(name))
         target_youth = bool(_YOUTH_RESERVE_RE.search(name))
@@ -2148,6 +2154,8 @@ def reconcile_matches(
     season_cache: set[int],
 ) -> tuple[dict[str, tuple[int, int]], dict]:
     """Reconcile eligible Opta fixtures into core.matches using shared slot locks, tiered windows, and Tier 5 regularity sweep (PN-43/PN-48/PN-49)."""
+    from .native_identity import native_holds
+
     # Preload merged team redirects (PN-43)
     team_merged = dict(
         conn.execute("SELECT id, merged_into FROM core.teams WHERE merged_into IS NOT NULL").fetchall()
@@ -2673,6 +2681,18 @@ def reconcile_matches(
                 opta_linked_mids.add(vega_mid)
                 tier5_linked_mids.add(vega_mid)
                 stats["matched_existing"] += 1
+
+    native = native_holds(conn, "match")
+    if native:
+        # A key on hold took part in every pass above, so it still blocks its match, but it is never written.
+        fresh = {k for k, _ in new_links} | (prepared_by_key.keys() - linked.keys())
+        on_hold = (fresh & native.blocked_keys) - quarantined_opta_mids
+        stats["quarantined_match"] += len(on_hold)
+        stats["matched_existing"] -= sum(k in on_hold for k, _ in new_links)
+        new_links = [link for link in new_links if link[0] not in on_hold]
+        quarantined_opta_mids |= on_hold
+        for k in on_hold:
+            linked.pop(k, None)
 
     # Flush new_links FIRST with RETURNING verification (Astra P1 #9) so updates only run on confirmed bindings!
     if new_links:
@@ -9937,6 +9957,22 @@ def _execute_match_merges(
                         sql.SQL("UPDATE core.{t} SET match_id = NULL WHERE match_id = %s").format(t=sql.Identifier(aux_tbl)),
                         (d_mid,),
                     )
+                # The highlights go with the loser (ON DELETE CASCADE) and are looked for again for a week only.
+                cur.execute(
+                    """UPDATE core.match_highlights d SET match_id = %s
+                       WHERE d.match_id = %s
+                         AND NOT EXISTS (
+                           SELECT 1 FROM core.match_highlights c
+                           WHERE c.match_id = %s
+                             AND (c.channel_key = d.channel_key OR (c.platform = d.platform AND c.video_id = d.video_id))
+                         )""",
+                    (c_mid, d_mid, c_mid),
+                )
+                cur.execute(
+                    """UPDATE core.market_odds SET match_id = %s
+                       WHERE match_id = %s AND NOT EXISTS (SELECT 1 FROM core.market_odds WHERE match_id = %s)""",
+                    (c_mid, d_mid, c_mid),
+                )
                 cur.execute(
                     "INSERT INTO core.match_coverage(season_id, match_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
                     (sid, c_mid),

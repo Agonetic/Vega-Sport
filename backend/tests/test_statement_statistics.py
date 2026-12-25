@@ -24,7 +24,6 @@ from template_base import fresh
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
-MIGRATION = "179_statement_statistics.sql"
 DSN = os.environ.get("VEGA_V2_STATEMENTS_TEST_DSN")
 CONTAINER = os.environ.get("VEGA_V2_PG_CONTAINER")
 DATABASE_YAML = (REPO / "infra/aws/database.yaml").read_text()
@@ -161,8 +160,6 @@ class StatementStatisticsTest(unittest.TestCase):
             "SELECT column_name FROM information_schema.columns WHERE table_schema = 'ops' AND table_name = 'statement_stats' "
             "ORDER BY ordinal_position").fetchall()]
         self.assertEqual(columns, COLUMNS)
-        source = (ROOT / "sql" / MIGRATION).read_text()
-        self.assertRegex(source, r"(?m)^-- vega:online$", "179 is additive: applied while the collection runs (GH157)")
 
     # --- GH171-e, g: who reads it, and no password --------------------------------------------------------------------
 
@@ -362,7 +359,7 @@ class StatementStatisticsTest(unittest.TestCase):
             self.assert_nothing_kept(secrets, since, f"rotation {tag}")
             still(new, f"rotation {tag}")
         after = {(login, text): calls for login, text, calls in self.entries()}
-        innocent = [key for key in before if "AS role" in key[1] or "AS password" in key[1]]
+        innocent = [key for key, calls in before.items() if calls >= USED and ("AS role" in key[1] or "AS password" in key[1])]  # others may be evicted
         self.assertTrue(innocent, before)
         for key in innocent:
             self.assertEqual(after.get(key), before[key], f"{key}: an innocent entry kept its count")

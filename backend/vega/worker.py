@@ -23,6 +23,12 @@ import sys
 import time
 import traceback
 
+from . import startup
+
+if __name__ == "__main__" and os.getpid() == 1:
+    # The task's first process: said before the modules below, which take some seconds to load there.
+    startup.say(startup.STARTING)
+
 import psycopg
 
 from . import calculator, fixture_results, media, models, planner, profiles, schedule, scope, webhooks
@@ -482,6 +488,7 @@ class Worker:
         self.calc_enabled = True
         # SideProcess of the Transfermarkt reader (--transfermarkt process), else None.
         self.reader_process = None
+        self.startup = None
         self._events = []
         if client is not None:
             client._on_attempt = self._events.append
@@ -1155,6 +1162,11 @@ class Worker:
                 # Global models (inplay, returns) run ONCE per pass rather than once per due season (#165).
                 from . import inplay, returns
 
+                # What a line-up is worth, when a slope jumped in these seasons' forecasts (forecast.fit_dependents_again):
+                # on the new one now, as the in-play model, not at tomorrow's look.
+                ok, fitted = self._daily_step(("lineups again",), now, lambda: lineup.refresh(self.calc_conn))
+                if ok and fitted is not None:
+                    print(f"lineup model matches={fitted}", flush=True)
                 self._daily_step(("inplay",), now, lambda: inplay.refresh(self.calc_conn))
                 if not stop():
                     self._daily_step(("returns",), now, lambda: returns.refresh(self.calc_conn, now.date()))
@@ -1413,6 +1425,8 @@ class Worker:
                 self.mirror()
                 last_media = tick
             worked = self.step()
+            if self.startup is not None:
+                self.startup.done()  # one whole round: planning, the children, a job
             done += worked
             self.done += worked
             since_plan += worked
@@ -2594,8 +2608,6 @@ REPORT_QUERIES = (
              ('agg.cohorts', (SELECT count(*) FROM agg.cohorts)),
              ('agg.team_percentiles', (SELECT count(*) FROM agg.team_percentiles)),
              ('agg.player_percentiles', (SELECT count(*) FROM agg.player_percentiles)),
-             ('agg.team_index', (SELECT count(*) FROM agg.team_index)),
-             ('agg.player_role_scores', (SELECT count(*) FROM agg.player_role_scores)),
              ('agg.team_levels', (SELECT count(*) FROM agg.team_levels)),
              ('ops.dirty_scopes', (SELECT count(*) FROM ops.dirty_scopes)),
              ('ops.data_warnings', (SELECT count(*) FROM ops.data_warnings)),
@@ -2792,6 +2804,9 @@ def main(argv=None):
     webhook_table = os.environ.get("V2_WEBHOOK_TABLE", "").strip()
     stopping = []
     signal.signal(signal.SIGTERM, lambda *_: stopping.append(True))
+    # The long-running parent alone: its children, and the pass that runs once, are not what the health check looks at.
+    child = args.side_work in ("only", "once", "media") or args.calc_work == "only" or args.transfermarkt == "only"
+    starting = None if child else startup.Startup()
     client = PitchClient(key, interval=args.interval, max_requests=args.max_requests, stop=lambda: bool(stopping)) if key else None
     results, state = Counter(), {"done": 0, "migrate": args.migrate, "pending_rollups": {}}
     started = time.monotonic()
@@ -2932,6 +2947,7 @@ def main(argv=None):
             worker.calc_process = calc
             worker.calc_enabled = args.calc_work != "off"
             worker.reader_process = reader
+            worker.startup = starting
             left = None if args.max_jobs is None else args.max_jobs - state["done"]
             worker.run(max_jobs=left, until_idle=args.until_idle, stop=lambda: bool(stopping))
             if args.report:
