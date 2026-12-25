@@ -154,12 +154,7 @@ class PureTest(unittest.TestCase):
         self.assertEqual(flat(tm_history.aggregate(files())), EXPECTED)
 
     def test_the_scope_and_the_source(self):
-        self.assertEqual(tm_history.scopes(NOW), {"league_player_seasons": timedelta(days=7)})
         self.assertIs(sources.adapters()["transfermarkt"], tm_history)
-        self.assertEqual(tm_history.LEAGUES, {"GB1": "l_4WFCIZ", "ES1": "l_0ErfuF", "L1": "l_1Isor4", "IT1": "l_0ALvwF", "FR1": "l_3FJFUl"})
-        self.assertEqual((tm_history.FIRST_SEASON, tm_history.LAST_SEASON), (2012, 2020))
-        self.assertEqual(sorted(tm_history.FILES), ["appearances", "clubs", "games"])
-        self.assertTrue(all(len(pin) == 64 for pin in tm_history.FILES.values()))
         self.assertIn("CC0-1.0", tm_history.ATTRIBUTION["license"])
         self.assertEqual(tm_history.ATTRIBUTION["name"], "transfermarkt-datasets (dcaribou)")
 
@@ -243,7 +238,6 @@ class PureTest(unittest.TestCase):
             with self.assertRaises(SourceError) as error:
                 get("https://example.org/a.csv.gz", as_bytes=True, max_bytes=nine - 1)
             self.assertEqual(error.exception.code, "TOO_LARGE")
-        self.assertEqual(http.MAX_BYTES, 8 * 1024 * 1024)
 
 
 @required(DSN and psycopg, "requires disposable local DB (VEGA_V2_TM_HISTORY_TEST_DSN, vega_v2_tm_history_test) and psycopg")

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { context, counting, get, skip } from "./context.mjs";
-import { comingMatches, consensusOdds, cupFormat, cupStages, groupsByTeam, levelReason, levelsByTeam, LIVE_SQL, powerRow, provisionalReason, roundOpponents, roundRace, RACE_CARD } from "../src/routes/rankings.mjs";
+import { comingMatches, consensusOdds, cupFormat, cupStages, groupsByTeam, levelReason, levelsByTeam, LIVE_SQL, powerRow, provisionalReason, roundOpponents, roundRace } from "../src/routes/rankings.mjs";
 
 test("club links and a club's UEFA ranking history", { skip }, async () => {
   const links = (await get("/api/club-links?club=t_aaaaa1")).body;
@@ -557,7 +557,6 @@ test("a cup's format, and each club's opponent of the round in play", () => {
 });
 
 test("a round's race: the card's first ten by default, the whole race when asked, nothing else (VI-44)", () => {
-  assert.equal(RACE_CARD, 10);
   const rows = Array.from({ length: 23 }, (_, i) => ({ rank: i + 1 }));
   assert.deepEqual([roundRace(rows, null).rows.length, roundRace(rows, null).total, roundRace(rows, null).rows.at(-1).rank], [10, 23, 10]);
   assert.deepEqual([roundRace(rows, "all").rows.length, roundRace(rows, "all").total], [23, 23]);

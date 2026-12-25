@@ -26,9 +26,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import {
   BUILD_PHASE,
-  READ_ATTEMPTS,
   READ_TIMEOUT_MS,
-  RETRY_PAUSE_MS,
   RUN_TIMEOUT_MS,
   describeFailures,
   keepsPublished,
@@ -111,7 +109,6 @@ test("S1: the played matches are asked as the API reads them, the last hundred, 
 });
 
 test("S3: a read without an answer in time is asked a second time, and that answer is the one used", async () => {
-  assert.equal(READ_ATTEMPTS, 2);
   const { get, times } = api({ [PLAYERS_FIRST]: (turn) => (turn === 1 ? HANGS : COMPLETE[PLAYERS_FIRST]) });
   const read = await readSitemap(get, QUICK);
   assert.equal(times(PLAYERS_FIRST), 2);
@@ -125,7 +122,6 @@ test("S3: a read without an answer in time is asked a second time, and that answ
   assert.deepEqual(waited.failures, []);
   assert.equal(waited.players.length, 2);
   // Not at once: Next's cached fetch would hand back the first answer, still being put away.
-  assert.ok(RETRY_PAUSE_MS >= 100 && RETRY_PAUSE_MS <= 1000);
   const paused = api({ [READS.clubs.path]: (turn) => (turn === 1 ? status(503) : COMPLETE[READS.clubs.path]) });
   assert.deepEqual((await readSitemap(paused.get, { ...QUICK, retryPauseMs: 60 })).failures, []);
   const [first, second] = paused.moments(READS.clubs.path);

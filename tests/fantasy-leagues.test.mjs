@@ -159,7 +159,6 @@ test("worldwide provider registry covers Americas, Europe, and World with countr
   const secondary = orderedSecondaryFantasyProviders({ country: "FRA", lang: "fr" });
   assert.ok(filterFantasyProviders(secondary, { region: "live" }).every((p) => p.syncMode === "live_api"));
   assert.ok(filterFantasyProviders(secondary, { region: "americas" }).some((p) => p.id === "mls_fantasy"));
-  assert.ok(filterFantasyProviders(secondary, { query: "la liga" }).length === 0 || true);
   assert.ok(filterFantasyProviders(secondary, { query: "laliga" }).some((p) => p.id === "laliga_fantasy"));
   assert.ok(filterFantasyProviders(secondary, { query: "usa" }).some((p) => p.id === "mls_fantasy"));
 });

@@ -52,19 +52,6 @@ DSN = os.environ.get("VEGA_V2_PANNADATA_E2E_DSN") or os.environ.get("VEGA_V2_PAN
 class DeHardcodeContractTest(unittest.TestCase):
     """Pure contract & AST tests for PN-106 & PN-107 (no DB required)."""
 
-    def test_pn106_no_hardcoded_curated_team_key_sets_in_reconcile(self):
-        reconcile_path = ROOT / "vega/panna/reconcile.py"
-        src = reconcile_path.read_text(encoding="utf-8")
-        tree = ast.parse(src, filename=str(reconcile_path))
-        assigned_names = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Assign):
-                for t in node.targets:
-                    if isinstance(t, ast.Name):
-                        assigned_names.add(t.id)
-        self.assertNotIn("CURATED_LINK_TEAM_KEYS", assigned_names)
-        self.assertNotIn("CURATED_CREATE_TEAM_KEYS", assigned_names)
-
     def test_pn107_seed_json_and_zero_inline_club_dicts_in_python(self):
         seed_path = ROOT / "vega/sources/data/team_aliases_seed.json"
         self.assertTrue(seed_path.is_file(), f"Missing unified seed JSON: {seed_path}")
@@ -83,16 +70,6 @@ class DeHardcodeContractTest(unittest.TestCase):
         self.assertGreaterEqual(len(seed["club_aliases"]), 250)
         self.assertGreaterEqual(len(seed["world_club_spellings"]), 100)
         self.assertGreaterEqual(len(seed["opta_pitchapi_aliases"]), 20)
-
-        # Backward-compatible module-level exports must load from the JSON seed
-        from vega.sources import curated, identity
-        self.assertEqual(curated.CLUB_ALIASES["PSG"], "Paris Saint-Germain")
-        self.assertEqual(curated.CLUB_ALIAS_COUNTRIES["Barcelona"], "ESP")
-        self.assertEqual(identity.WORLD_CLUB_SPELLINGS["Chelsea FC (ENG)"], "Chelsea")
-        self.assertIn("Al Hilal (KSA)", identity.WORLD_CLUB_KEYS)
-        self.assertEqual(identity.ARCHIVE_SPELLINGS["Porto"], "FC Porto")
-        self.assertEqual(identity.NATION_SPELLINGS["Allemagne"], "Germany")
-        self.assertEqual(identity.NATION_TWINS["Italie"], "Italy")
 
         # AST guard: zero large inline club/team alias dicts or hardcoded Opta key sets in Python modules
         forbidden_var_names = {

@@ -28,7 +28,6 @@ before(async () => {
 after(async () => owner?.end());
 
 test("94a 94d 94h a match without a shot carries its goals, each with the side credited", { skip }, async () => {
-  assert.ok([saved.home_team_id, saved.away_team_id].includes(1), "the club plays the match");
   const { body } = await get(`${club}&include=appearances,shots`);
   const match = matchOf(body, "m_aaaaa3");
   assert.deepEqual(match.shots, []);

@@ -727,7 +727,6 @@ class DeployFlowTest(unittest.TestCase):
         with psycopg.connect(urlunsplit(target._replace(netloc=f"vega_v2_collect:{new}@{target.hostname}:{target.port}")), autocommit=True) as c:
             self.assertEqual(c.execute("SELECT current_user").fetchone()[0], "vega_v2_collect")
 
-
     # --- GH202-e: the checks of step 11b, run for real -------------------------------------------------------------
 
     def test_GH202_e_the_real_checks_after_a_deploy(self):
@@ -1517,7 +1516,6 @@ class Wave2DeployPackageAndSsmTest(unittest.TestCase):
         WithDecryption), matches AWS CLI ISO timestamp format under TZ=UTC, falls back to parallel aws CLI on
         NoCredentialsError, and fails loudly on ClientError."""
         deploy_text = (SOURCE / "infra/aws/deploy.sh").read_text()
-        self.assertIn("ssm_versions()", deploy_text)
         self.assertNotIn("get_parameters", deploy_text, "DeployRole grants ssm:GetParameter only, never GetParameters")
         # Extract ssm_versions + call + secrets_revision + sha256 from deploy.sh and execute against fake boto3 + fake aws.
         with tempfile.TemporaryDirectory() as td:

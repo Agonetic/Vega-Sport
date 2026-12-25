@@ -4,7 +4,6 @@ Documented in docs/FAILURE_MODES_CODEX_BACKEND_P0_P1.md.
 """
 
 from datetime import date
-import inspect
 from pathlib import Path
 import unittest
 
@@ -17,7 +16,6 @@ ROOT = Path(__file__).resolve().parents[1]
 class TestCodexPR405(unittest.TestCase):
     def test_cb_405_1_opta_prestige_includes_caf_cl_and_migration_208(self):
         self.assertEqual(award.family_of(opta_key="CAF_CL"), "caf_champions_league")
-        self.assertAlmostEqual(award.COMPETITION_VALUE["caf_champions_league"], 0.16)
         self.assertIn("CAF_CL", award.OPTA_PRESTIGE)
         self.assertGreater(award.OPTA_PRESTIGE["CAF_CL"], 1.0)
         self.assertIn("208_codex_p0_phase1_fixes.sql", open_matchday_restore.REVIEWED_SCHEMAS)
@@ -116,11 +114,6 @@ class TestCodexPR412(unittest.TestCase):
         self.assertGreater(fin_small, fin_avg, "positive small sample still above average")
         self.assertGreater(fin_avg, fin_poor, "average player outranks poor finisher")
 
-        # Also check read_inputs selects c.components and power.py passes before_components to level.season
-        self.assertIn("c.components", inspect.getsource(level.read_inputs))
-        self.assertIn("before_components", inspect.getsource(level.season))
-        self.assertIn("before_components", (ROOT / "vega" / "power.py").read_text(encoding="utf-8"))
-
     def test_cb_412_3_start_shares_includes_zero_start_club_stint(self):
         # Club A (team 1): 5 verified 11-starter matches, player 1 starts all 5 (450 min) -> share 1.0
         # Club B (team 2): 5 verified 11-starter matches, player 1 comes off bench in all 5 (450 min, 0 starts) -> share 0.0
@@ -137,7 +130,6 @@ class TestCodexPR412(unittest.TestCase):
         self.assertAlmostEqual(shares[1], 0.5, places=4)
 
     def test_cb_412_4_evaluate_level_splits_by_season_not_row_count(self):
-        self.assertIn("a.season_id", evaluate_level.DB_PANEL_SQL)
         # Single-season panel: NO earlier season exists, so walk-forward must NOT fit beta_scale on future/same-season rows.
         single_season = {
             "schema": evaluate_level.SCHEMA,

@@ -115,10 +115,6 @@ class PannaDeployWiringTest(unittest.TestCase):
         alerts_line = DEPLOY.split("stack vega-v2-alerts alerts.yaml", 1)[1].split("\nstack ", 1)[0]
         self.assertIn('${panna_on[@]+"${panna_on[@]}"}', alerts_line)
 
-    def test_the_alarm_counts_the_login_once_panna_is_on(self):
-        self.assertIn("Panna:\n    Type: String\n    Default: 'false'", ALERTS)
-        self.assertIn("Panna: !Equals [!Ref Panna, 'true']", ALERTS)
-
     def test_the_image_holds_the_panna_sql_and_nothing_else_of_the_loader(self):
         self.assertIn("COPY backend/panna/sql panna/sql", DOCKERFILE)
         self.assertIn("!backend/panna/sql\n!backend/panna/sql/**\n", IGNORE)

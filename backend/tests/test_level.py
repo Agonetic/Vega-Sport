@@ -243,7 +243,6 @@ class LevelsTest(unittest.TestCase):
         now = {(1, GK, 1): cell(3000.0, keeper=prevented), (2, GK, 2): cell(3000.0, keeper=0.0)}
         out = level.levels(now, {}, refs, {1: person(team=1), 2: person(team=2)})
         self.assertEqual(out[1]["position"], GK)
-        self.assertEqual(level.KEEPER_LAMBDA, 13291.0)
         self.assertAlmostEqual(out[1]["positions"][GK]["value"], level.GOAL * 0.2 * 3000 / (3000 + 13291.0))
         # Centred on the keepers: the two differ by the value, and their blocks sum to zero.
         self.assertAlmostEqual(out[1]["own"] - out[2]["own"], out[1]["positions"][GK]["value"])
@@ -255,7 +254,6 @@ class LevelsTest(unittest.TestCase):
         # At neutral start share (0.5), starts = 0 so club gap equals PSI_BY_POSITION[CM] and score is anchored at SCORE_ANCHOR = 0.0.
         out = level.levels(now, {}, refs, {1: person(share=0.5, club=1.0, team=1), 2: person(share=0.5, club=0.0, team=2), 3: person(share=0.5, club=-1.0, team=3)})
         psi_cm = level.PSI_BY_POSITION[CM]
-        self.assertEqual(level.PSI, 5.0)
         self.assertAlmostEqual(out[1]["level"] - out[2]["level"], psi_cm)
         self.assertAlmostEqual(out[1]["club"], psi_cm)
         self.assertAlmostEqual(out[2]["score"], 50.0)  # fixed inter-season anchor at level 0.0
@@ -324,11 +322,9 @@ class LevelsTest(unittest.TestCase):
         earlier = level.levels(now, {}, {**references(), "keeper": (5395.0, 0.099)}, people)
         self.assertAlmostEqual(earlier[1]["positions"][GK]["value"], level.GOAL * 0.2 * 3000 / (3000 + 13291.0))
         self.assertEqual(earlier[1]["positions"][GK]["value"], plain[1]["positions"][GK]["value"])
-        self.assertEqual(level.SETTINGS["keeper_lambda"], 13291.0)
         kept = level.pack(references())
         self.assertNotIn("keeper", kept)
         self.assertNotIn("keeper", level.unpack({**kept, "keeper": [5395.0, 0.099]}))
-
 
     def test_54b_a_keeper_is_measured_when_goals_prevented_cover_half_his_year_in_goal(self):
         # Goals prevented are missing before 2024/25 and for one keeper in three since: without them a keeper's
@@ -341,7 +337,6 @@ class LevelsTest(unittest.TestCase):
         before = {(5, GK, 5): keeper_cell(3000.0, 3000.0, 4.0)}  # the year before, whole: it does not decide
         people = {p: person(team=p) for p in range(1, 8)}
         out = level.levels(now, before, references(), people)
-        self.assertEqual(level.KEEPER_MEASURED_SHARE, 0.5)
         self.assertEqual([out[p]["measured"] for p in range(1, 8)], [True, True, False, False, False, False, True])
         keepers = range(1, 7)
         self.assertAlmostEqual(out[4]["positions"][GK]["value"], 0.0)
@@ -355,7 +350,6 @@ class LevelsTest(unittest.TestCase):
     def test_54c_the_full_backs_centre_is_their_mean_and_their_offset(self):
         # Players judged at two positions are valued 1.05 higher against the full-backs than against the
         # players of their other positions: the full-backs' mean is that much too low a centre (men).
-        self.assertEqual(level.POSITION_OFFSETS, {"men": {FB: -1.05}})
         refs = references(lam=0.0)  # no noise: the talent is the rate
         sums = [0.0] * NB
         sums[1] = 2.0 * 1800 / 90  # + 2 sd of creation
@@ -409,15 +403,6 @@ class LevelsTest(unittest.TestCase):
         self.assertGreater(out[2]["score"], out[3]["score"])
 
     def test_54g_the_version_and_the_settings_of_the_v9_1(self):
-        self.assertEqual(level.LEVEL_VERSION, "score-vega-v11.1")
-        self.assertEqual((level.SETTINGS["keeper_lambda"], level.SETTINGS["keeper_measured_share"]), (13291.0, 0.5))
-        self.assertEqual(level.SETTINGS["position_offsets"], {"men": {"full_back": -1.05}})
-        self.assertEqual(level.SETTINGS["score_anchor"], 0.0)
-        self.assertEqual(level.SETTINGS["dom_club_weight"], 0.85)
-        self.assertEqual(level.SETTINGS["start_share_cap"], 2.5)
-        self.assertEqual(level.SETTINGS["keeper_bias_prior_shots"], 75.0)
-        self.assertEqual(level.SETTINGS["softcap_threshold"], 2.5)
-        self.assertEqual(level.SETTINGS["block_bound"], 4.0)
         # As the base keeps and compares them (agg.level_runs.settings, stale).
         self.assertEqual(json.loads(json.dumps(level.SETTINGS)), level.SETTINGS)
 

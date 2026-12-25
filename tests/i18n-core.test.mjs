@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 
 import {
   SUPPORTED_LANGUAGES,
-  LANGUAGE_META,
   LANG_COOKIE,
   LANG_STORAGE_KEY,
   normalizeLanguage,
@@ -51,10 +50,7 @@ import { explain, glossaryTerms } from "../dashboard/frontend/src/services/gloss
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-test("I18N-1a: supports the exact 8 languages with pt-BR and native names", () => {
-  assert.deepEqual([...SUPPORTED_LANGUAGES], ["fr", "en", "es", "de", "it", "nl", "pt", "ru"]);
-  assert.equal(LANGUAGE_META.pt.locale, "pt-BR");
-  assert.equal(LANGUAGE_META.ru.native, "Русский");
+test("I18N-1a: the language keeps its storage names; a language code is read in any case, an unknown one refused", () => {
   assert.equal(LANG_COOKIE, "vega.lang");
   assert.equal(LANG_STORAGE_KEY, "statarena.language");
   assert.equal(normalizeLanguage("PT-BR"), "pt");

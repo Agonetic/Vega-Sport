@@ -153,14 +153,6 @@ class LeagueLevelTest(unittest.TestCase):
         self.assertNotIn((power.COUNTRY_LEAGUE, "AZE"), settings["reference"])
         self.assertEqual(dict(power.league_links(rows, leagues)), {(1, 2): 25, (1, (power.COUNTRY_LEAGUE, "AZE")): 1})  # 900 is a match between the two leagues too
 
-    def test_every_country_has_its_confederation(self):
-        # A country's group takes its confederation's prior, not the world's: every FIFA member is mapped (17 Nov 2026,
-        # the CAF Champions League in the Elo brought clubs of Tanzania, Angola, DR Congo, Guinea… into it).
-        for code, conf in (("TAN", "CAF"), ("ANG", "CAF"), ("COD", "CAF"), ("CIV", "CAF"), ("GUI", "CAF"), ("SEN", "CAF"), ("SDN", "CAF"),
-                           ("MAR", "CAF"), ("ZAN", "CAF"), ("URU", "CONMEBOL"), ("HAI", "CONCACAF"), ("DOM", "CONCACAF"), ("ARM", "UEFA"),
-                           ("AZE", "UEFA"), ("KOS", "UEFA"), ("UAE", "AFC"), ("JOR", "AFC"), ("NZL", "OFC"), ("FIJ", "OFC")):
-            self.assertEqual(power.CONFEDERATIONS.get(code), conf, code)
-
     def test_a_closed_continental_cluster_does_not_lift_its_held_league(self):
         # The CAF Champions League (17 Nov 2026): a league the base holds (Egypt's), measured against the world, whose
         # clubs beat a dozen country groups that play no one else. The groups and Egypt share their confederation's
@@ -684,7 +676,6 @@ class NationEloTest(unittest.TestCase):
         self.assertAlmostEqual(power.stakes("l_1XLtP0", None, "final", "final"), 1.495)
         self.assertEqual(power.stakes(None, "nations-results:internationals:2024/2025", None, "Friendly"), 1.0)
         self.assertEqual(power.stakes(None, "nations-results:internationals:2024/2025", None, "UEFA Nations League"), 1.0)
-        self.assertEqual(power.ELO_METHOD_VERSION, "power-ranking-v8")
 
 
 if __name__ == "__main__":

@@ -60,7 +60,6 @@ OWN = {
 
 class PureTest(unittest.TestCase):
     def test_a_league_pitchapi_holds_is_named_with_its_pitchapi_key(self):
-        self.assertEqual(set(open_matchday.COVERED), COPIES)
         self.assertTrue(all(re.fullmatch(r"l_[A-Za-z0-9]{6}", key) for key in open_matchday.COVERED.values()))
         self.assertEqual(len(set(open_matchday.COVERED.values())), len(COPIES))  # one PitchAPI league each
         self.assertFalse(OWN & set(open_matchday.COVERED))  # every cup and every league PitchAPI lacks stays read

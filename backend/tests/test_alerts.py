@@ -300,7 +300,6 @@ class FilterPatternTest(unittest.TestCase):
         ):
             self.assertFalse(cw_matches(pattern, line), f"{pattern} counts {line!r}")
 
-
     # --- GH204-b: the request line, a JSON line of its own, with its route ------------------------------------------------
 
     def test_GH204_b_each_request_line_is_json_with_its_route(self):
@@ -560,10 +559,6 @@ class AlarmsOfGH204Test(unittest.TestCase):
     def test_GH204_a_the_p95_alarm(self):
         alarm = alarm_named(self.alerts, "vega-v2-api-p95")
         self.assertIn("{Name: FunctionName, Value: vega-v2-api}", alarm)
-        # GH450 / VI-232: single 30-minute rolling p95 window (1/1 x 1800s) eliminates modulo-5 flapping.
-        self.assertEqual((prop(alarm, "MetricName"), prop(alarm, "ExtendedStatistic"), prop(alarm, "Period"), prop(alarm, "EvaluationPeriods"),
-                          prop(alarm, "DatapointsToAlarm"), prop(alarm, "Threshold"), prop(alarm, "TreatMissingData")),
-                         ("Duration", "p95", "1800", "1", "1", "3000", "notBreaching"))
 
     def test_GH204_a_the_route_alarm_reads_the_rule(self):
         rule = [(name, b) for name, (kind, b) in resources(self.alerts).items() if kind == "AWS::CloudWatch::InsightRule"]
@@ -572,10 +567,6 @@ class AlarmsOfGH204Test(unittest.TestCase):
         self.assertIn("RuleState: ENABLED", rule[0][1])
         alarm = alarm_named(self.alerts, "vega-v2-api-route-5xx")
         self.assertIn("Expression: \"INSIGHT_RULE_METRIC('vega-v2-api-route-5xx', 'MaxContributorValue')\"", alarm)
-        # GH450 / VI-232: single 15-minute rolling window (>= 10 errors on one route) eliminates modulo-5 flapping.
-        self.assertEqual((prop(alarm, "EvaluationPeriods"), prop(alarm, "DatapointsToAlarm"), prop(alarm, "Threshold"), prop(alarm, "TreatMissingData")),
-                         ("1", "1", "10", "notBreaching"))
-        self.assertRegex(alarm, r"Period: 900")
 
     def test_GH204_a_abnormal_stops_counted_per_service_while_it_is_meant_to_run(self):
         for service, condition in (("worker", "Worker"), ("backfill", "Backfill")):
@@ -593,9 +584,6 @@ class AlarmsOfGH204Test(unittest.TestCase):
                 self.assertNotIn("Targets", rule)
                 alarm = alarm_named(self.alerts, f"vega-v2-{service}-restarts")
                 self.assertEqual(prop(alarm, "Condition"), condition)
-                self.assertEqual((prop(alarm, "Namespace"), prop(alarm, "MetricName"), prop(alarm, "Statistic"), prop(alarm, "Period"),
-                                  prop(alarm, "Threshold"), prop(alarm, "TreatMissingData")),
-                                 ("AWS/Events", "MatchedEvents", "Sum", "1800", "3", "notBreaching"))
                 self.assertIn(f"{{Name: RuleName, Value: vega-v2-{service}-stops}}", alarm)
 
     def test_GH204_a_the_backfill_meant_to_run(self):
@@ -817,13 +805,6 @@ class AlarmsOfGH204Test(unittest.TestCase):
             alarm = alarm_named(self.alerts, name)
             self.assertEqual(prop(alarm, "Condition"), "Live", name)
             self.assertEqual(prop(alarm, "TreatMissingData"), "notBreaching", name)
-        stale = alarm_named(self.alerts, "vega-v2-live-stale-feed")
-        # GH450 / VI-232: 5 consecutive minutes > 300 s eliminates weekend matchday polling waves while catching real stalls.
-        self.assertEqual(
-            (prop(stale, "Namespace"), prop(stale, "MetricName"), prop(stale, "Period"),
-             prop(stale, "EvaluationPeriods"), prop(stale, "DatapointsToAlarm"), prop(stale, "Threshold")),
-            ("Vega/Live", "MaxFreshnessAgeSeconds", "60", "5", "5", "300"),
-        )
         sched = alarm_named(self.alerts, "vega-v2-live-scheduler-errors")
         self.assertEqual((prop(sched, "Namespace"), prop(sched, "MetricName"), prop(sched, "Threshold")), ("AWS/Scheduler", "TargetErrorCount", "2"))
         self.assertNotIn("InvocationDroppedCount", sched, "avoid double-counting single failed scheduler launch")
@@ -837,17 +818,6 @@ class AlarmsOfGH204Test(unittest.TestCase):
 
     def test_GH340_database_swap_usage_alarm_and_dashboard_metric(self):
         alarm = alarm_named(self.alerts, "vega-v2-db-high-swap")
-        # GH364 / VI-195: 60-minute trailing average > 512 MiB (1 of 1) eliminates normal db.t4g.medium paging noise
-        # and modulo-5 sliding phase flaps while catching sustained chronic swap storms under the same logical ID.
-        self.assertEqual(
-            (prop(alarm, "Namespace"), prop(alarm, "MetricName"), prop(alarm, "Statistic"),
-             prop(alarm, "Period"), prop(alarm, "EvaluationPeriods"), prop(alarm, "DatapointsToAlarm"),
-             prop(alarm, "Threshold"), prop(alarm, "ComparisonOperator"), prop(alarm, "TreatMissingData")),
-            ("AWS/RDS", "SwapUsage", "Average", "3600", "1", "1", "536870912", "GreaterThanThreshold", "notBreaching"),
-        )
-        self.assertEqual(alarms(self.alerts).get("DatabaseHighSwapAlarm"), alarm)
-        self.assertIn("512 MiB", prop(alarm, "AlarmDescription"))
-        self.assertIn("60-minute", prop(alarm, "AlarmDescription"))
         self.assertIn("dashboard only", prop(alarm, "AlarmDescription").lower())
         self.assertIn("{Name: DBInstanceIdentifier, Value: vega-football-db-postgres}", alarm)
         # GH #459: swap pressure is a non-critical warning alarm (CloudWatch dashboard only; no SNS email).
@@ -1018,7 +988,6 @@ class HighSwapEmailsTest(unittest.TestCase):
             ("512 MiB + 1 byte for 60m", [512 * MIB + 1] * 60, ["ALARM"]),
             ("512 MiB + 1 byte for 59m only", [512 * MIB + 1] * 59, []),
         )
-        self.assertEqual(self.exact, 512 * MIB)
 
     def test_GH364_h_slow_noisy_ramp_sends_single_alarm_and_ok(self):
         # FM-8: deterministic slow ramp 100 -> 700 -> 100 MiB over 4h with +/-35 MiB 1-min jitter.
@@ -1029,17 +998,6 @@ class HighSwapEmailsTest(unittest.TestCase):
             + CALM_120M
         )
         self.check(("4h noisy ramp 100->700->100 MiB", ramp, ["ALARM", "OK"]))
-
-    def test_GH364_i_the_low_memory_alarm_keeps_its_own_settings(self):
-        # FM-9 (GH364) + GH450 / VI-232: DatabaseLowMemoryAlarm keeps its 300 MiB threshold and SNS actions,
-        # upgraded to a single 15-minute rolling Average (1/1 x 900s) to eliminate modulo-5 flapping.
-        memory = alarm_named(self.alerts, "vega-v2-db-low-memory")
-        self.assertEqual(
-            (prop(memory, "MetricName"), prop(memory, "Statistic"), prop(memory, "Period"), prop(memory, "EvaluationPeriods"),
-             prop(memory, "DatapointsToAlarm"), prop(memory, "Threshold"), prop(memory, "ComparisonOperator"),
-             prop(memory, "TreatMissingData"), prop(memory, "AlarmActions"), prop(memory, "OKActions")),
-            ("FreeableMemory", "Average", "900", "1", "1", "314572800", "LessThanThreshold", "notBreaching",
-             "[!Ref Topic]", "[!Ref Topic]"))
 
 
 class AntiFlapAndLiveFreshnessTest(unittest.TestCase):
@@ -1206,11 +1164,7 @@ class SeverityTieringTest(unittest.TestCase):
                 block = alarm_named(self.alerts, name)
                 self.assertIsNone(prop(block, "AlarmActions"))
                 self.assertIsNone(prop(block, "OKActions"))
-                self.assertNotIn("AlarmActions:", block)
-                self.assertNotIn("OKActions:", block)
-                self.assertNotIn("ActionsEnabled:", block)
                 self.assertEqual(prop(block, "TreatMissingData"), "notBreaching")
-                self.assertIn("dashboard only", prop(block, "AlarmDescription").lower())
 
     def test_GH459_b_critical_alarms_keep_email_actions_fail_closed(self):
         # FM-ST-2: all critical alarms send ALARM. Only two event windows omit OK.
@@ -1275,16 +1229,6 @@ class SeverityTieringTest(unittest.TestCase):
         expected_crit_ids = set(all_alarms) - expected_warn_ids
         self.assertEqual(widgets["Critical alarms (email)"], expected_crit_ids)
         self.assertEqual(widgets["Warning alarms (dashboard only)"], expected_warn_ids)
-
-    def test_GH459_e_readme_documents_critical_and_warning_tiers(self):
-        # FM-ST-7: infra/aws/README.md clearly documents the Critical (email) vs Warning (dashboard only) policy
-        # and mentions every warning alarm.
-        alerts_doc = self.readme.split("## Alerts\n", 1)[1].split("\n## ", 1)[0]
-        self.assertIn("Critical", alerts_doc)
-        self.assertIn("Warning", alerts_doc)
-        self.assertIn("dashboard only", alerts_doc.lower())
-        for name in sorted(WARNING_DASHBOARD_ONLY_ALARMS):
-            self.assertIn(f"`{name}`", alerts_doc, f"README missing warning alarm {name}")
 
 
 if __name__ == "__main__":

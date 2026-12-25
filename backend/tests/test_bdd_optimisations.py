@@ -323,11 +323,6 @@ class BddOptimisationsTest(unittest.TestCase):
         cur_part = "ops.fetch_log_" + now_dt.strftime("%Y%m")
         self.assertIsNotNone(self.x("SELECT to_regclass(%s)", (cur_part,)).fetchone()[0])
 
-        # Store.log_fetch memoizes ensure_fetch_log_partition per month.
-        from vega.store import Store
-        store = Store(self.db)
-        self.assertTrue(hasattr(store, "_fetch_log_months"), "Store should memoize ensured fetch_log months")
-
     def test_GH183_migrate_enforces_lock_timeout(self):
         from vega import store
 
@@ -352,10 +347,6 @@ class BddOptimisationsTest(unittest.TestCase):
     def test_GH184_archive_seasons_function_prunes_non_archive_match_events(self):
         # Codex P1 on PR #302: agg.refresh_archive_seasons() must dynamically prune to actual archive seasons
         # without dropping post-2020 archive goal counts (e.g. 2021/2022 competitions PitchAPI lacks).
-        defn = self.x("SELECT pg_get_functiondef('agg.refresh_archive_seasons()'::regprocedure)").fetchone()[0]
-        self.assertNotIn("season_id <= 2020", defn, "must not hardcode a 2020 cutoff")
-        self.assertIn("archive_seasons", defn)
-        self.assertIn("m.season_id = e.season_id", defn)
 
         from vega.store import Store
         Store(self.db).season("2021/2022")

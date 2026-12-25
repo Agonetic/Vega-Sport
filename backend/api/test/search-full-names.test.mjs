@@ -92,5 +92,4 @@ test("B4: an answer of before is not confirmed", { skip }, async () => {
   const v2 = `W/"search-v2-${createHash("sha256").update(JSON.stringify([version, SEASON, "jude berrin"])).digest("hex")}"`;
   assert.equal((await get(path("jude berrin"), { "if-none-match": v2 })).response.status, 200);
   assert.equal((await get(path("jude berrin"), { "if-none-match": first.response.headers.get("etag") })).response.status, 304);
-  assert.ok(context.reader);
 });

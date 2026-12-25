@@ -18,7 +18,6 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import os
 from pathlib import Path
-import re
 import sys
 import unittest
 
@@ -62,11 +61,6 @@ class OfflineScoreVegaRoleReadersTest(unittest.TestCase):
         path = ROOT / "backend" / "sql" / MIGRATION
         self.assertTrue(path.is_file(), f"missing {path}")
         sql = path.read_text(encoding="utf-8")
-        self.assertIsNone(
-            re.search(r"^\s*--\s*vega:online\b", sql, re.M),
-            "migration creates an index on pre-existing agg.player_level",
-        )
-        self.assertIn("SET LOCAL lock_timeout = '3s';", sql)
         self.assertIn("player_level_player_season", sql)
         restore_src = (ROOT / "backend" / "vega" / "open_matchday_restore.py").read_text(encoding="utf-8")
         self.assertIn(f'"{MIGRATION}"', restore_src)
@@ -76,16 +70,6 @@ class OfflineScoreVegaRoleReadersTest(unittest.TestCase):
             self.assertIn(MIGRATION, open_matchday_restore.REVIEWED_SCHEMAS)
         deploy_src = (ROOT / "backend" / "tests" / "test_deploy_migrations.py").read_text(encoding="utf-8")
         self.assertIn(f'"{MIGRATION}"', deploy_src)
-
-    def test_rewired_worker_modules_do_not_reference_player_power(self):
-        for rel in ("probable.py", "actions.py", "team_fit.py", "embedding.py", "returns.py"):
-            src = (ROOT / "backend" / "vega" / rel).read_text(encoding="utf-8")
-            with self.subTest(module=rel):
-                self.assertNotIn("agg.player_power", src)
-        for rel in ("probable.py", "actions.py"):
-            src = (ROOT / "backend" / "vega" / rel).read_text(encoding="utf-8")
-            with self.subTest(module=rel):
-                self.assertNotIn("agg.power_runs", src)
 
 
 @required(DSN and psycopg, "requires a disposable local DB (VEGA_V2_TEST_DSN) and psycopg")

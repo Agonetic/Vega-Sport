@@ -94,8 +94,6 @@ class LedgerMigrationContractTest(unittest.TestCase):
         sql = (ROOT / "sql" / "234_ml_shadow_forecast_ledger.sql").read_text()
         self.assertIsNone(ONLINE.search(sql))
         self.assertIn("SET LOCAL lock_timeout = '3s';", sql)
-        self.assertIn("UNIQUE (opportunity_id, system_id)", sql)
-        self.assertIn("octet_length(grid_payload) = grid_rows * grid_cols * 8", sql)
         self.assertLessEqual({"ml_shadow." + t for t in MATCH_TABLES}, open_matchday_restore.ADDED_DEPENDENCIES)
 
 

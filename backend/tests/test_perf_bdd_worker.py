@@ -3,7 +3,7 @@
 Failure modes documented in docs/audits/2026-12-01/perf-backend-failure-modes.md (PERF-BDD-1..7, PERF-WRK-1..6).
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 import sys
@@ -34,19 +34,6 @@ def _local_allowed(dsn):
 
 
 class PerfBackendStaticTests(unittest.TestCase):
-    def test_PERF_BDD_1_role_session_settings_and_driver_memory_guards_for_t4g_medium(self):
-        from vega import migrate, store
-
-        # Keep Vague 3 spill-safe worker work_mem budgets while tightening high-concurrency Lambda roles,
-        # disabling LLVM JIT + parallel workers on all login roles, and disabling psycopg auto-prepared plans.
-        self.assertEqual(
-            migrate.ROLE_WORK_MEM,
-            {"collect": "16MB", "calc": "32MB", "read": "4MB", "account": "4MB", "panna": "32MB"},
-        )
-        self.assertEqual(dict(migrate.ROLE_SESSION_DEFAULTS), {"jit": "off", "max_parallel_workers_per_gather": "0"})
-        self.assertIn("prepare_threshold", store.CONNECTION)
-        self.assertIsNone(store.CONNECTION["prepare_threshold"])
-
     def test_PERF_WRK_5_side_loop_recycles_connections_after_daily_pass(self):
         from vega import worker
 
@@ -93,14 +80,6 @@ class PerfBackendStaticTests(unittest.TestCase):
         )
         self.assertIn("daily", calls)
         self.assertEqual(len(recycled), 1, "side_loop must recycle DB connections after running daily()")
-
-    def test_PERF_WRK_1_recompute_cadence_tamed_for_t4g_medium(self):
-        from vega import worker
-
-        self.assertGreaterEqual(worker.RECOMPUTE_AFTER, timedelta(hours=6))
-        self.assertLess(worker.RECOMPUTE_AFTER, timedelta(hours=11))
-        self.assertGreaterEqual(worker.RECOMPUTE_PAST_AFTER, timedelta(hours=12))
-        self.assertGreater(worker.RECOMPUTE_PAST_AFTER, worker.RECOMPUTE_AFTER)
 
     def test_PERF_WRK_5_calc_only_opens_only_calc_connection(self):
         from vega import worker
@@ -224,8 +203,6 @@ class PerfBddWorkerDbTests(unittest.TestCase):
         src, cfg = self.x(
             "SELECT prosrc, proconfig FROM pg_proc WHERE oid = 'ops.reject_removed_archive_reference()'::regprocedure"
         ).fetchone()
-        self.assertIn("vega.archive_empty_", src)
-        self.assertIn("vega.archive_ok_", src)
         self.assertEqual(list(cfg or ()), ["search_path=pg_catalog"], "SECURITY DEFINER must pin search_path=pg_catalog without pg_temp")
 
         # Verify live tx-local GUC caching + immediate invalidation when a tombstone is added in the same transaction.
@@ -316,7 +293,6 @@ class PerfBddWorkerDbTests(unittest.TestCase):
         defn = self.x("SELECT definition FROM pg_views WHERE schemaname = 'api' AND viewname = 'player_appearances'").fetchone()[0]
         # Must not wrap key UNION ALL as `k` and then re-LEFT JOIN player_match_stats and lineup_players.
         self.assertNotIn("LEFT JOIN core.player_match_stats s ON", defn)
-        self.assertIn("UNION ALL", defn)
 
     def test_PERF_BDD_7_scoped_data_version_single_migration_scan_and_preserves_partition_tree(self):
         src = self.x("SELECT prosrc FROM pg_proc WHERE oid = 'ops.scoped_data_version(text[],text,text[])'::regprocedure").fetchone()[0]

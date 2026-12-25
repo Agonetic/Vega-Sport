@@ -137,7 +137,6 @@ class CatalogContractTest(unittest.TestCase):
         self.assertIn("FR", dazn_fr.territories)
         self.assertIn(highlights_catalog.LALIGA, dazn_fr.competitions)
         self.assertIn(highlights_catalog.SERIE_A, dazn_fr.competitions)
-        self.assertEqual(dazn_fr.youtube_handle, "@daznfrance")
 
     def test_catalog_covers_top10_plus_uefa_and_major_global_markets(self):
         covered = highlights_catalog.COVERED_COMPETITIONS

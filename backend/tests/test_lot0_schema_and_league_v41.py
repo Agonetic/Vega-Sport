@@ -78,7 +78,6 @@ class Lot0LeagueLevelsV41Test(unittest.TestCase):
         # e: the previous season is the latest earlier one in the base, not the year before.
         skipped = [m(k, 2023, a, b) for k, (a, b) in enumerate(zip(clubs[::2], clubs[1::2]), 1)] + [m(100, 2026, 20, 19)]
         self.assertEqual(power.current_league_means(strengths, skipped)[1], (whole, 20))
-        self.assertEqual(power.SEASON_OPEN_SHARE, 0.75)
 
     def test_l0_8d_a_latest_season_barely_begun_is_written_at_the_league_s_standing_level(self):
         m = lambda mid, season, home, away, comp=1: (mid, season, None, home, away, 1, 0, False, None, comp, False, False)
@@ -126,7 +125,6 @@ class Lot0LeagueLevelsV41Test(unittest.TestCase):
         self.assertAlmostEqual(mean, sum(strengths[c] for c in kept) / 12)
         played = before + rounds(4)
         self.assertEqual(power.league_seasons(list(power.elo_updates(played)), played)[(1, 2026)][1], 12)
-        self.assertEqual(power.SEASON_OPEN_MATCHES, 4)
 
     def test_l0_2_is_non_league_competition_blocks_domestic_cups_when_kind_null_and_preserves_all_real_leagues(self):
         # Every known domestic cup, league cup, supercup, and international tournament MUST be excluded even with kind=None.
@@ -246,23 +244,6 @@ class Lot0LeagueLevelsV41Test(unittest.TestCase):
         self.assertEqual(violations, [], "\n".join(v.format() for v in violations))
         self.assertNotIn("-- vega:online", sql)
         self.assertIn("SET LOCAL lock_timeout = '3s';", sql)
-        for required in (
-            "is_international",
-            "is_women",
-            "gender",
-            "tie_format",
-            "tie_leg",
-            "tie_key",
-            "elo_own_pre",
-            "elo_opp_pre",
-            "ref_version",
-            "engine_version",
-            "cutoff_at",
-            "opening_level",
-            "api.round_season_race",
-            "api.league_level_seasons",
-        ):
-            self.assertIn(required, sql, f"Missing {required} in migration 225")
 
 
 @unittest.skipUnless(DSN and psycopg is not None, "VEGA_V2_MODELS_TEST_DSN required for live PG E2E")

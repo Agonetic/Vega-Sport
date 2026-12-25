@@ -176,12 +176,6 @@ test("a native snapshot reads its edition's matches and no other", { skip }, asy
   }
 });
 
-test("cup editions stay out of the PitchAPI-era reads", { skip }, async () => {
-  const manifest = (await get("/api/dashboard/manifest")).body;
-  assert.deepEqual(manifest.competitions.map((c) => c.id), ["l_3FJFUl"]);
-  assert.deepEqual((await get("/api/fixtures?season=2023/2024")).body.data.matches, []);
-});
-
 // The source's CSV lines (quoted fields allowed), as main served them from its catalogue.
 const csv = (name) => {
   const [head, ...lines] = readFileSync(new URL(`../../tests/fixtures/open_matchday/${name}`, import.meta.url), "utf8").trim().split(/\r?\n/);

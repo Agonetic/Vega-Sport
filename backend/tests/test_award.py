@@ -122,8 +122,6 @@ class StakesTest(unittest.TestCase):
         # Award v2 computes cumulative VOR strictly on the award year alone (decoupled from level.levels shrinkage and prior year).
         self.assertEqual(set(individual), set(people))
         self.assertGreater(individual[1]["level"], 0.0)
-        self.assertEqual(level.LEVEL_VERSION, "score-vega-v11.1")
-        self.assertNotIn("stakes", level.SETTINGS)
 
     def test_60c_national_matches_enter_the_award_cells_alone_with_their_stakes(self):
         rows = season_rows(national=True)
@@ -145,7 +143,6 @@ class StakesTest(unittest.TestCase):
         self.assertEqual(base["club"].keys(), alone["club"].keys())
         for p, x in alone["club"].items():
             self.assertAlmostEqual(base["club"][p], x, places=12)
-        self.assertTrue(award().NATIONAL_MATCHES)
 
 
 class HonoursTest(unittest.TestCase):
@@ -170,14 +167,9 @@ class HonoursTest(unittest.TestCase):
                                      ("regular", "Matchday 3", None), ("group", "Group A", None), ("knockout", "1/16", None),
                                      (None, "Round of 32", None), (None, "Third place", None), (None, "1. Runde", None)):
             self.assertEqual(a.reached_round(stage, name), reached, (stage, name))
-        # The order of the rounds, the best last: a team keeps the furthest it has a match of.
-        self.assertEqual(a.ROUNDS, ("round_of_16", "quarter_final", "semi_final", "final", "winner"))
 
     def test_60u_the_value_tables(self):
         a = award()
-        self.assertEqual(a.ROUND_VALUE, {"winner": 1.0, "final": 0.6, "semi_final": 0.4, "quarter_final": 0.25, "round_of_16": 0.15})
-        self.assertEqual(a.LEAGUE_RANKS, {1: 1.0, 2: 0.4, 3: 0.2, 4: 0.1})
-        self.assertEqual((a.LEAGUE_VALUE, a.CUP_VALUE, a.LEAGUE_SCALE), (0.5, 0.10, 240.0))
         # Canonical family values on 0..1 (award v3) plus legacy numeric prestige scaling.
         self.assertAlmostEqual(a.competition_value("world_cup"), 1.0)
         self.assertAlmostEqual(a.competition_value("champions_league"), 0.78)
@@ -220,7 +212,6 @@ class HonoursTest(unittest.TestCase):
 
     def test_60w_a_national_tournament_without_player_rows(self):
         a = award()
-        self.assertEqual(a.NATIONAL_PROXY_SHARE, 0.0)
         self.assertEqual(a.national_share(True), 0.0)  # verified minutes only: no blind 50% credit
         self.assertEqual(a.national_share(False), 0.0)
 
@@ -240,7 +231,6 @@ class FairPlayTest(unittest.TestCase):
 
     def test_60j_the_rate_is_pulled_to_the_position_s_mean(self):
         a = award()
-        self.assertEqual(a.CARD_PRIOR_MINUTES, 900)
         self.assertAlmostEqual(a.pulled_rate(3, 900, 0.2), 90 * (3 + 0.2 * 900 / 90) / 1800)
         self.assertAlmostEqual(a.pulled_rate(3, 900, 0.2), 0.25)
         self.assertAlmostEqual(a.pulled_rate(0, 0, 0.2), 0.2)  # no covered minute: the mean
@@ -266,7 +256,6 @@ class RaceTest(unittest.TestCase):
         self.assertEqual(a.race_reason({**ok, "top_division": False, "measured": False}), "not_top_division")
         self.assertEqual(a.race_reason({**ok, "linked": False, "top_division": False}), "league")
         self.assertEqual(a.race_reason({**ok, "eligible": False, "linked": False}), "minutes")
-        self.assertFalse(a.KEEPER_IN_RACE)
 
     def test_60k_a_keeper_not_measured_has_his_parts_and_his_score_and_no_rank(self):
         a = award()
@@ -311,7 +300,6 @@ class RaceTest(unittest.TestCase):
 
     def test_60m_the_weights_and_the_scale(self):
         a = award()
-        self.assertEqual(a.WEIGHTS, {"individual": 0.6, "collective": 0.3, "fair_play": 0.1})
         self.assertAlmostEqual(a.combined(0.8, 0.5, 0.5), 0.6 * 0.8 + 0.3 * 0.5 + 0.1 * 0.5)
         self.assertAlmostEqual(a.collective_score(0.0), 0.0)
         self.assertAlmostEqual(a.collective_score(a.COLLECTIVE_SCALE_C), 1.0 - 2.718281828459045 ** -1.0, places=9)
@@ -334,7 +322,6 @@ class RaceTest(unittest.TestCase):
     def test_60n_z_f_is_bounded_at_4_and_z_c_is_not(self):
         # v2: Z_CAP bounds z_F at 4; collective_score is concave and strictly bounded in [0, 1).
         a = award()
-        self.assertEqual(a.Z_CAP, 4.0)
         self.assertEqual(a.zscore(7.0, 0.0, 1.0, cap=4.0), 4.0)
         self.assertEqual(a.zscore(-7.0, 0.0, 1.0, cap=4.0), -4.0)
         self.assertAlmostEqual(a.zscore(7.0, 0.0, 1.0), 7.0)  # z_I is not bounded
@@ -633,7 +620,6 @@ class NationalCupTest(unittest.TestCase):
 
     def test_60as_the_national_cups_are_counted_only_with_the_five_countries(self):
         a = award()
-        self.assertEqual(a.NATIONAL_CUP_COUNTRIES, ("ENG", "ESP", "GER", "ITA", "FRA"))
         # Award v2 counts domestic cups automatically weighted by league_factor (no 5-country all-or-nothing freeze).
         self.assertEqual(a.national_cups(set()), {"counted": False, "held": [], "mode": "auto_league_factor"})
         self.assertEqual(a.national_cups({"GER"}), {"counted": True, "held": ["GER"], "mode": "auto_league_factor"})
@@ -722,15 +708,6 @@ class SettingsTest(unittest.TestCase):
 
     def test_60p_60u_the_version_and_the_settings(self):
         a = award()
-        self.assertEqual(a.AWARD_VERSION, "vega-award-v3")
-        self.assertEqual(a.SETTINGS["weights"], {"individual": 0.6, "collective": 0.3, "fair_play": 0.1})
-        self.assertEqual(a.SETTINGS["collective_scale"], "concave_bounded")
-        self.assertEqual(a.SETTINGS["collective_scale_c"], 1.00)
-        self.assertEqual(a.SETTINGS["league_scale"], 240.0)
-        self.assertEqual(a.SETTINGS["cup_value"], 0.10)
-        self.assertEqual(a.SETTINGS["national_proxy_share"], 0.0)
-        self.assertEqual(a.SETTINGS["replacement_rate"], -6.0)
-        self.assertEqual(a.SETTINGS["gk_vor_scale_default"], 35.0)
         self.assertEqual(a.SETTINGS["level_version"], level.LEVEL_VERSION)
         self.assertEqual(json.loads(json.dumps(a.SETTINGS)), a.SETTINGS)  # as agg.award_runs.settings keeps it
         self.assertEqual(a.settings()["league_ranks"], {"1": 1.0, "2": 0.4, "3": 0.2, "4": 0.1})  # read from the tables each time

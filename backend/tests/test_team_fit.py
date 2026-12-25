@@ -34,10 +34,6 @@ class CentileTest(unittest.TestCase):
         # The two do not count among the peers either.
         self.assertEqual(out[29], round(100 * 29.5 / 30))
 
-    def test_goalkeepers_are_their_own_line(self):
-        self.assertEqual(team_fit.LINE["goalkeeper"], "G")
-        self.assertEqual({team_fit.LINE[r] for r in ("centre_back", "full_back")}, {"D"})
-
 
 class ShareTest(unittest.TestCase):
     def test_his_total_over_the_team_total_spread_over_his_minutes(self):

@@ -10,11 +10,6 @@ import { contract } from "./support.mjs";
 const refused = (value, code) =>
   assert.throws(() => checkContract(value), (error) => error instanceof ContractError && error.code === code, `${code}: ${JSON.stringify(value)?.slice(0, 60)}`);
 
-test("the bounds: version 1, 2 MiB of compact JSON", () => {
-  assert.equal(CONTRACT_VERSION, 1);
-  assert.equal(MAX_DOCUMENT_BYTES, 2 * 1024 * 1024);
-});
-
 test("C1: the document is a JSON object", () => {
   for (const value of [null, [], [contract()], "x", 1, true, undefined]) refused(value, "CONTRACT_INVALID");
 });

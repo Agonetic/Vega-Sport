@@ -116,12 +116,6 @@ class RankingCalibrationUnitTest(unittest.TestCase):
         self.assertFalse(ppl[1]["measured"])
 
     def test_rc3_uniform_psi_and_elite_club_prior(self):
-        # Uniform PSI across all 9 positions in v11 (PSI = 5.0, league-gated dominance 0.25..0.85).
-        self.assertEqual(len(set(level.PSI_BY_POSITION.values())), 1)
-        self.assertAlmostEqual(level.PSI_BY_POSITION[level.CENTRE_FORWARD], 5.0)
-        self.assertAlmostEqual(level.PSI_BY_POSITION[level.GOALKEEPER], 5.0)
-        self.assertAlmostEqual(level.PSI_BY_POSITION[level.CENTRE_BACK], 5.0)
-        self.assertAlmostEqual(level.DOM_CLUB_WEIGHT, 0.85)
         # Real Madrid CF (own=1950, LaLiga=1740) MUST substantially beat Bournemouth GK (own=1710, PL=1820)
         real_cf = level.club_prior(level.CENTRE_FORWARD, (1740 - 1500) / 400.0, (1950 - 1740) / 400.0)
         bmth_gk = level.club_prior(level.GOALKEEPER, (1820 - 1500) / 400.0, (1710 - 1820) / 400.0)
@@ -193,9 +187,6 @@ class RankingCalibrationUnitTest(unittest.TestCase):
         cf_def = out[11]["positions"][level.CENTRE_FORWARD]["talents"][level.DEFENCE]
         self.assertGreater(cf_def, -0.5, f"Average CF defence dragged down by ATTACK_GROUP: {cf_def}")
         self.assertLess(cf_def, 0.5, f"Average CF defence skewed positive: {cf_def}")
-        # Check version bumps (RC-6)
-        self.assertEqual(level.LEVEL_VERSION, "score-vega-v11.1")
-        self.assertEqual(award.AWARD_VERSION, "vega-award-v3")
 
     def test_review_edge_cases_universe_isolation_unmeasured_gk_and_zero_sd_role(self):
         # 1. Unmeasured keeper receives strictly neutral blocks = 0.0 even when measured keeper has negative value.

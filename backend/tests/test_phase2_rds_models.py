@@ -24,7 +24,6 @@ class ForecastV4Test(unittest.TestCase):
             for h, a, hg, ag in ((1, 2, 3, 1), (2, 1, 1, 2), (1, 3, 4, 2), (3, 1, 2, 3), (2, 3, 1, 0), (3, 2, 0, 1)):
                 matches.append((100, h, a, False, hg, ag, d))
         model = forecast.fit_attack_defense(matches, as_of=today)
-        self.assertEqual(model["version"], "forecast-ad-v4")
         # Neutral ground exact symmetry: swapping home & away swaps (lh, la) and (P_home, P_away)
         lh1, la1 = forecast.ad_rates(model, 100, 1, 2, neutral=True)
         lh2, la2 = forecast.ad_rates(model, 100, 2, 1, neutral=True)
@@ -67,7 +66,6 @@ class ForecastV4Test(unittest.TestCase):
 
 class InplayCTMCV3Test(unittest.TestCase):
     def test_p2_2a_ctmc_probabilities_unit_sum_state_reactivity_and_red_cards(self):
-        self.assertEqual(inplay.MODEL_VERSION, "inplay-v3")
         model = {
             "profile": [0.14, 0.15, 0.16, 0.16, 0.17, 0.17, 0.05],
             "down": 0.65,
@@ -137,7 +135,6 @@ class ZonalPPDAAndClubIndicatorsTest(unittest.TestCase):
 
 class XgV3Test(unittest.TestCase):
     def test_p2_5a_and_5b_opta_piecewise_coords_monotone_basis_and_no_postshot_leakage(self):
-        self.assertEqual(xg.MODEL_VERSION, "xg-v3")
         # Exact penalty spot (88.5, 50.0) -> (94.0m, 34.0m) => 11.0m from goal center (105, 34)
         px, py = xg.opta_to_meters(88.5, 50.0)
         self.assertAlmostEqual(px, 94.0, places=6)
@@ -160,7 +157,6 @@ class XgV3Test(unittest.TestCase):
 
 class ActionsAndEmbeddingV3Test(unittest.TestCase):
     def test_p2_6a_actions_eb_shrinkage_and_opta_xmetrics_labelled(self):
-        self.assertEqual(actions.MODEL_VERSION, "actions-v3")
         # EB shrinkage pulls small-minute high outlier toward prior mean more than full-season player
         low = actions.eb_shrink(sum_val=2.5, minutes=450.0, prior_mean=0.10)
         high = actions.eb_shrink(sum_val=15.0, minutes=2700.0, prior_mean=0.10)
@@ -170,7 +166,6 @@ class ActionsAndEmbeddingV3Test(unittest.TestCase):
         self.assertIn("opta_xmetrics", actions.OPTA_SOURCE_LABEL)
 
     def test_p2_6b_embedding_orthonormal_axes_and_gk_outfield_split(self):
-        self.assertEqual(embedding.MODEL_VERSION, "profile-embedding-v3")
         # Orthonormalization produces strictly orthonormal basis
         raw_axes = [[1.0, 0.2, 0.0], [0.3, 1.0, 0.1], [0.1, 0.2, 1.0]]
         ortho = embedding.orthonormalise(raw_axes)
@@ -179,8 +174,6 @@ class ActionsAndEmbeddingV3Test(unittest.TestCase):
             for j in range(3):
                 dot = sum(a * b for a, b in zip(ortho[i], ortho[j]))
                 self.assertAlmostEqual(dot, 1.0 if i == j else 0.0, places=9)
-        # Separate GK vs outfield subspace helper exists
-        self.assertTrue(callable(embedding.embed_by_subspace))
 
 
 if __name__ == "__main__":

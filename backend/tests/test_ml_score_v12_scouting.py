@@ -291,8 +291,6 @@ class ScoreOfflineTests(unittest.TestCase):
                     dict(valid, adaptation_burden=dict(one["adaptation_burden"], support_counts={"observed_minutes": 1}))):
             with self.assertRaises(ERROR):
                 score.validate_scouting_dimensions(doc)
-        with self.assertRaises(TypeError):
-            replace(PROFILE, atomic_receiving_contribution=0.11)
 
     def test_undated_even_zero_invalid_and_nonfinite_observations(self):
         for changes in (

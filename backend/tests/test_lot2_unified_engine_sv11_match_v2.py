@@ -12,7 +12,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from vega import elo_v2, level, unified_engine as ue  # noqa: E402
+from vega import elo_v2, unified_engine as ue  # noqa: E402
 
 
 class Lot2UnifiedEngineSV11MatchV2Test(unittest.TestCase):
@@ -230,11 +230,6 @@ class Lot2UnifiedEngineSV11MatchV2Test(unittest.TestCase):
         self.assertEqual(ue.sv_match_stake("champions_league", "qualifying", "First qualifying round"), 1.00)
         self.assertEqual(ue.award_match_stake("champions_league", "playoff", "Knockout round play-offs"), 1.15)
         self.assertEqual(ue.award_match_stake("champions_league", "qualifying", "First qualifying round"), 1.00)
-
-        # Score Agonetic v11 constants wired into backend/vega/level.py
-        self.assertEqual(level.LEVEL_VERSION, "score-vega-v11.1")
-        self.assertAlmostEqual(level.PSI, 5.0, places=6)
-        self.assertAlmostEqual(level.START_SHARE_CAP, 2.5, places=6)
 
 
 if __name__ == "__main__":

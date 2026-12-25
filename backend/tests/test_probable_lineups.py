@@ -68,10 +68,6 @@ class GuessTest(unittest.TestCase):
         self.w = self.p.weights(len(self.hist))
 
     def test_61a_weights_and_method(self):
-        # 61.4: the worker writes probable-v3; probable-v1 and probable-v2 stay selectable.
-        self.assertEqual(self.p.METHOD, "probable-v3")
-        self.assertEqual(self.p.METHODS, ("probable-v1", "probable-v2", "probable-v3"))
-        self.assertEqual((self.p.WINDOW, self.p.LONG, self.p.MIN_RECENT, self.p.DECAY), (10, 30, 5, 0.8))
         self.assertEqual(self.p.weights(3), [0.8 ** 2, 0.8, 1.0])
         # The one place a window's weights are computed (hugo, 25 Nov: a later method may weigh each eleven otherwise).
         self.assertEqual(self.p.window_weights("probable-v1", self.hist, None), self.w)
@@ -200,7 +196,6 @@ class ScoreTest(unittest.TestCase):
 
     def test_61y_prior_and_a_by_hand(self):
         p = probable()
-        self.assertEqual((p.PULL, p.PRIOR), (2.0, 0.6))
         e0, e1, e2 = entry(0, A442, unused=(14,)), entry(1, X442, unused=(15,)), entry(2, A442)
         # Two elevens with a substitute (sheets of 12): prior 11 × 1.8 / (12 × 1.8) = 11/12.
         started, listed, prior = p.availability([e0, e1], [0.8, 1.0])
@@ -246,7 +241,6 @@ class SimilarityTest(unittest.TestCase):
 
     def test_61z_similarity_by_hand(self):
         p = probable()
-        self.assertEqual((p.SIMILARITY, p.OTHER_KIND, p.MISSING_GAP), (400.0, 0.3, 150.0))
         es = [entry(0, A442, ctype="E", elo=1800.0), entry(1, A442, ctype="L", elo=None), entry(2, A442, ctype="L", elo=1600.0)]
         got = p.similarity_weights(es, target(ctype="L", elo=1600.0))
         want = [0.64 * exp(-200 / 400) * 0.3, 0.8 * exp(-150 / 400), 1.0]

@@ -15,7 +15,6 @@ const makeT = (dict) => (key, params = {}) =>
   String(dict[key] || key).replace(/\{(\w+)\}/g, (_, k) => String(params[k] ?? ""));
 
 test("PL-72: readLiveScores deduplicates batch reads, returns null on 404, and applyLive preserves relatedPlayerName & expanded stats", async () => {
-  assert.equal(typeof liveClient.readLiveScores, "function", "live-client.js must export readLiveScores");
   let fetches = 0;
   const fetcher = async (url) => {
     fetches += 1;
@@ -89,7 +88,6 @@ test("PL-72: readLiveScores deduplicates batch reads, returns null on 404, and a
 });
 
 test("PL-73: effectiveLiveMinute monotonic Anchor+Tick clamping & stale-feed (>180s) indicator", () => {
-  assert.equal(typeof matchLive.effectiveLiveMinute, "function", "match-live.js must export effectiveLiveMinute");
   const updatedAt = "2026-12-05T20:00:00Z";
   const t0 = Date.parse(updatedAt);
   const live1H = { status: "in_play", period: "first_half", minute: 43, minuteAdded: null, updatedAt, score: { home: 1, away: 0 }, families: { score: "live" } };
@@ -158,7 +156,6 @@ test("PL-74: groupByCompetition floats competitions with live matches first whil
 });
 
 test("PL-75: recoverMatchNavUnpinned loads current publication without failing on stale manifest 409", async (t) => {
-  assert.equal(typeof matchNav.recoverMatchNavUnpinned, "function", "match-nav.js must export recoverMatchNavUnpinned");
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url) => {
     calls.push(String(url));
@@ -196,10 +193,6 @@ test("PL-75: recoverMatchNavUnpinned loads current publication without failing o
 });
 
 test("PL-76: liveMatchViews hides broken 404 tabs while live; liveEventsToLineupEvents feeds lineupView; isUpcomingForOdds blocks post-kickoff 404", () => {
-  assert.equal(typeof matchLive.liveMatchViews, "function", "match-live.js must export liveMatchViews");
-  assert.equal(typeof matchLive.liveEventsToLineupEvents, "function", "match-live.js must export liveEventsToLineupEvents");
-  assert.equal(typeof forecasts.isUpcomingForOdds, "function", "forecasts.js must export isUpcomingForOdds");
-
   const allViews = [
     ["overview", "match.tab.summary", "activity"],
     ["lineups", "match.tab.lineups", "pitch"],
@@ -266,7 +259,6 @@ test("PL-76: liveMatchViews hides broken 404 tabs while live; liveEventsToLineup
 });
 
 test("PL-77: shareTriplet rounds 3-way probabilities with exact 100% largest-remainder sum", () => {
-  assert.equal(typeof forecasts.shareTriplet, "function", "forecasts.js must export shareTriplet");
   // Regression from Bayern-Paderborn audit: 0.946 / 0.048 / 0.006 previously rendered 95% + 5% + 1% = 101%!
   const bayern = forecasts.shareTriplet(0.946, 0.048, 0.006);
   const nums = [bayern.home, bayern.draw, bayern.away].map((s) => Number(s.replace(/\D+/g, "")));

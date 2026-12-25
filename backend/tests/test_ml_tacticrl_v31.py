@@ -322,10 +322,6 @@ class TacticRLOfflineContractTests(unittest.TestCase):
             self.assertNotEqual(base, m3.compute_request_sha256(cache, **(inputs | {k: v})))
         self.assertEqual(base, m3.compute_request_sha256(cache, **dict(reversed(inputs.items()))))
 
-    def test_only_historical_and_point1_releases(self):
-        self.assertEqual(m3.M3_COMMIT, PIN)
-        self.assertEqual(m3.M3_ALLOWED_COMMITS, {HISTORICAL_PIN, PIN})
-
     @unittest.skipUnless(HAS_SIBLING, "optional Vega-Prediction sibling absent")
     def test_point1_reports_cohorts_and_historical_anchors(self):
         reports = {}

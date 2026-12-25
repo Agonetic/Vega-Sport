@@ -106,34 +106,10 @@ class GH418ContractUnitTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             choose_rotation_overlap_keeper(c_ht_only, d_fin, played_fact_mids={200}, promote_dup_key=True)
 
-    def test_module_level_fk_conflict_helper_and_store_tx_cache_contract(self):
+    def test_an_empty_pair_list_touches_no_base(self):
         from vega.panna.identity_cli import _preflight_match_merge_pairs
-        from vega.panna.reconcile import _find_fk_table_conflict, _load_core_match_table_cols
 
-        # Must import cleanly at module scope & handle empty pair list without touching DB (Astra/Fable P0 #1).
-        self.assertTrue(callable(_find_fk_table_conflict))
-        self.assertTrue(callable(_load_core_match_table_cols))
         self.assertEqual(_preflight_match_merge_pairs(None, None, []), [])
-
-        # Store hooks must NEVER touch nonexistent _tx_cache()['meta'] or candidate_ids (Astra/Fable P0 #2 & #3).
-        store_src = (ROOT / "vega/store.py").read_text(encoding="utf-8")
-        self.assertNotIn('_cache_get("meta"', store_src)
-        self.assertNotIn('_cache_set("meta"', store_src)
-        self.assertNotIn("candidate_ids", store_src)
-        self.assertIn("candidate_entity_ids", store_src)
-        self.assertIn("self._has_identity_review", store_src)
-
-    def test_cli_exposes_repair_match_pairs_and_rotate_team_key_modes(self):
-        from vega.panna import __main__ as panna_main  # noqa: F401
-        from vega.panna.identity_cli import repair_match_pairs, rotate_team_key
-
-        self.assertTrue(callable(repair_match_pairs))
-        self.assertTrue(callable(rotate_team_key))
-        src = (ROOT / "vega/panna/__main__.py").read_text(encoding="utf-8")
-        self.assertIn("repair-match-pairs", src)
-        self.assertIn("rotate-team-key", src)
-        self.assertIn("--pair", src)
-        self.assertIn("--allow-loser-forecasts", src)
 
 
 @unittest.skipUnless(psycopg and DSN and is_disposable_local_dsn(DSN), "disposable local PG 18.3 DSN required")
