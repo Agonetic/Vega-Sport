@@ -32,20 +32,22 @@ export function tree(stubs = {}) {
     const mod = { exports: {} };
     loaded.set(file, mod);
     const code = compileSource(fs.readFileSync(file, "utf8"), file);
+    const wantedBy = (wanted) =>
+      wanted in stubs
+        ? stubs[wanted]
+        : wanted.startsWith(".")
+          ? load(path.resolve(path.dirname(file), wanted))
+          : requireLocal(wanted);
     vm.runInThisContext(
-      `(function(require,module,exports,process,React){${code}\n})`,
+      `(function(require,module,exports,process,React,later){${code.replace(/\bimport\(/g, "later(")}\n})`,
       { filename: file },
     )(
-      (wanted) =>
-        wanted in stubs
-          ? stubs[wanted]
-          : wanted.startsWith(".")
-            ? load(path.resolve(path.dirname(file), wanted))
-            : requireLocal(wanted),
+      wantedBy,
       mod,
       mod.exports,
       process,
       React, // Next's own compiler needs no import of it to draw
+      async (wanted) => wantedBy(wanted), // import()
     );
     return mod.exports;
   };
