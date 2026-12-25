@@ -835,8 +835,11 @@ export function DeleteAction({
     setError("");
     page.setLeaving(true);
     const out = await eraseAccount();
-    // The page says it in the account's place (views/AccountPage.jsx).
-    if (out.ok) return page.setLeaving("erased");
+    // The page says it in the account's place (views/AccountPage.jsx), which is much shorter.
+    if (out.ok) {
+      window.scrollTo(0, 0);
+      return page.setLeaving("erased");
+    }
     page.setLeaving(false);
     setBusy(false);
     setError(localizeDeletionError(out.error, t));
