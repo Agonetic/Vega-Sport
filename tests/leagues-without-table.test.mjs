@@ -69,3 +69,28 @@ test("B4 B5 the Irish league is listed once, and the copy's old addresses open i
   const shown = mergeCupCatalog([{ ...ireland, sampleMatches: 20 }], copy(108));
   assert.equal(findCompetition(shown, "l_v0000245")?.id, "open-matchday:IRE_1_premier-division", "still listed, the copy answers to its own id");
 });
+
+// docs/audits/2026-12-25/FAILURE_MODES_FOUR_LEAGUE_COPIES.md: names, counts and ids as the live API gave them on 25 December.
+const FOUR = [
+  ["ISL_1_besta-deild-karla", "l_v0000246", "Besta deild karla", "ISL", 106, 0, { id: "l_1TTHxD", name: "Besta deild", country: "ISL", sampleMatches: 162 }],
+  ["ISR_1_premier-league", "l_v0000348", "Israeli Premier League", "ISR", 105, 77, { id: "l_16Sq13", name: "Ligat ha'Al", country: "ISR", sampleMatches: 182 }],
+  ["BEL_2_challenger-pro-league", "l_v0000253", "Challenger Pro League", "BEL", 105, 105, { id: "l_1pQOHK", name: "Challenger Pro League", country: "BEL", sampleMatches: 210 }],
+  ["TUR_2_1-lig", "l_v0000251", "1. Lig", "TUR", 140, 120, { id: "l_1BFfna", name: "1. Lig", country: "TUR", sampleMatches: 380 }],
+];
+const copyOf = ([folder, competition_id, name, country_code, results, fixtures]) => ({ competitions: [{ name, folder, season: "2026/2027", country_code,
+  tables: { results: { rows: results }, fixtures: { rows: fixtures } }, competition_id }] });
+
+test("D5 D6 the four copied leagues are listed once, and the copies' old addresses open them", () => {
+  for (const four of FOUR) {
+    const [folder, own, , , , , league] = four, catalog = mergeCupCatalog([league], copyOf(four));
+    assert.deepEqual(catalog.map((c) => c.id).filter((id) => id === league.id || id.includes(folder)), [league.id], folder);
+    for (const id of [`open-matchday:${folder}`, own, league.id]) assert.equal(findCompetition(catalog, id)?.id, league.id, id);
+  }
+});
+
+test("D5 a copy that holds more matches than its league stays listed, under its own addresses", () => {
+  for (const four of FOUR.slice(0, 2)) {
+    const [folder, own, , , , , league] = four, catalog = mergeCupCatalog([{ ...league, sampleMatches: 20 }], copyOf(four));
+    for (const id of [`open-matchday:${folder}`, own]) assert.equal(findCompetition(catalog, id)?.id, `open-matchday:${folder}`, id);
+  }
+});

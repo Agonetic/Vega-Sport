@@ -46,6 +46,7 @@ COPIES = {
     "NED_1_eredivisie", "NED_2_eerste-divisie", "NOR_1_eliteserien", "POL_1_ekstraklasa", "POR_1_primeira-liga",
     "ROU_1_liga-1", "RUS_1_premier-liga", "SCO_1_premiership", "SUI_1_super-league", "SVK_1_nike-liga",
     "SWE_1_allsvenskan", "TUR_1_super-lig", "UEFA_1_champions-league", "UEFA_1_europa-league", "UEFA_1_conference-league",
+    "BEL_2_challenger-pro-league", "ISL_1_besta-deild-karla", "ISR_1_premier-league", "TUR_2_1-lig",  # 25 December 2026
 }
 # What only open-matchday gives: the domestic cups and the leagues PitchAPI does not hold.
 OWN = {
@@ -305,6 +306,60 @@ class OpenMatchdayTest(unittest.TestCase):
                 raise psycopg.Rollback()
         except psycopg.Rollback:
             pass
+
+    def test_d1_d2_d3_d4_the_four_copies_of_a_league_pitchapi_holds(self):
+        # docs/audits/2026-12-25/FAILURE_MODES_FOUR_LEAGUE_COPIES.md: each copy as it is stored, one of its two clubs under a record of
+        # its own, beside PitchAPI's league. While PitchAPI holds the season the folder is not asked for, nothing goes and nothing counts
+        # twice; without that edition the folder is read as before.
+        from vega import power
+        from vega.store import Store
+
+        for folder, league_key, country, own, shared in (
+            ("ISL_1_besta-deild-karla", "l_1TTHxD", "ISL", "Akranes", "Valur"), ("ISR_1_premier-league", "l_16Sq13", "ISR", "Sakhnin", "Netanya"),
+            ("BEL_2_challenger-pro-league", "l_1pQOHK", "BEL", "Dender", "Virton"), ("TUR_2_1-lig", "l_1BFfna", "TUR", "Erokspor", "Sariyer"),
+        ):
+            key, x, asked = f"open-matchday:{folder}:2026/2027", self.db.execute, []
+            summary = fake_get(open_matchday.RAW + "build_summary.json")
+            entry = {"league": folder, "folder": f"data/{folder}", "results": 1, "fixtures": 1, "errors": []}
+
+            def get(url, as_text=False):
+                asked.append(url)
+                if url.endswith("build_summary.json"):
+                    return {**summary, "leagues": [*summary["leagues"], entry]}  # noqa: B023
+                if folder not in url:  # noqa: B023
+                    return fake_get(url, as_text)
+                if "results" in url:
+                    return f"gw,date,time,home,away,ft_home,ft_away\n1,2026-09-12,18:00,{own},{shared},2,1\n"  # noqa: B023
+                return f"gw,date,time,home,away\n2,2027-02-06,18:00,{shared},{own}\n"  # noqa: B023
+
+            copy = lambda: x("SELECT m.id, m.revision, m.match_date, m.status::text, m.home_score, m.away_score FROM core.matches m JOIN core.competition_seasons cs ON cs.id = m.competition_season_id WHERE cs.cup_key = %s ORDER BY m.id", (key,)).fetchall()  # noqa: B023,E731
+            with self.subTest(folder=folder):
+                try:
+                    with self.db.transaction():
+                        x("DELETE FROM ops.parse_failures")
+                        self.assertEqual(open_matchday.run(self.db, get, "europe", NOW)[1], 0)
+                        before = copy()
+                        self.assertEqual(len(before), 2, "D2: PitchAPI has no such edition, the folder is read")
+                        league = x("INSERT INTO core.competitions(name, country_code) VALUES ('League', %s) RETURNING id", (country,)).fetchone()[0]
+                        x("INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id) VALUES ('competition','pitchapi',%s,%s)", (league_key, league))
+                        native = x("INSERT INTO core.competition_seasons(competition_id, season_id, native_label) VALUES (%s,%s,'2026/2027') RETURNING id", (league, Store(self.db).season("2026/2027"))).fetchone()[0]
+                        club = x("INSERT INTO core.teams(name, country_code) VALUES (%s, %s) RETURNING id", (f"{own} FC", country)).fetchone()[0]
+                        same = x("SELECT home_team_id FROM core.matches WHERE id = ANY(%s) AND status = 'not_started'", ([m[0] for m in before],)).fetchone()[0]
+                        for status, day, home, away, hs, as_ in (("finished", "2026-09-12", club, same, 2, 1), ("not_started", "2027-02-06", same, club, None, None)):
+                            x("""INSERT INTO core.matches(competition_season_id, season_id, source, status, home_team_id, away_team_id, home_score, away_score, match_date)
+                                 VALUES (%s, (SELECT season_id FROM core.competition_seasons WHERE id = %s), 'pitchapi', %s, %s, %s, %s, %s, %s)""", (native, native, status, home, away, hs, as_, day))
+                        asked.clear()
+                        for _ in range(2):
+                            self.assertEqual(open_matchday.run(self.db, get, "europe", NOW), (7 + 4 + 5 + 3, 0), "D1: the others are read")
+                            self.assertEqual(copy(), before, "D3")
+                        self.assertFalse([url for url in asked if folder in url], "D1")
+                        self.assertEqual(x("SELECT error_code FROM ops.parse_failures WHERE message LIKE %s", (key + "%",)).fetchall(), [("COPY_NOT_COVERED",)], "D3")
+                        rows = power.elo_matches(x(power.ELO_MATCHES).fetchall())
+                        self.assertFalse({r[0] for r in rows} & {m[0] for m in before}, "D4")
+                        self.assertEqual(sum(club in r[3:5] for r in rows), 1, "D4: the league's own result counts, once")
+                        raise psycopg.Rollback()
+                except psycopg.Rollback:
+                    pass
 
     def test_45e_a_kept_copy_is_not_read_by_the_elo(self):
         # Kept beside a native edition that covers part of it, the copy counts nothing twice: the Elo never reads a
