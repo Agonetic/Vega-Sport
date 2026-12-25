@@ -15,6 +15,8 @@
  * last match of the season, fitted on every result, league and European cups alike.
  * The demo's league offsets and association floors are gone.
  */
+import { createHash } from "node:crypto";
+import { REPRESENTATION } from "../data-versions.mjs";
 import { reject, validateParams } from "../http.mjs";
 import {
   bindValue,
@@ -31,6 +33,7 @@ import {
 } from "../publication.mjs";
 import { TEAM_STAT_KEYS, teamStats } from "../team-stats.mjs";
 import { scoringColumn, sideScoring } from "../match-record.mjs";
+import { HOME_KEPT_HEADER, keptAnswer } from "./home.mjs";
 import { EUROPE_FOCUS } from "../../../../dashboard/shared/competition-scope.js";
 import { summarizeEuropeMatches } from "../../../../dashboard/shared/europe-pool.js";
 
@@ -119,13 +122,17 @@ const POOL_SQL = (scopeParam, leagues, seasonId) => `pool AS MATERIALIZED (
     CROSS JOIN LATERAL (VALUES (x.home_internal_id),(x.away_internal_id)) s(team_id) WHERE ${inEditions("x", scopeParam, leagues, seasonId)}) s
   WHERE team_id IS NOT NULL GROUP BY team_id,league_id ORDER BY team_id,count(*) DESC,league_id)`;
 
-/** The summary's version: its editions, the clubs' levels and the UEFA ranking. */
-function summaryVersion(read, label, now) {
-  return editionsVersion(
+/** The key of a season's summary among the answers kept ready (home-snapshots.mjs). */
+export const summaryKey = (label) => createHash("sha256").update(JSON.stringify(["europe-summary", label])).digest("hex");
+
+/** The summary's version: its editions, the clubs' levels and the UEFA ranking. In the same statement, `kept`: the version of
+ * the summary kept ready and when it was read, null without one. */
+export async function summaryVersion(read, label, now) {
+  const { version, row } = await editionsVersion(
     read,
     [SUMMARY_SHAPE, label],
     `SELECT e.competition_season_id AS id FROM api.edition_keys e WHERE e.season=$1 AND e.league_id=ANY($2::text[])`,
-    [label, SCOPE_IDS],
+    [label, SCOPE_IDS, summaryKey(label), REPRESENTATION],
     now,
     {
       extra: `SELECT json_build_array(
@@ -136,12 +143,14 @@ function summaryVersion(read, label, now) {
          WHERE re.kind='uefa-clubs' AND re.provider='UEFA'
          ORDER BY re.edition DESC LIMIT 1)
       )`,
+      returnMeta: "(SELECT json_build_object('version',h.version,'read',h.read_at) FROM api.home_snapshots h WHERE h.scope_key=$3 AND h.form=$4) AS kept",
     },
   );
+  return { version, kept: row?.kept ?? null };
 }
 
 /** The summary read live: its publication's columns and its data, before the envelope. */
-async function composeSummary(read, params, label) {
+export async function composeSummary(read, params, label) {
   const values = [];
   const publication = publicationSql({ season: label, leagueIds: SCOPE_IDS }, values);
   const seasonParam = bindValue(values, label);
@@ -250,7 +259,7 @@ export function createEuropeRoute(read, { clock = Date.now } = {}) {
       matchesRead && versionParam(params)
         ? versionGate(req, params, await scopeVersion(read, MATCHES_SHAPE, { season: label, leagueIds: [...new Set([league, ...LEAGUE_IDS])].sort() }, clock()))
         : summary
-          ? versionGate(req, params, summary, { ttl: 300, stale: SUMMARY_STALE })
+          ? versionGate(req, params, summary.version, { ttl: 300, stale: SUMMARY_STALE })
           : null;
     if (gate?.unchanged) return gate.unchanged;
     const cached = gate ? null : await readValidator(req, params, scope, read, { ttl: 300, ...(summaryRead && { stale: SUMMARY_STALE }) });
@@ -259,13 +268,19 @@ export function createEuropeRoute(read, { clock = Date.now } = {}) {
     // run (publication.mjs, currentGeneration), unless readValidator has just compared it.
     await pinnedGeneration(req, params, read);
     if (summaryRead) {
-      const { snapshot, data } = await composeSummary(read, params, label);
-      return readResponse(req, params, snapshot, data, {
+      // The summary kept ready serves while its version is the current one, the rule of every 304 of this route; replaced since
+      // the version was read, or unreadable, it leaves the live read.
+      const held = gate && summary.kept?.version === gate.version ? await keptAnswer(read, summaryKey(label), "summary") : null;
+      const kept = held && held.version === gate.version ? held : null;
+      const { snapshot, data } = kept ?? (await composeSummary(read, params, label));
+      const response = readResponse(req, params, snapshot, data, {
         maxBytes: 2 * 1024 * 1024,
         ttl: 300,
         stale: SUMMARY_STALE,
         ...(gate && { version: gate.version, etag: gate.etag }),
       });
+      if (kept) response.headers.set(HOME_KEPT_HEADER, "kept");
+      return response;
     }
     const values = [];
     const publication = publicationSql(scope, values);
