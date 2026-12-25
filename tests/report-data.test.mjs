@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { localizeReportThread, translateDetail } from "../dashboard/frontend/src/i18n/details-client.js";
+import { formatMarketAmount, localizeReportThread, translateDetail } from "../dashboard/frontend/src/i18n/details-client.js";
 import { translate } from "../dashboard/frontend/src/i18n/engine.js";
 import { buildClubReport, buildMatchReport, buildPlayerReport, currentSeason, gradeOf, loadReport, reportKind } from "../dashboard/frontend/src/server/report-data.js";
 import { reportImages, reportImageUrl, reportSlug } from "../dashboard/frontend/src/services/reports.js";
@@ -255,4 +255,21 @@ test("a match report's technical view names its statistics in the reader's langu
   assert.deepEqual(await names("en"), ["xG", "Shots", "Shots on target", "Big chances", "Possession", "Accurate passes", "Touches in the box", "Corners", "Saves", "Fouls", "Yellow cards", "Red cards"]);
   assert.deepEqual((await names("ru")).filter((name) => /[a-z]/i.test(name)), ["xG"]);
   assert.equal((await names("fr"))[9], "Fautes");
+});
+
+test("a value is written one way: on the player's page, his report's table and its images", async () => {
+  const values = [850_000, 17_000_000, 17_500_000, 180_000_000];
+  const report = (valueEur) => buildPlayerReport({ id: "p_2DQMAL", season: "2026/2027",
+    read: { data: { matches: [], appearances: [] } }, profile: { data: { name: "Raphinha" } }, power: null,
+    values: { data: { history: [{ date: "2025-06-01", valueEur }, { date: "2026-06-01", valueEur }], current: { date: "2026-06-01", valueEur } } } }, today);
+  for (const lang of SUPPORTED_LANGUAGES) {
+    const details = pack("details", lang);
+    const page = values.map((value) => formatMarketAmount(value, localeOf(lang), (key, vars) => translateDetail(details, key, vars)));
+    if (lang === "fr") assert.deepEqual(page, ["850 k€", "17 M€", "17,5 M€", "180 M€"]);
+    if (lang === "en") assert.deepEqual(page, ["€850K", "€17M", "€17.5M", "€180M"]);
+    for (const [i, value] of values.entries()) {
+      assert.match(await technicalView(report(value), lang), new RegExp(`<td>2026-06-01</td><td>${page[i].replace(/[.$]/g, "\\$&")}</td>`), lang);
+      assert.ok(written(report(value), 5, lang).includes(page[i]), `${lang}: ${page[i]} | ${written(report(value), 5, lang).join(" | ")}`);
+    }
+  }
 });

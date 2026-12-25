@@ -802,7 +802,13 @@ export function formatEuros(value, locale = "fr-FR", td) {
     return td ? td("club.eurBillion", { value: num }) : `${num} Md€`;
   }
   if (value >= 1e6) {
-    const num = fmt(value / 1e6, value >= 1e8 ? 0 : 1);
+    // « 17 M€ », « 17,5 M€ »: never a useless « ,0 ».
+    const num = formatNumberCached(
+      value / 1e6,
+      locale,
+      0,
+      value >= 1e8 ? 0 : 1,
+    );
     return td ? td("club.eurMillion", { value: num }) : `${num} M€`;
   }
   const num = fmt(value / 1e3, 0);

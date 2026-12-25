@@ -19,6 +19,7 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
 import { formatOrdinal } from "../i18n/engine.js";
 import { localizeMetricLabel, localizePositionBucket } from "../i18n/domain.js";
 import {
+  formatMarketAmount,
   localizeMatchStatLabel,
   localizeReportSlideTitle,
   localizeReportThread,
@@ -239,7 +240,7 @@ function Technical({ report }) {
 }
 
 function PlayerTechnical({ r }) {
-  const { lang, t: tr, td } = useI18n();
+  const { lang, locale, t: tr, td } = useI18n();
   const p = r.player,
     s = r.seasonStats,
     t = s.totals,
@@ -396,7 +397,7 @@ function PlayerTechnical({ r }) {
             rows={r.values.history
               .slice()
               .reverse()
-              .map((v) => [v.date, `${number(v.valueEur / 1e6, 1)} M€`])}
+              .map((v) => [v.date, formatMarketAmount(v.valueEur, locale, td)])}
           />
         </Card>
       ) : null}

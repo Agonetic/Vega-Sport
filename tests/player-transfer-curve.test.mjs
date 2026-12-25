@@ -131,7 +131,7 @@ test("with transfers: the club of the first valuation, then every arrival at its
   const [start, , , chelsea, lille] = moves.curve;
   assert.deepEqual([start.at, start.date, start.kind, start.key], ["2008-08-18", "2008-07-01", "transfer", moves.list[3].key]);
   assert.deepEqual(tip(start), { title: "Grenoble → Tours", rows: [["Transfert", "01 juil. 2008"], ["Montant", "150 k€"]] });
-  assert.deepEqual(tip(chelsea), { title: "Arsenal → Chelsea", rows: [["Transfert", "31 janv. 2018"], ["Montant", "17,0 M€"]] });
+  assert.deepEqual(tip(chelsea), { title: "Arsenal → Chelsea", rows: [["Transfert", "31 janv. 2018"], ["Montant", "17 M€"]] });
   // A fee of nothing is not shown.
   assert.deepEqual(tip(lille), { title: "Los Angeles FC → Lille", rows: [["Transfert libre", "01 juil. 2025"]] });
   assert.equal(new Set(moves.list.map((m) => m.key)).size, moves.list.length);

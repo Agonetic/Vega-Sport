@@ -36,9 +36,10 @@ const day = (iso, lang = "fr") => (iso ? cardDate(iso, lang) : "");
 const money = (eur, lang = "fr") => {
   if (eur == null) return "—";
   const copy = cardCopy(lang);
+  const tenth = eur < 1e8 && Math.round(eur / 1e5) % 10;
   return eur >= 1e6
-    ? `${fr(eur / 1e6, eur % 1e6 && eur < 1e7 ? 1 : 0, lang)} ${copy.moneyM}`
-    : `${fr(eur / 1e3, 0, lang)} ${copy.moneyK}`;
+    ? copy.moneyM.replace("{value}", fr(eur / 1e6, tenth ? 1 : 0, lang))
+    : copy.moneyK.replace("{value}", fr(eur / 1e3, 0, lang));
 };
 /** A probability in percent as shown: never 0 or 100 when it is not exactly so. */
 const chance = (x, lang = "fr") =>
