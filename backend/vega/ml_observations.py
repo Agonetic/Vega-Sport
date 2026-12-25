@@ -298,14 +298,6 @@ def compute_lineup_hash(
     return hashlib.sha256(raw).digest()
 
 
-def _clock(value, alias, field):
-    canonical = _ensure_utc_dt(value, field_name=field)
-    legacy = _ensure_utc_dt(alias, field_name=field)
-    if canonical and legacy and canonical != legacy:
-        raise ValueError(f"Conflicting values for {field}")
-    return canonical or legacy
-
-
 def record_lineup_observation(
     conn, *, season_id: int, match_id: int, team_id: int, confirmation_status: str,
     starter_ids: Sequence[int] | None, bench_ids: Sequence[int] | None,
@@ -313,20 +305,19 @@ def record_lineup_observation(
     source_player_ids: Mapping | None = None, positions: Mapping | None = None,
     provider_published_at: datetime | None = None, collector_received_at: datetime | None = None,
     source_snapshot_id: UUID | str | None = None,
-    observed_at: datetime | None = None, published_at: datetime | None = None, received_at: datetime | None = None,
 ) -> dict[str, Any]:
     """Append changed provider evidence.
 
     The ledger's published_at and received_at denote the provider and collector
-    clocks respectively. The legacy observed_at argument is never proof of either.
+    clocks respectively.
     """
     from psycopg.types.json import Jsonb
 
     source = source.strip()
     if not source:
         raise ValueError("source must be non-empty")
-    pub = _clock(provider_published_at, published_at, "provider_published_at")
-    rec = _clock(collector_received_at, received_at, "collector_received_at")
+    pub = _ensure_utc_dt(provider_published_at, field_name="provider_published_at")
+    rec = _ensure_utc_dt(collector_received_at, field_name="collector_received_at")
     if rec is None:
         raise ValueError("collector_received_at is required")
     starters = canonicalize_player_ids(starter_ids)
@@ -366,7 +357,7 @@ def record_lineup_observation(
         ).fetchone()
         if row:
             return {"inserted": row[0], "observation_id": row[1], "source_revision": row[2],
-                    "payload_sha256": digest, "lineup_hash": digest}
+                    "payload_sha256": digest}
     raise RuntimeError(f"Concurrent revision exhaustion for lineup {key}")
 
 
@@ -541,11 +532,8 @@ def get_admissible_lineup_as_of(
             fixture = get_latest_schedule_as_of(conn, season_id=season_id, match_id=match_id, as_of=cutoff)
             if fixture and fixture[result["side"] + "_team_id"] != team_id:
                 reason = "INCONSISTENT_SIDE"
-    # Ledger aliases. Neither receipt alias denotes the database clock.
     result.update(season_id=season_id, match_id=match_id, team_id=team_id,
-                  admissible=reason is None, reason=reason,
-                  published_at=result["provider_published_at"], received_at=result["collector_received_at"],
-                  observed_at=result["collector_received_at"], lineup_hash=result["payload_sha256"])
+                  admissible=reason is None, reason=reason)
     return result
 
 

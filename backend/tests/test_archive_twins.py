@@ -272,7 +272,7 @@ class ArchiveTwinsTest(unittest.TestCase):
              "score": [2, 0], "goals": [goal("Sporting CP", "12"), goal("Sporting CP", "80")]},
         ]}
         with self.collect.transaction():
-            archives.Loader(self.collect).season("2005/2006", data, lambda match: "engsoccerdata")
+            self.assertIsNone(archives._season(self.collect, "2005/2006", data, lambda match: "engsoccerdata", (), {}, write=True)["refused"])
         stuck = self.x("SELECT id FROM core.matches WHERE archive_key = 'g:por:2006-03-05:9'").fetchone()[0]
         self.x("INSERT INTO ops.match_watch(match_id) VALUES (%s)", (stuck,))
         portugal = self.x("""SELECT archive_key, match_date, home_score FROM core.matches WHERE season_id = 2005 ORDER BY 1""").fetchall()

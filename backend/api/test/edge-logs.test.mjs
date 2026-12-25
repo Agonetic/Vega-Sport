@@ -73,8 +73,8 @@ const PATTERNS = [
   ...["", "/actions", "/faced", "/halves", "/injuries", "/partners", "/physical", "/return", "/similar", "/style", "/transfers"].map((s) => `/api/players/${ID.p}${s}`),
   ...["", "/absences", "/age-profile", "/depth", "/passing", "/similar", "/squad", "/substitutions"].map((s) => `/api/teams/${ID.t}${s}`),
   `/api/nations/${ID.t}`, "/api/worldcup/matches/wc-2022-final",
-  // The homes the worker keeps ready, by their rank (home-snapshots.mjs).
-  ...[0, 1, 2, 3].map((n) => `/api/ops/home-snapshots/${n}`),
+  // The homes the worker keeps ready, by their rank, then the big clubs' summary (home-snapshots.mjs).
+  ...[0, 1, 2, 3, 4].map((n) => `/api/ops/home-snapshots/${n}`),
 ];
 const LIVE = ["/live/config", "/live/scores", `/live/matches/${ID.m}`];
 

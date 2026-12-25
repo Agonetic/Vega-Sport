@@ -24,10 +24,8 @@ import {
   contributionRate,
   seasonMetric,
 } from "../services/season-player.js";
-import { number } from "../services/format.js";
 import { gradeTone, matchGrade10, seasonGrade } from "../services/grades.js";
 import {
-  fmt,
   LineChart,
   PercentileBadge,
   PercentileBar,

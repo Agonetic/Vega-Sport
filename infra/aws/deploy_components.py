@@ -100,15 +100,8 @@ NO_DEPLOY_EXACT = {
     ".gitignore",
     "infra/aws/README.md",
     "infra/aws/edge-cache-report.mjs",
-    "backend/panna/README.md",
-    "backend/panna/FAILURE_MODES.md",
-    "backend/panna/ROLLBACK.sql",
     "dashboard/package.json",
     "dashboard/bun.lock",
-    "dashboard/next.config.js",
-    "dashboard/next.config.mjs",
-    "dashboard/next.config.ts",
-    "dashboard/AGENTS.md",
     ".github/workflows/ci.yml",
     ".github/workflows/pilot.yml",
 }
@@ -206,20 +199,20 @@ def git_changed(git_dir, base, target):
 
 
 LIVE_DEFAULTS = (
-    ("live_provider", "deployed_live_provider", "", "LIVE_PROVIDER"),
-    ("live_exposure", "deployed_live_exposure", "off", "LIVE_EXPOSURE"),
-    ("live_poll_interval", "deployed_live_poll_interval", "10", "LIVE_POLL_INTERVAL"),
-    ("live_max_rpm", "deployed_live_max_rpm", "50", "LIVE_MAX_RPM"),
-    ("live_daily_budget", "deployed_live_daily_budget", "4000", "LIVE_DAILY_BUDGET"),
-    ("live_quota_reserve", "deployed_live_quota_reserve", "3000", "LIVE_QUOTA_RESERVE"),
-    ("live_stream", "deployed_live_stream", "auto", "LIVE_STREAM"),
+    ("live_provider", "", "LIVE_PROVIDER"),
+    ("live_exposure", "off", "LIVE_EXPOSURE"),
+    ("live_poll_interval", "10", "LIVE_POLL_INTERVAL"),
+    ("live_max_rpm", "50", "LIVE_MAX_RPM"),
+    ("live_daily_budget", "4000", "LIVE_DAILY_BUDGET"),
+    ("live_quota_reserve", "3000", "LIVE_QUOTA_RESERVE"),
+    ("live_stream", "auto", "LIVE_STREAM"),
 )
 
 
 def live_digest(args):
     """Deterministic SHA-256 of effective desired live parameters (normalized with live.yaml defaults)."""
     h = hashlib.sha256()
-    for flag, _, default_val, label in LIVE_DEFAULTS:
+    for flag, default_val, label in LIVE_DEFAULTS:
         raw = getattr(args, flag, "")
         val = raw if raw != "" else default_val
         h.update(f"{label}={val}\n".encode("utf-8"))
@@ -238,18 +231,9 @@ def decide(args):
     deployed_live_sha = getattr(args, "deployed_live_sha", "")
     if deployed_live_sha == "dirty":
         return "all", "previous live configuration deploy did not finish"
-    has_explicit_deployed_live = any(getattr(args, dep_flag, None) is not None for _, dep_flag, _, _ in LIVE_DEFAULTS)
     if deployed_live_sha:
         if live_digest(args) != deployed_live_sha:
             return "all", "live configuration changed; requires a full Deploy"
-    elif has_explicit_deployed_live:
-        for flag, dep_flag, default_val, label in LIVE_DEFAULTS:
-            raw_want = getattr(args, flag, "")
-            want = raw_want if raw_want != "" else default_val
-            raw_cur = getattr(args, dep_flag, None)
-            cur = default_val if (raw_cur is None or raw_cur == "") else raw_cur
-            if want != cur:
-                return "all", f"{label} changed ({cur!r} -> {want!r}) requires a full Deploy"
     else:
         # Astra P2-01: missing deployed.live_sha baseline MUST reconcile once so a kill-switch clear is never skipped!
         return "all", "no baseline live configuration digest in state.json"
@@ -438,13 +422,6 @@ def main(argv):
     dec.add_argument("--live-daily-budget", default="")
     dec.add_argument("--live-quota-reserve", default="")
     dec.add_argument("--live-stream", default="")
-    dec.add_argument("--deployed-live-provider", default=None)
-    dec.add_argument("--deployed-live-exposure", default=None)
-    dec.add_argument("--deployed-live-poll-interval", default=None)
-    dec.add_argument("--deployed-live-max-rpm", default=None)
-    dec.add_argument("--deployed-live-daily-budget", default=None)
-    dec.add_argument("--deployed-live-quota-reserve", default=None)
-    dec.add_argument("--deployed-live-stream", default=None)
     dec.add_argument("--inherited", action="store_true")
     dec.add_argument("--api-unchecked", action="store_true")
     mp = sub.add_parser("migrate-plan")

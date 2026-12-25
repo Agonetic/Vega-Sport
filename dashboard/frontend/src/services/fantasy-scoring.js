@@ -230,10 +230,8 @@ export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
   const fouls = statTotal(directoryRow, "fouls");
   const wasFouled = statTotal(directoryRow, "wasFouled");
 
-  let totalPts = 0;
   let perMatch = null;
   let expectedPerMatch = null;
-  let bonusPerMatch = 0;
 
   if (matches > 0) {
     const appPerMatch = avgMinutes >= 60 ? 2 : avgMinutes >= 1 ? 1 : 0;
@@ -252,10 +250,9 @@ export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
       const gw = POS_GOAL_FPL[position] || 5;
       const savePts = position === "G" ? saves / 3 : 0;
       const basePts = matches * appPerMatch + savePts + matches * gradeBonus;
-      totalPts = basePts + goals * gw + assists * 3;
+      const totalPts = basePts + goals * gw + assists * 3;
       perMatch = totalPts / matches;
       expectedPerMatch = (basePts + xg * gw + xa * 3) / matches;
-      bonusPerMatch = gradeBonus;
     } else if (ruleset.id === "mpg_notes") {
       const baseNote = grade10 ?? 5.5;
       perMatch = baseNote;
@@ -267,8 +264,6 @@ export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
           baseNote + ((xg - goals) * 0.45 + (xa - assists) * 0.2) / matches,
         ),
       );
-      totalPts = baseNote * matches + goals * 10;
-      bonusPerMatch = goals / matches;
     } else if (ruleset.id === "laliga_stats") {
       const gw = POS_GOAL_LALIGA[position] || 5;
       const actionPts =
@@ -279,10 +274,9 @@ export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
         (recoveries + clearances) * 0.22 +
         (position === "G" ? saves * 0.5 : 0);
       const basePts = matches * appPerMatch + actionPts + matches * gradeBonus;
-      totalPts = basePts + goals * gw + assists * 3;
+      const totalPts = basePts + goals * gw + assists * 3;
       perMatch = totalPts / matches;
       expectedPerMatch = (basePts + xg * gw + xa * 3) / matches;
-      bonusPerMatch = actionPts / matches;
     } else if (ruleset.id === "kickbase_actions") {
       const actionPts =
         matches * (avgMinutes >= 60 ? 20 : 10) +
@@ -292,10 +286,9 @@ export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
         duelsWon * 7.5 +
         defensiveActions * 5.5 +
         (position === "G" ? saves * 15 : 0);
-      totalPts = actionPts + goals * 100 + assists * 60;
+      const totalPts = actionPts + goals * 100 + assists * 60;
       perMatch = totalPts / matches;
       expectedPerMatch = (actionPts + xg * 100 + xa * 60) / matches;
-      bonusPerMatch = actionPts / matches;
     } else if (ruleset.id === "mls_bonus") {
       const gw = POS_GOAL_MLS[position] || 5;
       const bonus =
@@ -304,17 +297,14 @@ export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
         defensiveActions * 0.28 +
         (position === "G" ? saves * 0.5 : 0);
       const basePts = matches * appPerMatch + bonus;
-      totalPts = basePts + goals * gw + assists * 3;
+      const totalPts = basePts + goals * gw + assists * 3;
       perMatch = totalPts / matches;
       expectedPerMatch = (basePts + xg * gw + xa * 3) / matches;
-      bonusPerMatch = bonus / matches;
     } else if (ruleset.id === "fantavoto") {
       const baseVote = grade10 ?? 6.0;
       const gkBonus = position === "G" ? (saves / 3) * 0.5 : 0;
       perMatch = baseVote + (goals * 3 + assists * 1 + gkBonus) / matches;
       expectedPerMatch = baseVote + (xg * 3 + xa * 1 + gkBonus) / matches;
-      totalPts = perMatch * matches;
-      bonusPerMatch = perMatch - baseVote;
     } else if (ruleset.id === "cartola_scouts") {
       const scouts =
         shotsOnTarget * 1.2 +
@@ -322,10 +312,9 @@ export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
         (position === "G" ? saves * 1.0 : 0) +
         wasFouled * 0.5 -
         fouls * 0.3;
-      totalPts = goals * 8 + assists * 5 + scouts;
+      const totalPts = goals * 8 + assists * 5 + scouts;
       perMatch = totalPts / matches;
       expectedPerMatch = (xg * 8 + xa * 5 + scouts) / matches;
-      bonusPerMatch = scouts / matches;
     }
   }
 
@@ -395,8 +384,6 @@ export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
     expectedPerMatch,
     effectiveExpected,
     expectedDelta,
-    bonusPerMatch,
-    totalPts,
     lowMinutesRisk: matches > 0 && avgMinutes < 55,
   };
 }

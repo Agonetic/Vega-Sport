@@ -15,8 +15,6 @@ import {
 import { seasonSections } from "../services/season-player.js";
 import {
   DistributionStrip,
-  fmt,
-  ordinal,
   PercentileBadge,
   PercentileBar,
   RadarChart,
@@ -229,123 +227,121 @@ function Synthesis({ profile, cohorts, sections, metrics }) {
         .map((key) => metrics.get(key))
         .filter(Boolean);
   return (
-    <>
-      <div className={s.cols2 + " ps-role-analysis"}>
-        <Panel
-          title={td("player.adv.footprint")}
-          text={td("player.x.equalWeights")}
-        >
-          {roles.length ? (
-            <>
-              {roles.length >= 3 && (
-                <div style={{ maxWidth: 404, marginInline: "auto" }}>
-                  <RadarChart
-                    axes={roles.map((role) => ({
-                      key: role.id,
-                      label: localizeRoleProfile(role.id, td, role.label),
-                    }))}
-                    series={series}
-                    onAxisSelect={setRoleId}
-                    selectedAxis={active?.id}
-                    size={400}
-                    showValues={false}
-                  />
-                  <SeriesLegend series={series} />
-                </div>
-              )}
-              <ul className={s.roles} style={{ marginTop: 14 }}>
-                {roles.map((role) => (
-                  <li key={role.id} style={{ alignItems: "center" }}>
-                    <button
-                      type="button"
-                      aria-pressed={active === role}
-                      data-role-index={role.id}
-                      onClick={() => setRoleId(role.id)}
-                      style={{
-                        background: "none",
-                        padding: 0,
-                        border: 0,
-                        color: active === role ? "var(--ps-blue)" : "inherit",
-                        font: "inherit",
-                        textAlign: "left",
-                        cursor: "pointer",
-                        minHeight: 32,
-                      }}
-                    >
-                      {localizeRoleProfile(role.id, td, role.label)} ›
-                    </button>
-                    <b>{Math.round(role.value)}</b>
-                    <div>
-                      <PercentileBar value={Math.round(role.value)} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p className={s.note}>{td("player.adv.noRoleCalc")}</p>
-          )}
-        </Panel>
-        <Panel
-          title={
-            active
-              ? localizeRoleProfile(active.id, td, active.label) +
-                " · " +
-                Math.round(active.value) +
-                " / 100"
-              : td("player.adv.posDist")
-          }
-          text={td("player.adv.posDistSub")}
-          body={false}
-        >
-          <div
-            className={s.distRows}
-            data-role-parts={active?.id}
-            aria-live="polite"
-          >
-            {keyMetrics.length ? (
-              keyMetrics.map((metric) => (
-                <div
-                  key={metric.key}
-                  style={{ borderBottom: "1px solid var(--border)" }}
-                >
-                  <DistRow metric={metric} />
-                  {active && (
-                    <MatchLeaders metric={metric} rows={profile.rows || []} />
-                  )}
-                </div>
-              ))
-            ) : (
-              <p className={s.panelBody}>{td("player.overview.noRankable")}</p>
+    <div className={s.cols2 + " ps-role-analysis"}>
+      <Panel
+        title={td("player.adv.footprint")}
+        text={td("player.x.equalWeights")}
+      >
+        {roles.length ? (
+          <>
+            {roles.length >= 3 && (
+              <div style={{ maxWidth: 404, marginInline: "auto" }}>
+                <RadarChart
+                  axes={roles.map((role) => ({
+                    key: role.id,
+                    label: localizeRoleProfile(role.id, td, role.label),
+                  }))}
+                  series={series}
+                  onAxisSelect={setRoleId}
+                  selectedAxis={active?.id}
+                  size={400}
+                  showValues={false}
+                />
+                <SeriesLegend series={series} />
+              </div>
             )}
-          </div>
-          {context?.[1] && (
-            <div className={s.panelBody}>
-              <p className={s.note}>
-                {td("player.x.outside")} · {context[0]}
-              </p>
-              <strong>
-                {formatLocalizedNumber(
-                  context[1].value,
-                  active.id === "finishing" ? 3 : 2,
-                  locale,
+            <ul className={s.roles} style={{ marginTop: 14 }}>
+              {roles.map((role) => (
+                <li key={role.id} style={{ alignItems: "center" }}>
+                  <button
+                    type="button"
+                    aria-pressed={active === role}
+                    data-role-index={role.id}
+                    onClick={() => setRoleId(role.id)}
+                    style={{
+                      background: "none",
+                      padding: 0,
+                      border: 0,
+                      color: active === role ? "var(--ps-blue)" : "inherit",
+                      font: "inherit",
+                      textAlign: "left",
+                      cursor: "pointer",
+                      minHeight: 32,
+                    }}
+                  >
+                    {localizeRoleProfile(role.id, td, role.label)} ›
+                  </button>
+                  <b>{Math.round(role.value)}</b>
+                  <div>
+                    <PercentileBar value={Math.round(role.value)} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className={s.note}>{td("player.adv.noRoleCalc")}</p>
+        )}
+      </Panel>
+      <Panel
+        title={
+          active
+            ? localizeRoleProfile(active.id, td, active.label) +
+              " · " +
+              Math.round(active.value) +
+              " / 100"
+            : td("player.adv.posDist")
+        }
+        text={td("player.adv.posDistSub")}
+        body={false}
+      >
+        <div
+          className={s.distRows}
+          data-role-parts={active?.id}
+          aria-live="polite"
+        >
+          {keyMetrics.length ? (
+            keyMetrics.map((metric) => (
+              <div
+                key={metric.key}
+                style={{ borderBottom: "1px solid var(--border)" }}
+              >
+                <DistRow metric={metric} />
+                {active && (
+                  <MatchLeaders metric={metric} rows={profile.rows || []} />
                 )}
-              </strong>
-              <span className={s.note}>
-                {" "}
-                ·{" "}
-                {formatLocalizedNumber(
-                  context[1].numerator,
-                  active.id === "dribbling" ? 0 : 2,
-                  locale,
-                )}{" "}
-                / {formatLocalizedNumber(context[1].denominator, 0, locale)}
-              </span>
-            </div>
+              </div>
+            ))
+          ) : (
+            <p className={s.panelBody}>{td("player.overview.noRankable")}</p>
           )}
-        </Panel>
-      </div>
-    </>
+        </div>
+        {context?.[1] && (
+          <div className={s.panelBody}>
+            <p className={s.note}>
+              {td("player.x.outside")} · {context[0]}
+            </p>
+            <strong>
+              {formatLocalizedNumber(
+                context[1].value,
+                active.id === "finishing" ? 3 : 2,
+                locale,
+              )}
+            </strong>
+            <span className={s.note}>
+              {" "}
+              ·{" "}
+              {formatLocalizedNumber(
+                context[1].numerator,
+                active.id === "dribbling" ? 0 : 2,
+                locale,
+              )}{" "}
+              / {formatLocalizedNumber(context[1].denominator, 0, locale)}
+            </span>
+          </div>
+        )}
+      </Panel>
+    </div>
   );
 }
 

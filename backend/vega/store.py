@@ -14,7 +14,7 @@ from psycopg import sql
 
 from . import ml_observations
 from .normalize import NormalizedFamily, number
-from .seasons import FIRST_SEASON, LAST_ARCHIVE_SEASON, season_id, sporting_season
+from .seasons import LAST_ARCHIVE_SEASON, season_id, sporting_season
 
 FAMILY_TABLES = {
     "shots": ("shots",),
@@ -1301,28 +1301,6 @@ class Store:
         # One partition per season since 2021/2022, one shared partition for the
         # archives; created by the tables' owner (017_roles.sql).
         self.conn.execute("SELECT core.ensure_season_partitions(%s)", (sid,))
-        return sid
-        self.conn.execute(
-            "SELECT pg_advisory_xact_lock(92001,%s)", (0 if archive else sid,)
-        )
-        # One partition per season since 2021/2022; one shared partition for the archives.
-        values = (
-            sql.SQL(",").join(
-                sql.Literal(y) for y in range(FIRST_SEASON, LAST_ARCHIVE_SEASON + 1)
-            )
-            if archive
-            else sql.Literal(sid)
-        )
-        for table in self.partitions:
-            self.conn.execute(
-                sql.SQL(
-                    "CREATE TABLE IF NOT EXISTS core.{} PARTITION OF core.{} FOR VALUES IN ({})"
-                ).format(
-                    sql.Identifier(f"{table}_{suffix}"),
-                    sql.Identifier(table),
-                    values,
-                )
-            )
         return sid
 
     def edition(self, competition_id, native_label):

@@ -11,7 +11,7 @@ import { apiUrl } from "../data-url.js";
  * (publication-change.js), and the list is read again from its first page, with the same
  * filters and order, up to the requested place, all of the publication that first page
  * gives. That page comes marked `restarted`, with `cursors` and `page`, for the list to
- * take its new cursors (PaginatedMatches). Read again once only: refused again, it comes
+ * take its new cursors. Read again once only: refused again, it comes
  * as `{ publicationUnsettled: true }`, for the list to keep its last pages.
  */
 export async function readFixturePage(

@@ -1,20 +1,18 @@
-"""Agonetic models over agg: cohorts, percentiles, levels, competition strength, squad profiles.
+"""Agonetic models over agg: cohorts and percentiles, and the daily pass that runs the other models.
 
 Every formula is the one the site uses today, as written in docs/calculs on main:
-04-clubs/02 (centiles), 04-clubs/03 (référentiels, niveau) and 05-joueurs/02 (centiles
-saison). Values shown as fictitious on the site (potential, projections, market value) are
-not invented here: their tables stay empty until a source or a validated model exists.
+04-clubs/02 (centiles) and 05-joueurs/02 (centiles saison).
 
-The indices, roles, distributions and similarities are worked out where they are shown. Nothing
-reads agg.team_index, agg.player_index, agg.player_role_scores, agg.cohort_distributions,
-agg.team_similar and agg.player_similar: they are no longer written, and keep their old rows.
+The indices, roles, distributions, similarities, club levels and squad profiles are worked out where they
+are shown. Nothing reads agg.team_index, agg.player_index, agg.player_role_scores, agg.cohort_distributions,
+agg.team_similar, agg.player_similar, agg.team_levels, agg.competition_strength and agg.team_squad_profile,
+nor the Europe cohorts (universe 'europe'): they are no longer written, and keep their old rows.
 
 Each published result carries the agg.calc_runs row that produced it.
 """
 
 from contextlib import contextmanager
 from contextvars import ContextVar
-from math import ceil
 import re
 
 from .api_schema import CLUB_INDICATORS
@@ -22,8 +20,7 @@ from . import club_indicators
 
 MODEL_VERSION = "statarena-descriptive-v1"
 FORMULA_VERSION = "docs-calculs-2026-11-09"
-# A club's level is its Elo of the power ranking (power.py), fitted on every result:
-# league matches and the European cups that link the leagues.
+# The formula_version of the daily pass's own run (record_daily_pass), kept from the club levels it used to write.
 LEVELS_VERSION = "levels-elo-v1"
 
 EUROPE_LEAGUES = {
@@ -35,7 +32,6 @@ EUROPE_LEAGUES = {
     "l_4QexZg": "POR",
     "l_4H43wr": "NED",
 }
-UEFA_CUPS = ("l_0bfbkO", "l_38d9HA", "l_2WZ2tt")
 CUP_NAME = re.compile(
     r"\b(cup|coupe|copa|coppa|pokal|beker|ta[cç]a|super ?cup|supercopa|supercoppa|supercoupe|"
     r"superta[cç]a|community shield|troph[ée]e des champions|johan cruijff schaal)\b",
@@ -186,17 +182,16 @@ def _upsert_cohort(conn, key, *, entity, label, season, universe, scope, group, 
 
 
 def ensure_cohorts(conn, edition):
-    """The cohorts an edition belongs to: its own (team + 4 position groups) and Europe."""
+    """The cohorts of an edition: its clubs and its players of the 4 position groups."""
     found = conn.execute(
-        """SELECT cs.season_id, c.id, c.name, c.kind::text, c.country_code, p.provider_key
+        """SELECT cs.season_id, c.id, c.name, c.kind::text, c.country_code
            FROM core.competition_seasons cs JOIN core.competitions c ON c.id = cs.competition_id
-           LEFT JOIN core.provider_ids p ON p.entity_type='competition' AND p.provider='pitchapi' AND p.entity_id=c.id AND p.is_current
            WHERE cs.id=%s""",
         (edition,),
     ).fetchone()
     if not found:
         return []
-    season, competition, name, kind, country, key = found
+    season, competition, name, kind, country = found
     universe = "league" if _is_league(kind, name, country) else "competition"
     cohorts = [
         _upsert_cohort(conn, f"team:{season}:cs:{edition}", entity="team", label=name, season=season,
@@ -208,19 +203,6 @@ def ensure_cohorts(conn, edition):
                            label=f"{name} · {GROUP_LABEL[group]}", season=season, universe=universe, scope="league",
                            group=group, per_match=False, competitions=[competition])
         )
-    if key in EUROPE_LEAGUES or key in UEFA_CUPS:
-        label = "Europe · Top 7 et coupes UEFA"
-        cohorts.append(
-            _upsert_cohort(conn, f"team:{season}:europe", entity="team", label=label, season=season,
-                           universe="europe", scope="league_and_uefa", group=None, per_match=True,
-                           competitions=[competition])
-        )
-        for group in POSITION_GROUPS:
-            cohorts.append(
-                _upsert_cohort(conn, f"player:{season}:europe:{group}", entity="player",
-                               label=f"{label} · {GROUP_LABEL[group]}", season=season, universe="europe",
-                               scope="league_and_uefa", group=group, per_match=True, competitions=[competition])
-            )
     return cohorts
 
 
@@ -245,10 +227,10 @@ def mark_cohorts(conn, edition):
 
 def _cohort(conn, cohort):
     row = conn.execute(
-        "SELECT key, entity_type::text, season_id, universe::text, position_group, min_minutes, per_match FROM agg.cohorts WHERE id=%s",
+        "SELECT key, entity_type::text, season_id, position_group, min_minutes FROM agg.cohorts WHERE id=%s",
         (cohort,),
     ).fetchone()
-    key, entity, season, universe, group, min_minutes, per_match = row
+    key, entity, season, group, min_minutes = row
     editions = [
         r[0]
         for r in conn.execute(
@@ -258,22 +240,9 @@ def _cohort(conn, cohort):
             (season, cohort),
         )
     ]
-    # Europe ranks the clubs of the seven leagues (and their players); UEFA matches
-    # count in their values but do not bring other clubs in.
-    members = editions
-    if universe == "europe":
-        members = [
-            r[0]
-            for r in conn.execute(
-                """SELECT cs.id FROM core.competition_seasons cs
-                   JOIN core.provider_ids p ON p.entity_type='competition' AND p.provider='pitchapi' AND p.entity_id=cs.competition_id
-                   WHERE cs.id = ANY(%s) AND p.provider_key = ANY(%s)""",
-                (editions, list(EUROPE_LEAGUES)),
-            )
-        ]
     return {
-        "id": cohort, "key": key, "entity": entity, "season": season, "universe": universe, "group": group,
-        "min_minutes": min_minutes, "per_match": per_match, "editions": editions, "members": members,
+        "key": key, "entity": entity, "season": season, "group": group,
+        "min_minutes": min_minutes, "editions": editions,
     }
 
 
@@ -365,7 +334,6 @@ WITH t AS (
   SELECT s.team_id, {sums}
   FROM agg.team_season_stats s
   WHERE s.competition_season_id = ANY(%(editions)s)
-    AND s.team_id IN (SELECT team_id FROM agg.team_season_stats WHERE competition_season_id = ANY(%(members)s))
   GROUP BY s.team_id
 ), v AS (SELECT t.team_id, {indicators} FROM t)
 , u AS (
@@ -454,7 +422,6 @@ WITH m AS (
   SELECT s.player_id, {", ".join(sums)}
   FROM agg.player_season_stats s
   WHERE s.competition_season_id = ANY(%(editions)s)
-    AND s.player_id IN (SELECT player_id FROM agg.player_season_stats WHERE competition_season_id = ANY(%(members)s))
     AND s.player_id = ANY(%(players)s)
   GROUP BY s.player_id
   HAVING sum(s.minutes) >= %(min_minutes)s
@@ -471,7 +438,7 @@ def refresh_cohort(conn, cohort):
         c = _cohort(conn, cohort)
         # A club cohort's run names the indicators' definition it read (club_indicators.VERSION).
         run = _start_run(conn, "percentiles", c["key"], version=club_indicators.VERSION if c["entity"] == "team" else FORMULA_VERSION)
-        params = {"cohort": cohort, "editions": c["editions"], "members": c["members"], "season": c["season"],
+        params = {"cohort": cohort, "editions": c["editions"], "season": c["season"],
                   "group": c["group"], "min_minutes": c["min_minutes"] or 0}
         if c["entity"] == "team":
             directions = {k: v[2] for k, v in TEAM_INDICATORS.items()}
@@ -495,99 +462,14 @@ def refresh_cohort(conn, cohort):
         _publish(conn, run, "percentiles", c["key"])
 
 
-# Levels and competition strength -----------------------------------------
+# Orchestration -------------------------------------------------------------
 
 
-def refresh_levels(conn, season):
-    """Comparable level of every club with a league edition in the season: its Elo after
-    its last match of the season (agg.team_power, run just before), split into the Elo it
-    carried in (long run) and what the season added (season part)."""
+def record_daily_pass(conn, season):
+    """The season's published run of kind 'levels': worker.due_seasons reads its date as that of the last daily pass."""
     with conn.transaction():
         run = _start_run(conn, "levels", f"season:{season}", version=LEVELS_VERSION)
-        rows = conn.execute(
-            """SELECT DISTINCT ON (t.team_id) t.team_id, c.country_code, c.kind::text, c.name, p.elo, p.elo_change
-               FROM agg.team_season_stats t
-               JOIN core.competition_seasons cs ON cs.id = t.competition_season_id
-               JOIN core.competitions c ON c.id = cs.competition_id
-               JOIN agg.team_power p ON p.team_id = t.team_id AND p.season_id = t.season_id AND p.scope = 'clubs'
-               WHERE t.season_id = %s
-               ORDER BY t.team_id, (c.kind = 'league') DESC NULLS LAST, t.matches DESC, t.competition_season_id""",
-            (season,),
-        ).fetchall()
-        conn.execute("DELETE FROM agg.team_levels WHERE season_id=%s", (season,))
-        with conn.cursor().copy(
-            "COPY agg.team_levels(team_id, season_id, level, season_part, long_run_part, calc_run_id) FROM STDIN"
-        ) as copy:
-            for team, country, kind, name, elo, change in rows:
-                if not _is_league(kind, name, country):
-                    continue
-                copy.write_row((team, season, elo, change, elo - change, run))
         _publish(conn, run, "levels", f"season:{season}")
-
-
-def refresh_strength(conn, season):
-    """Goals per match and relative strength (percentile of the mean club level)."""
-    with conn.transaction():
-        run = _start_run(conn, "strength", f"season:{season}", version=LEVELS_VERSION)
-        conn.execute(
-            "DELETE FROM agg.competition_strength WHERE competition_season_id IN (SELECT id FROM core.competition_seasons WHERE season_id=%s)",
-            (season,),
-        )
-        conn.execute(
-            """WITH e AS (
-                 SELECT t.competition_season_id AS cs, sum(t.goals_for)::double precision / nullif(sum(t.matches) / 2.0, 0) AS goals,
-                        avg(l.level) AS level, count(l.level) AS leveled
-                 FROM agg.team_season_stats t LEFT JOIN agg.team_levels l ON l.team_id = t.team_id AND l.season_id = t.season_id
-                 WHERE t.season_id = %(season)s GROUP BY 1),
-               q AS (SELECT cs, level FROM e WHERE level IS NOT NULL AND leveled >= 6),
-               r AS (
-                 SELECT cs, round(100.0 * ((rank() OVER (ORDER BY level) - 1) + 0.5 * count(*) OVER (PARTITION BY level))
-                                  / count(*) OVER ()) AS strength
-                 FROM q)
-               INSERT INTO agg.competition_strength(competition_season_id, strength, goals_per90, calc_run_id)
-               SELECT e.cs, r.strength, e.goals, %(run)s FROM e LEFT JOIN r USING (cs)""",
-            {"season": season, "run": run},
-        )
-        _publish(conn, run, "strength", f"season:{season}")
-
-
-def refresh_squad_profiles(conn, season):
-    """Minutes by age band (age on the match day) and squad value when sources exist."""
-    with conn.transaction():
-        conn.execute("DELETE FROM agg.team_squad_profile WHERE season_id=%s", (season,))
-        conn.execute(
-            """WITH a AS (
-                 SELECT s.team_id, s.player_id, m.match_date, s.minutes_played AS minutes, core.age_on(p.birth_date, m.match_date) AS age
-                 FROM core.player_match_stats s
-                 JOIN core.matches m ON m.id = s.match_id AND m.season_id = s.season_id AND m.status = 'finished'
-                 JOIN core.players p ON p.id = s.player_id
-                 WHERE s.season_id = %(season)s AND s.minutes_played > 0 AND s.team_id IS NOT NULL),
-               v AS (
-                 SELECT team_id, sum(value_eur) AS value FROM (
-                   SELECT DISTINCT ON (a.team_id, a.player_id) a.team_id, mv.value_eur
-                   FROM (SELECT team_id, player_id, max(match_date) AS last_match FROM a GROUP BY 1, 2) a
-                   JOIN core.player_market_values mv ON mv.player_id = a.player_id AND mv.valued_at <= a.last_match
-                   ORDER BY a.team_id, a.player_id, mv.valued_at DESC, mv.as_of DESC) x GROUP BY team_id),
-               g AS (
-                 SELECT team_id,
-                   sum(age * minutes)::double precision / nullif(sum(minutes) FILTER (WHERE age IS NOT NULL), 0) AS age_weighted,
-                   sum(minutes) FILTER (WHERE age < 21) AS u21, sum(minutes) FILTER (WHERE age BETWEEN 21 AND 23) AS a21,
-                   sum(minutes) FILTER (WHERE age BETWEEN 24 AND 26) AS a24, sum(minutes) FILTER (WHERE age BETWEEN 27 AND 29) AS a27,
-                   sum(minutes) FILTER (WHERE age BETWEEN 30 AND 32) AS a30, sum(minutes) FILTER (WHERE age >= 33) AS a33,
-                   count(age) AS known
-                 FROM a GROUP BY team_id)
-               INSERT INTO agg.team_squad_profile(team_id, season_id, squad_value_eur, value_rank, age_weighted,
-                 minutes_u21, minutes_21_23, minutes_24_26, minutes_27_29, minutes_30_32, minutes_33_plus)
-               SELECT g.team_id, %(season)s, v.value,
-                 CASE WHEN v.value IS NOT NULL THEN rank() OVER (ORDER BY v.value DESC NULLS LAST) END,
-                 g.age_weighted, g.u21, g.a21, g.a24, g.a27, g.a30, g.a33
-               FROM g LEFT JOIN v USING (team_id)
-               WHERE g.known > 0 OR v.value IS NOT NULL""",
-            {"season": season},
-        )
-
-
-# Orchestration -------------------------------------------------------------
 
 
 # The longest a queued cohort waits, counted from its first change not yet recalculated
@@ -624,9 +506,9 @@ def process_cohorts(conn, *, limit=50, min_age_seconds=600, max_wait_seconds=COH
 
 
 def refresh_daily(conn, season, *, elo=True, global_models=True):
-    """Once a day per active season: levels, strength, squad profiles, and the club
-    and player power rankings (power.py). The clubs' Elo runs over every match
-    at once: a pass over several seasons computes it once first (elo=False here).
+    """Once a day per active season: the club and player power rankings (power.py), then the models
+    that read them. The clubs' Elo runs over every match at once: a pass over several seasons
+    computes it once first (elo=False here).
     Global models (inplay, returns) run once per pass in worker.daily() via global_models=False (#165).
 
     A rejected xG fit (xg.FitFailed: nothing was written) does not stop the season's other
@@ -643,9 +525,7 @@ def refresh_daily(conn, season, *, elo=True, global_models=True):
     if power.previous_year_changed(conn, season):
         power.refresh_players(conn, season - 1)
     power.refresh_players(conn, season)
-    refresh_levels(conn, season)
-    refresh_strength(conn, season)
-    refresh_squad_profiles(conn, season)
+    record_daily_pass(conn, season)
     # The calculator keeps each edition's performance histogram (055) with its aggregates;
     # this pass recounts them all, so one missed refresh never outlives the day.
     editions = conn.execute(
@@ -728,51 +608,3 @@ def refresh_season(conn, season):
             refresh_cohort(conn, cohort)
     refresh_daily(conn, season)
     return cohorts
-
-
-# Labels of displayed metrics (generated migration) ------------------------
-
-
-def _literal(value):
-    if value is None:
-        return "NULL"
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, (int, float)):
-        return repr(value)
-    return "'" + str(value).replace("'", "''") + "'"
-
-
-def definitions_sql():
-    """French labels, categories, directions and thresholds of every displayed metric.
-
-    Club indicators are derived rows (their formula is the api.team_season expression);
-    a key that is also a raw team metric keeps its aggregation rule and gains the label.
-    """
-    team = ",\n  ".join(
-        "(" + ", ".join(_literal(v) for v in ("team", key, label, category, "derived", "recompute", direction, decimals, unit, CLUB_INDICATORS[key])) + ")"
-        for key, (label, category, direction, decimals, unit) in TEAM_INDICATORS.items()
-        if key in CLUB_INDICATORS
-    )
-    player = "\n".join(
-        "UPDATE agg.metric_definitions SET label_fr = {}, category = {}, direction = {}, decimals = {}, min_minutes = {}, unit = {} "
-        "WHERE entity_type = 'player' AND key = {};".format(
-            _literal(label), _literal(category) + ("::agg.metric_category" if category else ""), direction, decimals,
-            MIN_MINUTES, _literal("%" if ratio else "/90"), _literal(key),
-        )
-        for key, (label, category, direction, decimals, ratio) in PLAYER_RANKED.items()
-    )
-    return (
-        "-- GENERATED by `python -m vega_v2.models` from vega_v2/models.py: do not edit.\n"
-        "-- Labels and reading rules of the metrics the site ranks (docs/calculs 04-clubs/01, 05-joueurs/02).\n\n"
-        "INSERT INTO agg.metric_definitions(entity_type, key, label_fr, category, source_family, aggregation, direction, decimals, unit, formula) VALUES\n  "
-        + team
-        + "\nON CONFLICT (entity_type, key) DO UPDATE SET label_fr = EXCLUDED.label_fr, category = EXCLUDED.category,\n"
-        "  direction = EXCLUDED.direction, decimals = EXCLUDED.decimals, unit = EXCLUDED.unit, updated_at = now();\n\n"
-        + player
-        + "\n"
-    )
-
-
-if __name__ == "__main__":
-    print(definitions_sql(), end="")

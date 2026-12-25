@@ -110,10 +110,6 @@ class _LazyCalcConn:
         self._conn = None
 
     @property
-    def is_open(self) -> bool:
-        return self._conn is not None and not getattr(self._conn, "closed", False)
-
-    @property
     def closed(self) -> bool:
         return False if self._conn is None else bool(self._conn.closed)
 
@@ -152,11 +148,6 @@ def _fail_missing_agg_privilege(mode: str, *, is_calc_conn: bool) -> int:
         "status": "error",
         "error": msg,
         "dry_run": False,
-        "hijacks_repaired": 0,
-        "contaminated_rows_purged": 0,
-        "dual_pitchapi_merged": 0,
-        "dual_opta_aliases_merged": 0,
-        "agg_rows_deleted": 0,
     }, indent=2))
     return 1
 
@@ -673,10 +664,8 @@ def main(argv=None) -> int:
             return 0 if summary.get("status", "ok") == "ok" else 1
 
         def _load_optional_reep(conn_r, *, required: bool = False):
-            env_r_dir = (os.environ.get("VEGA_REEP_DIR") or "").strip()
-            env_r_en = (os.environ.get("VEGA_REEP_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on")
-            eff_r_dir = Path(args.reep_dir) if args.reep_dir else (Path(env_r_dir) if env_r_dir else None)
-            if not (required or args.with_reep or eff_r_dir is not None or env_r_en):
+            eff_r_dir = Path(args.reep_dir) if args.reep_dir else (Path(env_reep_dir) if env_reep_dir else None)
+            if not (required or args.with_reep or eff_r_dir is not None or env_reep_enabled):
                 return None, None
             rf_r = verify_and_prepare_reep_dir(
                 reep_dir=eff_r_dir,

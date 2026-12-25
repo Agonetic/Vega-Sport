@@ -181,7 +181,7 @@ class PannaSyncMetadataRetryTest(unittest.TestCase):
                 with self.assertRaises(panna_sync.PannaIntegrityError):
                     panna_sync._materialize_with_metadata_retry(mismatched, sc, allow_refresh=False)
                 with self.assertRaises(panna_sync.PannaIntegrityError):
-                    panna_sync._materialize_with_metadata_retry(local_asset, sc, allow_refresh=True)
+                    panna_sync._materialize_with_metadata_retry(local_asset, sc, allow_refresh=False)
             mock_disc.assert_not_called()
 
     def test_preserves_original_integrity_error_when_github_refresh_fails(self):

@@ -4,9 +4,8 @@
  * are for the Python adapters (vega/sources/wikidata.py), which read the JSON printed
  * here and write typed rows. Nothing is stored by this script.
  *
- *   node backend/sources/bridge.mjs club <uefa id|Q id>
- *   node backend/sources/bridge.mjs identity <name> <country>
- *   node backend/sources/bridge.mjs stadium <Q id>
+ *   node backend/sources/bridge.mjs clubs '<json array of {team, name, country, uefa, qid}>'
+ *   node backend/sources/bridge.mjs stadiums '<json array of Q ids>'
  *   node backend/sources/bridge.mjs portraits '<json array of names>'
  *   node backend/sources/bridge.mjs plans
  *   node backend/sources/bridge.mjs projection <open-cups|openligadb|nations-results> '<query string>'
@@ -24,10 +23,7 @@ import { findCoachPortraitBatch } from "./coach-portrait-source.mjs";
 
 const [command, ...args] = process.argv.slice(2);
 let out;
-if (command === "club") out = await fetchWikidataClub(args[0]);
-else if (command === "identity") out = await resolveClubIdentity(args[0], args[1]);
-else if (command === "stadium") out = await fetchWikidataStadium(args[0]);
-else if (command === "clubs") {
+if (command === "clubs") {
   const batch = JSON.parse(args[0] || "[]");
   if (!Array.isArray(batch)) process.exit(2);
   out = [];

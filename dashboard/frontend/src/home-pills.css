@@ -187,12 +187,6 @@ html:has(.home-page) .modal-close:hover {
   }
 }
 
-/* Defer offscreen picker tile paint/layout inside scrollable dialogs (#340). */
-.home-settings-tile,
-.competition-switcher-country {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 64px;
-}
 :root .home-page .home-week-list {
   gap: 12px;
 }
@@ -206,7 +200,6 @@ html:has(.home-page) .modal-close:hover {
 :root .home-page .home-kicker-meta {
   text-transform: none;
 }
-/* Only the opponent's name gives way: the day and the figures are never cut. */
 :root .home-page .home-grade {
   display: inline-grid;
   place-items: center;
@@ -228,7 +221,4 @@ html:has(.home-page) .modal-close:hover {
   width: 100%;
   justify-content: center;
   margin-top: 4px;
-}
-@media (max-width: 640px) {
-  /* A week's line is too long for a phone: the match, then its figures under it. */
 }

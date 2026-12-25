@@ -124,13 +124,14 @@ test("a refused statement ends its transaction; a lost connection is not given b
   const refused = Object.assign(new Error("canceling statement due to statement timeout"), { severity: "ERROR", code: "57014" });
   let { Pool, state } = fakePool([[], [], refused, []]);
   await assert.rejects(createReader("postgresql://reader@localhost/base", { Pool }).read("SELECT 1", [], { plan: ["hashJoins"] }), refused);
-  assert.deepEqual(state.sent.map(([sql]) => sql), ["BEGIN", "SET LOCAL enable_nestloop = off", "SELECT 1", "ROLLBACK"]);
+  // The COMMIT left with the statement: the base rolls a failed transaction back on it (matches.test.mjs, on PostgreSQL).
+  assert.deepEqual(state.sent.map(([sql]) => sql), ["BEGIN", "SET LOCAL enable_nestloop = off", "SELECT 1", "COMMIT"]);
   assert.deepEqual(state.released, [null]);
   // The connection closes under the statement: it is dropped, and all is sent again on another.
   const closed = lost("ECONNRESET");
   ({ Pool, state } = fakePool([[], [], closed, closed, [], [], [{ n: 1 }], []]));
   assert.deepEqual(await createReader("postgresql://reader@localhost/base", { Pool }).read("SELECT 1 AS n", [], { plan: ["hashJoins"] }), [{ n: 1 }]);
-  assert.deepEqual(state.sent.map(([sql]) => sql), ["BEGIN", "SET LOCAL enable_nestloop = off", "SELECT 1 AS n", "ROLLBACK", "BEGIN", "SET LOCAL enable_nestloop = off", "SELECT 1 AS n", "COMMIT"]);
+  assert.deepEqual(state.sent.map(([sql]) => sql), ["BEGIN", "SET LOCAL enable_nestloop = off", "SELECT 1 AS n", "COMMIT", "BEGIN", "SET LOCAL enable_nestloop = off", "SELECT 1 AS n", "COMMIT"]);
   assert.deepEqual(state.released, [closed, null]);
 });
 
@@ -153,8 +154,10 @@ test("the base closes a session left idle, when asked to; a statement that found
   ({ Pool, state } = fakePool([idle, [{ n: 1 }]]));
   assert.deepEqual(await createReader("postgresql://reader@localhost/base", { Pool }).read("SELECT 1 AS n"), [{ n: 1 }]);
   assert.equal(state.sent.length, 2);
-  // In a transaction of its own, the closed session is not given back to the pool.
-  ({ Pool, state } = fakePool([idle, [], [], [], [{ n: 1 }], []]));
+  // In a transaction of its own, the closed session is not given back to the pool: what was sent behind its BEGIN fails
+  // with the connection, and the base's word is the one that counts.
+  const closed = new Error("Connection terminated unexpectedly");
+  ({ Pool, state } = fakePool([idle, closed, closed, closed, [], [], [{ n: 1 }], []]));
   assert.deepEqual(await createReader("postgresql://reader@localhost/base", { Pool }).read("SELECT 1 AS n", [], { plan: ["hashJoins"] }), [{ n: 1 }]);
   assert.deepEqual(state.released, [idle, null]);
   // A login out of connections (53300) is the base refusing: asking again at once would
@@ -257,8 +260,8 @@ test("GH140-h, i: a connection lost under a statement while another waits: heard
     assert.deepEqual([a, b], [[true, false], []], plan.join() || "ordinary");
     const statements = plan.length ? [...PLANNED, "SELECT 'a'"] : ["SELECT 'a'"];
     assert.deepEqual(base.sent, [...statements.map((sql) => [1, sql]), ...(plan.length ? [...statements, "COMMIT"] : statements).map((sql) => [2, sql]), [2, "SELECT 'b'"]]);
-    // The planned statement's ROLLBACK was tried on the dead connection, which refused it before the base.
-    assert.deepEqual(base.unsent, plan.length ? [[1, "ROLLBACK"]] : []);
+    // The planned statement's COMMIT waited behind it on the dead connection; nothing was tried on that one afterwards.
+    assert.deepEqual(base.unsent, []);
     assert.deepEqual(base.clients.map((c) => c.ended), [1, 0], "the dead connection dropped once");
   }
 });

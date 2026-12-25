@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import styles from "./PageLoader.module.css";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 
-export default function PageLoader({ overlay = false }) {
+export default function PageLoader() {
   const { t } = useI18n();
   const [spark, setSpark] = useState(0);
   const follow = (event) => {
@@ -24,10 +24,7 @@ export default function PageLoader({ overlay = false }) {
     event.currentTarget.style.removeProperty("--logo-y");
   };
   return (
-    <div
-      className={`${styles.loader}${overlay ? ` ${styles.overlay}` : ""}`}
-      data-page-loader=""
-    >
+    <div className={styles.loader} data-page-loader="">
       <div className={styles.content}>
         <button
           type="button"

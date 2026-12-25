@@ -754,14 +754,9 @@ class Ingestor:
 
     def _get_states(self, now, *, force=False):
         if force or self._last_state_refresh is None or (now - self._last_state_refresh).total_seconds() >= self.state_refresh_interval:
-            both = getattr(self.store, "states_and_views", None)
-            if both is not None:
-                loaded, views = both(now=now.timestamp())
-                loaded = list(loaded)
-                self._detail_views = dict(views or {})
-                self._last_views_refresh = now
-            else:
-                loaded = list(self.store.states())
+            loaded, views = self.store.states_and_views(now=now.timestamp())
+            self._detail_views = dict(views or {})
+            self._last_views_refresh = now
             prev_cache = self._states_cache
             self._states_cache = {
                 s["match"]: _merge_state_cache(s, prev_cache.get(s["match"]))
@@ -1688,7 +1683,7 @@ class Ingestor:
 
                 # Optional arguments by signature, never by a TypeError retry: a callback bug must not re-run the
                 # batch (duplicate dispatch, RPM debit and quota charge, PL-32). With on_result each completed poll
-                # is applied at once (PL-31); results an older adapter returns are applied below as before.
+                # is applied at once (PL-31).
                 batch_kwargs = _supported_kwargs(
                     self.adapter.poll_batch,
                     {
@@ -1699,25 +1694,7 @@ class Ingestor:
                         "on_input": self._poll_input,
                     },
                 )
-                batch_results = self.adapter.poll_batch(pairs, now, **batch_kwargs)
-                for st, snap, err in batch_results:
-                    self._renew_ingestor_lease()
-                    if self._should_stop():
-                        return False
-                    if err is not None:
-                        if isinstance(err, (LiveError, ValueError, TypeError, psycopg.errors.QueryCanceled)):
-                            self.log(f"live provider={self.adapter.name} fixture={st['provider_match']} error={err}")
-                            continue
-                        raise err
-                    if snap is not None:
-                        try:
-                            self._apply_snapshot(st, snap, self.clock())
-                        except MatchFenceError:
-                            self._evict_match(st["match"])
-                            self.log(f"live provider={self.adapter.name} match={st['match']} outcome=match_fence_deferred scope=apply")
-                        except psycopg.errors.QueryCanceled:
-                            self._unwind_conn()
-                            self.log(f"live provider={self.adapter.name} match={st['match']} outcome=db_query_timeout scope=apply")
+                self.adapter.poll_batch(pairs, now, **batch_kwargs)
             else:
                 for st in due_items:
                     self._renew_ingestor_lease()
@@ -3274,7 +3251,7 @@ class Ingestor:
         match = state["match"]
         match_id = state["match_id"]
 
-        # Always finish pending child expiry propagation even when core_view() is throttled!
+        # Always finish pending child expiry propagation even when the core read is throttled!
         # PL-54: also bypass the core throttle whenever a failed handoff funnel update awaits retry.
         is_settled = bool(state.get("core_complete_at"))
         if is_settled:
@@ -4142,7 +4119,6 @@ def main(
                 environ["V2_LIVE_EVENTS_HTTP"],
                 region,
                 log=safe_log,
-                async_mode=True,
                 on_published=_on_broadcast_published,
                 should_stop=lambda: stop_requested[0] or (ingestor is not None and bool(ingestor.stop_reason)),
             )

@@ -1,9 +1,5 @@
 import { validDay } from "./fixtures.js";
 
-export function defaultCompetitionMatchStatus(day) {
-  return day ? "all" : "finished";
-}
-
 function matchStatus(match) {
   if (match.status) return match.status;
   if (match.finished === true) return "finished";
@@ -27,40 +23,18 @@ function matchDate(match) {
 }
 
 /** Results newest first; upcoming matches in the order they will be played. */
-export function orderCompetitionMatches(
-  matches,
-  { status = "all", day = false } = {},
-) {
-  const items = (matches || [])
-    .filter((match) => status === "all" || matchStatus(match) === status)
-    .map((match, index) => ({
-      match,
-      index,
-      status: matchStatus(match),
-      ...matchDate(match),
-    }));
-  const group = (item) =>
-    day || status !== "all"
-      ? 0
-      : item.status === "finished"
-        ? 0
-        : item.status === "not_started"
-          ? 1
-          : 2;
-  items.sort((a, b) => {
-    const aGroup = group(a),
-      bGroup = group(b);
-    if (aGroup !== bGroup) return aGroup - bGroup;
-    if (!a.day || !b.day) return a.day ? -1 : b.day ? 1 : a.index - b.index;
-    const direction =
-      day || status === "not_started" || (status === "all" && aGroup === 1)
-        ? 1
-        : -1;
-    const dayOrder = a.day.localeCompare(b.day);
-    if (dayOrder) return direction * dayOrder;
-    if (a.time === null || b.time === null)
-      return a.time !== null ? -1 : b.time !== null ? 1 : a.index - b.index;
-    return direction * (a.time - b.time) || a.index - b.index;
-  });
-  return items.map(({ match }) => match);
+export function orderCompetitionMatches(matches, { status }) {
+  const direction = status === "not_started" ? 1 : -1;
+  return (matches || [])
+    .filter((match) => matchStatus(match) === status)
+    .map((match, index) => ({ match, index, ...matchDate(match) }))
+    .sort((a, b) => {
+      if (!a.day || !b.day) return a.day ? -1 : b.day ? 1 : a.index - b.index;
+      const dayOrder = a.day.localeCompare(b.day);
+      if (dayOrder) return direction * dayOrder;
+      if (a.time === null || b.time === null)
+        return a.time !== null ? -1 : b.time !== null ? 1 : a.index - b.index;
+      return direction * (a.time - b.time) || a.index - b.index;
+    })
+    .map(({ match }) => match);
 }

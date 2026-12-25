@@ -58,48 +58,6 @@ export async function playerRoutes(
   );
 }
 
-// Comparative tabs need the complete cohort for valid centiles and rankings.
-// Other club tabs need every competition of that club, across the user's focus.
-export function clubDataTeam(
-  params,
-  { playerOpen = false, comparing = false } = {},
-) {
-  if (
-    playerOpen ||
-    comparing ||
-    ["style", "compare"].includes(params.get("clubView"))
-  )
-    return null;
-  const id = params.get("id");
-  return /^t_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id || "") ? id : null;
-}
-
-export async function loadClubSeason(
-  manifest,
-  id,
-  season,
-  fetcher = fetch,
-  { signal } = {},
-) {
-  if (supportsCompactRead(manifest, "club")) {
-    const result = await readCompactPages(
-      "club",
-      actorReadParams(manifest, "club", { id, season }),
-      { signal, fetcher },
-    );
-    return mergeActorPages(result, manifest, season);
-  }
-  const index = await playerRoutes(manifest, { teams: [id] }, fetcher, {
-    signal,
-  });
-  if (!index.clubRoutes || typeof index.clubRoutes !== "object")
-    throw new Error("L’index des saisons du club est invalide.");
-  const ids = index.clubRoutes[id]?.[season] || [];
-  if (!Array.isArray(ids))
-    throw new Error("L’index des compétitions du club est invalide.");
-  return loadSeason(manifest, season, fetcher, new Set(ids), { signal });
-}
-
 // A season entry of loadPlayerSeason and loadPlayerHistory: the raw read (`data`) and its summary
 // (`profile`), which counts finished matches only (finishedAppearances). The match logs read the
 // raw observations (playerSeasonLog). VI-23 stage 5, FAILURE_MODES §14.2.

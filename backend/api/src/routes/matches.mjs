@@ -13,7 +13,7 @@
  * - a referee or a stadium is its name, as main returns the source's names (main's
  *   club profile prints them as text);
  * - shot periods are the normalized period names (first_half, second_half, …);
- * - `warnings` and `warningCodes` are empty (data warnings are kept in ops);
+ * - there is no `warnings` nor `warningCodes` (data warnings are kept in ops);
  * - an appearance id is `<match id>:<player id>`.
  *
  * Added here: `teams=t_…,t_…` (exactly two) keeps the meetings of two clubs, whatever the
@@ -285,11 +285,12 @@ export async function fixturePage(req, p, read) {
   }
   const rows = `SELECT ${FIXTURE_COLUMNS},${FORECAST_COLUMN} FROM api.fixtures f ${terms.length ? "WHERE " + terms.join(" AND ") : ""}
  ORDER BY f.day ${direction} NULLS LAST,f.id ${direction} LIMIT ${bind(args.limit + 1)}`;
-  // A search by text is given 3 s, not the reader's 8 (db.mjs, PLANNER_SETTINGS.searchTimeout); a list, its one statement.
+  // Planner settings (db.mjs, PLANNER_SETTINGS): a list makes its joins as written. A search by text, which reads names
+  // over a whole season, keeps the planner's own order, and is given 3 s, not the reader's 8.
   const [r] = await read(
     `SELECT g.*,(SELECT coalesce(json_agg(r),'[]'::json) FROM (${rows}) r) AS rows FROM (${fixturePublication}) g`,
     binds,
-    q ? { plan: ["searchTimeout"] } : {},
+    { plan: q ? ["searchTimeout"] : ["writtenJoins"] },
   );
   if (!r) reject(503, "Publication indisponible.");
   const pagination = nextPage(r.rows, r, args);
@@ -422,7 +423,7 @@ export async function seasonFixtures(req, p, read, clock = Date.now) {
   const rows = `SELECT ${cols} FROM api.fixtures f
  WHERE ${SEASON_SELECTION}
  ORDER BY f.day ASC NULLS LAST,f.id ASC LIMIT ${SEASON_FIXTURES_MAX + 1}`;
-  const [r] = await read(`SELECT g.*,(SELECT coalesce(json_agg(r),'[]'::json) FROM (${rows}) r) AS rows FROM (${fixturePublication}) g`, [league, season]);
+  const [r] = await read(`SELECT g.*,(SELECT coalesce(json_agg(r),'[]'::json) FROM (${rows}) r) AS rows FROM (${fixturePublication}) g`, [league, season], { plan: ["writtenJoins"] });
   if (!r) reject(503, "Publication indisponible.");
   if (pinned !== null && r.version !== pinned) changed();
   if (r.rows.length > SEASON_FIXTURES_MAX) tooLarge();
@@ -501,7 +502,6 @@ export function summaryMatch(r) {
         shots: [],
         stats: [],
         coverage: {},
-        warnings: [],
       },
     };
   }
@@ -569,8 +569,6 @@ export function summaryMatch(r) {
         xgPlayers: n.xg ?? 0,
         xaPlayers: n.xa ?? 0,
       },
-      warnings: [],
-      warningCodes: [],
       detailCollected: true,
     },
   };

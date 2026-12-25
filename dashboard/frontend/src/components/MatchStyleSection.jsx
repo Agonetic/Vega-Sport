@@ -65,7 +65,6 @@ export function StyleAndFaceCard({ match, clubs, style }) {
           ? td("match.preview.styleTitle")
           : td("match.preview.faceToFace")
       }
-      className={s.styleCard}
       data-preview="face"
       action={
         hasStyle && hasFace ? (
@@ -246,7 +245,6 @@ export function SimilarSidesCard({ match, similarSides }) {
   return (
     <Card
       title={td("match.preview.similarSidesTitle")}
-      className={s.similarCard}
       data-preview="similar"
       action={
         <span className={s.settledBadge}>

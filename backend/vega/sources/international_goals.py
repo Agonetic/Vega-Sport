@@ -106,12 +106,12 @@ def save(conn, body, now):
             for position, row in enumerate(rows, 1):
                 copy.write_row((match_id, position, *row))
         written += len(rows)
-    link(conn, matches)
+    link(conn)
     return written, unmatched
 
 
-def link(conn, matches=None):
-    """Set each goal's player_id where the link holds, clear it where it no longer does; the rows changed.
+def link(conn):
+    """Set each goal's player_id where the link holds, clear it where it no longer does.
 
     The link holds when the scorer's team (the side credited, the other one for an own goal) is a team of the match,
     exactly one player of that team's line-ups (any season) has the scorer's name in comparison form (normalize), that
@@ -131,7 +131,6 @@ def link(conn, matches=None):
         key = normalize(name)
         if key:
             population.setdefault((team, key), {})[player] = (birth, first, last)
-    changed = 0
     for match_id, position, scorer, current, day, team in goals:
         wanted = None
         candidates = population.get((team, normalize(scorer))) if scorer and day else None
@@ -145,8 +144,6 @@ def link(conn, matches=None):
         if wanted != current:
             conn.execute("UPDATE core.international_goals SET player_id = %s, updated_at = now() WHERE match_id = %s AND position = %s",
                          (wanted, match_id, position))
-            changed += 1
-    return changed
 
 
 def _years_after(day, years):

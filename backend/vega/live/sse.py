@@ -2,8 +2,9 @@
 
 Bytes go in as they arrive from the socket, in any split: a line is only decoded once complete, so a read ending
 inside a UTF-8 character or between a CR and its LF changes nothing. Lines end with CRLF, LF or CR; one leading
-BOM is ignored; `:` lines are comments (PitchAPI's `: keepalive`, counted in `comments`); `event`, `data`, `id`
-(ignored when it holds NUL) and `retry` (ASCII digits only) are read, other fields ignored; a blank line dispatches.
+BOM is ignored; `:` lines are comments (PitchAPI's `: keepalive`, counted in `comments`); `event`, `data`
+and `retry` (ASCII digits only) are read, other fields ignored, `id` too: nothing asks for the events missed since one;
+a blank line dispatches.
 An unterminated event at end of stream is never dispatched (the caller simply stops feeding).
 
 One deliberate deviation (FAILURE_MODES.md PL-34): an event with an `event:` field but no `data:` line is still
@@ -27,7 +28,6 @@ class SseError(ValueError):
 class SseEvent:
     event: str
     data: str
-    id: str | None = None
 
 
 class SseParser:
@@ -40,7 +40,6 @@ class SseParser:
         self._event = ""
         self._data = []
         self._data_bytes = 0
-        self.last_event_id = None
         self.retry = None
         self.comments = 0
 
@@ -98,9 +97,6 @@ class SseParser:
             if self._data_bytes > self.max_event_bytes:
                 raise SseError("SSE_EVENT_TOO_LARGE")
             self._data.append(value)
-        elif field == "id":
-            if "\x00" not in value:
-                self.last_event_id = value
         elif field == "retry":
             if value.isascii() and value.isdigit():
                 self.retry = int(value)
@@ -109,6 +105,6 @@ class SseParser:
     def _dispatch(self):
         if not self._data and not self._event:
             return None
-        event = SseEvent(event=self._event or "message", data="\n".join(self._data), id=self.last_event_id)
+        event = SseEvent(event=self._event or "message", data="\n".join(self._data))
         self._event, self._data, self._data_bytes = "", [], 0
         return event

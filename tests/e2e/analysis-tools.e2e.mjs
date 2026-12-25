@@ -181,15 +181,12 @@ async function run([engine, width, height, lang = "fr"]) {
     // A broken address gives the tool's own choice (LK-3).
     await open(`/joueurs?${Q}&playersView=finds&poste=Z&moins=abc`, ".tool-finds .an-row");
     assert.match(await $(".tool-bar .tool-range b").innerText(), /900/);
-    // Seen while walking the site: one Elo scale (WK-1), and no broken picture on Mbappé's page (WK-5).
+    // Seen while walking the site: one Elo scale (WK-1).
     await open(`/nations?${Q}&id=t_2ysHaw`, "main button:has-text('2021')");
     assert.equal(await $("main button:has-text('1930'), main button:has-text('2000')").count(), 0, `${name}: an Elo on two scales`);
     await whole("nation");
-    const lost = [];
-    page.on("response", (r) => r.status() === 404 && /celebrations/.test(r.url()) && lost.push(r.url()));
     await open(`/joueurs?${Q}&id=p_217YMB`, ".ps-identity h1");
     await whole("joueur");
-    assert.deepEqual(lost, []);
     if (!phone) {
       const gap = await page.evaluate(() => document.querySelector(".ps-identity .player-actions").getBoundingClientRect().top - document.querySelector(".ps-identity").getBoundingClientRect().top);
       assert.ok(gap >= 8, `${name}: the actions touch the banner's edge (${gap})`);

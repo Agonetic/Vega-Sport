@@ -307,17 +307,17 @@ export function AbsentRows({ rows, asOf, past = false }) {
   );
 }
 
-function MatchSide({ team, state, match, past = false }) {
+function MatchSide({ team, state }) {
   const { td } = useI18n();
-  // A match played: its side's rows are already those of its day (§ 79); before it, today's that count for it.
-  const view = absenceView(state.value, past ? { past } : { match });
+  // The rows are already those of the match's day (§ 79).
+  const view = absenceView(state.value, { past: true });
   let body;
   if (state.loading && !state.value) body = <p className={s.empty}>…</p>;
   else if (!view)
     body = <p className={s.empty}>{td("match.notSpecifiedPlural")}</p>;
   else if (!view.rows.length)
     body = <p className={s.empty}>{td("match.noAbsent")}</p>;
-  else body = <AbsentRows rows={view.rows} asOf={view.asOf} past={past} />;
+  else body = <AbsentRows rows={view.rows} asOf={view.asOf} past />;
   return (
     <section className={s.side}>
       <h3>
@@ -330,18 +330,8 @@ function MatchSide({ team, state, match, past = false }) {
   );
 }
 
-/** A match's absent players: before the kick-off each side's absents of today that count for it (the suspensions of
- *  this competition only, the injuries and illnesses not over by the kick-off); from the kick-off those of its day,
- *  read from the match (§ 79). */
-export function MatchAbsences({ match, started = false }) {
-  return started ? (
-    <PlayedMatchAbsences match={match} />
-  ) : (
-    <UpcomingMatchAbsences match={match} />
-  );
-}
-
-function PlayedMatchAbsences({ match }) {
+/** A match's absent players from the kick-off: those of its day, read from the match (§ 79). */
+export function MatchAbsences({ match }) {
   const { td } = useI18n();
   const day = useMatchAbsences(match?.id);
   if (!match?.home?.id || !match?.away?.id) return null;
@@ -359,35 +349,15 @@ function PlayedMatchAbsences({ match }) {
   return (
     <MatchCard title={td("match.absents")} className={s.matchCard}>
       <div className={`${s.sides} ${chartTokens}`}>
-        <MatchSide team={match.home} state={side("home")} past />
-        <MatchSide team={match.away} state={side("away")} past />
+        <MatchSide team={match.home} state={side("home")} />
+        <MatchSide team={match.away} state={side("away")} />
       </div>
     </MatchCard>
   );
 }
 
-function UpcomingMatchAbsences({ match }) {
-  const { td } = useI18n();
-  const home = useTeamAbsences(match?.home?.id);
-  const away = useTeamAbsences(match?.away?.id);
-  if (!match?.home?.id || !match?.away?.id) return null;
-  // Neither side read: no card rather than two empty halves.
-  if (!home.loading && !away.loading && !home.value && !away.value) return null;
-  const scope = {
-    competitionId: match.leagueId || null,
-    kickoff: match.timeUtc || match.date || null,
-  };
-  return (
-    <MatchCard title={td("match.absents")} className={s.matchCard}>
-      <div className={`${s.sides} ${chartTokens}`}>
-        <MatchSide team={match.home} state={home} match={scope} />
-        <MatchSide team={match.away} state={away} match={scope} />
-      </div>
-    </MatchCard>
-  );
-}
-
-/** Before the kick-off, each side's read and its absents that count for the match (the scope of `UpcomingMatchAbsences`). */
+/** Before the kick-off, each side's read and its absents that count for the match: the suspensions of this competition
+ *  only, the injuries and illnesses not over by the kick-off. */
 export function useUpcomingAbsences(match) {
   const home = useTeamAbsences(match?.home?.id);
   const away = useTeamAbsences(match?.away?.id);

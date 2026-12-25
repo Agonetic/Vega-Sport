@@ -9,6 +9,8 @@
 > - **Ballon d'Or v3** = *Qui a fait la meilleure saison cette année ?* (saison $N$ uniquement, volume cumulé sans lissage du ledger, pleins enjeux couperets + momentum de fin de match, `env_bonus = 0`, `60 %` Individuel + `30 %` Trophées acquis + `10 %` Fair-play).
 >
 > **Code de référence** : `backend/vega/level.py` (`LEVEL_VERSION = "score-vega-v11.1"` : la formule v11, sans les matchs que la source n'a pas suivis), servi par `/api/rankings/level` (`agg.player_level`, `agg.player_level_positions`, `agg.player_level_cells`, `agg.level_runs`).
+>
+> **Ce qui n'est pas en service** : la fenêtre glissante de 24 mois (§ 1), la pondération par l'adversaire, les enjeux doux et le filtre garbage time (§ 2), le ledger en deux vitesses et la décomposition log-rate par groupe (§ 3) n'ont jamais été branchés ; leur code a été retiré. `level.py` juge cinq blocs (`V10_OUTFIELD_BLOCKS`) et mélange l'année et la précédente à `PREVIOUS_WEIGHT = 0,5`.
 
 ---
 

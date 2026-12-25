@@ -49,16 +49,6 @@ def _attr_str(item, key):
     return val if isinstance(val, str) else None
 
 
-def _attr_int(item, key):
-    val = item.get(key)
-    if isinstance(val, dict) and "N" in val:
-        try:
-            return int(val["N"])
-        except (TypeError, ValueError):
-            return None
-    return val if isinstance(val, int) and not isinstance(val, bool) else None
-
-
 class DynamoWebhookQueue:
     """Reads pending wake-up items from DynamoDB `vega-v2-live-webhooks` (GSI `by_state`)."""
 
@@ -105,8 +95,6 @@ class DynamoWebhookQueue:
                     "event_id": event_id,
                     "event_type": event_type,
                     "match_key": match_key,
-                    "created_at": _attr_str(raw, "created_at"),
-                    "received_at": _attr_int(raw, "received_at"),
                 }
             )
         return items

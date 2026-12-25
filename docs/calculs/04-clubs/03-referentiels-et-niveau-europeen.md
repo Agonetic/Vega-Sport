@@ -14,12 +14,12 @@ Un club peut être comparé à autre chose que son championnat : une ou plusieur
 
 Contenu : tous les clubs des 7 championnats du Top 7 (Angleterre, Espagne, Italie, Allemagne, France, Portugal, Pays-Bas), leurs matchs terminés de championnat et de coupes UEFA avec les statistiques d'équipe classées, et le **coefficient UEFA club sur cinq ans** de la dernière édition.
 
-- Le pool est lu depuis la base : `/api/clubs/europe` (clubs, coefficients, niveaux), puis `/api/clubs/europe/matches` pour chacune des 10 compétitions ([europe.mjs](../../../backend/api/src/routes/europe.mjs), `readEuropePool` dans [club-scout.js](../../../dashboard/frontend/src/services/club-scout.js)).
+- Le pool est lu depuis la base en une lecture, `/api/clubs/europe/summary` (clubs, coefficients, niveaux et chiffres de chaque club déjà résumés par l'API, [europe.mjs](../../../backend/api/src/routes/europe.mjs)) ; le site en fait les rangs (`buildEuropePoolFromSummary` dans [europe-pool.js](../../../dashboard/shared/europe-pool.js)).
 - Le **classement européen** porte sur les matchs de championnat + UEFA de chaque club, par match.
 
 ## Niveau d'un club
 
-Le niveau d'un club est son **Elo du classement de puissance** après son dernier match de la saison (méthode `docs/METHODE_CLASSEMENT_BALLON_D_OR.md`, § 3 ; `agg.team_power`, portée clubs). L'Elo est ajusté sur tous les résultats, championnats et coupes d'Europe, qui relient les championnats entre eux : aucun décalage de ligue ni plancher n'est fixé à la main. `agg.team_levels` le conserve en deux parts : l'Elo hérité des saisons précédentes et ce que la saison a ajouté. Tout club classé dans la saison a un niveau, y compris hors du pool : un joueur d'un club belge ou suisse a donc lui aussi des clubs de niveau comparable.
+Le niveau d'un club est son **Elo du classement de puissance** après son dernier match de la saison (méthode `docs/METHODE_CLASSEMENT_BALLON_D_OR.md`, § 3 ; `agg.team_power`, portée clubs). L'Elo est ajusté sur tous les résultats, championnats et coupes d'Europe, qui relient les championnats entre eux : aucun décalage de ligue ni plancher n'est fixé à la main. Tout club classé dans la saison a un niveau, y compris hors du pool : un joueur d'un club belge ou suisse a donc lui aussi des clubs de niveau comparable.
 
 Jusqu'au 10 novembre 2026, le site calculait ce niveau lui-même à partir de décalages de ligue et de planchers fixés à la main (`levelScore`) sur un fichier de démonstration : cette formule et ce fichier ont été retirés avec l'ancien backend.
 

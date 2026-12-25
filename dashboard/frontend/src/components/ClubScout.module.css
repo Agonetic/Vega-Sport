@@ -1,7 +1,4 @@
 /* Shared blocks of the club mock-ups A and B. */
-.shell img[data-page-image-deferred] {
-  visibility: visible;
-}
 .picture {
   display: inline-grid;
   place-items: center;
@@ -33,56 +30,6 @@
   width: var(--media-28);
   height: var(--media-28);
 }
-.banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  margin: -8px 0 20px;
-  padding: 8px 12px;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius);
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.banner strong {
-  color: var(--ink-strong);
-  font-weight: 600;
-}
-.banner nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-left: auto;
-}
-.banner nav a {
-  padding: 3px 10px;
-  border-radius: var(--radius-sm);
-  color: var(--muted);
-}
-.banner nav a:hover {
-  color: var(--ink);
-  background: var(--surface-subtle);
-}
-.banner nav a[aria-current="page"] {
-  color: var(--ink-strong);
-  background: var(--surface-subtle);
-  box-shadow: 0 0 0 1px var(--border);
-}
-.switcher {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.switcher select {
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-}
 
 /* ------------------------------------------------------------- loading */
 .loading {
@@ -96,19 +43,6 @@
 .loading strong {
   color: var(--ink-strong);
   font-size: var(--text-lg);
-}
-.progress {
-  width: min(320px, 80vw);
-  height: 4px;
-  overflow: hidden;
-  border-radius: 0;
-  background: var(--surface-subtle);
-}
-.progress i {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-  transition: width 200ms;
 }
 
 /* ---------------------------------------------------------------- cards */
@@ -145,17 +79,10 @@
 .cardAction {
   flex: none;
 }
-/* « Le club en bref » and the ranking (UI.jsx cards) under the overview: the same inset. */
-.shell :global(.club-overview-info) > :global(.card) > :global(.card-header),
-.shell :global(.club-overview-info) > :global(.card) > :global(.card-body) {
-  padding-inline: 16px;
-}
 /* On a phone a card's selector goes under its title when both do not fit, and scrolls
    within the card instead of widening the page. The page's gutter is the only inset. */
 @media (max-width: 640px) {
-  .card,
-  .shell :global(.club-overview-info) > :global(.card) > :global(.card-header),
-  .shell :global(.club-overview-info) > :global(.card) > :global(.card-body) {
+  .card {
     padding-inline: 0;
   }
   .cardHead {
@@ -212,10 +139,6 @@
   border-top: 1px solid var(--border);
   border-radius: 0;
   background: var(--border);
-}
-/* Without a line of its own at its foot, the strip sits closer to the card after it. */
-.stack > .kpis:has(+ .card) {
-  margin-bottom: -10px;
 }
 .kpis > div {
   display: grid;
@@ -317,20 +240,6 @@
   grid-template-columns: 90px 28px;
   align-items: center;
   gap: 8px;
-}
-.info {
-  display: inline-grid;
-  place-items: center;
-  width: 15px;
-  height: 15px;
-  margin-left: 6px;
-  border: 1px solid var(--border-strong);
-  border-radius: 50%;
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 600;
-  vertical-align: 1px;
-  cursor: help;
 }
 .clubCell {
   display: inline-flex;
@@ -754,20 +663,6 @@
   font-weight: 500;
 }
 
-/* ----------------------------------------------------------- line chart */
-/* As the player charts: the drawing stops growing at --chart-cap (MultiLine sets it). */
-.trend {
-  position: relative;
-  width: 100%;
-  max-width: var(--chart-cap, none);
-  margin-inline: auto;
-}
-.trend svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  overflow: visible;
-}
 .trendLegend {
   display: flex;
   flex-wrap: wrap;
@@ -1132,18 +1027,6 @@
   border-radius: 50%;
   background: none;
 }
-.pitchTitle {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 6px;
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.pitchTitle strong {
-  color: var(--ink-strong);
-  font-size: var(--text-sm);
-}
 
 /* ------------------------------------------------------------ game state */
 .stateBar {
@@ -1260,9 +1143,6 @@
   .plot {
     aspect-ratio: 1;
   }
-  .banner nav {
-    margin-left: 0;
-  }
 }
 
 /* ---------------------------------------------------------- search menu */
@@ -1327,36 +1207,6 @@
   position: relative;
   display: inline-flex;
   min-width: 0;
-}
-.menuSearch {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 36px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--pill-quiet);
-  color: var(--muted);
-}
-.menuSearch:focus-within {
-  background: var(--pill-quiet-hover);
-  color: var(--ink);
-}
-.menuSearch svg {
-  width: 15px;
-  height: 15px;
-  flex: none;
-}
-.menuSearch input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: none;
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--text-sm);
 }
 .menuHint {
   margin: 8px 6px 4px;
@@ -1532,9 +1382,6 @@
   :global(.team-page) .matchPair {
     row-gap: 0;
   }
-}
-:global(.team-page) .stack > .kpis:has(+ .card) {
-  margin-bottom: 0;
 }
 :global(.team-page) .kpis {
   gap: 0;

@@ -35,7 +35,7 @@ Valeur PitchAPI du joueur (`expected_goals`, `expected_goals_non_penalty`, `expe
 
 Détail : [Agrégation d'une saison](../05-joueurs/01-agregation-saison.md).
 
-Sur l'accueil (meneurs de la saison), le xG d'un joueur n'est affiché **que s'il couvre tous ses matchs joués** ; sinon il vaut `null`, pour ne pas fabriquer une fausse surperformance « buts − xG » ([home-insights.js](../../../dashboard/frontend/src/services/home-insights.js#L622)).
+Sur l'accueil (meneurs de la saison), le xG d'un joueur n'est affiché **que s'il couvre tous ses matchs joués** ; sinon il vaut `null`, pour ne pas fabriquer une fausse surperformance « buts − xG » ([home.mjs](../../../backend/api/src/routes/home.mjs)).
 
 ### Pour une liste de tirs
 - **Carte des tirs d'une saison** ([SeasonShots.jsx](../../../dashboard/frontend/src/components/SeasonShots.jsx#L322)) : xG total = somme des xG connus des tirs filtrés, contre son camp exclus ; la page indique « n / m tirs renseignés » quand certains manquent.

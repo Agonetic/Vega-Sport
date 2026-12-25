@@ -1301,7 +1301,7 @@ def _issue(
         grid = ml_grid.decode_score_grid(row["grid_payload"], rows=17, cols=17, expected_sha256=row["grid_sha256"])
     except ml_grid.GridValidationError as exc:
         raise TacticRLContractError("Invalid issued MatchNet grid") from exc
-    markets = ml_grid.derive_grid_markets(grid, asian_handicap_lines=())
+    markets = ml_grid.derive_grid_markets(grid)
     for k in ("p_home", "p_draw", "p_away", "p_over_25", "p_btts", "expected_home_goals", "expected_away_goals"):
         _require(abs(markets[k] - row[k]) < 1e-9, "Issued market mismatch")
     lineups = ml_ledger.resolve_horizon_lineups(

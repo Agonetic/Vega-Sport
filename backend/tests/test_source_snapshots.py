@@ -1022,7 +1022,7 @@ const res=await h(new Request('https://local'+path));console.log(JSON.stringify(
         return json.loads(done.stdout.strip().splitlines()[-1])
 
     def test_the_catalogue_carries_the_competition_logo(self):
-        results = open_matchday.rows("date,home,away,ft_home,ft_away\n2026-08-01,Brickfield,Llanuwchllyn,5,1\n")
+        results = [{"date": "2026-08-01", "home": "Brickfield", "away": "Llanuwchllyn", "ft_home": "5", "ft_away": "1"}]
         with self.db.transaction():
             open_matchday.save(self.db, "WAL_2_cymru-north", "Cymru North", "2026/2027", results, [], NOW)
         reference = "https://media.vega.invalid/sha256/" + "0b2958916b260998034409a86e6ede3879dd706020e0371df9b9e03ddb826022" + ".png"

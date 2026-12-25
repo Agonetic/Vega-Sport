@@ -46,15 +46,6 @@ class CupFilesCase(OptaFilesCase):
     def as_filed(self, *score):
         return score, (None, None), (None, None)
 
-    def game_states(self):
-        from vega.calculator import refresh_game_states
-
-        self.db.execute("UPDATE core.match_coverage SET events = 'ok', shots = 'ok'")
-        refresh_game_states(self.db, self.ed, 2026)
-        sides = {v: k for k, v in self.team.items()}
-        return {sides[t]: tuple(rest) for t, *rest in self.db.execute(
-            "SELECT team_id, matches, minutes_leading, minutes_level, minutes_trailing FROM agg.team_game_states WHERE competition_season_id = %s", (self.ed,))}
-
 
 class ExtraTimeTest(CupFilesCase):
     # 1-1 after 90 minutes, 2-1 after extra time.
@@ -63,14 +54,14 @@ class ExtraTimeTest(CupFilesCase):
     # The scorers' figures, in rows the import leaves out of the statistics: they prove that no goal is an own goal.
     FIGURES = [("om", H, "h1", 1.0, None, False), ("om", H, "h2", 1.0, None, False), ("om", A, "a1", 1.0, None, False)]
 
-    def test_a_match_won_in_extra_time_gets_its_score_and_its_game_states(self):
+    def test_a_match_won_in_extra_time_gets_its_score_and_its_periods(self):
         """PN-150, PN-151, PN-155, through the nightly sync, fixtures first."""
         mid = self.match("om", score=(1, 1))
         self.db.execute("DELETE FROM ops.dirty_scopes")
         before = self.state(mid)[2]
         self.sync(fixtures=[self.file_row("om", (1, 1))], events=self.EVENTS, figures=self.FIGURES)
         self.assertEqual(self.scores(mid), self.WON)
-        self.assertEqual(self.game_states(), {H: (1, 75, 45, 0), A: (1, 0, 45, 75)})
+        self.assertEqual(self.settled(), 1)
         self.assertEqual([(m, p) for _t, m, p, _w in self.events(mid)], [(20, "first_half"), (80, "second_half"), (105, "extra_time"), (118, "extra_time")])
         self.assertGreater(self.state(mid)[2], before)
         self.assertEqual({t for t, in self.db.execute("SELECT team_id FROM ops.dirty_scopes WHERE scope_kind = 'team_season'")}, set(self.team.values()))
@@ -81,14 +72,14 @@ class ExtraTimeTest(CupFilesCase):
         files = {"fixtures": [self.file_row("om", (1, 1))], "events": self.EVENTS, "shots": [shot("om", 1, 20, H, "h1"), shot("om", 2, 80, A, "a1"), shot("om", 3, 105, H, "h2")]}
         self.sync(**files)
         self.assertEqual(self.scores(mid), self.WON)
-        first, states = self.events(mid), self.game_states()
+        first = self.events(mid)
         self.sync(fixtures=files["fixtures"])
         revision = self.state(mid)[2]
         self.sync(fixtures=files["fixtures"])
         self.assertEqual((self.scores(mid), self.state(mid)[2]), (self.WON, revision))
         self.sync(**files)
         self.sync(events=files["events"])
-        self.assertEqual((self.scores(mid), self.events(mid), self.game_states()), (self.WON, first, states))
+        self.assertEqual((self.scores(mid), self.events(mid)), (self.WON, first))
 
     def test_a_correction_of_the_source_is_followed(self):
         """PN-153: the file's score changes; then the goal of extra time disappears."""
@@ -310,4 +301,4 @@ class ExtraTimeTest(CupFilesCase):
         self.assertEqual(self.db.execute("SELECT count(*) FROM ops.dirty_scopes WHERE scope_kind = 'team_season'").fetchone()[0], 2)
         after = self.state(*everything)
         self.assertEqual((run()["matches"], self.state(*everything)), (0, after))
-        self.assertEqual(self.game_states()[H][0], 2)
+        self.assertEqual(self.settled(), 2)
