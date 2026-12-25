@@ -86,6 +86,8 @@ class Vague3InfraOptimisationsTest(unittest.TestCase):
             ("live.yaml", "Webhook"),
             ("account.yaml", "Front"),
             ("account.yaml", "Store"),
+            ("account-ai.yaml", "Assistant"),
+            ("account-ai.yaml", "Mcp"),
         ):
             body = resource_block(tpl(fname), logical)
             self.assertIn("LoggingConfig:", body, f"{fname}:{logical}")
@@ -108,6 +110,7 @@ class Vague3InfraOptimisationsTest(unittest.TestCase):
             ("live.yaml", ("ReadLogs", "ReadRole", "Read", "WebhookTable", "WebhookLogs", "WebhookRole", "Webhook", "IngestorLogs", "IngestorExecutionRole", "IngestorRole", "IngestorTask", "SchedulerRole")),
             ("worker.yaml", ("Logs", "ExecutionRole", "TaskRole", "DailyTaskRole", "PannaTaskRole", "WorkerTask", "DailyTask", "BackfillTask", "MigrationTask", "PannaSyncTask")),
             ("account.yaml", ("FrontLogs", "StoreLogs", "StoreRole", "Store", "FrontRole", "Front")),
+            ("account-ai.yaml", ("AssistantLogs", "McpLogs", "AssistantRole", "Assistant", "McpRole", "Mcp")),
         )
         for fname, names in tag_targets:
             text = tpl(fname)

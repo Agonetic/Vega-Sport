@@ -1289,8 +1289,11 @@ class Wave2DeployPackageAndSsmTest(unittest.TestCase):
                 "live": "export async function handler() { return { statusCode: 404 }; }\n",
                 "account-front": "export async function handler() { return { statusCode: 503, body: JSON.stringify({ error: { code: 'NOT_CONFIGURED' } }) }; }\n",
                 "account-store": "export async function handler() { return { ok: false, code: 'NOT_CONFIGURED' }; }\n",
+                "account-assistant": "export const handler = awslambda.streamifyResponse(async (event, out) => { const s = awslambda.HttpResponseStream.from(out, "
+                                     "{ statusCode: 503 }); s.write(JSON.stringify({ error: { code: 'NOT_CONFIGURED' } })); s.end(); });\n",
+                "account-mcp": "export async function handler() { return { statusCode: 503, body: JSON.stringify({ error: { code: 'NOT_CONFIGURED' } }) }; }\n",
             }
-            extras = {"api": ("rds-ca.pem",), "live": (), "account-front": (), "account-store": ("rds-ca.pem",)}
+            extras = {"api": ("rds-ca.pem",), "live": (), "account-front": (), "account-store": ("rds-ca.pem",), "account-assistant": (), "account-mcp": ()}
             pkgs = {}
             for kind, code in handlers.items():
                 d = root / kind
