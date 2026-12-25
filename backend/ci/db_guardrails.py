@@ -18,8 +18,7 @@ Enforces the rules documented in `backend/AGENTS.md`:
         `WHERE ... IS DISTINCT FROM` (or `_distinct_guard(...)`) to avoid no-op MVCC churn.
     W3  Every query reading a partitioned `core.*` table must constrain `season_id` in its own CTE/UNION scope.
     W4  `probable._sheets_signature()` must not use `GROUP BY` (streaming scalar aggregates only).
-    W5  `models.refresh_player_index()` must stay tie-only on `agg.player_percentiles`, `process_cohorts()` must skip
-        `team` cohorts, and `core.opta_lineup_details` probes must gate on `match_source = 'opta'`.
+    W5  `core.opta_lineup_details` probes must gate on `match_source = 'opta'`.
     W6  `Store._save_matches_once()` must gate `self._dirty(...)` on `moved` / `linked_opta_match` / `finished` / `awarded`.
 
   Read API SQL (A1..A3) — `backend/api/src/**/*.mjs`:
@@ -1333,44 +1332,6 @@ def check_probable_source(path_label: str, source: str) -> list[Violation]:
     return violations
 
 
-def check_models_source(path_label: str, source: str) -> list[Violation]:
-    violations: list[Violation] = []
-    tree = ast.parse(source)
-    fn_idx = _find_function_node(tree, "refresh_player_index")
-    if fn_idx is not None:
-        lits = [strip_sql_comments(lit.text) for lit in _extract_python_sql_literals(fn_idx)]
-        if re.search(r"\bFROM\s+agg\.player_percentiles\b[^;]*\bGROUP\s+BY\b", "\n".join(lits), re.I | re.S):
-            violations.append(
-                Violation(
-                    "W5",
-                    path_label,
-                    "`refresh_player_index()` must not run a full-season `GROUP BY` scan over `agg.player_percentiles`.",
-                )
-            )
-        for clean in lits:
-            for sc in (sc for s in split_sql_statements(clean) for sc in _split_sql_scopes(s)):
-                if re.search(r"\bON\s+CONFLICT\b.*\bDO\s+UPDATE\s+SET\b", sc, re.I | re.S) and not _has_conflict_update_distinct_guard(sc):
-                    violations.append(
-                        Violation(
-                            "W2",
-                            path_label,
-                            "`refresh_player_index()` upsert must include a `WHERE ... IS DISTINCT FROM` no-op guard.",
-                        )
-                    )
-    fn_proc = _find_function_node(tree, "process_cohorts")
-    if fn_proc is not None:
-        proc_src = ast.unparse(fn_proc)
-        if "refresh_player_index" in proc_src and not re.search(r"""!=\s*['"]team['"]|==\s*['"]player['"]""", proc_src):
-            violations.append(
-                Violation(
-                    "W5",
-                    path_label,
-                    "`process_cohorts()` must exclude `team` cohorts (e.g. `c.get('entity') != 'team'`) before calling `refresh_player_index()`.",
-                )
-            )
-    return violations
-
-
 def check_store_source(path_label: str, source: str) -> list[Violation]:
     violations: list[Violation] = []
     fn = _find_function_node(ast.parse(source), "_save_matches_once")
@@ -1435,7 +1396,6 @@ def check_store_source(path_label: str, source: str) -> list[Violation]:
 # Remove entries when fixing the SQL. Never exempt W1, new modules or changed queries.
 LEGACY_WORKER_SQL_ALLOWLIST: dict[str, dict[str, tuple[str, ...]]] = {
     "backend/vega/actions.py": {"W2": ("5b36770b8521d421",)},  # refresh
-    "backend/vega/api_schema.py": {"W3": ("67ece5053c13cba9",)},  # STATIC
     "backend/vega/archive_attestations.py": {"W3": ("c3b773b1b969ac12",)},  # apply_existing
     "backend/vega/archives.py": {"W3": ("b6fd3aa7c69440e0",)},  # Loader.bind
     "backend/vega/arrival_grades.py": {
@@ -1578,7 +1538,6 @@ def check_worker_files(root: Path = ROOT) -> list[Violation]:
                         violations.append(Violation(v.rule, rel, f"{v.message} (line {literal.line})"))
     for rel, checker in (
         ("backend/vega/probable.py", check_probable_source),
-        ("backend/vega/models.py", check_models_source),
         ("backend/vega/store.py", check_store_source),
     ):
         p = root / rel

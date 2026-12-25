@@ -1,5 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  React,
+  compile,
+  defaultI18nContext,
+  renderToStaticMarkup,
+  src,
+} from "./support/render-component.mjs";
 import {
   shotOutcome,
   shotPosition,
@@ -100,4 +108,22 @@ test("what the strikes add to the chances: xGOT minus xG over the shots fully kn
     null,
   );
   assert.equal(strikeQuality(null), null);
+});
+
+test("the tabs of a player's shot map are in the visitor's language", async () => {
+  const { translateDetailFrom } = await src("i18n/details-registry.js");
+  const de = JSON.parse(readFileSync(new URL("../dashboard/frontend/public/i18n/details/de.json", import.meta.url), "utf8"));
+  const { default: SeasonShots } = await compile("components/SeasonShots.jsx", {
+    "next/link": () => null,
+    "../hooks/FootballContext.jsx": { useFootballData: () => ({ href: () => "#" }) },
+    "../services/format.js": await src("services/format.js"),
+    "../services/match-clock.js": await src("services/match-clock.js"),
+    "../services/season-shots.js": await src("services/season-shots.js"),
+    "./UI.jsx": { Segments: ({ items }) => items.map(([, label]) => label).join(" | ") },
+    "./Icon.jsx": () => null,
+    "../i18n/I18nProvider.jsx": { useI18n: () => ({ ...defaultI18nContext, lang: "de", locale: "de-DE", td: (key, vars) => translateDetailFrom(de, key, vars) }) },
+  });
+  const shot = { id: "s1", matchId: "m1", x: 94, y: 51, xg: 0.2, isGoal: true, coordinateFrame: "acting_ltr" };
+  const html = renderToStaticMarkup(React.createElement(SeasonShots, { shots: [shot], rows: [{ matchId: "m1", shots: 1, xg: 0.2, date: "2026-12-01" }] }));
+  assert.match(html, new RegExp(`Situationen \\| ${de["player.x.xgGap"]}`));
 });

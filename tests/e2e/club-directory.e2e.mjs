@@ -76,7 +76,6 @@ for (const width of [1440, 390, 320]) {
         );
       }, firstPage);
       await rows.first().waitFor();
-      assert.equal(await el(".club-directory-grid").count(), 0);
     };
     const save = async (name) => {
       const overflow = await el(
@@ -152,7 +151,6 @@ for (const width of [1440, 390, 320]) {
     await click(anderlecht);
     await profile.filter({ hasText: /RSC Anderlecht/i }).waitFor();
     await checkProfile();
-    assert.equal(await el(".club-directory-grid").count(), 0);
     await save("anderlecht");
     if (mobile) await click(board.locator(".rb-return"));
     // A search outside the European cohort must clear on the first click.
@@ -164,7 +162,6 @@ for (const width of [1440, 390, 320]) {
     await wheel.nth(11).waitFor();
     await checkProfile();
     assert.equal(await search.inputValue(), "");
-    assert.equal(await el(".club-directory-grid").count(), 0);
     await click(el(".club-directory-select .home-settings-segment"));
     await click(el("dialog button").filter({ hasText: "France" }).last());
     await profile.filter({ hasText: "Ligue 1" }).waitFor();

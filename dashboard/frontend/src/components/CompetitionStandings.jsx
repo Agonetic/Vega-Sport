@@ -6,12 +6,7 @@ import { StandingsTableSkeleton } from "./CompetitionSkeleton.jsx";
 import { PhoneFoldToggle, usePhoneFold } from "./PhoneFold.jsx";
 import NationalFlag from "./NationalFlag.jsx";
 import { nationalFlagCode } from "../services/national-flags.js";
-import {
-  normalizeText,
-  number,
-  date,
-  seasonLabel,
-} from "../services/format.js";
+import { normalizeText, number, seasonLabel } from "../services/format.js";
 import { useResource, json } from "../services/resources.js";
 import { SPORTSCORE_LEAGUES } from "../services/sportscore-standings.js";
 import { hasUefaStandings } from "../services/uefa-standings.js";
@@ -234,7 +229,6 @@ function useMatchRange(compact, teams, rows = [], clubs = []) {
 function ResultStandings({
   compact,
   matches,
-  source,
   highlightTeams,
   competition,
   season,
@@ -263,9 +257,7 @@ function ResultStandings({
           {t("competitions.matchesCounted", { count: number(table.played) })}
           {table.lastDate
             ? t("competitions.lastMatchOn", {
-                date: formatDate
-                  ? formatDate(table.lastDate)
-                  : date(table.lastDate),
+                date: formatDate(table.lastDate),
               })
             : ""}
         </span>
@@ -550,16 +542,14 @@ function SportscoreTable({
   );
 }
 
-// Standings and projections must read the same edition, rank and points adjustments.
-export function usePublishedStandings(competition, season, served) {
+function usePublishedStandings(competition, season, served) {
   const f = useFootballData();
   const latest = competition?.seasons?.[0];
   const current = Boolean(latest) && String(latest) === String(season);
   const historicUefa = !current && hasUefaStandings(competition.id, season);
   const cup =
     competition.id === WORLD_CUP_ID ||
-    FEATURED_EUROPE_IDS.includes(competition.id) ||
-    competition.cupWorker;
+    FEATURED_EUROPE_IDS.includes(competition.id);
   const linkClub = (row) => clubHref(f, competition, season, cup, row, row);
   const servedSeason = served && !cup;
   const expectTable =
@@ -603,7 +593,6 @@ export default function CompetitionStandings({
   competition,
   season,
   matches,
-  source,
   fixturesLoading = false,
   fixturesError,
   onRetry,
@@ -758,7 +747,6 @@ export default function CompetitionStandings({
       <ResultStandings
         compact={compact}
         matches={matches}
-        source={source}
         highlightTeams={highlightTeams}
         competition={competition}
         season={season}

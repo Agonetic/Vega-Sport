@@ -21,7 +21,6 @@ import { activeLocale } from "../i18n/engine.js";
 import {
   compactGeneration,
   compactScope,
-  readCompact,
   readCompactPages,
   supportsCompactRead,
 } from "./compact-reads.js";
@@ -507,7 +506,6 @@ export const publicationOf = (f) => ({
   played: f?.manifest?.capabilities?.playedLeague === true,
   // The reads the API validates by their own version (no publication in their address).
   versioned: f?.manifest?.capabilities?.versionedReads || {},
-  europePoolSummary: f?.manifest?.capabilities?.europePoolSummary === true,
 });
 const usePublication = () => publicationOf(useFootball());
 
@@ -797,9 +795,9 @@ export function useReferential(leagues) {
  * and UEFA matches with the team statistics ranked here, their five-year UEFA
  * coefficient and their level.
  *
- * It is read from the base: /api/clubs/europe, then /api/clubs/europe/matches
- * for each competition. A club's level is its Elo of the power ranking, fitted
- * on every result, league and European cups alike (docs/calculs/04-clubs/03).
+ * It is read from the base already summed up by club (/api/clubs/europe/summary). A club's
+ * level is its Elo of the power ranking, fitted on every result, league and European cups
+ * alike (docs/calculs/04-clubs/03).
  */
 export const LEVEL_PEERS = 30;
 
@@ -821,43 +819,6 @@ async function readEurope(path, params) {
   return body.data;
 }
 
-/**
- * The pool of the base: its head and the matches of each competition, asked together.
- * The head names the competitions, which are the site's European scope: their matches
- * waited for it (0.3 to 0.9 s on 11 November 2026). A competition the head names and
- * the scope does not is read once the head is there.
- *
- * `versioned.europeMatches`: the API validates a competition's matches by their own
- * version, so their request names no publication and whoever holds them is told they
- * are unchanged (named by the publication, they were read again every five minutes).
- */
-export async function readEuropePool(
-  { season, generation, versioned = {} },
-  { competitions = EUROPE_FOCUS } = {},
-) {
-  const scope = { season, ...(generation ? { generation } : {}) };
-  const matchesOf = (id) => {
-    const read = readEurope("/api/clubs/europe/matches", {
-      ...(versioned.europeMatches ? { season } : scope),
-      league: id,
-    });
-    // Awaited below when the head names the competition; never left unhandled.
-    read.catch(() => {});
-    return read;
-  };
-  const headRead = readEurope("/api/clubs/europe", scope);
-  const started = new Map(competitions.map(({ id }) => [id, matchesOf(id)]));
-  const head = await headRead;
-  const parts = await Promise.all(
-    [...head.leagues, ...head.uefa].map(
-      (league) => started.get(league.id) || matchesOf(league.id),
-    ),
-  );
-  const matches = new Map();
-  for (const part of parts) for (const m of part.matches) matches.set(m.id, m);
-  return { ...head, matches: [...matches.values()] };
-}
-
 function europeKey({ season, generation }) {
   // An explicit link must never reuse an implicit pool or levels read that
   // recovered at a newer publication, including one still in flight.
@@ -866,78 +827,15 @@ function europeKey({ season, generation }) {
     : null;
 }
 
-/** Cohorts of the pool; `data` is the read of readEuropePool. */
-export function buildEuropePool(data) {
-  const byClub = new Map();
-  for (const m of data.matches)
-    for (const id of [m.home.id, m.away.id]) {
-      if (!byClub.has(id)) byClub.set(id, []);
-      byClub.get(id).push(m);
-    }
-  const summaries = new Map(
-    [...byClub].map(([id, matches]) => [id, { matches }]),
-  );
-  const uefa = data.uefa.map((c) => c.id);
-  const strength = new Map(),
-    clubs = [];
-  for (const league of data.leagues) {
-    const members = data.clubs
-      .filter((c) => c.leagueId === league.id)
-      .map((c) => ({ ...c, league }));
-    // League matches set the level; league + UEFA matches are ranked.
-    const domestic = buildCohort({ league, cohortClubs: members, summaries });
-    for (const club of domestic.clubs) {
-      const member = members.find((m) => m.id === club.id);
-      strength.set(club.id, {
-        score: member?.level ?? null,
-        coefficient: member?.uefaCoefficient ?? null,
-        position: club.position,
-        xptsPosition: club.xptsPosition,
-        league,
-      });
-    }
-    const european = buildCohort({
-      league,
-      cohortClubs: members,
-      summaries,
-      scope: new Set([league.id, ...uefa]),
-    });
-    for (const club of european.clubs) {
-      club.strength = strength.get(club.id)?.score ?? null;
-      club.leaguePosition = strength.get(club.id)?.position ?? null;
-      club.leagueXptsPosition = strength.get(club.id)?.xptsPosition ?? null;
-      club.coefficient = strength.get(club.id)?.coefficient ?? null;
-    }
-    clubs.push(...european.clubs);
-  }
-  return {
-    season: data.season,
-    builtAt: data.builtAt,
-    clubs,
-    strength,
-    // Elo of every club ranked in the season, the pool's clubs and the others.
-    levels: new Map(Object.entries(data.levels || {})),
-    women: new Set(data.women || []),
-  };
-}
-
 function europeLoad(publication) {
   const key = europeKey(publication);
   return cachedLoad(key, async () => {
-    if (publication.europePoolSummary) {
-      const explicit = isExplicitPublication(publication.generation);
-      try {
-        const summary = await readEurope("/api/clubs/europe/summary", {
-          season: publication.season,
-          ...(explicit ? { generation: publication.generation } : {}),
-        });
-        return buildEuropePoolFromSummary(summary);
-      } catch (err) {
-        // Rolling-deploy / rollback safety: if summary endpoint is temporarily absent (404), fall back.
-        if (err?.status !== 404) throw err;
-      }
-    }
-    return buildEuropePool(await readEuropePool(publication));
+    const explicit = isExplicitPublication(publication.generation);
+    const summary = await readEurope("/api/clubs/europe/summary", {
+      season: publication.season,
+      ...(explicit ? { generation: publication.generation } : {}),
+    });
+    return buildEuropePoolFromSummary(summary);
   });
 }
 
@@ -990,7 +888,7 @@ function levelsLoad(publication) {
       }
     }
     // Alone, the head names no publication: its address stays the same from one to the next, and nothing refuses it.
-    // A publication the link asks for (?v=) is named. The full pool names its own in readEuropePool.
+    // A publication the link asks for (?v=) is named.
     const read = () =>
       readEurope("/api/clubs/europe", {
         season,
@@ -2068,10 +1966,9 @@ function buildCohort({
   league,
   cohortClubs,
   summaries,
-  scope = null,
   leaguePhaseOnly = true,
 }) {
-  const singleLeagueId = !scope ? league?.id : null;
+  const singleLeagueId = league?.id;
   let filterUefa = false;
   if (
     leaguePhaseOnly &&
@@ -2099,9 +1996,7 @@ function buildCohort({
   const clubs = cohortClubs
     .map((club) => {
       const read = summaries.get(club.id);
-      const rows = read
-        ? teamRows(matchesFor(read), club.id, scope || league?.id)
-        : [];
+      const rows = read ? teamRows(matchesFor(read), club.id, league?.id) : [];
       const xpts = rows
         .filter((x) => finite(x.xpts))
         .reduce((t, x) => t + x.xpts, 0);
@@ -2451,7 +2346,6 @@ export function buildDossier({
     formations: formationRecords(summary),
     upcoming: upcomingClubMatches(summary, Date.now(), 6),
     shotsAll: shotProfile(allRows, id),
-    shotsLeague: shotProfile(leagueRows, id),
     states: gameStates(allRows, id),
     detailed: Boolean(detailed),
     data,
@@ -2459,18 +2353,6 @@ export function buildDossier({
 }
 
 /* -------------------------------------------------------------- helpers */
-
-/** Rolling mean over the last `size` values of a series. */
-export function rolling(values, size = 5) {
-  return values.map((_, i) => {
-    const window = values
-      .slice(Math.max(0, i - size + 1), i + 1)
-      .filter((v) => v != null);
-    return window.length
-      ? window.reduce((a, b) => a + b, 0) / window.length
-      : null;
-  });
-}
 
 /**
  * Opponent strength for the calendar: league centile of its xG difference per match, read on

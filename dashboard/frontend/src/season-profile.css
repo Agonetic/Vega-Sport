@@ -39,17 +39,6 @@
   -webkit-text-stroke: 0;
   text-shadow: 0 0 8px #ffb33d;
 }
-.messi-goats span img {
-  display: block;
-  width: clamp(40px, 4vw, 58px);
-  height: clamp(40px, 4vw, 58px);
-  object-fit: contain;
-  padding: 4px;
-  border: 2px solid rgb(255 255 255 / 80%);
-  border-radius: 50%;
-  background: #f7f4eb;
-  box-shadow: 0 4px 12px rgb(0 0 0 / 30%);
-}
 @keyframes messi-goat-arrive {
   0% {
     opacity: 0;
@@ -145,8 +134,5 @@
 @media (max-width: 700px) {
   .season-player-heading {
     align-items: flex-start;
-  }
-  .player-search-result {
-    width: 100%;
   }
 }

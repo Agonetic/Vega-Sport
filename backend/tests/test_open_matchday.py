@@ -42,19 +42,11 @@ COPIES = {
     "AUT_1_bundesliga", "BEL_1_pro-league", "CRO_1_hnl", "CZE_1_chance-liga", "DEN_1_superliga",
     "ENG_1_premier-league", "ENG_2_championship", "ENG_3_league-one", "ENG_4_league-two",
     "ESP_1_la-liga", "ESP_2_segunda-division", "FIN_1_veikkausliiga", "FRA_1_ligue-1", "FRA_2_ligue-2",
-    "GER_1_bundesliga", "GER_2_2-bundesliga", "GER_3_3-liga", "GRE_1_super-league", "ITA_1_serie-a", "ITA_2_serie-b",
+    "GER_1_bundesliga", "GER_2_2-bundesliga", "GER_3_3-liga", "GRE_1_super-league", "IRE_1_premier-division", "ITA_1_serie-a", "ITA_2_serie-b",
     "NED_1_eredivisie", "NED_2_eerste-divisie", "NOR_1_eliteserien", "POL_1_ekstraklasa", "POR_1_primeira-liga",
     "ROU_1_liga-1", "RUS_1_premier-liga", "SCO_1_premiership", "SUI_1_super-league", "SVK_1_nike-liga",
     "SWE_1_allsvenskan", "TUR_1_super-lig", "UEFA_1_champions-league", "UEFA_1_europa-league", "UEFA_1_conference-league",
-}
-# What only open-matchday gives: the domestic cups and the leagues PitchAPI does not hold.
-OWN = {
-    "AUT_CUP_ofb-cup", "ENG_CUP_efl-cup", "ENG_CUP_fa-cup", "ESP_CUP_copa-del-rey", "GER_CUP_dfb-pokal", "ITA_CUP_coppa-italia",
-    "NED_CUP_knvb-beker", "POR_CUP_taca-de-portugal", "SCO_CUP_league-cup", "SCO_CUP_scottish-cup", "SUI_CUP_swiss-cup",
-    "BEL_U21_pro-league", "CYP_1_first-division", "ENG_5_national-league", "ENG_6_national-league-north", "ENG_6_national-league-south",
-    "ENG_7_northern-premier-league", "IRE_2_first-division", "IRE_3_national-league", "KAZ_1_premier-league", "POL_2_division-1",
-    "POL_3_division-2", "SCO_2_championship", "SCO_3_league-one", "SCO_4_league-two", "SVN_1_prva-liga", "UKR_1_premier-league",
-    "WAL_1_cymru-premier", "WAL_2_cymru-north", "WAL_3_cymru-south",
+    "BEL_2_challenger-pro-league", "ISL_1_besta-deild-karla", "ISR_1_premier-league", "TUR_2_1-lig",  # 25 December 2026
 }
 
 
@@ -63,7 +55,6 @@ class PureTest(unittest.TestCase):
         self.assertEqual(set(open_matchday.COVERED), COPIES)
         self.assertTrue(all(re.fullmatch(r"l_[A-Za-z0-9]{6}", key) for key in open_matchday.COVERED.values()))
         self.assertEqual(len(set(open_matchday.COVERED.values())), len(COPIES))  # one PitchAPI league each
-        self.assertFalse(OWN & set(open_matchday.COVERED))  # every cup and every league PitchAPI lacks stays read
 
     def test_a_folder_s_country_is_the_base_s(self):
         # open-matchday writes Ireland « IRE »; the base (and PitchAPI) « IRL »: a club of the same
@@ -251,6 +242,111 @@ class OpenMatchdayTest(unittest.TestCase):
                         traces = self.traces()
                         self.assertEqual(len(traces), 1)
                         self.assertEqual(traces[0][1], f"{self.COPY_KEY}: 1 of 8 match(es) without a native match: 2026-08-22 Nott'm Forest–Leeds")
+                        raise psycopg.Rollback()
+                except psycopg.Rollback:
+                    pass
+
+    def test_b1_b2_b3_b6_the_irish_copy_is_pitchapis_league(self):
+        # docs/audits/2026-12-25/FAILURE_MODES_AWARDED_TIE_AND_IRISH_COPY.md, B: the source now gives the 2027 season in the
+        # file of 2026-27. PitchAPI holds the league: the file is not asked for, the copy's 2026 results stay (the promotion
+        # play-off is in it alone) and count nothing twice.
+        from vega import power
+        from vega.store import Store
+
+        folder, key, x = "IRE_1_premier-division", "open-matchday:IRE_1_premier-division:2026/2027", self.db.execute
+        played = [("2026-05-08", "Drogheda", "Derry City", 1, 0), ("2026-05-08", "Shelbourne", "Sligo Rovers", 2, 2), ("2026-11-07", "UC Dublin", "Drogheda", 2, 1)]
+        summary = fake_get(open_matchday.RAW + "build_summary.json")
+        ireland = {"league": "League of Ireland Premier Division", "folder": f"data/{folder}", "results": 0, "fixtures": 1, "errors": []}
+        asked = []
+
+        def get(url, as_text=False):
+            asked.append(url)
+            if url.endswith("build_summary.json"):
+                return {**summary, "leagues": [*summary["leagues"], ireland]}
+            if folder in url:
+                return "gw,date,time,home,away\n1,2027-02-04,21:00,St. Patricks,Shamrock Rovers\n"
+            return fake_get(url, as_text)
+
+        copy = lambda: x("SELECT date, home, away, status, home_score, away_score, gw, position FROM api.cup_table_rows WHERE competition=%s ORDER BY position", (folder,)).fetchall()  # noqa: E731
+        try:
+            with self.db.transaction():
+                x("DELETE FROM ops.parse_failures")
+                season = Store(self.db).season("2026/2027")
+                open_matchday.save(self.db, folder, ireland["league"], "2026/2027",
+                                   [{"home": h, "away": a, "date": d, "ft_home": str(hs), "ft_away": str(as_), "gw": "16"} for d, h, a, hs, as_ in played], [], NOW)
+                before = copy()
+                self.assertEqual(len(before), 3)
+                league = x("INSERT INTO core.competitions(name, country_code) VALUES ('Premier Division', 'IRL') RETURNING id").fetchone()[0]
+                x("INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id) VALUES ('competition','pitchapi','l_1eJSA7',%s)", (league,))
+                native = x("INSERT INTO core.competition_seasons(competition_id, season_id, native_label) VALUES (%s,%s,'2026') RETURNING id", (league, season)).fetchone()[0]
+                for day, home, away, hs, as_ in played[:2]:
+                    clubs = [x("INSERT INTO core.teams(name, country_code) VALUES (%s, 'IRL') RETURNING id", (f"{name} FC",)).fetchone()[0] for name in (home, away)]
+                    x("""INSERT INTO core.matches(competition_season_id, season_id, source, status, home_team_id, away_team_id, home_score, away_score, match_date)
+                         VALUES (%s, %s, 'pitchapi', 'finished', %s, %s, %s, %s, %s)""", (native, season, *clubs, hs, as_, day))
+                for _ in range(2):
+                    self.assertEqual(open_matchday.run(self.db, get, "europe", NOW), (7 + 4 + 5 + 3, 0), "B1 B6: no folder refused, the others read")
+                    self.assertEqual(copy(), before, "B2")
+                self.assertFalse([url for url in asked if folder in url], "B1")
+                traces = x("SELECT error_code FROM ops.parse_failures WHERE message LIKE %s", (key + "%",)).fetchall()
+                self.assertEqual(traces, [("COPY_NOT_COVERED",)], "B2: why it stays, once")
+                rated = {r[0] for r in power.elo_matches(x(power.ELO_MATCHES).fetchall())}
+                of = lambda edition: {r[0] for r in x("SELECT id FROM core.matches WHERE competition_season_id = %s", (edition,))}  # noqa: E731
+                self.assertFalse(rated & of(x("SELECT id FROM core.competition_seasons WHERE cup_key = %s", (key,)).fetchone()[0]), "B3")
+                self.assertEqual(len(rated & of(native)), 2)
+                raise psycopg.Rollback()
+        except psycopg.Rollback:
+            pass
+
+    def test_d1_d2_d3_d4_the_four_copies_of_a_league_pitchapi_holds(self):
+        # docs/audits/2026-12-25/FAILURE_MODES_FOUR_LEAGUE_COPIES.md: each copy as it is stored, one of its two clubs under a record of
+        # its own, beside PitchAPI's league. While PitchAPI holds the season the folder is not asked for, nothing goes and nothing counts
+        # twice; without that edition the folder is read as before.
+        from vega import power
+        from vega.store import Store
+
+        for folder, league_key, country, own, shared in (
+            ("ISL_1_besta-deild-karla", "l_1TTHxD", "ISL", "Akranes", "Valur"), ("ISR_1_premier-league", "l_16Sq13", "ISR", "Sakhnin", "Netanya"),
+            ("BEL_2_challenger-pro-league", "l_1pQOHK", "BEL", "Dender", "Virton"), ("TUR_2_1-lig", "l_1BFfna", "TUR", "Erokspor", "Sariyer"),
+        ):
+            key, x, asked = f"open-matchday:{folder}:2026/2027", self.db.execute, []
+            summary = fake_get(open_matchday.RAW + "build_summary.json")
+            entry = {"league": folder, "folder": f"data/{folder}", "results": 1, "fixtures": 1, "errors": []}
+
+            def get(url, as_text=False):
+                asked.append(url)
+                if url.endswith("build_summary.json"):
+                    return {**summary, "leagues": [*summary["leagues"], entry]}  # noqa: B023
+                if folder not in url:  # noqa: B023
+                    return fake_get(url, as_text)
+                if "results" in url:
+                    return f"gw,date,time,home,away,ft_home,ft_away\n1,2026-09-12,18:00,{own},{shared},2,1\n"  # noqa: B023
+                return f"gw,date,time,home,away\n2,2027-02-06,18:00,{shared},{own}\n"  # noqa: B023
+
+            copy = lambda: x("SELECT m.id, m.revision, m.match_date, m.status::text, m.home_score, m.away_score FROM core.matches m JOIN core.competition_seasons cs ON cs.id = m.competition_season_id WHERE cs.cup_key = %s ORDER BY m.id", (key,)).fetchall()  # noqa: B023,E731
+            with self.subTest(folder=folder):
+                try:
+                    with self.db.transaction():
+                        x("DELETE FROM ops.parse_failures")
+                        self.assertEqual(open_matchday.run(self.db, get, "europe", NOW)[1], 0)
+                        before = copy()
+                        self.assertEqual(len(before), 2, "D2: PitchAPI has no such edition, the folder is read")
+                        league = x("INSERT INTO core.competitions(name, country_code) VALUES ('League', %s) RETURNING id", (country,)).fetchone()[0]
+                        x("INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id) VALUES ('competition','pitchapi',%s,%s)", (league_key, league))
+                        native = x("INSERT INTO core.competition_seasons(competition_id, season_id, native_label) VALUES (%s,%s,'2026/2027') RETURNING id", (league, Store(self.db).season("2026/2027"))).fetchone()[0]
+                        club = x("INSERT INTO core.teams(name, country_code) VALUES (%s, %s) RETURNING id", (f"{own} FC", country)).fetchone()[0]
+                        same = x("SELECT home_team_id FROM core.matches WHERE id = ANY(%s) AND status = 'not_started'", ([m[0] for m in before],)).fetchone()[0]
+                        for status, day, home, away, hs, as_ in (("finished", "2026-09-12", club, same, 2, 1), ("not_started", "2027-02-06", same, club, None, None)):
+                            x("""INSERT INTO core.matches(competition_season_id, season_id, source, status, home_team_id, away_team_id, home_score, away_score, match_date)
+                                 VALUES (%s, (SELECT season_id FROM core.competition_seasons WHERE id = %s), 'pitchapi', %s, %s, %s, %s, %s, %s)""", (native, native, status, home, away, hs, as_, day))
+                        asked.clear()
+                        for _ in range(2):
+                            self.assertEqual(open_matchday.run(self.db, get, "europe", NOW), (7 + 4 + 5 + 3, 0), "D1: the others are read")
+                            self.assertEqual(copy(), before, "D3")
+                        self.assertFalse([url for url in asked if folder in url], "D1")
+                        self.assertEqual(x("SELECT error_code FROM ops.parse_failures WHERE message LIKE %s", (key + "%",)).fetchall(), [("COPY_NOT_COVERED",)], "D3")
+                        rows = power.elo_matches(x(power.ELO_MATCHES).fetchall())
+                        self.assertFalse({r[0] for r in rows} & {m[0] for m in before}, "D4")
+                        self.assertEqual(sum(club in r[3:5] for r in rows), 1, "D4: the league's own result counts, once")
                         raise psycopg.Rollback()
                 except psycopg.Rollback:
                     pass

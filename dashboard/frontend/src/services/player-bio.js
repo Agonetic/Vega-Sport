@@ -12,17 +12,6 @@ const positive = (value) =>
 const frenchDate = ({ year, month, day }) =>
   `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}`;
 
-export function marketValueLabel(euros, locale = activeLocale()) {
-  if (typeof euros !== "number" || !Number.isFinite(euros) || euros < 0)
-    return null;
-  if (euros < 1e3) return `${euros.toLocaleString(locale)} €`;
-  if (euros >= 1e6) {
-    const millions = euros / 1e6;
-    return `${millions.toLocaleString(locale, { maximumFractionDigits: millions < 10 ? 1 : 0 })} M€`;
-  }
-  return `${Math.round(euros / 1e3).toLocaleString(locale)} k€`;
-}
-
 export function playerContractFact(record) {
   const team = text(record?.contract_team);
   const active = isoDate(record?.contract_until || record?.contract_expires);
@@ -61,12 +50,12 @@ export function playerContractFact(record) {
 }
 
 /**
- * Identity and market facts published with the player record (Transfermarkt
- * fields such as birth date, contract and market value). Absent fields are
- * omitted: the profile never estimates a value the source did not publish.
+ * Identity facts published with the player record (Transfermarkt fields such
+ * as birth date and contract). Absent fields are omitted: the profile never
+ * estimates a value the source did not publish.
  */
 export function playerFacts(record, today = new Date()) {
-  if (!record || typeof record !== "object") return { facts: [], value: null };
+  if (!record || typeof record !== "object") return { facts: [] };
   const birth = isoDate(record.birth_date || record.date_of_birth);
   const height = positive(record.height_cm);
   const foot =
@@ -99,18 +88,5 @@ export function playerFacts(record, today = new Date()) {
     },
     text(record.agent) && { label: "Agent", value: text(record.agent) },
   ].filter(Boolean);
-  const amount = marketValueLabel(
-    record.market_value_eur ?? record.market_value,
-  );
-  const updated = isoDate(record.market_value_updated_at);
-  return {
-    facts,
-    value: amount
-      ? {
-          amount,
-          source: text(record.market_value_source) || "Transfermarkt",
-          updated: updated ? frenchDate(updated) : null,
-        }
-      : null,
-  };
+  return { facts };
 }

@@ -42,14 +42,10 @@ class GH432SportScoreUnitTests(unittest.TestCase):
         self.assertEqual(sportscore._ascii("SønderjyskE"), "sonderjyske")
 
     def test_gh432_3_bracket_placeholder_detection(self):
-        self.assertTrue(sportscore._is_bracket_placeholder("Winner QF 1"))
-        self.assertTrue(sportscore._is_bracket_placeholder("Winner QF 4"))
-        self.assertTrue(sportscore._is_bracket_placeholder("Loser SF 2"))
-        self.assertTrue(sportscore._is_bracket_placeholder("TBD"))
-        self.assertTrue(sportscore._is_bracket_placeholder("LAFC/TBD"))
-        self.assertTrue(sportscore._is_bracket_placeholder("Seattle Sounders FC/Real Salt Lake"))
-        self.assertTrue(sportscore._is_bracket_placeholder("Orlando City/FC Cincinnati"))
-        self.assertTrue(sportscore._is_bracket_placeholder("New England Revolution/Philadelphia Union"))
+        peers = {sources.normalize(name) for name in ("Real Salt Lake", "FC Cincinnati", "New England Revolution")}
+        for name in ("Winner QF 1", "Winner QF 4", "Loser SF 2", "TBD", "LAFC/TBD", "Seattle Sounders FC/Real Salt Lake",
+                     "Orlando City/FC Cincinnati", "New England Revolution/Philadelphia Union"):
+            self.assertTrue(sportscore._is_bracket_placeholder(name, peers), name)
         self.assertTrue(
             sportscore._is_bracket_placeholder(
                 "Italy/Northern Ireland/Wales/Bosnia",
@@ -69,29 +65,10 @@ class GH432SportScoreUnitTests(unittest.TestCase):
             "Bodø/Glimt",
             "FC Biel/Bienne",
         ):
-            self.assertFalse(sportscore._is_bracket_placeholder(club), club)
             self.assertFalse(
                 sportscore._is_bracket_placeholder(club, peer_names={"rosenborgbk", "moldefk", "vikingfk"}),
                 f"{club} with peers",
             )
-
-    def test_gh432_4_conference_leagues_and_reviewed_spellings(self):
-        self.assertEqual(sportscore.CONFERENCE_LEAGUES.get("l_0eg6C9"), 2)
-        self.assertEqual(sportscore.CONFERENCE_LEAGUES.get("l_3yVUAO"), 2)
-        for key_pair, expected in [
-            (("t_2DbKZ4", "athleticclubmg"), "Athletic Club"),
-            (("t_3rDvcL", "crb"), "CRB AL"),
-            (("t_4AU94D", "alahli"), "Al-Ahli Sports Club(Qatar)"),
-            (("t_1F6pOH", "qatarsc"), "Qatar Sports Club"),
-            (("t_0y7ALv", "ajaxii"), "Ajax Amsterdam U21"),
-            (("t_4KzYeQ", "azii"), "AZ Alkmaar Youth"),
-            (("t_3aIN36", "psvii"), "Jong PSV Eindhoven Youth"),
-            (("t_0euF44", "utrechtii"), "FC Utrecht Youth"),
-            (("t_0bRDMy", "toposs"), "FC Oss"),
-            (("t_4Q3nr6", "mvv"), "MVV Maastricht"),
-        ]:
-            self.assertIn(key_pair, sportscore.REVIEWED_SPELLINGS, f"missing reviewed spelling for {key_pair}")
-            self.assertIn(expected, sportscore.REVIEWED_SPELLINGS[key_pair])
 
 
 @unittest.skipUnless(DSN and psycopg, "requires disposable local sources DB and psycopg")

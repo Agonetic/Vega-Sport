@@ -11,6 +11,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { buildEuropePoolFromSummary, summarizeEuropeMatches } from "../dashboard/shared/europe-pool.js";
 import { resolveI18nStub } from "./support/render-component.mjs";
 import { compileSource } from "./support/compile.mjs";
 
@@ -267,7 +268,7 @@ test("UEFA leagueCohort excludes qualifying & knock-out rounds so standings matc
 
   // Europe pool (mixed league + UEFA scope) keeps ALL UEFA matches untouched.
   const l1Match = makeMatch("m_dom1", LIGUE_1, PSG, LILLE, 2, 0, "2026-08-25", { xg: [2.0, 0.6], roundName: "1" });
-  const europePool = scopedScout.buildEuropePool({
+  const europePool = buildEuropePoolFromSummary(summarizeEuropeMatches({
     season: "2026/2027",
     builtAt: "2026-10-05T00:00:00Z",
     leagues: [LIGUE_1],
@@ -278,7 +279,7 @@ test("UEFA leagueCohort excludes qualifying & knock-out rounds so standings matc
     ],
     matches: [l1Match, ...uclMatches],
     levels: {},
-  });
+  }));
   const psgPool = europePool.clubs.find((c) => c.id === PSG.id);
   // 1 domestic + 2 league-phase + 3 knock-out UCL matches = 6 matches in the European pool
   assert.equal(psgPool.record.matches, 6);

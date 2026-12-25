@@ -1,6 +1,7 @@
 "use client";
 import React, { useState } from "react";
-import { Crest, fmtNum, MatchRowLink, useBoxWidth } from "./ClubScoutUI.jsx";
+import useBoxWidth from "../hooks/useBoxWidth.js";
+import { Crest, fmtNum, MatchRowLink } from "./ClubScoutUI.jsx";
 import s from "./PointsRace.module.css";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { localizeResultLetter } from "../i18n/formatters.js";
@@ -17,14 +18,18 @@ function ticksFor(top) {
   return out;
 }
 
+/** The matches whose xPts are known, each keeping its `day` among all the club's matches. */
 function cumulative(rows) {
   let p = 0,
     x = 0;
-  return rows.map((row, i) => {
-    p += row.points;
-    x += row.xpts;
-    return { i, row, points: p, xpts: x, gap: p - x };
-  });
+  return rows
+    .map((row, i) => ({ row, day: i + 1 }))
+    .filter(({ row }) => row.xpts != null)
+    .map(({ row, day }, i) => {
+      p += row.points;
+      x += row.xpts;
+      return { i, day, row, points: p, xpts: x, gap: p - x };
+    });
 }
 
 const matchLabel = (row, td) =>
@@ -36,7 +41,7 @@ export function PointsRaceLines({ rows, height = 240 }) {
   // Drawn at the width shown: its text stays 10–11 px on a phone too.
   const [ref, W] = useBoxWidth(640);
   const [active, setActive] = useState(null);
-  const data = cumulative(rows.filter((r) => r.xpts != null));
+  const data = cumulative(rows);
   if (!data.length) return null;
   const n = data.length,
     m = { t: 14, r: 92, b: 24, l: 30 };
@@ -105,7 +110,7 @@ export function PointsRaceLines({ rows, height = 240 }) {
               textAnchor="middle"
               className={s.axis}
             >
-              {t("common.matchdayShort", { day: i + 1 })}
+              {t("common.matchdayShort", { day: d.day })}
             </text>
           ) : null,
         )}
@@ -167,7 +172,7 @@ export function PointsRaceLines({ rows, height = 240 }) {
       <figcaption className={s.caption}>
         {a ? (
           td("chart.points.tooltip", {
-            round: t("common.matchdayShort", { day: a.i + 1 }),
+            round: t("common.matchdayShort", { day: a.day }),
             match: matchLabel(a.row, td),
             pts: a.row.points,
             xpts: fmtNum(a.row.xpts, 2),
@@ -187,7 +192,6 @@ export function PointsRaceLines({ rows, height = 240 }) {
   );
 }
 
-/** Each match, the points taken against the points its chances were worth. */
 /** Each match on its own row, as tall as a row of the table beside it (mock-up A, 20 Nov 2026): round, home or
  * away, the opponent's crest and name, the score, the result, a 0–3 gauge filled to the points taken with the
  * match's xPts as a tick, and the gap; the row opens the match. */
@@ -220,9 +224,6 @@ export function PointsPerMatch({ rows }) {
               <MatchRowLink match={row.match} className={s.rowLink}>
                 <span
                   className={s.row}
-                  data-match-row=""
-                  data-points={row.points}
-                  data-xpts={row.xpts}
                   title={td("chart.points.matchTooltip", {
                     round: roundLabel,
                     match: matchLabel(row, td),
@@ -242,21 +243,11 @@ export function PointsPerMatch({ rows }) {
                   <b className={s.result} data-r={row.result}>
                     {localizeResultLetter(row.result, lang)}
                   </b>
-                  <span className={s.gauge} data-gauge="">
-                    <span
-                      data-fill=""
-                      style={{ width: `${(row.points / 3) * 100}%` }}
-                    />
-                    <i
-                      data-tick=""
-                      style={{ left: `${(row.xpts / 3) * 100}%` }}
-                    />
+                  <span className={s.gauge}>
+                    <span style={{ width: `${(row.points / 3) * 100}%` }} />
+                    <i style={{ left: `${(row.xpts / 3) * 100}%` }} />
                   </span>
-                  <span
-                    className={s.gap}
-                    data-gap=""
-                    data-down={gap < 0 || undefined}
-                  >
+                  <span className={s.gap} data-down={gap < 0 || undefined}>
                     {fmtNum(gap, 1, true)}
                   </span>
                 </span>

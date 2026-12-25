@@ -101,21 +101,6 @@ button.nav-button {
   font-family: inherit;
   cursor: pointer;
 }
-.nav-button[aria-current="true"] {
-  color: var(--ink-strong);
-}
-.nav-button[aria-current="true"]::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 2px;
-  background: var(--accent);
-}
-.nav-button[aria-expanded="true"] {
-  color: var(--ink-strong);
-}
 .nav-caret {
   color: var(--muted-light);
   transition: transform 0.15s;
@@ -228,11 +213,6 @@ button.nav-button {
     visibility: visible;
     transform: none;
     pointer-events: auto;
-    transition:
-      opacity 0.18s ease,
-      transform 0.22s cubic-bezier(0.3, 0.7, 0.2, 1);
-  }
-  .nav-panel.is-open.is-sliding {
     transition:
       opacity 0.18s ease,
       transform 0.22s cubic-bezier(0.3, 0.7, 0.2, 1);
@@ -541,7 +521,6 @@ html[data-theme="dark"]
   .topbar .global-search .global-search-field,
   .nav-panel,
   .nav-panel.is-open,
-  .nav-panel.is-open.is-sliding,
   .nav-menu-item,
   :root main.workspace [data-secondary-nav] {
     transition: none;

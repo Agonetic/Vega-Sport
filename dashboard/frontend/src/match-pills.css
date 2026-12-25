@@ -6,46 +6,6 @@
    so the result does not depend on the order in which the stylesheets load (CSS modules come after the global sheets in
    `next dev`, before them in a build). The head's own elements (MatchNav, the line-ups' chips) are in their modules. */
 
-html {
-  --pill-fill: #f4f1ea;
-  --pill-ink: #07080b;
-  --pill-quiet: rgb(255 255 255 / 0.07);
-  --pill-quiet-hover: rgb(255 255 255 / 0.13);
-  --pill-quiet-ink: #e9eaec;
-  --pill-track: rgb(255 255 255 / 0.05);
-  --pill-focus: #72beff;
-  /* hugo, 26 Nov (after the first release): the head's buttons, the round's button and the season stepper the size of
-     a choice (« Vue d'ensemble », « Classement »…): 32 px, 13 px text. The thread's arrows keep 44 px. */
-  --pill-h: 32px;
-  --pill-h-sm: 32px;
-  --pill-step: 44px;
-  --pill-pad: 14px;
-  --pill-text: 13px;
-  --pill-text-sm: 13px;
-  /* One rounding for the match page's cards, its strip of figures, its bubbles and the round picker's window: 22 px, the
-     thread's cards' rounding in the first release (hugo, 26 Nov 2026, 12 h 05 « ok passe tout en 22 »; § 75). */
-  --match-radius: 22px;
-}
-html[data-theme="light"] {
-  --pill-fill: #0b0d0f;
-  --pill-ink: #f4f1ea;
-  --pill-quiet: rgb(11 13 15 / 0.06);
-  --pill-quiet-hover: rgb(11 13 15 / 0.11);
-  --pill-quiet-ink: #0b0d0f;
-  --pill-track: rgb(11 13 15 / 0.045);
-  --pill-focus: #1c5fa6;
-}
-@media (max-width: 640px) {
-  /* The phone's pills: 30px, 13px text (GH #422, phone-density.css). */
-  html {
-    --pill-h: 30px;
-    --pill-h-sm: 30px;
-    --pill-pad: 12px;
-    --pill-text: 13px;
-    --pill-text-sm: 13px;
-  }
-}
-
 /* ----------------------------------------------------------------- common */
 :root
   .match-detail
@@ -283,24 +243,6 @@ html[data-theme="light"] {
     min-height: 36px;
     padding: 0 14px;
     font-size: 14px;
-  }
-  :root
-    .match-detail
-    :is(.competition-detail-controls, .filter-rail)
-    .segmented-control,
-  :root
-    .match-detail
-    :is(.competition-detail-controls, .filter-rail)
-    .segmented-control
-    button {
-    border-radius: 999px;
-  }
-  :root
-    .match-detail
-    :is(.competition-detail-controls, .filter-rail)
-    .segmented-control
-    button {
-    min-height: 36px;
   }
 }
 

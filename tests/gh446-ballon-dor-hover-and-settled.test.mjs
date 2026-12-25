@@ -14,7 +14,6 @@ const FE = path.join(ROOT, "dashboard/frontend/src");
 
 test("BD-2: awardCriteria extracts the 3 bounded Ballon d'Or sub-scores and returns null on level fallback", async () => {
   const mod = await import(path.join(FE, "services/ballon-dor.js"));
-  assert.equal(typeof mod.awardCriteria, "function", "awardCriteria must be exported");
 
   assert.deepEqual(
     mod.awardCriteria({
@@ -55,7 +54,6 @@ test("BD-2: awardCriteria extracts the 3 bounded Ballon d'Or sub-scores and retu
 
 test("BD-3: isAwardSeasonSettled distinguishes finished seasons from the active season", async () => {
   const mod = await import(path.join(FE, "services/ballon-dor.js"));
-  assert.equal(typeof mod.isAwardSeasonSettled, "function", "isAwardSeasonSettled must be exported");
 
   const seasons = [{ id: "2026/2027" }, { id: "2025/2026" }, { id: "2024/2025" }, { id: "2021/2022" }];
   const now = Date.parse("2026-12-06T12:00:00Z");
@@ -70,7 +68,6 @@ test("BD-3: isAwardSeasonSettled distinguishes finished seasons from the active 
   assert.equal(mod.isAwardSeasonSettled("2026/2027", seasons, undefined, now), false);
 
   // Winner label must only activate for a published award ranking, never a /api/rankings/level fallback
-  assert.equal(typeof mod.isPublishedAwardRanking, "function", "isPublishedAwardRanking must be exported");
   assert.equal(mod.isPublishedAwardRanking([{ rank: 1, rankingSource: "award", score: 79.1 }]), true);
   assert.equal(mod.isPublishedAwardRanking([{ rank: 1, rankingSource: "level", score: 80.2, own: 12.1 }]), false);
   assert.equal(mod.isPublishedAwardRanking([{ rank: 1, individual: 21.4, collective: 0.5, score: 79.1 }]), true);

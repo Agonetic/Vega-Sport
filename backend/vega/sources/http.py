@@ -12,7 +12,6 @@ import random
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlparse
-from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import urllib3
 
@@ -21,14 +20,6 @@ from . import SourceError
 MAX_BYTES = 8 * 1024 * 1024
 MAX_REDIRECTS = 5
 MAX_RETRY_AFTER = 30.0
-_DEFAULT_BUILD_OPENER = build_opener
-
-
-class _SameHost(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if urlparse(newurl).hostname != urlparse(req.full_url).hostname:
-            return None
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def _retry_after(value):
@@ -53,7 +44,6 @@ def _jitter(base):
 
 def json_getter(*, interval=0.5, retries=3, timeout=30, sleep=time.sleep, clock=time.monotonic):
     pool = urllib3.PoolManager(num_pools=16, maxsize=8, retries=False)
-    opener = build_opener(_SameHost()) if build_opener is not _DEFAULT_BUILD_OPENER else None
     last = [None]
 
     def _fetch_pool(url, hdrs, max_bytes):
@@ -102,11 +92,7 @@ def json_getter(*, interval=0.5, retries=3, timeout=30, sleep=time.sleep, clock=
             try:
                 accept = "text/csv" if as_bytes else "text/html" if as_text else "application/json"
                 hdrs = {"Accept": accept, "User-Agent": "VegaSport-V2/1.0", **(headers or {})}
-                if opener is not None:
-                    with opener.open(Request(url, headers=hdrs), timeout=timeout) as r:
-                        body = r.read(max_bytes + 1)
-                else:
-                    body = _fetch_pool(url, hdrs, max_bytes)
+                body = _fetch_pool(url, hdrs, max_bytes)
                 if len(body) > max_bytes:
                     raise SourceError("TOO_LARGE")
                 if as_bytes:

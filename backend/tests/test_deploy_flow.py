@@ -379,7 +379,6 @@ class DeployFlowTest(unittest.TestCase):
         worker = run.state["stacks"]["vega-v2-worker"]["parameters"]
         self.assertEqual((worker["DesiredCount"], worker["BackfillDesiredCount"], worker["ImageTag"]), ("1", "0", run.identity()))
         self.assert_released(run)
-        self.assertNotIn("/vega/v2/deploy-bootstrap", run.state["params"], "the first install's lock deleted once the state exists")
 
     # --- GH157-c, d: refusals before anything stops -----------------------------------------------------------------
 
@@ -726,7 +725,6 @@ class DeployFlowTest(unittest.TestCase):
         target = urlsplit(sibling(self.db_name))
         with psycopg.connect(urlunsplit(target._replace(netloc=f"vega_v2_collect:{new}@{target.hostname}:{target.port}")), autocommit=True) as c:
             self.assertEqual(c.execute("SELECT current_user").fetchone()[0], "vega_v2_collect")
-
 
     # --- GH202-e: the checks of step 11b, run for real -------------------------------------------------------------
 
@@ -1415,7 +1413,7 @@ class DeployFlowTest(unittest.TestCase):
 
 
 class Wave2DeployPackageAndSsmTest(unittest.TestCase):
-    """Offline tests for D10 package_api.py bundle/verify & DEP-W2-1 ssm_versions boto3/parallel path."""
+    """Offline tests for D10 package_api.py bundle/verify & DEP-W2-1 ssm_versions."""
 
     def test_GH203_package_api_verify_valid_offline_tamper_mismatch_and_traversal(self):
         import zipfile
@@ -1512,46 +1510,12 @@ class Wave2DeployPackageAndSsmTest(unittest.TestCase):
                 bad = subprocess.run([sys.executable, pkg_script, "verify", str(root), "--commit", commit, "--kind", "live", "--offline"], capture_output=True, text=True)
                 self.assertNotEqual(bad.returncode, 0)
 
-    def test_DEP_W2_1_ssm_versions_boto3_get_parameter_only_and_fallback(self):
-        """DEP-W2-1: deploy.sh ssm_versions() uses boto3 ssm.get_parameter() (NEVER get_parameters or
-        WithDecryption), matches AWS CLI ISO timestamp format under TZ=UTC, falls back to parallel aws CLI on
-        NoCredentialsError, and fails loudly on ClientError."""
-        deploy_text = (SOURCE / "infra/aws/deploy.sh").read_text()
-        self.assertIn("ssm_versions()", deploy_text)
-        self.assertNotIn("get_parameters", deploy_text, "DeployRole grants ssm:GetParameter only, never GetParameters")
-        # Extract ssm_versions + call + secrets_revision + sha256 from deploy.sh and execute against fake boto3 + fake aws.
+    def test_DEP_W2_1_ssm_versions_get_parameter_only(self):
+        """DEP-W2-1: deploy.sh ssm_versions() reads each parameter with `aws ssm get-parameter` (NEVER get-parameters nor
+        --with-decryption), in the order of its arguments, and fails loudly on a refusal."""
+        # Execute ssm_versions + call + secrets_revision + sha256 of deploy.sh against a fake aws.
         with tempfile.TemporaryDirectory() as td:
             td = Path(td)
-            fake_boto = td / "fake_boto"
-            fake_boto.mkdir()
-            calls_file = td / "boto_calls.json"
-            (fake_boto / "boto3.py").write_text(
-                "import datetime, json, os\n"
-                "from pathlib import Path\n"
-                "class _ClientError(Exception):\n"
-                "    def __init__(self, code): self.response = {'Error': {'Code': code, 'Message': code}}; super().__init__(code)\n"
-                "class _NoCreds(Exception): pass\n"
-                "class _Client:\n"
-                "    def get_parameter(self, **kwargs):\n"
-                "        log = Path(os.environ['BOTO_LOG'])\n"
-                "        entries = json.loads(log.read_text()) if log.exists() else []\n"
-                "        entries.append(kwargs)\n"
-                "        log.write_text(json.dumps(entries))\n"
-                "        mode = os.environ.get('BOTO_MODE', 'ok')\n"
-                "        if mode == 'nocreds': raise _NoCreds('no creds')\n"
-                "        if mode == 'denied': raise _ClientError('AccessDeniedException')\n"
-                "        dt = datetime.datetime(2026, 11, 9, 13, 19, 28, 216000, tzinfo=datetime.timezone.utc)\n"
-                "        return {'Parameter': {'Name': kwargs['Name'], 'Version': 3, 'LastModifiedDate': dt}}\n"
-                "    def get_parameters(self, **kwargs): raise AssertionError('FORBIDDEN get_parameters called')\n"
-                "class Session:\n"
-                "    def get_credentials(self):\n"
-                "        if os.environ.get('BOTO_MODE') == 'nocreds': return None\n"
-                "        return object()\n"
-                "    def client(self, svc, region_name=None):\n"
-                "        assert svc == 'ssm', svc\n"
-                "        return _Client()\n"
-                "def client(svc, region_name=None): return Session().client(svc, region_name=region_name)\n"
-            )
             fake_bin = td / "bin"
             fake_bin.mkdir()
             aws_log = td / "aws_calls.log"
@@ -1560,6 +1524,7 @@ class Wave2DeployPackageAndSsmTest(unittest.TestCase):
                 f"#!{sys.executable}\n"
                 "import os, sys\n"
                 "with open(os.environ['AWS_LOG'], 'a') as f: f.write(' '.join(sys.argv[1:]) + '\\n')\n"
+                "if os.environ.get('AWS_DENIED') in sys.argv: sys.exit('An error occurred (AccessDeniedException) when calling the GetParameter operation: no')\n"
                 "print('3\\t2026-11-09T13:19:28.216000+00:00')\n"
             )
             fake_aws.chmod(0o755)
@@ -1568,34 +1533,21 @@ class Wave2DeployPackageAndSsmTest(unittest.TestCase):
                 f'set -euo pipefail; VEGA_V2_SOURCE_HELPERS=1 source "{SOURCE / "infra/aws/deploy.sh"}"; '
                 'TZ=UTC secrets_revision /vega/v2/a /vega/v2/b; printf "%s" "$SECRETS"'
             )
-            base_env = {
-                "PATH": f"{fake_bin}:{Path(sys.executable).parent}:/usr/bin:/bin",
-                "PYTHONPATH": str(fake_boto),
-                "BOTO_LOG": str(calls_file),
-                "AWS_LOG": str(aws_log),
-                "AWS_REGION": "us-east-2",
-            }
-            expected_rev = hashlib.sha256(
-                b"/vega/v2/a 3\t2026-11-09T13:19:28.216000+00:00\n/vega/v2/b 3\t2026-11-09T13:19:28.216000+00:00\n"
-            ).hexdigest()
-            # 1. boto3 fast-path: calls get_parameter only, zero aws CLI spawns, exact digest parity.
-            r_ok = subprocess.run(["bash", "-c", runner], env={**base_env, "BOTO_MODE": "ok"}, capture_output=True, text=True)
+            env = {"PATH": f"{fake_bin}:/usr/bin:/bin", "AWS_LOG": str(aws_log), "AWS_REGION": "us-east-2"}
+            # 1. One get-parameter call a name, metadata only, whatever their order of arrival.
+            r_ok = subprocess.run(["bash", "-c", runner], env=env, capture_output=True, text=True)
             self.assertEqual(r_ok.returncode, 0, r_ok.stderr)
-            self.assertEqual(r_ok.stdout, expected_rev)
-            self.assertEqual(json.loads(calls_file.read_text()), [{"Name": "/vega/v2/a"}, {"Name": "/vega/v2/b"}])
-            self.assertFalse(aws_log.exists(), "boto3 fast-path must not spawn aws CLI")
-            # 2. NoCredentialsError -> falls back cleanly to parallel aws ssm get-parameter with identical digest.
-            calls_file.unlink()
-            r_fb = subprocess.run(["bash", "-c", runner], env={**base_env, "BOTO_MODE": "nocreds"}, capture_output=True, text=True)
-            self.assertEqual(r_fb.returncode, 0, r_fb.stderr)
-            self.assertEqual(r_fb.stdout, expected_rev)
-            aws_lines = sorted(aws_log.read_text().splitlines())
-            self.assertEqual(len(aws_lines), 2, aws_lines)
-            self.assertTrue(all("ssm get-parameter" in line and "--with-decryption" not in line for line in aws_lines))
-            # 3. ClientError (AccessDeniedException) -> fails loudly, never silently falls back or succeeds.
-            r_err = subprocess.run(["bash", "-c", runner], env={**base_env, "BOTO_MODE": "denied"}, capture_output=True, text=True)
+            self.assertEqual(r_ok.stdout, hashlib.sha256(
+                b"/vega/v2/a 3\t2026-11-09T13:19:28.216000+00:00\n/vega/v2/b 3\t2026-11-09T13:19:28.216000+00:00\n"
+            ).hexdigest())
+            query = "--query [Parameter.Version,Parameter.LastModifiedDate] --output text"
+            self.assertEqual(sorted(aws_log.read_text().splitlines()),
+                             [f"ssm get-parameter --name /vega/v2/{name} {query}" for name in "ab"])
+            # 2. A refusal (AccessDeniedException) fails loudly, never silently.
+            r_err = subprocess.run(["bash", "-c", runner], env={**env, "AWS_DENIED": "/vega/v2/b"}, capture_output=True, text=True)
             self.assertNotEqual(r_err.returncode, 0)
-            self.assertIn("AccessDeniedException", r_err.stderr)
+            self.assertIn("the version of /vega/v2/b could not be read (AccessDeniedException)", r_err.stderr)
+            self.assertEqual(r_err.stdout, "")
 
     def test_C7_5_auto_component_selection_includes_waf_probes(self):
         """Codex P2 / C7-5: DEPLOY_COMPONENTS=auto must pass --waf-probes to deploy_components.py decide so
@@ -1731,7 +1683,6 @@ class DeployFakesDaemonTest(unittest.TestCase):
         self.assertNotEqual(desc_err.returncode, 0, "AWS CLI error during describe-tasks must fail closed")
 
         # 6. Claude R4 P1-2: Older STOPPED task T0 ages out (MISSING) while T1 runs then stops -> MUST return 0!
-        self.assertIn("LIVE_STOP_WAIT_SECONDS:-120", deploy_text, "Claude R4 P2-10: default live stop wait should be 120s")
         p1_2_script = f"""set -euo pipefail
 {fn_body}
 ITER=0

@@ -1185,9 +1185,6 @@
   .grid {
     grid-template-columns: 44px repeat(6, minmax(0, 1fr));
   }
-  .cell small {
-    font-size: 9px;
-  }
   .goals {
     grid-template-columns: minmax(0, 1fr);
   }

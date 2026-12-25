@@ -57,8 +57,6 @@ scores differ), the PitchAPI match id in the detail.
 import re
 import unicodedata
 
-from datetime import timedelta
-
 import psycopg
 
 from . import alias_seed, normalize
@@ -70,13 +68,6 @@ CHUNK = 100
 # The longest a statement of the pass may run (run): on 14 November 2026 removing a set of
 # a hundred teams was still running after five hours and held the daily pass behind it.
 STATEMENT_LIMIT = "10min"
-# Merges on (a merged team stays as a pointer, 094). Turned off, the pass only notes the
-# duplicate matches.
-MERGES = True
-
-
-def scopes(now):
-    return {"teams": timedelta(days=1)}
 
 
 def _candidates(conn):
@@ -270,10 +261,6 @@ def _archive_match(clubs, name, country):
     return (team, False) if all(other <= forms for other in known) else (None, False)
 
 
-def match_archive_team(clubs, name, country):
-    return _archive_match(clubs, name, country)[0]
-
-
 def pairs(conn):
     """Every merge the rules name, as (source-only team, PitchAPI team, provider, spelling),
     and the number of source-only teams looked at."""
@@ -387,7 +374,7 @@ def team_columns(conn, teams):
     return found
 
 
-def merge_teams(conn, found, columns, *, calc_conn=None):
+def merge_teams(conn, found, columns):
     """Move every fact of each source-only team onto its PitchAPI team, then remove it."""
     drops, keeps = [row[0] for row in found], [row[1] for row in found]
     # PN-73: Pre-collect (season_id, match_id) slices BEFORE updating core.matches so core.match_actions
@@ -485,7 +472,7 @@ def merge_teams(conn, found, columns, *, calc_conn=None):
     if dirty_eds and conn.execute("SELECT to_regclass('ops.dirty_scopes') IS NOT NULL").fetchone()[0]:
         from ..panna.reconcile import filter_safe_rebuild_editions
 
-        safe_dirty_eds = filter_safe_rebuild_editions(conn, dirty_eds, agg_conn=calc_conn)
+        safe_dirty_eds = filter_safe_rebuild_editions(conn, dirty_eds)
         if safe_dirty_eds:
             conn.execute(
                 """INSERT INTO ops.dirty_scopes(scope_kind, player_id, team_id, competition_season_id)
@@ -495,27 +482,17 @@ def merge_teams(conn, found, columns, *, calc_conn=None):
                    SET revision = ops.dirty_scopes.revision + 1, queued_at = now()""",
                 (sorted(safe_dirty_eds),),
             )
-    # P0-8: NEVER commit agg.* deletions on a separate calc_conn while `conn` holds an uncommitted tx!
-    # Only purge directly here when `conn` is already IDLE (autocommit / outside open tx).
-    if calc_conn is not None and drops and conn.info.transaction_status == psycopg.pq.TransactionStatus.IDLE:
-        from ..panna.reconcile import purge_merged_team_agg
-
-        purge_merged_team_agg(conn, calc_conn, team_ids=drops, dry_run=False, rebuild_historical=False)
 
 
-def _merge(conn, found, columns, *, calc_conn=None):
+def _merge(conn, found, columns):
     try:
         with conn.transaction():
-            merge_teams(conn, found, columns, calc_conn=calc_conn)
+            merge_teams(conn, found, columns)
     except (psycopg.errors.IntegrityError, psycopg.errors.DeadlockDetected):
         if len(found) == 1:
             return 0
         half = len(found) // 2
-        return _merge(conn, found[:half], columns, calc_conn=calc_conn) + _merge(conn, found[half:], columns, calc_conn=calc_conn)
-    if calc_conn is not None and found and conn.info.transaction_status == psycopg.pq.TransactionStatus.IDLE:
-        from ..panna.reconcile import purge_merged_team_agg
-
-        purge_merged_team_agg(conn, calc_conn, team_ids=[row[0] for row in found], dry_run=False, rebuild_historical=False)
+        return _merge(conn, found[:half], columns) + _merge(conn, found[half:], columns)
     return len(found)
 
 
@@ -709,9 +686,6 @@ def run(conn, get, scope, now):
         if moved or held:
             print(f"team side correction {name} moved={moved} done={done} held={held}", flush=True)
     found, candidates = pairs(conn)
-    if not MERGES:
-        duplicates(conn)
-        return 0, candidates
     columns = team_columns(conn, [row[0] for row in found]) if found else []
     merged = sum(_merge(conn, found[start:start + CHUNK], columns) for start in range(0, len(found), CHUNK))
     duplicates(conn)

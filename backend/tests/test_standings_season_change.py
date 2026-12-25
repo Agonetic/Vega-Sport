@@ -587,7 +587,7 @@ class MediaLoopTest(unittest.TestCase):
         worker_mod.media_loop(fake, stop=stop, media_every=300, sleep=lambda _s: now.__setitem__(0, now[0] + 400), clock=lambda: now[0])
         self.assertIn("standings", calls)
         self.assertLess(calls.index("standings"), calls.index("highlights"), "the tables do not wait for the videos")
-        bare = worker_mod.Worker(types.SimpleNamespace(conn=None), None, source_get=None)
+        bare = worker_mod.Worker(types.SimpleNamespace(conn=types.SimpleNamespace(execute=lambda sql: types.SimpleNamespace(fetchall=list))), None, source_get=None)
         self.assertEqual(bare.official_standings(), {})
 
 

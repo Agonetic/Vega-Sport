@@ -298,7 +298,7 @@ export function createActorRoute(read, { clock = Date.now } = {}) {
     // A read that names no publication is validated by the version of what it is made
     // from: whoever holds it keeps it until a match of its editions changes. A club's read
     // named by its publication is validated by its answer, whose forecasts change under the
-    // same publication (GH139), as the presence and discipline reads are.
+    // same publication (GH139), as the presence read is.
     const versioned = versionParam(params);
     const cached = versioned || (kind === "club" && !playedOnly) ? null : await readValidator(req, params, scope, read);
     if (cached) return cached;

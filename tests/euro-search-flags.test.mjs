@@ -17,7 +17,7 @@ test("the navbar catalogue finds Euro and its editions independently of the acti
   const catalog = globalCompetitionCatalog([
     { id: "l_abc123", name: "Europa League", country: "UEFA" },
   ]);
-  const index = buildSearchIndex({ appearances: [], matches: [] }, catalog);
+  const index = buildSearchIndex(catalog);
   const euro = searchIndex(index, "Euro").competitions[0];
   assert.equal(euro.id, "open-cup:euro");
   assert.equal(searchIndex(index, "Euro 2024").competitions[0].id, euro.id);

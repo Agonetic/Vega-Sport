@@ -11,7 +11,6 @@
 //     favourite club (favourites order) whose league is among the tables wins, before the country; a favourite in no
 //     table → the next one, then the country, then the default; the league is the table holding the club, else a
 //     result / fixture of it in a table's league, else its country's table.
-//  E3 Matches: a favourite club's match is lost in its day → first within its day, the days and the rest unchanged.
 //  E4 Competitions: a favourite club does not change the opening → with no saved competition, its league (its
 //     country's first division: the page has no club → league map) opens; a saved one still wins.
 //  E5/E6 Season cards, Ballon d'Or: favourite players not marked → isFavouritePlayer true for them only.
@@ -32,7 +31,6 @@ import {
   clubsCountry,
   countryLeague,
   favouriteClubLeague,
-  favouritesFirstWithinDay,
   favouriteSets,
   liftFavourites,
   matchesLeague,
@@ -120,15 +118,6 @@ test("E2 the title race: favourite club's league, then the country, then the def
   // …else by its country (manifest clubCountries).
   assert.equal(titleRaceOpening(tables, competitions, { favouriteClubs: ["t_brest"], clubCountries: { t_brest: "FRA" }, country: "ENG" }), "l_3FJFUl");
   assert.equal(favouriteClubLeague([], { tables }), null);
-});
-
-test("E3 matches: favourites first within their day", () => {
-  const items = [
-    { id: "a", day: "d1" }, { id: "b", day: "d1", fav: true }, { id: "c", day: "d2" }, { id: "d", day: "d2" }, { id: "e", day: "d2", fav: true },
-  ];
-  const out = favouritesFirstWithinDay(items, (x) => x.day, (x) => x.fav).map((x) => x.id);
-  assert.deepEqual(out, ["b", "a", "e", "c", "d"]);
-  assert.deepEqual(favouritesFirstWithinDay(items, (x) => x.day, () => false).map((x) => x.id), ["a", "b", "c", "d", "e"]);
 });
 
 const CATALOG = [

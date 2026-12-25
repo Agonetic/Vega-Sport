@@ -394,16 +394,6 @@
 .legendCand::before {
   background: var(--accent);
 }
-.axis {
-  display: grid;
-  grid-template-columns: 92px minmax(0, 1fr) 48px;
-  gap: 10px;
-  align-items: center;
-  font-size: var(--text-sm);
-}
-.axis > :last-child {
-  justify-self: end;
-}
 .bars {
   display: grid;
   gap: 3px;
@@ -439,9 +429,6 @@
   .body {
     grid-template-columns: minmax(0, 1fr);
   }
-  .comparison {
-    position: static;
-  }
   .listCard {
     height: auto;
     min-height: 0;
@@ -466,9 +453,6 @@
   }
   .ageCol {
     display: none;
-  }
-  .axis {
-    grid-template-columns: 84px minmax(0, 1fr) 44px;
   }
   .component {
     grid-template-columns: 112px minmax(0, 1fr) 30px;

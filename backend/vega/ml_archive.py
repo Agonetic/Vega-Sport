@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import base64
 from contextlib import closing
-from datetime import date, datetime, timezone
+from datetime import date
 import hashlib
 import hmac
 import json
@@ -141,22 +141,13 @@ def _checksum(data: bytes) -> str:
 class S3Objects:
     """Single-part conditional writes to an Object Lock bucket. Never use ETags as digests.
 
-    Normally the bucket supplies retention. Explicit retention needs a separate
-    PutObjectRetention permission, which the runtime roles do not hold.
+    The bucket supplies the retention: the runtime roles hold no permission to set one.
     """
 
-    def __init__(self, bucket: str, *, client=None,
-                 object_lock_mode: str | None = None, retain_until: datetime | None = None):
+    def __init__(self, bucket: str, *, client=None):
         if not bucket.strip() or "/" in bucket:
             raise ValueError("Expected an S3 bucket name")
         self.bucket = bucket
-        self._lock = {}
-        if object_lock_mode is not None or retain_until is not None:
-            if (object_lock_mode not in ("COMPLIANCE", "GOVERNANCE")
-                    or not isinstance(retain_until, datetime) or retain_until.utcoffset() is None
-                    or retain_until <= datetime.now(timezone.utc)):
-                raise ValueError("Expected an Object Lock mode and a future timezone-aware retention date")
-            self._lock = dict(ObjectLockMode=object_lock_mode, ObjectLockRetainUntilDate=retain_until)
         if client is None:
             import boto3
             from botocore.config import Config
@@ -201,7 +192,7 @@ class S3Objects:
         checksum = _checksum(data)
         try:
             self.client.put_object(Bucket=self.bucket, Key=key, Body=data, IfNoneMatch="*",
-                                   ChecksumAlgorithm="SHA256", ChecksumSHA256=checksum, **self._lock)
+                                   ChecksumAlgorithm="SHA256", ChecksumSHA256=checksum)
         except ClientError as exc:
             if (exc.response["Error"]["Code"] not in ("PreconditionFailed", "412")
                     and exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode") != 412):

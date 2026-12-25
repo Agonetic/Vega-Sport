@@ -2,7 +2,7 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useI18n } from "../i18n/I18nProvider.jsx";
-import { formatShortDate } from "../i18n/formatters.js";
+import { formatShortDate, useVisitorTimeZone } from "../i18n/formatters.js";
 import useMatchSection from "../hooks/useMatchSection.js";
 import useMatchPlayerStats from "../hooks/useMatchPlayerStats.js";
 import { useFootballData } from "../hooks/FootballContext.jsx";
@@ -109,6 +109,7 @@ function scorers(goals, side, td) {
 
 export function SummaryBanner({ review, afterNote, phoneTitle, href, picker }) {
   const { t, td, locale } = useI18n();
+  const timeZone = useVisitorTimeZone();
   const { match, halfTime } = review;
   const stadium =
     typeof match.stadium === "string" ? match.stadium : match.stadium?.name;
@@ -184,7 +185,11 @@ export function SummaryBanner({ review, afterNote, phoneTitle, href, picker }) {
         </div>
       )}
       <div className="ms-venue">
-        {[stadium, date && formatShortDate(date, locale)]
+        {[
+          stadium,
+          date &&
+            formatShortDate(date, locale, match.timeUtc ? timeZone : "UTC"),
+        ]
           .filter(Boolean)
           .join(" · ")}
       </div>

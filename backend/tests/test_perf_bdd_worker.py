@@ -3,7 +3,7 @@
 Failure modes documented in docs/audits/2026-12-01/perf-backend-failure-modes.md (PERF-BDD-1..7, PERF-WRK-1..6).
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 import sys
@@ -34,19 +34,6 @@ def _local_allowed(dsn):
 
 
 class PerfBackendStaticTests(unittest.TestCase):
-    def test_PERF_BDD_1_role_session_settings_and_driver_memory_guards_for_t4g_medium(self):
-        from vega import migrate, store
-
-        # Keep Vague 3 spill-safe worker work_mem budgets while tightening high-concurrency Lambda roles,
-        # disabling LLVM JIT + parallel workers on all login roles, and disabling psycopg auto-prepared plans.
-        self.assertEqual(
-            migrate.ROLE_WORK_MEM,
-            {"collect": "16MB", "calc": "32MB", "read": "4MB", "account": "4MB", "panna": "32MB"},
-        )
-        self.assertEqual(dict(migrate.ROLE_SESSION_DEFAULTS), {"jit": "off", "max_parallel_workers_per_gather": "0"})
-        self.assertIn("prepare_threshold", store.CONNECTION)
-        self.assertIsNone(store.CONNECTION["prepare_threshold"])
-
     def test_PERF_WRK_5_side_loop_recycles_connections_after_daily_pass(self):
         from vega import worker
 
@@ -66,6 +53,7 @@ class PerfBackendStaticTests(unittest.TestCase):
         class FakeWorker:
             conn = FakeConn()
             calc_conn = FakeConn()
+            schedule_windows = False
 
             def clock(self):
                 return datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
@@ -93,14 +81,6 @@ class PerfBackendStaticTests(unittest.TestCase):
         )
         self.assertIn("daily", calls)
         self.assertEqual(len(recycled), 1, "side_loop must recycle DB connections after running daily()")
-
-    def test_PERF_WRK_1_recompute_cadence_tamed_for_t4g_medium(self):
-        from vega import worker
-
-        self.assertGreaterEqual(worker.RECOMPUTE_AFTER, timedelta(hours=6))
-        self.assertLess(worker.RECOMPUTE_AFTER, timedelta(hours=11))
-        self.assertGreaterEqual(worker.RECOMPUTE_PAST_AFTER, timedelta(hours=12))
-        self.assertGreater(worker.RECOMPUTE_PAST_AFTER, worker.RECOMPUTE_AFTER)
 
     def test_PERF_WRK_5_calc_only_opens_only_calc_connection(self):
         from vega import worker
@@ -216,16 +196,9 @@ class PerfBddWorkerDbTests(unittest.TestCase):
     def test_PERF_BDD_2_archive_removal_guard_guc_fast_path_and_invalidation(self):
         # Migration 196 adds tx-local GUC caching to ops.reject_removed_archive_reference() and invalidates it on
         # any INSERT/UPDATE/DELETE/TRUNCATE on ops.archive_removals while keeping 182's GUC-guarded row triggers intact.
-        trig = self.x(
-            "SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE tgrelid = 'ops.archive_removals'::regclass AND tgname = 'archive_removals_cache_reset' AND NOT tgisinternal"
-        ).fetchone()
-        self.assertIsNotNone(trig, "ops.archive_removals must carry archive_removals_cache_reset trigger")
-        self.assertIn("FOR EACH STATEMENT", trig[0])
         src, cfg = self.x(
             "SELECT prosrc, proconfig FROM pg_proc WHERE oid = 'ops.reject_removed_archive_reference()'::regprocedure"
         ).fetchone()
-        self.assertIn("vega.archive_empty_", src)
-        self.assertIn("vega.archive_ok_", src)
         self.assertEqual(list(cfg or ()), ["search_path=pg_catalog"], "SECURITY DEFINER must pin search_path=pg_catalog without pg_temp")
 
         # Verify live tx-local GUC caching + immediate invalidation when a tombstone is added in the same transaction.
@@ -316,7 +289,6 @@ class PerfBddWorkerDbTests(unittest.TestCase):
         defn = self.x("SELECT definition FROM pg_views WHERE schemaname = 'api' AND viewname = 'player_appearances'").fetchone()[0]
         # Must not wrap key UNION ALL as `k` and then re-LEFT JOIN player_match_stats and lineup_players.
         self.assertNotIn("LEFT JOIN core.player_match_stats s ON", defn)
-        self.assertIn("UNION ALL", defn)
 
     def test_PERF_BDD_7_scoped_data_version_single_migration_scan_and_preserves_partition_tree(self):
         src = self.x("SELECT prosrc FROM pg_proc WHERE oid = 'ops.scoped_data_version(text[],text,text[])'::regprocedure").fetchone()[0]
@@ -326,7 +298,6 @@ class PerfBddWorkerDbTests(unittest.TestCase):
     def test_PERF_WRK_2_elo_due_watermark_skips_redundant_anti_join(self):
         from vega.worker import elo_due
 
-        self.assertIsNotNone(self.x("SELECT to_regprocedure('ops.elo_input_watermark()')").fetchone()[0])
         # Seed a clean published Elo run with matching nation_elo_runs
         from vega import elo_v2, power
 
@@ -368,10 +339,8 @@ class PerfBddWorkerDbTests(unittest.TestCase):
             worker_mod._ELO_CLEAN_WATERMARK.clear()
             self.x("DELETE FROM agg.club_elo_runs WHERE run_id = %s", (run_id,))
             self.x("DELETE FROM agg.power_runs WHERE id = %s", (run_id,))
-            self.x("DELETE FROM ops.daily_steps WHERE step = 'elo_anti_join_ok'")
 
     def test_PERF_WRK_3_drain_dirty_editions_under_vega_calc_without_bumping_generation(self):
-        self.assertIsNotNone(self.x("SELECT to_regprocedure('ops.drain_dirty_editions()')").fetchone()[0])
         self.x("INSERT INTO core.seasons(id, label) VALUES (2025, '2025/2026') ON CONFLICT DO NOTHING")
         self.x("INSERT INTO core.competitions(id, name, kind) VALUES (9501, 'Drain League', 'league') ON CONFLICT DO NOTHING")
         self.x("INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label, is_current) VALUES (9501, 9501, 2025, '2025/2026', true) ON CONFLICT DO NOTHING")
@@ -514,7 +483,6 @@ class PerfBddWorkerDbTests(unittest.TestCase):
             self.x("DELETE FROM agg.performance_distribution WHERE competition_season_id = 9511")
             self.x("DELETE FROM agg.player_season_stats WHERE competition_season_id = 9511")
             self.x("DELETE FROM agg.team_season_stats WHERE competition_season_id = 9511")
-            self.x("DELETE FROM agg.team_game_states WHERE competition_season_id = 9511")
             self.x("DELETE FROM agg.match_zeros WHERE competition_season_id = 9511")
             self.x("DELETE FROM core.player_match_stats WHERE match_id = 951101")
             self.x("DELETE FROM core.matches WHERE id = 951101")

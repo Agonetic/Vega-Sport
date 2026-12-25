@@ -6,17 +6,17 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from vega import team_fit
+from vega import level, team_fit
 
 
 class CentileTest(unittest.TestCase):
     def test_share_of_peers_below_plus_half_the_ties(self):
         peers = [1.0, 2.0, 2.0, 3.0]
-        self.assertEqual(team_fit.centile(peers, 2.0), 50)  # 1 below + half of 2 ties, of 4
-        self.assertEqual(team_fit.centile(peers, 0.5), 0)
-        self.assertEqual(team_fit.centile(peers, 9.0), 100)
-        self.assertIsNone(team_fit.centile([], 1.0))
-        self.assertIsNone(team_fit.centile(peers, None))
+        self.assertEqual(team_fit._centile_sorted(peers, 2.0), 50)  # 1 below + half of 2 ties, of 4
+        self.assertEqual(team_fit._centile_sorted(peers, 0.5), 0)
+        self.assertEqual(team_fit._centile_sorted(peers, 9.0), 100)
+        self.assertIsNone(team_fit._centile_sorted([], 1.0))
+        self.assertIsNone(team_fit._centile_sorted(peers, None))
 
     def test_role_cohort_then_line_then_nothing(self):
         # 30 centre-backs have the value: placed among centre-backs. 10 full-backs: placed among
@@ -34,9 +34,13 @@ class CentileTest(unittest.TestCase):
         # The two do not count among the peers either.
         self.assertEqual(out[29], round(100 * 29.5 / 30))
 
-    def test_goalkeepers_are_their_own_line(self):
-        self.assertEqual(team_fit.LINE["goalkeeper"], "G")
-        self.assertEqual({team_fit.LINE[r] for r in ("centre_back", "full_back")}, {"D"})
+    def test_every_position_of_the_score_is_placed(self):
+        # agg.player_level names nine positions: each has a cohort, by role, then by line.
+        for position in level.POSITIONS:
+            with self.subTest(position=position):
+                self.assertNotIn(None, team_fit.cohort_centiles([(position, float(i)) for i in range(30)]))
+        few = [("central_midfielder", float(i)) for i in range(30)] + [("attacking_midfielder", 100.0), ("wide_midfielder", 101.0)]
+        self.assertEqual(team_fit.cohort_centiles(few)[30:], [round(100 * 30.5 / 32), round(100 * 31.5 / 32)])
 
 
 class ShareTest(unittest.TestCase):

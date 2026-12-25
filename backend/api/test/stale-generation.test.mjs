@@ -11,7 +11,7 @@
 //   (bidirectional EXCEPT ALL of their JSON leaves), from the same statement word for word; the statements of the
 //   pinned read write no temp block and scan no partition of another season;
 // - the reads that fence `generation` inside their statement (clubs, players, the three homes, a player, a club, a
-//   league, discipline, presence, a performance) had it planned whole on a stale value, the fence keeping it from
+//   league, presence, a performance) had it planned whole on a stale value, the fence keeping it from
 //   reading only -> that statement is never sent: the last statement such a request sends compared the publication
 //   (ops.publication read), no statement writes a temp block; pinned to the current publication, the answer is the one
 //   without `generation`, leaf for leaf, its statements without temp block, on the season's partitions.
@@ -156,7 +156,6 @@ const FENCED_INSIDE = [
   `/api/read/club?season=${SEASON}&team=t_aaaaa1`,
   `/api/read/club?season=${SEASON}&team=t_aaaaa1&played=1`,
   `/api/read/league?season=${SEASON}&league=l_3FJFUl&detail=summary`,
-  `/api/read/discipline?season=${SEASON}&player=p_aaaaa1&matches=m_aaaaa1`,
   `/api/read/presence?season=${SEASON}&player=p_aaaaa1&matches=m_aaaaa1`,
   `/api/read/performance?season=${SEASON}&leagues=all&appearance=m_aaaaa1:p_aaaab1`,
 ];

@@ -1,16 +1,17 @@
 /**
- * Pure Fantasy Football Analytics Engine powering all 7 pro capabilities:
+ * Pure Fantasy Football Analytics Engine of the pro capabilities (the 6th, the private league
+ * importer, is in fantasy-squads.js):
  *   1. Rival Spy & Mini-League Head-to-Head (`compareRivalSquads`)
  *   2. Season Rank Curve & Bench Regret (`summarizeFantasyHistory`)
  *   3. Gameweek Planner: Agonetic Elo FDR + Captain & Start/Sit + Differentials (`buildGameweekPlanner`)
  *   4. Transfer / Waiver Upgrade Finder (`findTransferUpgrades`)
- *   5. Live Matchday Fantasy Points (`estimateLiveFantasyFromVega`, `fixtureLiveFantasySummary`)
- *   6. 1-Click Private League Importer (`buildBookmarkletCode`, `parseImportedRosterParam`)
+ *   5. Live Matchday Fantasy Points (`estimateLiveFantasyFromVega`)
  *   7. Pre-Deadline Readiness & Countdown (`formatDeadlineCountdown`, `computeDeadlineReadiness`)
  *
  * 100% pure, deterministic, zero DOM — unit-tested offline.
  */
 import { rulesetForProvider, scoreFantasyPlayer } from "./fantasy-scoring.js";
+import { foldText } from "./fold-text.js";
 
 const TERMINAL_STATUSES = new Set([
   "finished",
@@ -23,23 +24,14 @@ const HOME_ELO_BONUS = 65;
 
 /** Normalises names for cross-matching Pulselive market entries against Agonetic Read API rows. */
 export function marketKey(name) {
-  return String(name || "")
-    .replace(/ß/g, "ss")
-    .replace(/[øØ]/g, "o")
-    .replace(/[æÆ]/g, "ae")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return foldText(name).replace(/['-]/g, " ").replace(/\s+/g, " ").trim();
 }
 
 const MARKET_CLUB_ALIASES = {
   spurs: "tottenham",
   "man utd": "manchester",
   "man city": "manchester",
-  "nott'm forest": "nottingham",
+  "nott m forest": "nottingham",
   "nottm forest": "nottingham",
   wolves: "wolverhampton",
   "west ham": "west",
@@ -182,10 +174,6 @@ export function compareRivalSquads(
     mySquad?.totalPoints != null && rivalSquad?.totalPoints != null
       ? mySquad.totalPoints - rivalSquad.totalPoints
       : null;
-  const gwGap =
-    mySquad?.eventPoints != null && rivalSquad?.eventPoints != null
-      ? mySquad.eventPoints - rivalSquad.eventPoints
-      : null;
 
   return {
     ruleset,
@@ -196,7 +184,6 @@ export function compareRivalSquads(
     rivalCaptain,
     sameCaptain,
     pointsGap,
-    gwGap,
     projectedEdge,
   };
 }
@@ -224,42 +211,30 @@ export function summarizeFantasyHistory(history) {
       })),
       bestRank: null,
       bestRankGw: null,
-      worstRank: null,
-      latestRank: null,
       totalBenchPoints: 0,
       totalTransferHits: 0,
       avgPoints: null,
-      bestGwPoints: null,
-      bestGw: null,
       maxRoundBar: 1,
     };
   }
 
   let bestRank = Infinity;
   let bestRankGw = null;
-  let worstRank = 0;
   let totalBenchPoints = 0;
   let totalTransferHits = 0;
   let totalPtsSum = 0;
-  let bestGwPoints = -Infinity;
-  let bestGw = null;
   let maxRoundBar = 1;
 
   for (const r of rounds) {
     totalBenchPoints += r.benchPoints || 0;
     totalTransferHits += r.transfersCost || 0;
     totalPtsSum += r.points || 0;
-    if (r.points > bestGwPoints) {
-      bestGwPoints = r.points;
-      bestGw = r.gameweek;
-    }
     maxRoundBar = Math.max(maxRoundBar, r.points || 0, r.benchPoints || 0);
     if (r.overallRank != null && r.overallRank > 0) {
       if (r.overallRank < bestRank) {
         bestRank = r.overallRank;
         bestRankGw = r.gameweek;
       }
-      if (r.overallRank > worstRank) worstRank = r.overallRank;
     }
   }
 
@@ -273,20 +248,15 @@ export function summarizeFantasyHistory(history) {
     gameweek: usedByName.get(id) ?? null,
   }));
 
-  const latest = rounds[rounds.length - 1];
   return {
     rounds,
     chips,
     chipStates,
     bestRank: Number.isFinite(bestRank) ? bestRank : null,
     bestRankGw,
-    worstRank: worstRank > 0 ? worstRank : null,
-    latestRank: latest?.overallRank ?? null,
     totalBenchPoints,
     totalTransferHits,
     avgPoints: totalPtsSum / rounds.length,
-    bestGwPoints: Number.isFinite(bestGwPoints) ? bestGwPoints : null,
-    bestGw,
     maxRoundBar,
   };
 }
@@ -834,50 +804,6 @@ export function estimateLiveFantasyFromVega({
     players,
   };
 }
-
-/** Compact live fantasy goal/card pill for `/matchs` fixture rows when a user's fantasy players score live. */
-export function fixtureLiveFantasySummary(
-  liveData,
-  squadPlayerIds,
-  playersById = new Map(),
-) {
-  if (!liveData || !Array.isArray(liveData.events) || !squadPlayerIds?.size)
-    return null;
-  let goals = 0;
-  let assists = 0;
-  let reds = 0;
-  const scorers = [];
-  for (const ev of liveData.events) {
-    if (ev.cancelled) continue;
-    if (ev.type === "goal" && ev.playerId && squadPlayerIds.has(ev.playerId)) {
-      goals += 1;
-      const nm = playersById.get(ev.playerId)?.webName || ev.playerName || "";
-      if (nm && !scorers.includes(nm)) scorers.push(nm);
-    }
-    if (
-      ev.type === "goal" &&
-      ev.assistPlayerId &&
-      squadPlayerIds.has(ev.assistPlayerId)
-    ) {
-      assists += 1;
-    }
-    if (
-      ev.type === "red_card" &&
-      ev.playerId &&
-      squadPlayerIds.has(ev.playerId)
-    ) {
-      reds += 1;
-    }
-  }
-  if (!goals && !assists && !reds) return null;
-  return { goals, assists, reds, scorers };
-}
-
-// ── #6 1-Click Private League Importer (re-exported from fantasy-squads.js) ──
-export {
-  buildBookmarkletCode,
-  parseImportedRosterParam,
-} from "./fantasy-squads.js";
 
 // ── #7 Pre-Deadline Alerts & Countdown ────────────────────────────────────────
 

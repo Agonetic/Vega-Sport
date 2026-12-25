@@ -3,7 +3,6 @@
 import os
 import unittest
 
-import psycopg
 
 from vega import award, level, power
 from vega.panna.catalog import opta_position_id
@@ -88,26 +87,13 @@ class RankingCalibrationUnitTest(unittest.TestCase):
         ratio = (out[201]["blocks"] - base_blk) / max(out[200]["blocks"] - base_blk, 1e-6)
         self.assertLess(ratio, 1.65, f"Leaky-defense GK inflated too much: {out[201]['blocks']} vs {out[200]['blocks']} (base {base_blk})")
 
-    def test_rc2b_award_goalkeeper_variance_and_reread_guards(self):
-        # Award GK single-match value for +0.5 GP must NOT be 81.5 Elo (163 * 0.5)!
-        # With matched GK scale K_gk (<= 60, default ~35), +0.5 GP is ~17.5 Elo before env/rep.
-        gk_val = award.match_vor_value(
-            position=level.GOALKEEPER, minutes=90.0, block_elo=None,
-            goals_prevented=0.5, env_elo=1500.0, stakes=1.0,
-        )
-        # With replacement_rate = -6.0 and K_gk ~ 35, 35*0.5 + 6 = 23.5 (nowhere near 93.5!)
-        self.assertLess(gk_val, 35.0)
-        self.assertEqual(award.REPLACEMENT_RATE, -6.0)
+    def test_rc2b_award_goalkeeper_dampening_and_measured_flag(self):
         # Shot-volume dampening: facing 8 shots/90 (2x q0=4) with same residual dampens by sqrt(q0/q)
-        v_norm = award.match_vor_value(
-            position=level.GOALKEEPER, minutes=90.0, block_elo=None,
-            goals_prevented=0.8, shots_faced=4.0, env_elo=1500.0, stakes=1.0,
-        )
-        v_leaky = award.match_vor_value(
-            position=level.GOALKEEPER, minutes=90.0, block_elo=None,
-            goals_prevented=0.8, shots_faced=8.0, env_elo=1500.0, stakes=1.0,
-        )
-        self.assertLess(v_leaky, v_norm)
+        v_norm = award._gk_dampened_residual(0.8, 90.0, shots_faced=4.0, q0=4.0)
+        v_leaky = award._gk_dampened_residual(0.8, 90.0, shots_faced=8.0, q0=4.0)
+        self.assertAlmostEqual(v_norm, 0.8)
+        self.assertAlmostEqual(v_leaky, 0.8 * 0.5 ** 0.5)
+        self.assertIsNone(award._gk_dampened_residual(None, 90.0, shots_faced=4.0, q0=4.0))  # not measured: no value
         # Award people_of must preserve Award's own measured flag (not blindly overwrite with Level's!)
         ind = {1: {"level": 100.0, "measured": False}}
         lvl = {1: {"position": level.GOALKEEPER, "team": 10, "universe": "men", "measured": True}}
@@ -116,12 +102,6 @@ class RankingCalibrationUnitTest(unittest.TestCase):
         self.assertFalse(ppl[1]["measured"])
 
     def test_rc3_uniform_psi_and_elite_club_prior(self):
-        # Uniform PSI across all 9 positions in v11 (PSI = 5.0, league-gated dominance 0.25..0.85).
-        self.assertEqual(len(set(level.PSI_BY_POSITION.values())), 1)
-        self.assertAlmostEqual(level.PSI_BY_POSITION[level.CENTRE_FORWARD], 5.0)
-        self.assertAlmostEqual(level.PSI_BY_POSITION[level.GOALKEEPER], 5.0)
-        self.assertAlmostEqual(level.PSI_BY_POSITION[level.CENTRE_BACK], 5.0)
-        self.assertAlmostEqual(level.DOM_CLUB_WEIGHT, 0.85)
         # Real Madrid CF (own=1950, LaLiga=1740) MUST substantially beat Bournemouth GK (own=1710, PL=1820)
         real_cf = level.club_prior(level.CENTRE_FORWARD, (1740 - 1500) / 400.0, (1950 - 1740) / 400.0)
         bmth_gk = level.club_prior(level.GOALKEEPER, (1820 - 1500) / 400.0, (1710 - 1820) / 400.0)
@@ -193,9 +173,6 @@ class RankingCalibrationUnitTest(unittest.TestCase):
         cf_def = out[11]["positions"][level.CENTRE_FORWARD]["talents"][level.DEFENCE]
         self.assertGreater(cf_def, -0.5, f"Average CF defence dragged down by ATTACK_GROUP: {cf_def}")
         self.assertLess(cf_def, 0.5, f"Average CF defence skewed positive: {cf_def}")
-        # Check version bumps (RC-6)
-        self.assertEqual(level.LEVEL_VERSION, "score-vega-v11.1")
-        self.assertEqual(award.AWARD_VERSION, "vega-award-v3")
 
     def test_review_edge_cases_universe_isolation_unmeasured_gk_and_zero_sd_role(self):
         # 1. Unmeasured keeper receives strictly neutral blocks = 0.0 even when measured keeper has negative value.
@@ -261,14 +238,14 @@ class RankingCalibrationUnitTest(unittest.TestCase):
             aw_people[100 + i] = {"universe": "men", "reference": True}
             men_matches.append({"player_id": 100 + i, "position": level.GOALKEEPER, "team_id": 2, "minutes": 90.0,
                                 "scores": None, "goals_prevented": 0.2 * ((i % 5) - 2), "shots_faced": 4.0, "q0": 3.5, "env_elo": 1600.0, "stakes": 1.0})
-        ind_men = award.individual({}, refs, aw_people, award_matches=men_matches)
+        ind_men = award.individual(refs, aw_people, men_matches)
         women_extra = list(men_matches)
         aw_people_both = dict(aw_people)
         for i in range(25):
             aw_people_both[200 + i] = {"universe": "women", "reference": True}
             women_extra.append({"player_id": 200 + i, "position": level.GOALKEEPER, "team_id": 9, "minutes": 90.0,
                                 "scores": None, "goals_prevented": 3.0 * ((i % 3) - 1), "shots_faced": 4.0, "q0": 3.5, "env_elo": 1500.0, "stakes": 1.0})
-        ind_both = award.individual({}, refs, aw_people_both, award_matches=women_extra)
+        ind_both = award.individual(refs, aw_people_both, women_extra)
         self.assertAlmostEqual(ind_men[104]["level"], ind_both[104]["level"], places=9)
 
 

@@ -44,7 +44,6 @@ export default function MatchFlow({
   live = null,
   now,
   minMinute,
-  extraTime = false,
   renderSummary,
   summaryView,
   hasVega = false,
@@ -106,12 +105,7 @@ export default function MatchFlow({
     >
       {alternate}
       {view === "xg" && (
-        <XgTimeline
-          match={match}
-          onPlayer={f.setPlayer}
-          maxHeight={290}
-          extraTime={extraTime}
-        />
+        <XgTimeline match={match} onPlayer={f.setPlayer} maxHeight={290} />
       )}
     </Card>
   );

@@ -1,7 +1,7 @@
 /**
  * The API reads of the pages the server draws (entity-, home- and directory-bootstrap.js), kept between two makings
  * of a page: a failure of the API gives back its last answer, where the page used to be made again without its data and
- * served empty to everyone, even after the API was back (docs/FAILURE_MODES_SITE_SPEED.md, KP-1 to KP-11).
+ * served empty to everyone, even after the API was back (docs/FAILURE_MODES_SITE_SPEED.md, KP-1 to KP-12).
  *
  * `unstable_cache` rather than `fetch`'s own cache: both renew an old answer while a static page is made, but only the
  * first falls back on the one it had when the renewal throws.
@@ -28,6 +28,13 @@ async function ask(url, init) {
     body: response.ok ? await response.json() : null,
   };
 }
+
+/**
+ * Next puts the text of the function it keeps into the key, and the minifier names its variables anew: the same address
+ * was kept under several keys in one build, and lost its last answer at the next. One text for all (KP-12).
+ */
+const named = (read) =>
+  Object.defineProperty(read, "toString", { value: () => "page-read" });
 
 /** Outside Next (the tests), nothing is kept. */
 const nextKeep = (read, key, options) =>
@@ -58,9 +65,11 @@ export function pageReader({
     const url = origin + path;
     // The key holds the format of what `ask` gives (another list of fields, another number) and the address, never the
     // server's own key to the API.
-    const answer = await keep(() => ask(url, init), ["page-1", url], {
-      revalidate,
-    })();
+    const answer = await keep(
+      named(() => ask(url, init)),
+      ["page-1", url],
+      { revalidate },
+    )();
     if (Date.now() - answer.at > revalidate * 1000) onKept?.(answer.at);
     if (answer.status === 404) return null;
     if (answer.status >= 300)

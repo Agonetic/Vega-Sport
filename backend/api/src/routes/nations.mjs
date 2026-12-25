@@ -11,6 +11,11 @@
  * and the players of its latest edition with player statistics, with the club they last
  * played for; a match International Results gives the scorers of carries them (`scorers`, §57). A team that is no
  * national team is not served.
+ *
+ * GET /api/nations/lines?season=&nations= — the « Analyse » tab of a nation, which sets it beside the twelve strongest:
+ * for each of the 13 ids at most, its Elo since ELO_SINCE and the players of its latest squad who have a level that
+ * season, with their score and position. The means and the ranks are the site's (services/level-analysis.js). An id
+ * that names no national team is left out of the answer.
  */
 import { stageKind, UNKNOWN_STAGE_LABEL } from "../../../../dashboard/shared/tournament-stages.js";
 import { finalPoolPosition1950, WORLD_CUP_1950_EDITION } from "../../../../dashboard/shared/world-cup-1950.js";
@@ -19,11 +24,15 @@ import { createDataVersions } from "../data-versions.mjs";
 import { scorersBy, withScorers } from "../international-goals.mjs";
 
 const NATION = /^\/api\/nations\/(t_(?:[A-Za-z0-9]{6}|v\d{7}))$/;
+const TEAM = /^t_(?:[A-Za-z0-9]{6}|v\d{7})$/;
+/** The page's nation and the twelve strongest. */
+const LINES_NATIONS = 13;
+/** Where the site starts reading a nation's Elo (ELO_START, services/level-analysis.js): two scales join before it. */
+const ELO_SINCE = "2021-09-01";
 // A fixture's team still to qualify, which a source files as a national team (the Euro 2028
 // fixtures: « A1 », « Winner Group A », « 3rd Group A/B/C », « Winner Match 37 »).
 const PLACEHOLDER = /^(?:[A-L][1-4]|(?:Winner|Runner-up|Loser|3rd|Third) (?:Group|Match)\b.*)$/;
 export const placeholderTeam = (name) => PLACEHOLDER.test(String(name || "").trim());
-const SEASON_KEY = "(SELECT season_id FROM api.season_keys WHERE season=$1)";
 
 // The major tournaments: the key of their editions (cup or archive key) or the name of their
 // collected competition, and the name the site gives them.
@@ -164,9 +173,10 @@ const NATIONS = ["api.nation_list", "api.season_keys", "api.power_clubs_keys"];
 const nations = (reads) => ({ family: "nations", data: true, ttl: 300, maxBytes: 2 * 1024 * 1024, reads });
 export const NATIONS_SPEC = nations(NATIONS);
 export const NATION_SPEC = nations(["api.nation_summary", "api.season_keys", "api.power_clubs", "api.internal_id", "api.nation_matches", "api.nation_elo", "api.nation_players", "api.international_goals"]);
+export const NATION_LINES_SPEC = nations(["api.season_keys", "api.internal_id", "api.nation_summary", "api.nation_elo", "api.nation_squad", "api.player_levels_keys", "api.player_keys"]);
 
-function seasonParam(params) {
-  validateParams(params, ["season"]);
+function seasonParam(params, others = []) {
+  validateParams(params, ["season", ...others]);
   const season = params.get("season");
   if (!/^\d{4}\/\d{4}$/.test(season || "")) reject(400, "Paramètre invalide.");
   return season;
@@ -208,7 +218,42 @@ export function matchOf(r) {
 export function createNationRoute(read, { versioned = createDataVersions(read) } = {}) {
   return async (req, path, params) => {
     if (path === "/api/nations") return versioned(req, params, NATIONS_SPEC, (guarded) => nationAnswer(guarded, path, params));
+    if (path === "/api/nations/lines") return versioned(req, params, NATION_LINES_SPEC, (guarded) => nationLines(guarded, params));
     return NATION.test(path) ? versioned(req, params, NATION_SPEC, (guarded) => nationAnswer(guarded, path, params)) : null;
+  };
+}
+
+/** The Elo and the ranked players of the nations asked, in one statement. */
+async function nationLines(read, params) {
+  const season = seasonParam(params, ["nations"]);
+  const ids = (params.get("nations") || "").split(",");
+  if (ids.length > LINES_NATIONS || new Set(ids).size < ids.length || !ids.every((id) => TEAM.test(id))) reject(400, "Paramètre invalide.");
+  const rows = await read(
+    `WITH sk AS MATERIALIZED (SELECT season_id FROM api.season_keys WHERE season=$1),
+     asked AS MATERIALIZED (
+       SELECT n.team_id, n.team_key, n.name
+       FROM unnest($2::text[]) a(id)
+       CROSS JOIN LATERAL api.nation_summary((SELECT season_id FROM sk), api.internal_id('team', a.id)) n
+     )
+     SELECT n.team_id, n.name,
+       coalesce((SELECT jsonb_agg(jsonb_build_object('date', e.match_date, 'elo', e.elo) ORDER BY e.ordinality)
+         FROM api.nation_elo(n.team_key) WITH ORDINALITY e WHERE e.match_date >= $3::date), '[]'::jsonb) AS elo,
+       coalesce((SELECT jsonb_agg(jsonb_build_object('id', p.public_id, 'name', p.name, 'image_url', p.image_url,
+             'score', l.score, 'position', l.position) ORDER BY s.minutes DESC, s.player_key)
+         FROM api.nation_squad(n.team_key) s
+         JOIN api.player_levels_keys l ON l.season_id=(SELECT season_id FROM sk) AND l.player_key=s.player_key
+         JOIN api.player_keys p ON p.player_id=s.player_key), '[]'::jsonb) AS players
+     FROM asked n ORDER BY n.team_id`,
+    [season, ids, ELO_SINCE],
+  );
+  return {
+    season,
+    nations: rows.filter((r) => !placeholderTeam(r.name)).map((r) => ({
+      id: r.team_id,
+      elo: r.elo.map((e) => ({ date: e.date, elo: num(e.elo) })),
+      // The score as the ranking and the player's page give it: one decimal, before any mean.
+      players: r.players.map((p) => ({ id: p.id, name: p.name, imageUrl: p.image_url ?? null, score: Math.round(p.score * 10) / 10, positionKey: p.position })),
+    })),
   };
 }
 
@@ -231,7 +276,6 @@ async function nationAnswer(read, path, params) {
       return { season, ranked: nations.filter((n) => n.ranking).length, nations };
     }
     const nation = path.match(NATION);
-    if (!nation) return null;
     const season = seasonParam(params);
     // Single-nation api.nation_summary + lateral batch eliminates full 200-nation scan and 7 serial queries (PERF-API-3).
     const [snap] = await read(
@@ -272,7 +316,7 @@ async function nationAnswer(read, path, params) {
       const first = playerRows[0];
       const of = tournamentOf({ competition: first.competition, edition: first.edition, date: first.last_date ? String(first.last_date).slice(0, 10) : null });
       data.players = {
-        competition: of ? `${TOURNAMENTS.find((t) => t === of.tournament).label} ${of.year}` : first.competition,
+        competition: of ? `${of.tournament.label} ${of.year}` : first.competition,
         rows: playerRows.map((r) => {
           const p = { id: r.player_id, name: r.name, imageUrl: r.image_url ?? null, matches: r.matches, minutes: r.minutes, goals: r.goals, assists: r.assists };
           put(p, "xg", r.xg == null ? null : Math.round(Number(r.xg) * 100) / 100);

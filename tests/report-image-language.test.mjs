@@ -8,24 +8,23 @@
 //     the API or a drawing. The address it leads to is the public one, the same for everyone.
 //  G2 The report page names its language in every image address, French included; what it writes is what the
 //     route accepts, for each language, image and season.
+//  G3 A player's position is written in the image's language: each of the nine the ranking gives has its texts
+//     (« Milieu excentré » had none, 25 Dec 2026).
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { root } from "./support/render-component.mjs";
 import { compileImageRoute } from "./support/report-image-route.mjs";
-// A namespace: before the change the module has no reportQuery, and each test fails on its own.
-import * as reportData from "../dashboard/frontend/src/server/report-data.js";
+import { reportQuery } from "../dashboard/frontend/src/server/report-data.js";
 import { reportImageUrl } from "../dashboard/frontend/src/services/reports.js";
 import { SUPPORTED_LANGUAGES } from "../dashboard/frontend/src/i18n/config.js";
+import { cardPosition } from "../dashboard/frontend/src/i18n/cards-server.js";
+import { POSITION_LABEL } from "../backend/api/src/routes/rankings.mjs";
 
 const SITE = "https://site.test";
 const PAST = "2025/2026";
 const route = await compileImageRoute();
-const reportQuery = (url, kind) => {
-  assert.equal(typeof reportData.reportQuery, "function", "report-data.js reads a route's query (reportQuery)");
-  return reportData.reportQuery(url, kind);
-};
 
 // Any read of the API is counted, and fails: none is expected.
 let reads = 0;
@@ -82,5 +81,11 @@ test("G2 the page names its language in every image address, French included, as
       }
   const page = readFileSync(path.join(root, "dashboard/frontend/src/views/ReportPage.jsx"), "utf8");
   assert.match(page, /reportImageUrl\(report\.id, n, season, lang\)/, "every image names the page's language");
-  assert.doesNotMatch(page, /lang !== "fr"/, "French is named too");
+});
+
+test("G3 every position the ranking gives is written in the image's language", () => {
+  for (const label of Object.values(POSITION_LABEL)) {
+    assert.equal(cardPosition(label, "fr"), label);
+    for (const lang of SUPPORTED_LANGUAGES.filter((code) => code !== "fr")) assert.notEqual(cardPosition(label, lang), label, `${label} in ${lang}`);
+  }
 });

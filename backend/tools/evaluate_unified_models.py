@@ -1,13 +1,8 @@
 """Strictly causal Out-of-Sample Empirical Evaluation & Ablation Harness for Agonetic Unified Models.
 
-Supports two data modes:
-  1. `--source local-csv --data-dir /path/to/vg-values-data`
-     Runs real-data empirical studies directly on multi-season European football records
-     (1.89M appearances, 797 clubs, 50k players, 175k transfers, 2012-2026) PLUS controlled
-     ground-truth ablations for event-level features (xGOT, possession, block covariance).
-  2. `--source rds --dsn "$VEGA_EVALUATE_DSN"`
-     Connects strictly read-only (`default_transaction_read_only = on`) to an Agonetic PostgreSQL
-     database to run the exact same OOS calibration & ablation diagnostics on production history.
+`--data-dir /path/to/vg-values-data` runs real-data empirical studies directly on multi-season
+European football records (1.89M appearances, 797 clubs, 50k players, 175k transfers, 2012-2026)
+PLUS controlled ground-truth ablations for event-level features (xGOT, possession, block covariance).
 
 Writes canonical JSON + SHA-256 digest so `make_assets.py` consumes verified outputs directly.
 """
@@ -605,30 +600,14 @@ def run_local_csv_studies(data_dir: Path) -> dict:
     }
 
 
-def run_rds_readonly_stub(dsn: str) -> dict:
-    """Strictly read-only RDS evaluation entry point (`default_transaction_read_only = on`)."""
-    import psycopg
-
-    with psycopg.connect(dsn, options="-c default_transaction_read_only=on") as conn:
-        n_matches = conn.execute("SELECT count(*) FROM core.matches WHERE status = 'finished'").fetchone()[0]
-        n_stats = conn.execute("SELECT count(*) FROM core.player_match_stats WHERE minutes_played > 0").fetchone()[0]
-    return {"schema": SCHEMA_VERSION, "source": "rds-readonly", "finished_matches": int(n_matches), "player_match_rows": int(n_stats)}
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Out-of-sample empirical evaluation harness for Agonetic unified models.")
-    parser.add_argument("--source", choices=("local-csv", "rds"), default="local-csv")
     parser.add_argument("--data-dir", type=Path, default=Path("/home/romai/Perso/Vega/vg-values-data-20261110"))
-    parser.add_argument("--dsn", type=str, default=None)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
 
-    if args.source == "local-csv":
-        report = run_local_csv_studies(args.data_dir)
-    else:
-        if not args.dsn:
-            raise SystemExit("--dsn is required for --source rds")
-        report = run_rds_readonly_stub(args.dsn)
+    report = run_local_csv_studies(args.data_dir)
 
     payload = json.dumps(report, sort_keys=True, indent=2, ensure_ascii=False)
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]

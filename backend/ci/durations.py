@@ -2,11 +2,12 @@
 
 A unit is what a part runs whole: a test method of test_deploy_flow (each one plays deploy.sh, independently of the
 others: its own database cloned from the class's template, its own repository), any other module whole. Its weight is
-its time in a CI log (`unittest -v`: each result line's timestamp minus the previous one's, so a class's setUpClass
-counts in its first test).
+its time in a CI log: the line `duration <unit> <seconds>` that python_suites.py and api_suites.py print at the end of each lane (from one
+result to the next, so a class's setUpClass counts in its first test). A log without such lines, from before the lanes,
+is read from its timestamps (`unittest -v`).
 
   gh api repos/Agonetic/Vega-Sport/actions/jobs/<job id>/logs > deploy.log   # one log per Suites (...) job
-  python backend/ci/durations.py deploy-*.log python-*.log > backend/ci/durations.json
+  python backend/ci/durations.py *.log > backend/ci/durations.json
 
 Refresh it when the parts drift apart (a part's step lasting far more than another's); a unit the file does not know
 weighs the median of its group's, so a new test never fails a run.
@@ -32,8 +33,15 @@ def unit(test_id):
     return test_id if module in UNIT_BY_METHOD else module
 
 
+MEASURED = re.compile(r"^(?:\S+Z )?duration ((?:test_|api/)\S+) (\d+\.\d)$")
+
+
 def from_log(lines):
     """Unit -> seconds, from one job's log."""
+    lines = list(lines)
+    measured = [m.groups() for m in map(MEASURED.match, (line.rstrip() for line in lines)) if m]
+    if measured:
+        return {name: float(seconds) for name, seconds in measured}
     out, current, previous, last = {}, None, None, None
     for line in lines:
         stamp = STAMP.match(line)

@@ -2,7 +2,7 @@
 
 > **Objet** : attribuer une **note sur 100** à la performance d'un joueur sur **un match précis seul** (`50` = match médian ordinaire du poste), en unifiant la Note du match sur le **même moteur football à 9 postes** que **[Score Agonetic v11](01-score-agonetic.md)**, **[Ballon d'Or v3](02-ballon-dor.md)** et **[Joueur de la saison](03-joueur-de-la-saison.md)** — en remplacement de l'ancien moteur `v8` (`power.OUTFIELD_BLOCKS` à 6 rôles et `-big_chances_missed`).
 >
-> **Code cible** : `backend/vega/power.py` (`match_contribution`, `block_covariances`, `grade_references`, `match_index`) et `backend/vega/arrival_grades.py` (notation immédiate dès réception des stats du match), stocké dans `agg.player_match_grades`, `agg.player_grade_editions`, `agg.player_block_cov`. *(Audité à 3 voix : Astra 6.2 + Fable 5.2 + Antigravity.)*
+> **Code cible** : `backend/vega/power.py` (`match_contribution`, `block_covariances`, `grade_references`, `match_index`) et `backend/vega/arrival_grades.py` (notation immédiate dès réception des stats du match), stocké dans `agg.player_match_grades`, `agg.player_grade_editions`, `agg.player_block_cov`. La v2 n'est pas en service : la note publiée est `match-grade-v1`, et le code d'essai de cette formule, jamais branché, a été retiré de `unified_engine.py`. *(Audité à 3 voix : Astra 6.2 + Fable 5.2 + Antigravity.)*
 
 ---
 

@@ -6,13 +6,6 @@
 .historical-archive-note a {
   color: var(--accent);
 }
-.historical-results:not(.historical-goal-results) td:nth-child(4),
-.historical-goal-results td:nth-child(6) {
-  color: var(--ink-strong);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
 .historical-score-note {
   display: block;
   color: var(--muted);

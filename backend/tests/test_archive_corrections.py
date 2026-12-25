@@ -392,7 +392,7 @@ const body=await res.json();console.log(JSON.stringify({status:res.status,etag:r
         self.x("UPDATE core.matches SET home_team_name = 'Arsenal' WHERE archive_key = %s", (ARSENAL,))  # §23: a stored score is a published observation (held); a renamed side is a plain restore
         source = self.sources()
         digest = archives.store_plan(self.db, archives.plan(self.db, source, {SEASON}))
-        self.assertEqual(archives.stored_plan(self.db, digest)["seasons"][SEASON]["counts"]["changed"], 1)
+        self.assertEqual(archives._stored(self.db, digest)[0]["seasons"][SEASON]["counts"]["changed"], 1)
         other = connect_local(DSN)
         self.addCleanup(other.close)
         report = archives.apply_stored(other, source, digest)

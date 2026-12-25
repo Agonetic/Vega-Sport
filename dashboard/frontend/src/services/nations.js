@@ -1,5 +1,5 @@
 /**
- * The nation pages (/api/nations, /api/nations/{id}; VI-18): the national teams and one nation,
+ * The nation pages (/api/nations, /api/nations/{id}, /api/nations/lines; VI-18): the national teams and one nation,
  * and the words the pages give their competitions and rounds. The base names a national team in
  * English (« Spain ») or, for some Nations League teams, in French (« Italie »): the page shows
  * the French name (nationalTeamName).
@@ -34,7 +34,7 @@ export function sameScale(points = []) {
 }
 
 /** One nation's shared read: its key and loader. */
-export const nationResource = (id, season) => [
+const nationResource = (id, season) => [
   `nation:${id}:${season}`,
   () =>
     json(
@@ -46,6 +46,22 @@ export const nationResource = (id, season) => [
 
 export function useNation(id, season) {
   return useResource(...nationResource(id, season), Boolean(id && season));
+}
+
+/**
+ * The Elo since 2021 and the ranked players of the nations named, 13 at most. Their ids go in one order: the pages of
+ * the strongest nations, which compare the same ones, then ask one address and share its cached answer.
+ */
+export function useNationLines(ids, season) {
+  const nations = [...ids].sort().join();
+  return useResource(
+    `nation-lines:${season}:${nations}`,
+    () =>
+      json(
+        `/api/nations/lines?${new URLSearchParams({ season, nations })}`,
+      ).then((body) => body?.data?.nations ?? []),
+    ids.length > 0,
+  );
 }
 
 /** A national team's name in French (the home nations and the teams of the past included). */

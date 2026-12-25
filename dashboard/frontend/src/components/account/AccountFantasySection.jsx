@@ -108,7 +108,6 @@ function SyncedSquadPanel({
   t,
 }) {
   const [expanded, setExpanded] = useState(false);
-  if (!squad || !squad.players?.length) return null;
   const matched = squad.players.filter((p) => p.matched);
   const shown = expanded ? squad.players : squad.players.slice(0, 8);
   const moreCount = squad.players.length - shown.length;
@@ -273,7 +272,6 @@ function SyncedSquadPanel({
 /** Inline Search + Paste Squad Builder for non-public-API countries (USA MLS, France MPG, Spain LaLiga, etc.). */
 function SquadImportBuilder({
   provider,
-  teamId,
   existingSquad,
   season,
   onSave,
@@ -313,7 +311,7 @@ function SquadImportBuilder({
     const timer = setTimeout(async () => {
       setSearching(true);
       try {
-        const res = await searchIdentities(q, season || "2026/2027", {
+        const res = await searchIdentities(q, season, {
           signal: controller.signal,
         });
         if (active) setSearchResults(res.players || []);
@@ -381,7 +379,7 @@ function SquadImportBuilder({
     const res = await resolveFantasyRoster({
       providerId: provider.id,
       text: pasteText,
-      season: season || "2026/2027",
+      season,
     });
     setImporting(false);
     if (!res.ok) {
@@ -421,7 +419,7 @@ function SquadImportBuilder({
       const res = await resolveFantasyRoster({
         providerId: provider.id,
         names: needsClubIds.map((p) => p.vegaPlayerName || p.name),
-        season: season || "2026/2027",
+        season,
       });
       setImporting(false);
       if (res.ok && Array.isArray(res.players)) {
@@ -743,6 +741,7 @@ function FantasyProviderRow({
     const q = cartolaQuery.trim();
     if (q.length < 2) {
       setCartolaHits([]);
+      setCartolaBusy(false);
       return undefined;
     }
     let live = true;
@@ -1089,7 +1088,6 @@ function FantasyProviderRow({
         <div className="account-league-extra">
           <SquadImportBuilder
             provider={provider}
-            teamId={linkedId || draft || provider.id}
             existingSquad={squad}
             season={f.season}
             onClose={() => setBuilderOpen(false)}
@@ -1134,7 +1132,6 @@ export default function AccountFantasySection({ page }) {
 
   // Handle incoming 1-click bookmarklet imports (?fantasyImport=<providerId>&roster=<names>)
   useEffect(() => {
-    if (typeof window === "undefined") return undefined;
     const sp = new URLSearchParams(window.location.search);
     const providerId = sp.get("fantasyImport") || "";
     const rawRoster = parseImportedRosterParam(sp.get("roster") || "");
@@ -1158,7 +1155,7 @@ export default function AccountFantasySection({ page }) {
     resolveFantasyRoster({
       providerId,
       text: rawRoster,
-      season: f.season || "2026/2027",
+      season: f.season,
     }).then((res) => {
       if (!alive) return;
       if (res.ok && Array.isArray(res.players)) {
@@ -1205,7 +1202,6 @@ export default function AccountFantasySection({ page }) {
   const filtered = useMemo(
     () =>
       filterFantasyProviders(providers, {
-        region: "all",
         query,
         countryName: (code) => localizeCountry(code, lang),
       }),

@@ -68,7 +68,6 @@ export function buildXPos(raw) {
       xpos,
       delta: tablePos - xpos,
       xpts: round(num(row.xpts), 1),
-      xptsMatches: num(row.xpts_matches) ?? 0,
       leagueSize,
     };
   };
@@ -97,7 +96,6 @@ export function buildCongestion(raw) {
         competition: r.competition_name || null,
         opponent: r.opponent_name || null,
         venue: r.venue === "home" ? "home" : "away",
-        kickoffAt: r.kickoff_at || null,
       };
     })
     .filter(Boolean);
@@ -163,7 +161,7 @@ export function buildMatchup(raw) {
       if (xg) xg[slot] = round(((num(r?.xg) ?? 0) + (num(r?.xa) ?? 0)) / xgMatches, 2);
       if (xt) xt[slot] = round((num(r?.xt) ?? 0) / xtMatches, 2);
     }
-    return { matches, xgMatches, xtMatches, gi, xg, xt };
+    return { matches, gi, xg, xt };
   };
 
   const defensive = { home: fmtDef("home"), away: fmtDef("away") };
@@ -508,8 +506,6 @@ export function buildPlayerInsights(raw) {
       absent,
       departed,
       probableRole: departed ? "departed" : probableRole,
-      probableShare: probableShare == null ? null : round(probableShare, 2),
-      replacesId: r.replaces_id || null,
       rotation,
       minsPct,
       xgiPer90,
@@ -543,8 +539,6 @@ export function buildPlayerInsights(raw) {
       departed: p.departed,
       rotation: p.rotation,
       probableRole: p.probableRole,
-      probableShare: p.probableShare,
-      replacesId: p.replacesId,
       minsPct: p.minsPct,
       xgiPer90: p.xgiPer90,
       toScorePct,

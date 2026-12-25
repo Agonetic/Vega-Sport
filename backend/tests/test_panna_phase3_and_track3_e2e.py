@@ -151,7 +151,7 @@ class PannaPhase3AndTrack3E2ETest(unittest.TestCase):
         self.assertEqual(catalog.normalize_opta_shot_coords(88.5, 50.0, 45.2, 0.6), (94.0, 34.0, 30.34, 0.0379))
         self.assertEqual(catalog.normalize_opta_shot_coords(90.0, 50.0, 54.8, 38.0), (95.4474, 34.0, 37.66, 2.4021))
         self.assertEqual(catalog.normalize_opta_shot_coords(90.0, 50.0, 50.0, 38.6), (95.4474, 34.0, 34.0, 2.44))
-        self.assertEqual(catalog.normalize_opta_shot_coords(0.0, 0.0, 0.0, 0.0, thin_feed=True), (None, None, None, None))
+        self.assertEqual(catalog.normalize_opta_shot_coords(0.0, 0.0, 0.0, 0.0), (None, None, None, None))
 
         # Bind Opta keys to two matches (m_reg regular, m_et extra-time) + one PitchAPI-only match m_pa
         cs_id = seed["cs_ligue1"]

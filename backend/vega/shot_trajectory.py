@@ -3,7 +3,7 @@
 Strictly POST-SHOT: trajectory qualifiers (`120` swerve_left, `121` swerve_right, `122`
 swerve_moving, `115` rising, `116` dipping, `117` lob, `133` deflected) and goalmouth
 coordinates (`102`/`103`) describe the ball flight AFTER contact. Never feed these into
-pre-shot xG models (`vega.xg.PRESHOT_QUALIFIER_MAP` stays strictly quarantined).
+pre-shot xG models (`vega.xg` reads no qualifier).
 
 Coordinate convention (matches `vega.xg.opta_to_meters`, `vega.panna.catalog`, and
 `MatchShotMap.jsx`):

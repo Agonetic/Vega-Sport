@@ -125,33 +125,12 @@ export function usePlayerPower(season, id) {
   return resource.value === undefined ? undefined : resource.value;
 }
 
-const points = (value) =>
-  value.toLocaleString(globalThis.__vegaActiveLocale?.() || "fr-FR", {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  });
-
-/**
- * The two parts of a player's power ranking total, as one sentence for his page: what he
- * produced on the pitch and what the level of his club adds. Null without both.
- */
-export function vegaParts(power) {
-  const own = power?.own ?? power?.ownContribution,
-    club = power?.club ?? power?.clubLevel;
-  if (!Number.isFinite(own) || !Number.isFinite(club)) return null;
-  return `Ce qu’il produit : ${points(own)} · niveau de son club : ${points(club)} (points du classement de la saison).`;
-}
-
 /**
  * The season's breakouts (/api/rankings/breakouts): players below the ranking's minutes
  * whose rate per 90 minutes is among the best of their role's regulars. Entries take the
  * ranking's shape ({ rank, playerId, name, team, position, … }) with `score` the share of
  * the regulars the player is ahead of; null for a season without a run.
  */
-export function useBreakouts(season) {
-  return useBreakoutResource(season).value ?? null;
-}
-
 export function useBreakoutResource(season) {
   return useResource(
     `power-ranking:breakouts:${season || "none"}`,
@@ -169,15 +148,4 @@ export function useBreakoutResource(season) {
 
 export function breakoutEntries(body) {
   return (body?.rows || []).map((row) => ({ ...row, score: row.percentile }));
-}
-
-/** One sentence for a flagged player's page; null when he is not flagged. */
-export function breakoutSignal(breakout) {
-  if (
-    !Number.isFinite(breakout?.percentile) ||
-    !Number.isFinite(breakout?.minutes)
-  )
-    return null;
-  const ahead = Math.min(99, Math.round(breakout.percentile));
-  return `Révélation : en ${breakout.minutes.toLocaleString(globalThis.__vegaActiveLocale?.() || "fr-FR")} minutes, son rendement par 90 minutes le place devant ${ahead} % des titulaires à son poste.`;
 }

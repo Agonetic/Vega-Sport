@@ -76,18 +76,10 @@ test("a match's probabilities are three lines that jump at each goal", () => {
 test("a match's card shows the forecast that read the two confirmed line-ups, when there is one", () => {
   const forecast = { home: 0.45, draw: 0.27, away: 0.28, homeGoals: 1.4, awayGoals: 1.1, score: [1, 1] };
   const alone = matchForecastReading({ match: "m_aaaaa1", forecast }, "Lille", "Lens");
-  assert.deepEqual([alone.forecast, alone.lineups, alone.before], [forecast, false, undefined]);
-  assert.match(alone.basis, /ne connaît ni les compositions ni les absents/);
+  assert.deepEqual([alone.forecast, alone.lineups], [forecast, false]);
   const read = { home: 0.52, draw: 0.25, away: 0.23, homeGoals: 1.6, awayGoals: 1.0, score: [1, 0] };
   const both = matchForecastReading({ match: "m_aaaaa1", forecast, lineups: { forecast: read, home: { deviation: 0.31, elo: 14.1 }, away: { deviation: -0.72, elo: -32.7 }, computedAt: "2026-11-14T16:12:00.000Z" } }, "Lille", "Lens");
   assert.deepEqual([both.forecast, both.lineups], [read, true]);
-  assert.equal(both.basis, "D’après la force des deux équipes et leurs compositions confirmées : le onze de Lille est plus fort que son onze habituel, celui de Lens nettement moins fort que son onze habituel.");
-  assert.equal(both.before, "Sans les compositions : Lille 45\u00a0% · nul 27\u00a0% · Lens 28\u00a0%.");
-  // A match about to be played also read each club's recent matches: the card says so, with or without line-ups.
-  assert.equal(matchForecastReading({ forecast, form: { home: 12.3, away: -8 } }, "Lille", "Lens").basis,
-    "D’après la force des deux équipes avant le match et leurs dix derniers matchs (xG) ; le modèle ne connaît ni les compositions ni les absents.");
-  assert.match(matchForecastReading({ forecast, form: { home: 12.3, away: -8 }, lineups: { forecast: read, home: { deviation: 0 }, away: { deviation: 0 } } }, "Lille", "Lens").basis,
-    /^D’après la force des deux équipes, leurs dix derniers matchs \(xG\) et leurs compositions confirmées : /);
   // An answer whose line-ups lack a side is read as one without them; no answer gives nothing.
   assert.equal(matchForecastReading({ forecast, lineups: { forecast: read, home: { deviation: 0.3 } } }, "A", "B").lineups, false);
   assert.equal(matchForecastReading(null, "A", "B"), null);
@@ -230,27 +222,41 @@ test("the reading says when the probable eleven already counts in the forecast, 
   const forecast = { home: 0.45, draw: 0.27, away: 0.28, homeGoals: 1.4, awayGoals: 1.1, score: [1, 1] };
   const counted = matchForecastReading({ forecast, probableEleven: true }, "Lille", "Lens");
   assert.equal(counted.probable, true);
-  assert.equal(counted.basis, "D’après la force des deux équipes avant le match ; le onze probable compte en partie.");
   const without = matchForecastReading({ forecast }, "Lille", "Lens");
   assert.equal(without.probable, false);
-  assert.match(without.basis, /ne connaît ni les compositions ni les absents/);
 });
 
-test("R33 the reading carries its inputs, each eleven's words and tone, and the forecast without the line-ups (§ 70)", () => {
+test("R33 the reading carries each eleven's words and tone, and the forecast without the line-ups (§ 70)", () => {
   const forecast = { home: 0.45, draw: 0.27, away: 0.28, homeGoals: 1.4, awayGoals: 1.1, score: [1, 1] };
   const read = { home: 0.52, draw: 0.25, away: 0.23, homeGoals: 1.6, awayGoals: 1.0, score: [1, 0] };
   const alone = matchForecastReading({ forecast }, "Lille", "Lens");
-  assert.deepEqual(alone.sources, ["Force des deux équipes"]);
   assert.deepEqual(alone.elevens, []);
   assert.equal(alone.without, null);
-  assert.deepEqual(matchForecastReading({ forecast, form: { home: 1, away: 2 } }, "Lille", "Lens").sources,
-    ["Force des deux équipes", "10 derniers matchs (xG)"]);
   const both = matchForecastReading({ forecast, form: { home: 1, away: 2 }, lineups: { forecast: read, home: { deviation: 0.05 }, away: { deviation: -0.72 } } }, "Lille", "Lens");
-  assert.deepEqual(both.sources, ["Force des deux équipes", "10 derniers matchs (xG)", "Compositions confirmées"]);
   assert.deepEqual(both.elevens, [
     { side: "home", name: "Lille", words: "proche de l'habituel", tone: "same" },
     { side: "away", name: "Lens", words: "nettement moins fort que l'habituel", tone: "down" },
   ]);
   assert.equal(both.without, forecast);
   assert.equal(matchForecastReading({ forecast, lineups: { forecast: read, home: { deviation: 0.3 }, away: { deviation: 0 } } }, "A", "B").elevens[0].tone, "up");
+});
+
+test("a coming match's odds are written in the page's language", async () => {
+  const [{ React, compile, renderToStaticMarkup, src }, { setActiveLocale }] = await Promise.all([import("./support/render-component.mjs"), import("../dashboard/frontend/src/i18n/engine.js")]);
+  const three = (home, draw, away) => ({ home, draw, away });
+  const odds = { bookmakers: [{ key: "b", name: "B", ...three(2.1, 3.456, 4), opening: three(2.25, 3.4, null) }], best: three(2.1, 3.456, 4), market: three(0.45, 0.3, 0.25), vega: { ...three(0.5, 0.3, 0.2), fair: three(2, 3.33, 5) } };
+  const { default: MatchOdds } = await compile("components/MatchOdds.jsx", {
+    "../services/forecasts.js": { ...(await src("services/forecasts.js")), useMatchOdds: () => odds }, "../services/format.js": await src("services/format.js"),
+    "./UI.jsx": { Card: ({ children }) => children }, "./Hint.jsx": { Term: ({ children }) => children },
+  });
+  const cells = (lang) => {
+    setActiveLocale(lang);
+    try {
+      return [...renderToStaticMarkup(React.createElement(MatchOdds, { match: { id: "m_1" } })).matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(([, text]) => text);
+    } finally {
+      setActiveLocale("fr");
+    }
+  };
+  assert.deepEqual(cells("en"), ["2.10", "3.46", "4.00", "2.00", "3.33", "5.00"]);
+  assert.deepEqual(cells("fr"), ["2,10", "3,46", "4,00", "2,00", "3,33", "5,00"]);
 });

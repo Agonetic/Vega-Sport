@@ -6,12 +6,10 @@ import { fileURLToPath } from "node:url";
 
 import {
   SUPPORTED_LANGUAGES,
-  LANGUAGE_META,
   LANG_COOKIE,
   LANG_STORAGE_KEY,
   normalizeLanguage,
   browserLanguage,
-  countryToLanguage,
   resolveLanguage,
 } from "../dashboard/frontend/src/i18n/config.js";
 import {
@@ -19,7 +17,6 @@ import {
   translate,
   formatLocaleDate,
   formatLocaleNumber,
-  formatLocalePercent,
   formatOrdinal,
 } from "../dashboard/frontend/src/i18n/engine.js";
 import {
@@ -51,10 +48,7 @@ import { explain, glossaryTerms } from "../dashboard/frontend/src/services/gloss
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-test("I18N-1a: supports the exact 8 languages with pt-BR and native names", () => {
-  assert.deepEqual([...SUPPORTED_LANGUAGES], ["fr", "en", "es", "de", "it", "nl", "pt", "ru"]);
-  assert.equal(LANGUAGE_META.pt.locale, "pt-BR");
-  assert.equal(LANGUAGE_META.ru.native, "Русский");
+test("I18N-1a: the language keeps its storage names; a language code is read in any case, an unknown one refused", () => {
   assert.equal(LANG_COOKIE, "vega.lang");
   assert.equal(LANG_STORAGE_KEY, "statarena.language");
   assert.equal(normalizeLanguage("PT-BR"), "pt");
@@ -62,18 +56,10 @@ test("I18N-1a: supports the exact 8 languages with pt-BR and native names", () =
   assert.equal(normalizeLanguage("ja"), null);
 });
 
-test("I18N-1b: priority order Account -> Cookie -> IP country -> EN fallback (FR when no IP header)", () => {
-  // Priority 1: Signed-in account beats cookie and IP
-  assert.equal(
-    resolveLanguage({ accountLanguage: "de", cookieLanguage: "fr", ipCountry: "RU", acceptLanguage: "ru-RU" }),
-    "de",
-  );
-  // Priority 2: Cookie beats IP even when signed out and traveling to Russia
-  assert.equal(
-    resolveLanguage({ accountLanguage: null, cookieLanguage: "fr", ipCountry: "RU", acceptLanguage: "ru-RU" }),
-    "fr",
-  );
-  // Priority 3: First visit (no account, no cookie) maps IP country -> language
+test("I18N-1b: priority order Cookie -> IP country -> EN fallback (FR when no IP header)", () => {
+  // Priority 1: Cookie beats IP even when traveling to Russia
+  assert.equal(resolveLanguage({ cookieLanguage: "fr", ipCountry: "RU", acceptLanguage: "ru-RU" }), "fr");
+  // Priority 2: First visit (no cookie) maps IP country -> language
   assert.equal(resolveLanguage({ ipCountry: "AR" }), "es");
   assert.equal(resolveLanguage({ ipCountry: "MX" }), "es");
   assert.equal(resolveLanguage({ ipCountry: "ES" }), "es");
@@ -90,14 +76,10 @@ test("I18N-1b: priority order Account -> Cookie -> IP country -> EN fallback (FR
   assert.equal(resolveLanguage({ ipCountry: "MA" }), "fr");
   assert.equal(resolveLanguage({ ipCountry: "GB" }), "en");
   assert.equal(resolveLanguage({ ipCountry: "US" }), "en");
-  // Multilingual countries tie-broken by Accept-Language
-  assert.equal(countryToLanguage("BE", "nl-BE,nl;q=0.9,fr;q=0.8"), "nl");
-  assert.equal(countryToLanguage("BE", "fr-BE,fr;q=0.9"), "fr");
-  assert.equal(countryToLanguage("CH", "de-CH,de;q=0.9"), "de");
-  assert.equal(countryToLanguage("CH", "it-CH,it;q=0.9"), "it");
-  assert.equal(countryToLanguage("CH", "fr-CH,fr;q=0.9"), "fr");
-  assert.equal(countryToLanguage("CA", "fr-CA,fr;q=0.9"), "fr");
-  assert.equal(countryToLanguage("CA", "en-CA,en;q=0.9"), "en");
+  // Countries of several languages: one each
+  assert.equal(resolveLanguage({ ipCountry: "BE" }), "fr");
+  assert.equal(resolveLanguage({ ipCountry: "CH" }), "de");
+  assert.equal(resolveLanguage({ ipCountry: "CA" }), "en");
   // Country outside the 8 languages falls back to English
   assert.equal(resolveLanguage({ ipCountry: "JP" }), "en");
   assert.equal(resolveLanguage({ ipCountry: "PL" }), "en");
@@ -107,12 +89,12 @@ test("I18N-1b: priority order Account -> Cookie -> IP country -> EN fallback (FR
   assert.equal(resolveLanguage({}), "fr");
 });
 
-// Failure modes of the first visit (no account, no cookie), written before the code (10 December 2026):
+// Failure modes of the first visit (no cookie), written before the code (10 December 2026):
 //  B1 A French speaker abroad (browser fr, address in the Netherlands) is served Dutch: the country decided alone.
 //  B2 A browser in English at a French address is served French: same cause, the other way round.
 //  B3 A browser that names none of the 8 languages (ja, zh) must still get the country's language, not a default.
 //  B4 The browser's list is ordered by q, not by position; a language refused with q=0 is not a preference.
-//  B5 A choice already made (account, cookie) must keep beating the browser.
+//  B5 A choice already made (the cookie) must keep beating the browser.
 //  B6 Without any country header (local runs, the whole E2E suite) the answer stays French whatever the browser,
 //     so the suite's pages do not change language with the machine that runs them.
 //  B7 A country header the hosting could not fill (XX, T1) still lets the browser decide.
@@ -133,10 +115,6 @@ test("I18N-1c: on a first visit the browser's language comes before the address'
   assert.equal(resolveLanguage({ ipCountry: "IT", acceptLanguage: "fr;q=0" }), "it");
   // B5
   assert.equal(resolveLanguage({ cookieLanguage: "fr", ipCountry: "NL", acceptLanguage: "ru-RU,ru;q=0.9" }), "fr");
-  assert.equal(
-    resolveLanguage({ accountLanguage: "de", cookieLanguage: "fr", ipCountry: "NL", acceptLanguage: "ru-RU" }),
-    "de",
-  );
   // B6
   assert.equal(resolveLanguage({ acceptLanguage: "en-US,en;q=0.9" }), "fr");
   assert.equal(resolveLanguage({ ipCountry: "", acceptLanguage: "de-DE" }), "fr");
@@ -189,7 +167,6 @@ test("I18N-3: translate interpolation and Intl locale formatting work across loc
   assert.match(formatLocaleNumber(12480.5, "pt", { maximumFractionDigits: 1 }), /12\.480,5/);
   assert.ok(formatLocaleDate("2026-11-30", "en").includes("2026"));
   assert.ok(formatLocaleDate("2026-11-30", "ru").includes("2026"));
-  assert.ok(formatLocalePercent(48.2, "en").includes("48.2"));
 });
 
 test("I18N-4: preferences contract v1 & account-merge carry language cleanly and stay backwards-compatible", () => {
@@ -433,4 +410,14 @@ test("I18N-11: zero-bloat detail i18n JSON packs have 100% parity, zero missing 
   assert.deepEqual(badServerImports, [], `Client files must not import details-server.js: ${badServerImports}`);
   assert.deepEqual(missingT, [], `Missing static t() keys: ${missingT}`);
   assert.deepEqual(missingTd, [], `Missing static td() keys: ${missingTd}`);
+});
+
+test("I18N-12: the French texts are in French and say « vous » to the visitor", async () => {
+  const [fr, pt] = await Promise.all(["fr", "pt"].map(loadMessages));
+  const detailsFr = (await import("../dashboard/frontend/src/i18n/details-fr.js")).default;
+  const toolsFr = JSON.parse(readFileSync(path.join(ROOT, "dashboard/frontend/public/i18n/tools/fr.json"), "utf8"));
+  for (const [key, text] of Object.entries({ ...fr, ...detailsFr, ...toolsFr }))
+    assert.doesNotMatch(text, /(?<!\p{L})(?:(?:tu|toi|ton|ta|tes|te)(?!\p{L})|t[’']\p{L})/iu, key);
+  for (const key of Object.keys(fr).filter((k) => /^fantasyClub\.ruleset\..+\.primaryKpi$/.test(k)))
+    assert.notEqual(fr[key], pt[key], key);
 });

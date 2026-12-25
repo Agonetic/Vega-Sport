@@ -9,7 +9,6 @@ import math
 import random
 import sys
 import unittest
-from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -146,7 +145,7 @@ class Lot5CompleteLiveWiringTest(unittest.TestCase):
             "prices": {level.WINGER: [10.0, 4.0, 2.0, 2.0]},
             "sd": {(level.WINGER, b): 1.0 for b in range(4)},
         }
-        res = award.individual({}, refs, people, award_matches=award_matches, mode="stationary_v3")
+        res = award.individual(refs, people, award_matches)
         self.assertAlmostEqual(res[1]["individual"], 0.0, places=9)
         self.assertAlmostEqual(res[2]["individual"], 0.0, places=9)
         self.assertGreater(res[3]["individual"], 0.0)
@@ -159,8 +158,8 @@ class Lot5CompleteLiveWiringTest(unittest.TestCase):
         self.assertTrue(0.50 < fp_clean <= 0.58)
         self.assertLess(fp_red, 0.25)
 
-    def test_l5_7b_level_gk_4block_and_continuous_24m_mix(self):
-        # 1. GK 4-block in level._value(): 60% Fisher ledger + 20% distribution + 10% aerial + 10% depth
+    def test_l5_7b_level_gk_4block(self):
+        # GK 4-block in level._value(): 60% Fisher ledger + 20% distribution + 10% aerial + 10% depth
         mine = {level.GOALKEEPER: [1800.0, 1800.0, level.empty_cell()]}
         comp_only_ledger = {
             level.GOALKEEPER: {"keeper_exposure": [6.0, 0.0, 0.0, 1800.0, 20.0]}
@@ -174,18 +173,6 @@ class Lot5CompleteLiveWiringTest(unittest.TestCase):
         _, pos_base, _ = level._value(mine, {}, comp_mine=comp_only_ledger)
         _, pos_full, _ = level._value(mine, {}, comp_mine=comp_with_sec)
         self.assertGreater(pos_full[level.GOALKEEPER][0], pos_base[level.GOALKEEPER][0])
-
-        # 2. Continuous 24-month match mixing with zero Aug-1st cliff + national-cup guard
-        as_of = date(2026, 8, 1)
-        m_july31 = {"player_id": 1, "position": level.CENTRE_FORWARD, "team_id": 10, "match_date": date(2025, 7, 31),
-                    "minutes": 90.0, "raw_value": 1.0, "league_elo": 1682.0, "opp_elo": 1682.0, "is_national_cup": False}
-        m_aug01 = {**m_july31, "player_id": 2, "match_date": date(2025, 8, 1)}
-        m_amateur = {**m_aug01, "player_id": 3, "opp_elo": 1200.0, "is_national_cup": True}
-        agg = level.mix_continuous_matches([m_july31, m_aug01, m_amateur], as_of_date=as_of)
-        # No 50% Aug-1st cliff between 2025-07-31 and 2025-08-01!
-        self.assertAlmostEqual(agg[1]["weight"], agg[2]["weight"], delta=0.005)
-        # Amateur cup match strictly discounted to tau(1350) = 0.35 vs L1 tau(1682) = 0.920!
-        self.assertLess(agg[3]["translated_value"], 0.45 * agg[2]["translated_value"])
 
     def test_l5_7c_rounds_season_race_enriched_wires_v11_edition_engine(self):
         # UCL edition (planned_matches=15, c_E=15/34) with KO round padding
