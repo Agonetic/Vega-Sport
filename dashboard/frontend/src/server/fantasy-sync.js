@@ -125,6 +125,16 @@ const CLUB_NOISE = new Set([
   "do",
 ]);
 
+/** Words that many clubs carry: sharing one does not make two names one club. */
+const COMMON_CLUB_WORDS = new Set([
+  "united",
+  "city",
+  "real",
+  "athletic",
+  "atletico",
+  "west",
+]);
+
 function normalizeClub(raw) {
   const folded = foldText(raw).replace(/'/g, "");
   const aliased = CLUB_ALIASES[folded] || folded;
@@ -146,9 +156,14 @@ function clubsMatch(a, b) {
   const nb = normalizeClub(b);
   if (!na || !nb) return false;
   if (na === nb || na.includes(nb) || nb.includes(na)) return true;
-  const ta = new Set(na.split(" ").filter((w) => w.length >= 3));
+  const ta = na.split(" ").filter((w) => w.length >= 3);
   const tb = nb.split(" ").filter((w) => w.length >= 3);
-  return tb.some((w) => ta.has(w));
+  const isCommon = (w) => COMMON_CLUB_WORDS.has(w);
+  const shared = tb.filter((w) => ta.includes(w));
+  // Manchester United and Manchester City share their town, not their club.
+  if (ta.some(isCommon) && tb.some(isCommon) && !shared.some(isCommon))
+    return false;
+  return shared.some((w) => !isCommon(w));
 }
 
 function nameTokens(raw) {
