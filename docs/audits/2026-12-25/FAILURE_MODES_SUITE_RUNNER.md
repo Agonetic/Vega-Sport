@@ -20,5 +20,5 @@ runs it, and removes the server and its files, whatever the end. The machine run
 | RS5 | The server differs from CI's, or runs out of locks | CI's settings, a password asked, 1,024 locks per transaction; only the target's bases |
 | RS6 | A target is misspelt | refused before anything starts, exit code 2 |
 | RS7 | No PostgreSQL 18 on the machine | said in one line, exit code 2; never a green run that skipped everything |
-| RS8 | Two targets of one run read the same base name | a server each |
+| RS8 | Two targets of one run read the same base name, or write the same temporary file | a server and a temporary folder each, gone with the run |
 | RS9 | A target reads no base | no server |

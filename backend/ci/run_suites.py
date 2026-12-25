@@ -5,8 +5,8 @@
   python3 backend/ci/run_suites.py backend/api/test/home.test.mjs
   python3 backend/ci/run_suites.py --check                        # is there a PostgreSQL 18 to run them on?
 
-Each target gets a server with CI's settings (ci.yml), the bases it reads (test_databases.py), then its command. The
-server and its files go with the run, whatever its end; what a killed run left goes with the next one. The machine
+Each target gets a server with CI's settings (ci.yml), the bases it reads (test_databases.py) and a temporary folder,
+then its command. All of it goes with the run, whatever its end; what a killed run left goes with the next one. The machine
 runs `places()` targets at once, every session and worktree together, and the others wait: whole suites side by side
 took this Mac to a load of 97 and made sound tests time out. VEGA_SUITE_SLOTS sets another number.
 
@@ -27,6 +27,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -177,13 +178,15 @@ def provider():
 
 
 def remove(folder):
-    """The server of a run's folder stopped, then the folder deleted."""
-    container, binaries = folder / "container", folder / "binaries"
+    """The server of a run's folder stopped, then its files deleted."""
+    container, binaries, temporary = folder / "container", folder / "binaries", folder / "temporary"
     if container.exists():
         docker("rm", "--force", "--volumes", container.read_text())
     elif (folder / "data/postmaster.pid").exists() and binaries.exists():
         subprocess.run([f"{binaries.read_text()}/pg_ctl", "stop", "-D", str(folder / "data"), "-m", "immediate", "-w"],
                        capture_output=True)
+    if temporary.exists():
+        shutil.rmtree(temporary.read_text(), ignore_errors=True)
     shutil.rmtree(folder, ignore_errors=True)
 
 
@@ -198,20 +201,31 @@ def sweep():
 
 
 @contextlib.contextmanager
-def server():
-    """A PostgreSQL of this target alone: yields its address, its container if any."""
-    kind, binaries = provider()
+def workspace():
+    """A folder of this target alone, with a temporary folder of its own (a short path: sockets are opened in it)."""
     name = secrets.token_hex(6)
     folder = HOME / f".new-{name}"
     folder.mkdir(parents=True)
     with locked(folder / "owner"):  # locked before it has the name sweep() looks for
         folder = folder.rename(HOME / f"run-{name}")
         try:
-            address, container = (native(folder, binaries), None) if kind == "native" else contained(folder, name)
-            (folder / "ready").touch()
-            yield address, container
+            (folder / "temporary").write_text(tempfile.mkdtemp(prefix="vs-"))
+            yield folder
         finally:
             remove(folder)
+
+
+def server(folder):
+    """A PostgreSQL of this target alone: its address, and its container if any."""
+    kind, binaries = provider()
+    started = (native(folder, binaries), None) if kind == "native" else contained(folder)
+    (folder / "ready").touch()
+    return started
+
+
+def settings():
+    """initdb's options: written to the server's file, as ci.yml does, where a test can still change them."""
+    return [part for k, v in SETTINGS.items() for part in ("-c", f"{k}={v}")]
 
 
 def native(folder, binaries):
@@ -219,14 +233,14 @@ def native(folder, binaries):
     (folder / "password").write_text(PASSWORD)
     data, log = folder / "data", folder / "server.log"
     made = subprocess.run([str(binaries / "initdb"), "-D", str(data), "-U", "postgres", "--encoding=UTF8", "--locale=C.UTF-8",
-                           "--auth=scram-sha-256", f"--pwfile={folder / 'password'}"], capture_output=True, text=True)
+                           "--auth=scram-sha-256", f"--pwfile={folder / 'password'}", *settings()], capture_output=True, text=True)
     if made.returncode != 0:
         raise Refused(f"PostgreSQL 18 could not start: {made.stderr.strip()}")
     for _ in range(5):
         with socket.socket() as probe:  # another program can take the port meanwhile: then another one
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
-        options = {**SETTINGS, "port": port, "listen_addresses": "127.0.0.1", "unix_socket_directories": ""}
+        options = {"port": port, "listen_addresses": "127.0.0.1", "unix_socket_directories": ""}
         started = subprocess.run([str(binaries / "pg_ctl"), "start", "-D", str(data), "-l", str(log), "-w", "-o",
                                   " ".join(f"-c {k}='{v}'" for k, v in options.items())],
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -235,14 +249,13 @@ def native(folder, binaries):
     raise Refused(f"PostgreSQL 18 could not start: {log.read_text()[-500:]}")
 
 
-def contained(folder, name):
-    container = f"vega-suites-{name}"
+def contained(folder):
+    container = f"vega-suites-{folder.name}"
     (folder / "container").write_text(container)
-    options = [part for k, v in SETTINGS.items() for part in ("-c", f"{k}={v}")]
+    options = " ".join(["--auth-local=peer", "--auth-host=scram-sha-256", *settings()])
     made = docker("run", "--detach", "--rm", "--name", container, "--label", "vega-suites", "--publish", "127.0.0.1::5432",
                   "--tmpfs", "/var/lib/postgresql:rw,size=2g", "--env", "POSTGRES_USER=postgres", "--env",
-                  f"POSTGRES_PASSWORD={PASSWORD}", "--env", "POSTGRES_INITDB_ARGS=--auth-local=peer --auth-host=scram-sha-256",
-                  IMAGE, "postgres", *options)
+                  f"POSTGRES_PASSWORD={PASSWORD}", "--env", f"POSTGRES_INITDB_ARGS={options}", IMAGE)
     if made is None or made.returncode != 0:
         raise Refused(f"PostgreSQL 18 could not start in Docker: {made.stderr.strip() if made else 'no answer'}")
     port = docker("port", container, "5432/tcp").stdout.split()[0].rsplit(":", 1)[1]
@@ -314,15 +327,16 @@ def execute(command, folder, env, output, stop):
 
 def run(target, output, stop):
     chosen, commands = plan(target)
-    with place(target, stop):
-        with server() if chosen else contextlib.nullcontext((None, None)) as (address, container):
-            env = {k: v for k, v in os.environ.items() if k not in test_databases.SUITES}
-            env["PYTHONPATH"] = os.pathsep.join(str(p) for p in (ROOT / "backend", ROOT / "backend/tests", Path(target).resolve().parent))
-            if address:
-                env.update(test_databases.create(address, chosen))
+    with place(target, stop), workspace() as folder:
+        env = {k: v for k, v in os.environ.items() if k not in test_databases.SUITES}
+        env["PYTHONPATH"] = os.pathsep.join(str(p) for p in (ROOT / "backend", ROOT / "backend/tests", Path(target).resolve().parent))
+        env["TMPDIR"] = (folder / "temporary").read_text()
+        if chosen:
+            address, container = server(folder)
+            env.update(test_databases.create(address, chosen))
             if container:
                 env["VEGA_V2_PG_CONTAINER"] = container
-            return max(execute(command, folder, env, output, stop) != 0 for command, folder in commands)
+        return max(execute(command, at, env, output, stop) != 0 for command, at in commands)
 
 
 def main(argv):

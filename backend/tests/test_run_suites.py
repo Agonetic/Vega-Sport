@@ -22,18 +22,23 @@ SCRIPT = ROOT / "backend/ci/run_suites.py"
 
 # A small suite on two bases: it writes what it sees, stays `HOLD` seconds, then passes or fails.
 PROBE = '''
-import json, os, time, unittest
+import json, os, tempfile, time, unittest
 import psycopg
 
 class Probe(unittest.TestCase):
     def test_probe(self):
         dsn = os.environ["VEGA_V2_STORE_TEST_DSN"]
-        seen = {"start": time.time(), "dsn": dsn, "pid": os.getpid(),
+        with open(os.path.join(tempfile.gettempdir(), "same-name"), "x") as f:  # refused if another target has it
+            f.write("left behind")
+        seen = {"start": time.time(), "dsn": dsn, "pid": os.getpid(), "temporary": tempfile.gettempdir(),
+                "sources": {},
                 "given": sorted(k for k in os.environ if k.startswith("VEGA_V2_") and k.endswith("_DSN"))}
         with psycopg.connect(dsn, autocommit=True) as db:
             seen["settings"] = {n: db.execute("SELECT current_setting(%s)", (n,)).fetchone()[0] for n in (
                 "server_version_num", "fsync", "full_page_writes", "synchronous_commit", "shared_preload_libraries",
                 "max_locks_per_transaction", "server_encoding")}
+            seen["sources"] = dict(db.execute("SELECT name, source FROM pg_settings WHERE name = ANY(%s)",
+                                              (["fsync", "max_locks_per_transaction", "shared_preload_libraries"],)).fetchall())
             db.execute("CREATE TABLE only_mine()")
         with self.assertRaises(psycopg.OperationalError):
             psycopg.connect(dsn.replace("//postgres:", "//postgres:wrong"), connect_timeout=5)
@@ -119,6 +124,7 @@ class RunSuitesTest(unittest.TestCase):
         killed.stdout.close()
         self.end(self.start(self.probe("probe_b"), slots=1))
         self.assertFalse(set(left) & set(self.servers()))
+        self.assertFalse(list(Path(tempfile.gettempdir()).glob("vs-*/same-name")))
         self.assertEqual(self.servers(), [])
 
     @required(available(), "PostgreSQL 18 (its binaries or Docker)")
@@ -128,8 +134,10 @@ class RunSuitesTest(unittest.TestCase):
             self.assertIn(f"PROBE {name} LAST LINE", out)
         self.assertRegex(out, r"probe_bad\.py\s+FAILED")
         self.assertRegex(out, r"probe_a\.py\s+ok")
-        # The same base name, a server each: CREATE TABLE only_mine passed twice.
-        self.assertEqual(len({r["dsn"] for r in self.reports()}), 2)
+        # The same base name and the same temporary file, a server and a folder each: both were created twice.
+        for own in ("dsn", "temporary"):
+            self.assertEqual(len({r[own] for r in self.reports()}), 2, own)
+        self.assertFalse([r["temporary"] for r in self.reports() if Path(r["temporary"]).exists()])
         self.assertEqual(self.servers(), [])
 
     @required(available(), "PostgreSQL 18 (its binaries or Docker)")
@@ -152,6 +160,8 @@ class RunSuitesTest(unittest.TestCase):
         self.assertEqual(settings.pop("server_version_num")[:2], "18")
         self.assertEqual(settings, {"fsync": "off", "full_page_writes": "off", "synchronous_commit": "on", "server_encoding": "UTF8",
                                     "shared_preload_libraries": "pg_stat_statements", "max_locks_per_transaction": "1024"})
+        # In the server's file as in ci.yml: a setting given on its command line could not be changed by a test.
+        self.assertEqual(set(run["sources"].values()), {"configuration file"})
         self.assertEqual(run["given"], ["VEGA_V2_STORE_TEST_DSN"])
         self.assertRegex(run["dsn"], r"^postgresql://postgres:[^@]+@127\.0\.0\.1:\d+/vega_v2_store_test$")
 
