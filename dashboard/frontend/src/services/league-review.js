@@ -1,6 +1,7 @@
 import { standingsFromFixtures } from "./competition-standings.js";
 import { matchStandingsClubs } from "./standings-clubs.js";
 import { outcomeChances } from "./match-points.js";
+import { pointsDeducted } from "./points-deducted.js";
 
 const chronological = (a, b) =>
   String(a.date || "z").localeCompare(String(b.date || "z")) ||
@@ -41,6 +42,7 @@ export function leagueReview(matches, official = [], split = "all") {
     published && official.some((r) => !byId.has(r.id))
       ? matchStandingsClubs(official, matches)
       : [];
+  const taken = published ? pointsDeducted(official) : new Map();
   return (published ? official : rows).map((team, i) => {
     const id = byId.has(team.id) ? team.id : clubs[i]?.id || team.id;
     const source = byId.get(id);
@@ -53,6 +55,7 @@ export function leagueReview(matches, official = [], split = "all") {
     const complete =
       log.length === team.played && log.every((m) => m.xpts != null);
     const xpts = complete ? log.reduce((sum, m) => sum + m.xpts, 0) : null;
+    const deducted = taken.get(team.id) ?? 0;
     return {
       ...source,
       ...team,
@@ -61,7 +64,9 @@ export function leagueReview(matches, official = [], split = "all") {
       log,
       upcoming,
       xpts,
-      gap: xpts == null ? null : team.points - xpts,
+      deducted,
+      // Beside what the chances were worth: the points won on the pitch.
+      gap: xpts == null ? null : team.points + deducted - xpts,
     };
   });
 }
@@ -88,7 +93,11 @@ export function forecastTable(teams, matches, official) {
     const atForecast =
       current &&
       current.log.length === team.played &&
-      current.log.reduce((total, m) => total + m.points, 0) === team.points;
+      // The projection starts from the official points, or from the results
+      // where it was computed before that.
+      [0, current.deducted].includes(
+        current.log.reduce((total, m) => total + m.points, 0) - team.points,
+      );
 
     const p = team.places;
     // Each published share is rounded independently to four decimals.

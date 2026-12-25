@@ -122,7 +122,7 @@ La carte « Probabilités » affiche alors ce pronostic, dit ce que vaut chaque 
 
 Ces matchs ne jugent rien de la justesse : elle se lira sur `agg.match_lineup_forecasts` (conservé après le match, avec l'heure du premier calcul de chaque pronostic) quand il y en aura quelques centaines.
 
-Seules les compositions confirmées sont lues : le « dernier onze » ou le onze « probable » du fournisseur ne déplace pas le pronostic.
+De ce que donne le fournisseur, seules les compositions confirmées sont lues : son « dernier onze » ou son onze « probable » ne déplace pas le pronostic. Notre propre onze probable ([probable.py](../../../backend/vega/probable.py)), lui, compte avant elles : pour un match des quatorze jours qui viennent, la force d'une équipe est déplacée de 65 % de ce que vaut son onze probable face à l'habituel. Un pronostic publié ainsi le dit (`agg.match_forecast_terms.eleven`, migration 273) et la page du match l'écrit, pour que personne ne retire les absents une deuxième fois.
 
 ## Les pronostics gardés (migration 194, 28 novembre 2026)
 
@@ -150,7 +150,7 @@ Le journal part vide : il se jugera quand quelques centaines de matchs y seront 
 
 ## La projection d'un championnat
 
-Pour chaque championnat national en cours (au moins 8 clubs, tours réguliers seulement) : le classement actuel, puis les matchs restants **rejoués 10 000 fois** avec les lois ci-dessus. Chaque simulation classe les clubs aux points, à la différence de buts puis aux buts marqués ; la projection donne à chaque club ses points moyens en fin de saison et la part des simulations où il finit à chaque place (titre = première place).
+Pour chaque championnat national en cours (au moins 8 clubs, tours réguliers seulement) : le classement actuel, points retirés par la ligue compris (ceux du classement officiel), puis les matchs restants **rejoués 10 000 fois** avec les lois ci-dessus. Chaque simulation classe les clubs aux points, à la différence de buts puis aux buts marqués ; la projection donne à chaque club ses points moyens en fin de saison et la part des simulations où il finit à chaque place (titre = première place).
 
 La force d'un club n'est pas connue exactement et bougera d'ici la fin de saison : chaque simulation décale chaque force d'un tirage d'une loi normale d'écart-type **90 points Elo × √(part de ses matchs restant à jouer)**. Sans ce décalage, un leader de novembre était champion à 99,9 %.
 

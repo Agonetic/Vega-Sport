@@ -29,6 +29,7 @@ import {
   PHASES,
   clubEarly,
   europeReferential,
+  isWomensClub,
   rebase,
   useClubDossier,
   useClubStart,
@@ -403,10 +404,13 @@ const REFERENTIAL_TABS = new Set(["overview", "stats", "advanced", "style"]);
  * the club's league, or any competition the user picks.
  */
 function useComparison(dossier) {
-  const [scope, setScope] = useState("europe");
+  const [chosen, setScope] = useState("europe");
   const [level, setLevel] = useState(true);
   const [competition, setCompetition] = useState(null);
-  const pool = useEuropePool(scope === "europe");
+  const pool = useEuropePool(chosen === "europe");
+  // Europe's pool is men's clubs: a women's club is read against its own league.
+  const apart = isWomensClub(pool.value, dossier.id);
+  const scope = apart && chosen === "europe" ? "league" : chosen;
   const refState = useReferential(
     scope === "competition" ? competition?.leagues || null : null,
   );
@@ -427,6 +431,7 @@ function useComparison(dossier) {
     scope,
     level,
     competition,
+    apart,
     view,
     state,
     setScope,
@@ -510,11 +515,15 @@ function ComparisonPicker({ dossier, cmp }) {
           scope={scope}
           level={level}
           current={scope === "competition" ? cmp.competition?.id : null}
-          onEurope={(comparable) => {
-            cmp.setScope("europe");
-            cmp.setLevel(comparable);
-            close();
-          }}
+          onEurope={
+            cmp.apart
+              ? null
+              : (comparable) => {
+                  cmp.setScope("europe");
+                  cmp.setLevel(comparable);
+                  close();
+                }
+          }
           onLeague={() => {
             cmp.pick(own);
             close();
@@ -564,20 +573,24 @@ function ComparisonPane({
           role="group"
           aria-label={td("club.ref.comparedClubsAria")}
         >
-          <button
-            type="button"
-            aria-pressed={scope === "europe" && level}
-            onClick={() => onEurope(true)}
-          >
-            {td("club.ref.europe")} · {td("club.ref.comparableLevel")}
-          </button>
-          <button
-            type="button"
-            aria-pressed={scope === "europe" && !level}
-            onClick={() => onEurope(false)}
-          >
-            {td("club.ref.europe")} · {td("club.ref.allClubs")}
-          </button>
+          {onEurope && (
+            <>
+              <button
+                type="button"
+                aria-pressed={scope === "europe" && level}
+                onClick={() => onEurope(true)}
+              >
+                {td("club.ref.europe")} · {td("club.ref.comparableLevel")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={scope === "europe" && !level}
+                onClick={() => onEurope(false)}
+              >
+                {td("club.ref.europe")} · {td("club.ref.allClubs")}
+              </button>
+            </>
+          )}
           <button
             type="button"
             aria-pressed={scope === "league"}

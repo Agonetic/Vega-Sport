@@ -901,6 +901,7 @@ const detailsFr = {
   "league.columns": "Colonnes",
   "league.expected": "Attendus",
   "league.projected": "Projetés",
+  "league.gapDeducted": "l’écart compte les points gagnés sur le terrain",
   "league.gapHelp": "Points moins points attendus",
   "league.nextWins": "Prochains, % victoire",
   "league.winShare": "% victoire",
@@ -935,7 +936,8 @@ const detailsFr = {
     "Le tableau suit le tirage quand il est fait ; les matchs déjà joués restent tels quels, une prolongation vaut un tiers de match et les tirs au but sont à 50/50.",
   "comp.proj.comingNote":
     "« Adv. à venir » : le niveau moyen des cinq prochains adversaires de championnat, et le rang de ce calendrier (1er pour le plus dur).",
-  "comp.hist.pointsDeducted": "{count} point(s) retiré(s)",
+  "comp.hist.pointsDeducted_one": "{count} point retiré",
+  "comp.hist.pointsDeducted_other": "{count} points retirés",
   "comp.hist.noMatch": "Aucun match.",
   "comp.hist.noScorerArchive":
     "Aucun buteur dans les archives de cette saison.",
@@ -3123,6 +3125,8 @@ const detailsFr = {
     "Duel très ouvert entre {home} et {away}.",
   "match.preview.caveatMissingStar":
     "Ce pronostic n’intègre pas encore les absents. Absent notable : {names}.",
+  "match.preview.caveatMissingCounted":
+    "Le onze probable compte déjà en partie dans ce pronostic. Absent notable : {names}.",
   "match.preview.sampleMatches": "Basé sur {count} matchs joués cette saison.",
   "match.preview.usefulPrompt": "Utile ?",
   "match.preview.usefulYes": "Marquer comme utile",

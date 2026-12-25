@@ -1060,8 +1060,8 @@ class Worker:
                     print(f"archive seasons changed={changed}", flush=True)
             if stop():
                 return []
-            # Our probable elevens of the club matches of the next 7 days (probable.py, §61): display only, nothing of the
-            # forecast reads them. Every side in scope is computed again at most every probable.EVERY, before the seasons'
+            # Our probable elevens of the club matches of the next 7 days (probable.py, §61): shown on the match page, and
+            # 65 % of what each is worth against the usual one moves the forecast (forecast.refresh). Every side in scope is computed again at most every probable.EVERY, before the seasons'
             # models, which can take the rest of the hour: the line-ups and the absence reads that came since are in.
             self.probable_lineups(now)
             self.match_highlights(now, stop=stop)
