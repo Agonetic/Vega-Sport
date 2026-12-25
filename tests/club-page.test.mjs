@@ -47,6 +47,36 @@ function dossier({ measured = true } = {}) {
   };
 }
 
+test("a club without detailed statistics has no index and no rank", () => {
+  const { Synthesis } = tree({
+    ...stubs,
+    "components/ClubScoutUI.jsx": {
+      ...tree(stubs)("components/ClubScoutUI.jsx"),
+      LeaguePlot: () => null,
+    },
+  })("components/ClubScoutAdvanced.jsx");
+  const gauge = (club) => {
+    const html = renderToStaticMarkup(h(Synthesis, { dossier: club }));
+    const [, card] = html.match(/gaugeCard">(.*?)<p /s);
+    return {
+      value: card.match(/class="gaugeValue">([^<]*)/)[1],
+      said: card.match(/aria-label="([^"]*)"/)[1],
+      rank: card.match(/<strong>([^<]*)/)[1],
+    };
+  };
+  assert.deepEqual(gauge(dossier({ measured: false })), {
+    value: "—",
+    said: "Profil tactique : —",
+    rank: "non classé",
+  });
+  // A measured zero stays a zero, with its place.
+  assert.deepEqual(gauge(dossier()), {
+    value: "0",
+    said: "Profil tactique : 0 sur 100",
+    rank: "3e sur 3",
+  });
+});
+
 test("the « i » of a club's figures is announced in the language of the page", () => {
   const texts = pack("details/en"),
     glossary = pack("glossary/en");
