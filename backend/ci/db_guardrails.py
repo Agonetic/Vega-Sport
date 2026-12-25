@@ -69,6 +69,7 @@ PROTECTED_ROLES = ZERO_ODDS_ROLES | {"vega_ml_evaluator", "vega_read", "public"}
 PRIVATE_SCHEMAS = frozenset({"core", "ml_shadow"})
 EVALUATOR_ONLY = frozenset({
     "core.match_odds",
+    "core.market_odds",
     "core.footballdata_matches",
     "ml_shadow.match_outcomes",
     "ml_shadow.forecast_benchmark_odds",

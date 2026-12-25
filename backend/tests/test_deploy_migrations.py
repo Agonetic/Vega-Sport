@@ -230,7 +230,9 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          # 260 adds one table, ops.opta_goal_figures, for the PannaData importer alone (-- vega:online).
          "260_opta_goal_figures.sql",
          # 261 adds the match reports for the PannaData importer and two kinds to the Transfermarkt reader's queue.
-         "261_match_reports.sql"]
+         "261_match_reports.sql",
+         # 262 adds one private table, core.market_odds, and its archive guard (-- vega:online): no view, no route.
+         "262_market_odds.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no
 # version yet); C, a table that holds (its version kept).
 A, B, C = 9601, 9602, 9603

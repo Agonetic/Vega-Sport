@@ -57,6 +57,7 @@ VERIFIER = "vega_ml_receipt_verifier"
 ZERO_ODDS_ROLES = (INFERENCE, WRITER, ADMIN, COLLECTOR, VERIFIER)
 ODDS = "core.match_odds"
 FOOTBALLDATA = "core.footballdata_matches"
+MARKET_ODDS = "core.market_odds"
 REGISTRY = {
     "ml_shadow.model_releases", "ml_shadow.release_artifacts",
     "ml_shadow.release_gate_results", "ml_shadow.release_events",
@@ -130,19 +131,19 @@ ODDS_CASES = (
      "REVOKE ALL PRIVILEGES ON TABLE core.match_odds, core.footballdata_matches FROM vega_ml_writer; "
      "REVOKE SELECT ON core.footballdata_matches FROM vega_ml_release_admin RESTRICT;", {(ADMIN, ODDS)}),
     ("GRANT SELECT ON ALL TABLES IN SCHEMA core TO vega_ml_inference; "
-     "REVOKE SELECT ON core.match_odds FROM vega_ml_inference;", {(INFERENCE, FOOTBALLDATA)}),
+     "REVOKE SELECT ON core.match_odds FROM vega_ml_inference;", {(INFERENCE, FOOTBALLDATA), (INFERENCE, MARKET_ODDS)}),
     ("GRANT SELECT ON core.match_odds TO vega_ml_inference, vega_ml_writer GRANTED BY CURRENT_USER; "
      "REVOKE INSERT ON ALL TABLES IN SCHEMA core FROM vega_ml_inference; "
      "REVOKE ALL ON ALL SEQUENCES IN SCHEMA core FROM vega_ml_writer;",
      {(INFERENCE, ODDS), (WRITER, ODDS)}),
     ("GRANT SELECT ON ALL TABLES IN SCHEMA core TO vega_ml_writer; "
      "REVOKE SELECT ON core.match_odds FROM vega_ml_writer; "
-     "REVOKE ALL ON core.footballdata_matches FROM vega_ml_writer;", set()),
+     "REVOKE ALL ON core.footballdata_matches, core.market_odds FROM vega_ml_writer;", set()),
     ("GRANT SELECT ON core.match_odds TO vega_ml_release_admin; "
      "REVOKE SELECT ON ALL TABLES IN SCHEMA core FROM vega_ml_release_admin;", set()),
     ("REVOKE ALL ON core.match_odds, core.footballdata_matches FROM vega_ml_release_admin; "
      "GRANT SELECT ON ALL TABLES IN SCHEMA api, core TO vega_ml_release_admin;",
-     {(ADMIN, ODDS), (ADMIN, FOOTBALLDATA)}),
+     {(ADMIN, ODDS), (ADMIN, FOOTBALLDATA), (ADMIN, MARKET_ODDS)}),
     ("GRANT SELECT ON core.match_odds TO vega_ml_writer WITH GRANT OPTION; "
      "REVOKE GRANT OPTION FOR SELECT ON core.match_odds FROM vega_ml_writer;", {(WRITER, ODDS)}),
     ("GRANT SELECT ON core.match_odds TO vega_ml_inference; "
@@ -405,7 +406,7 @@ const sql = `
             sql = root / "backend/sql"
             sql.mkdir(parents=True)
             (sql / "241_close.sql").write_text(
-                "REVOKE ALL ON core.match_odds, core.footballdata_matches FROM vega_ml_inference;")
+                "REVOKE ALL ON core.match_odds, core.footballdata_matches, core.market_odds FROM vega_ml_inference;")
             (sql / "240_bulk.sql").write_text("GRANT SELECT ON ALL TABLES IN SCHEMA core TO vega_ml_inference;")
             self.assertEqual(db_guardrails.check_migrations(root), [])
             (sql / "242_reopen.sql").write_text(
@@ -852,7 +853,7 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
             with self.subTest(sql=sql), self.db.transaction(force_rollback=True):
                 self.db.execute(sql)
                 actual = {(role, table) for role in ZERO_ODDS_ROLES
-                          for table in self._readable(role) & {ODDS, FOOTBALLDATA}}
+                          for table in self._readable(role) & {ODDS, FOOTBALLDATA, MARKET_ODDS}}
                 self.assertEqual(actual, expected)
 
     def test_6_public_and_transitive_grants_survive_a_direct_revoke(self):
