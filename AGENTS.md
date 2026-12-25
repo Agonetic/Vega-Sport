@@ -17,8 +17,10 @@ Football analytics dashboard (Next.js), Node Read/Account APIs, Python worker, a
 - Python lint: `uvx ruff check --select E9,F63,F7,F82 backend/ infra/aws/*.py`
 
 ## Waiting
-- CI of a pull request: `gh pr checks <number> --watch --fail-fast --interval 10`, as a background command. It ends at the first failed job, or when the last one passes. On a failure, read that job's log at once: `gh run view --job <job id> --log-failed`. No `sleep` before a status check, no polling loop. Skip it when your app already watches the pull request.
-- Anything longer than a minute (a suite, a build, a Deploy): a background command whose own end wakes you, never `sleep N` or a loop that greps its log.
+- CI of a pull request: `gh pr checks <number> --watch --fail-fast --interval 10`, as a background command. It ends at the first failed job, or when the last one passes. Then read a failed job's log at once: `gh run view --job <job id> --log-failed`. Skip it when your app already watches the pull request.
+- A Deploy or a run of main: `gh run watch <run id> --exit-status --interval 10`, as a background command.
+- Anything else longer than a minute (a suite, a build): a background command whose own end wakes you.
+- Never a fixed `sleep` (command or tool) before looking, nor a loop that greps a log. A sleep is for a time of day: a scheduled import, a kick-off.
 
 ## Pull request reviews (Codex and Claude)
 - Before merging a pull request (and after pushing follow-up commits), check all automated review comments on the PR.
