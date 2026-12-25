@@ -8,7 +8,7 @@ season that is over, whose squad nobody kept, it values the players seen on the 
 
 204 called « in progress » the highest season of every competition in the base. A calendar-year league's « 2027 » is filed under
 2027/2028: the day the first one was created, 2026/2027 was over for every club in the world. On 25 December 2026, with the
-2027 editions of Colombia and Ecuador there, the page of the Stade de Reims for 2026/2027 said 78.0 M€, 27 players, on
+2027 editions of Colombia, Ecuador and Brazil there, the page of the Stade de Reims for 2026/2027 said 78.0 M€, 27 players, on
 3 December, 2nd of Ligue 2; Transfermarkt's own squad, asked for through 2027/2028, was worth 89.7 M€, 28 players, on
 16 December, ahead of the first (80.2 M€).
 

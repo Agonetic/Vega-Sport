@@ -42,7 +42,7 @@ than production's: pages are compared, not seconds. "Empty" is `pg_buffercache_e
 | | the site's ten | before | 13,624 | 1,137 |
 | | | after | 17,277 | **929** |
 
-"Two seasons": since 20 December this home also reads the calendar-year leagues' 2027 editions, and production has two of them. With one season
+"Two seasons": since 20 December this home also reads the calendar-year leagues' 2027 editions, and production has three of them. With one season
 (no such edition), 3,960 and 2,793. No temporary block anywhere. The last line touches more pages in memory and fewer on the disk; the disk is what
 production waits for.
 
