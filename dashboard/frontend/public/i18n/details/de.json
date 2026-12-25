@@ -1679,6 +1679,7 @@
   "player.actions.sub": "Pro 90 Min.{comp} · {cohort}, mind. {min} Min.",
   "player.actions.title": "Aktionswerte",
   "player.actions.unplaced": ", mit zu wenigen Spielern auf seiner Position für einen Rang",
+  "player.actions.vaepHint": "Wie seine Aktionen die Chancen auf eigene Tore und Gegentore verändern",
   "player.actions.xtHint": "Die Gefahr der Zonen, in die er den Ball bringt",
   "player.actions.xtLabel": "Expected Threat (xT)",
   "player.adv.all": "Alle",

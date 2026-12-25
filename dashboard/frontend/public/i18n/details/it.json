@@ -1679,6 +1679,7 @@
   "player.actions.sub": "Per 90 min{comp} · {cohort}, {min} min o più",
   "player.actions.title": "Valore delle azioni",
   "player.actions.unplaced": ", con troppo pochi giocatori nel ruolo per assegnare un rango",
+  "player.actions.vaepHint": "Come le sue azioni cambiano la probabilità di segnare e di subire gol",
   "player.actions.xtHint": "La pericolosità delle zone in cui porta il pallone",
   "player.actions.xtLabel": "Minaccia attesa (xT)",
   "player.adv.all": "Tutto",

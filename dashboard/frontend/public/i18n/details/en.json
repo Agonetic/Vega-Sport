@@ -1679,6 +1679,7 @@
   "player.actions.sub": "Per 90 min{comp} · {cohort}, {min}+ min",
   "player.actions.title": "Action values",
   "player.actions.unplaced": ", with too few peers at this position to assign a rank",
+  "player.actions.vaepHint": "How his actions change the chances of scoring and conceding",
   "player.actions.xtHint": "The danger of the zones into which the player moves the ball",
   "player.actions.xtLabel": "Expected Threat (xT)",
   "player.adv.all": "All",

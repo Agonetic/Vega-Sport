@@ -1679,6 +1679,7 @@
   "player.actions.sub": "За 90 мин.{comp} · {cohort}, от {min} мин.",
   "player.actions.title": "Ценность действий",
   "player.actions.unplaced": ", где слишком мало игроков на этой позиции для присвоения места",
+  "player.actions.vaepHint": "Как действия игрока меняют вероятность забить и пропустить",
   "player.actions.xtHint": "Опасность зон, в которые игрок доставляет мяч",
   "player.actions.xtLabel": "Ожидаемая угроза (xT)",
   "player.adv.all": "Все",

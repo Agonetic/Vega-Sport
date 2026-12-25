@@ -2323,6 +2323,8 @@ const detailsFr = {
     "Ce que ses actions ajoutent aux chances que la possession finisse en but",
   "player.actions.xtLabel": "Menace attendue (xT)",
   "player.actions.xtHint": "Le danger des zones où il amène le ballon",
+  "player.actions.vaepHint":
+    "Ce que ses actions changent aux chances de marquer et d’encaisser",
   "player.actions.offDef": " · offensif {off} · défensif {def}",
   "player.actions.note":
     "Valeurs calculées action par action. Elles ne sont pas corrigées du niveau du championnat : le joueur est situé parmi les joueurs de sa propre compétition{unplaced}. Le score Agonetic ne les utilise pas.",

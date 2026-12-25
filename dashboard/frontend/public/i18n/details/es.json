@@ -1679,6 +1679,7 @@
   "player.actions.sub": "Por 90 min{comp} · {cohort}, {min} min o más",
   "player.actions.title": "Valor de las acciones",
   "player.actions.unplaced": ", con muy pocos jugadores en su puesto para asignarle rango",
+  "player.actions.vaepHint": "Lo que sus acciones cambian en la probabilidad de marcar y de encajar",
   "player.actions.xtHint": "El peligro de las zonas a las que lleva el balón",
   "player.actions.xtLabel": "Amenaza esperada (xT)",
   "player.adv.all": "Todo",

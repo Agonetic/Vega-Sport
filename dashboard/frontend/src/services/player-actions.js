@@ -5,18 +5,7 @@
  */
 import { useSeasonRead } from "./season-read.js";
 
-// The source's names are kept: they are the measures' usual ones.
-export const ACTION_LABELS = {
-  vaep: [
-    "VAEP",
-    "Ce que ses actions changent aux chances de marquer et d’encaisser",
-  ],
-  pv: [
-    "Valeur de possession (PV)",
-    "Ce que ses actions ajoutent aux chances que la possession finisse en but",
-  ],
-  xt: ["Menace attendue (xT)", "Le danger des zones où il amène le ballon"],
-};
+const ACTION_KEYS = ["vaep", "pv", "xt"];
 // The minutes of a league below which the API gives no reading (vega/actions.py).
 export const ACTION_MIN_MINUTES = 450;
 
@@ -27,7 +16,7 @@ export const ACTION_MIN_MINUTES = 450;
  */
 export function actionRows(answer) {
   const values = (answer?.values || []).filter(
-    (entry) => ACTION_LABELS[entry.key] && Number.isFinite(entry.value),
+    (entry) => ACTION_KEYS.includes(entry.key) && Number.isFinite(entry.value),
   );
   if (!values.length) return null;
   return {
@@ -38,8 +27,6 @@ export function actionRows(answer) {
     placed: values.some((entry) => Number.isFinite(entry.percentile)),
     rows: values.map((entry) => ({
       key: entry.key,
-      label: ACTION_LABELS[entry.key][0],
-      hint: ACTION_LABELS[entry.key][1],
       value: entry.value,
       rank:
         Number.isFinite(entry.percentile) && entry.rank >= 1

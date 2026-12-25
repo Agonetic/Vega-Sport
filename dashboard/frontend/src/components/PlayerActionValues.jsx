@@ -62,19 +62,8 @@ export default function PlayerActionValues({ id }) {
       <div className={s.distRows}>
         {table.rows.map((row) => {
           const rowLabel =
-            row.key === "pv"
-              ? td("player.actions.pvLabel")
-              : row.key === "xt"
-                ? td("player.actions.xtLabel")
-                : row.label;
-          const rowHint =
-            row.key === "pv"
-              ? td("player.actions.pvHint")
-              : row.key === "xt"
-                ? td("player.actions.xtHint")
-                : lang === "en"
-                  ? "How his actions change the chances of scoring and conceding"
-                  : row.hint;
+            row.key === "vaep" ? "VAEP" : td(`player.actions.${row.key}Label`);
+          const rowHint = td(`player.actions.${row.key}Hint`);
           return (
             <div className={s.distRow} key={row.key}>
               <div className={s.distLabel}>

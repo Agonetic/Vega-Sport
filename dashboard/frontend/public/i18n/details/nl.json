@@ -1679,6 +1679,7 @@
   "player.actions.sub": "Per 90 min{comp} · {cohort}, {min}+ min",
   "player.actions.title": "Actiewaarden",
   "player.actions.unplaced": ", met te weinig positiegenoten voor een rang",
+  "player.actions.vaepHint": "Wat acties veranderen aan de kans om te scoren en doelpunten tegen te krijgen",
   "player.actions.xtHint": "Het gevaar van de zones waarheen hij de bal brengt",
   "player.actions.xtLabel": "Verwachte dreiging (xT)",
   "player.adv.all": "Alles",
