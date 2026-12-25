@@ -1215,7 +1215,9 @@ html:not([data-theme="light"]) .account-switch-thumb {
 }
 .account-squad-chip[data-matched="false"] {
   opacity: 0.65;
-  box-shadow: inset 0 0 0 1px dashed var(--acc-line);
+  box-shadow: none;
+  outline: 1px dashed var(--acc-line);
+  outline-offset: -1px;
 }
 .account-squad-chip[data-bench="true"] {
   opacity: 0.78;
