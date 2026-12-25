@@ -198,6 +198,8 @@ async function withHook(run, { strict = false } = {}) {
       render(props, { bootstrap, publish } = {}) {
         return act(() => renderer.render(tree(props, bootstrap, publish)));
       },
+      useResource: mod.exports.useResource,
+      mount: (component) => act(() => renderer.render(h(component))),
       transition(props) {
         return act(() =>
           React.startTransition(() => renderer.render(tree(props))),
@@ -487,3 +489,31 @@ test("disabled resources do not subscribe and visibility/focus still refresh sta
     assert.equal(f.cache.forget("A"), true);
   });
 });
+
+test("a failed read is not asked again by the block its end mounts (§ 95)", () =>
+  withHook(async ({ useResource, mount, act, advance, view }) => {
+    let asked = 0,
+      retry;
+    const loader = () => {
+      asked += 1;
+      // Without the rule the reads never end: the test stops them.
+      return asked > 20 ? new Promise(() => {}) : Promise.reject(Error("503"));
+    };
+    function Block() {
+      useResource("context:m", loader);
+      return null;
+    }
+    // MatchPreviewHeld.jsx: the block waits for the read it also asks for.
+    function Held() {
+      const read = useResource("context:m", loader);
+      retry = read.retry;
+      return read.loading ? null : h(Block);
+    }
+    await mount(Held);
+    assert.equal(asked, 1);
+    await act(() => retry());
+    assert.equal(asked, 2, "« Réessayer » reads at once, and once");
+    advance(2001);
+    await act(() => view.emit("focus"));
+    assert.equal(asked, 3, "later, the page's return reads again");
+  }));
