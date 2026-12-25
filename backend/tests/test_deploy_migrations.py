@@ -235,6 +235,8 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          "262_market_odds.sql",
          # 264 drops the primary key of ops.dirty_editions (not online: the worker pauses) and lists each edition once in its view.
          "264_dirty_editions_append_only.sql",
+         # 265 keeps the counts of each match's actions the calculator recounted, and asks a VACUUM after 1 % of inserts.
+         "265_match_action_sums.sql",
          # 268 adds an index on agg.player_role_scores, which the calculator writes.
          "268_role_scores_cohort.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no

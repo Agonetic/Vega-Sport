@@ -52,6 +52,9 @@ class OptaPassLinks(unittest.TestCase):
         cls.db.execute(former("player_pass_partners", "210_audit_secondary_refinements.sql", "CREATE OR REPLACE VIEW api.player_pass_partners", "GRANT SELECT ON api.player_pass_partners"))
         cls.db.execute(former("player_pass_share", "243_score_vega_role_readers.sql", "CREATE OR REPLACE FUNCTION api.player_pass_share", "-- 4. Reader grants"))
 
+    class undo(Exception):
+        pass
+
     @classmethod
     def tearDownClass(cls):
         cls.db.execute("DROP SCHEMA IF EXISTS former,api,ops,agg,core CASCADE")
@@ -208,6 +211,53 @@ class OptaPassLinks(unittest.TestCase):
                     self.assertTrue(self.db.execute(statement).fetchall())
                 read_now = self.db.execute(read).fetchone()[0] - before
             (self.assertEqual if filled else self.assertGreater)(read_now, 0)
+
+    def test_k8_the_kept_counts_are_those_of_the_actions(self):
+        """265: the counts of the clubs' seasons, filled, stale or half filled, and the two statements that use them."""
+        from vega import calculator, preview_insights
+
+        x = self.db.execute
+        x("UPDATE core.match_actions SET x=(ordinal*37+match_id*11)%101, y=CASE WHEN ordinal%23=0 THEN NULL ELSE (ordinal*53+match_id*7)%101 END, type_code=CASE WHEN ordinal%5=0 THEN 7 ELSE type_code END")
+        args = {"cs": LEAGUE, "sid": 2025, "all": True, "teams": []}
+        counts = "SELECT * FROM agg.match_action_sums_{} ORDER BY 1,2,3"
+        actions = "SELECT coalesce(sum(coalesce(idx_tup_fetch,0)+coalesce(seq_tup_read,0)),0)::int FROM pg_stat_xact_user_tables WHERE relname LIKE 'match\\_actions\\_%'"
+
+        def published():
+            with contextlib.suppress(self.undo), self.db.transaction():
+                before = x(actions).fetchone()[0]
+                x(calculator.TEAM_SQL, args)
+                x(preview_insights.ATTACKING_ZONES_SQL, args)
+                read = x(actions).fetchone()[0] - before
+                rows = [x(f"SELECT to_jsonb(t)-'updated_at' FROM agg.{t} t ORDER BY competition_season_id,team_id").fetchall()
+                        for t in ("team_season_stats", "team_attacking_zones")]
+                raise self.undo
+            self.assertTrue(all(rows))
+            return rows, read
+
+        self.assertEqual(x(counts.format("ready")).fetchall(), [])
+        expected, read = published()
+        self.assertGreater(read, 0)
+        self.assertEqual(self.fill(7), 7)
+        self.assertEqual(published()[0], expected)
+        self.fill()
+        self.assertEqual(x(counts.format("ready")).fetchall(), x(counts.format("live")).fetchall())
+        self.assertEqual(published(), (expected, 0))
+        for change in ("UPDATE core.match_actions SET x=90,y=90 WHERE season_id=2025 AND match_id IN(1,2) AND ordinal%3=0",
+                       "DELETE FROM core.match_actions WHERE season_id=2025 AND match_id=3"):
+            with self.subTest(change):
+                x(change)
+                stale = self.stale()
+                self.assertFalse(x("SELECT 1 FROM agg.match_action_sums_ready WHERE match_id=ANY(%s)", (stale,)).fetchall())
+                now = published()[0]
+                self.assertNotEqual(now, expected)
+                self.fill()
+                self.assertEqual(x(counts.format("ready")).fetchall(), x(counts.format("live")).fetchall())
+                self.assertEqual(published(), (now, 0))
+                expected = now
+        # A base filled by 255 alone: the links stay as they are, the counts come.
+        x("DELETE FROM agg.match_action_sums; UPDATE agg.opta_pass_links SET summed=false")
+        self.assertEqual(self.fill(), len(MATCHES) - 1)
+        self.assertEqual(x(counts.format("ready")).fetchall(), x(counts.format("live")).fetchall())
 
 
 if __name__ == "__main__":

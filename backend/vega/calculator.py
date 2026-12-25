@@ -295,17 +295,21 @@ side AS MATERIALIZED (
 ),
 -- Single-pass action & shot summaries strictly scoped to picked_matches (replaces unpushed
 -- full-season scans of the 209 enrichment/zonal-PPDA views while preserving exact 209 parity).
+-- The counts of a match are kept (265); one written since is counted again from its actions.
+picked_action_ready AS MATERIALIZED (
+  SELECT r.* FROM agg.match_action_sums_ready r
+  WHERE r.season_id = %(sid)s AND r.match_id = ANY(ARRAY(SELECT match_id FROM picked_matches))
+),
 picked_action_teams AS MATERIALIZED (
-  SELECT a.match_id, a.team_id,
-    count(*) AS actions_n,
-    count(*) FILTER (WHERE a.type_code = 1 AND a.outcome_code = 1)::double precision AS passes_ok,
-    count(*) FILTER (WHERE a.type_code = 1 AND a.outcome_code = 1 AND a.x <= 60)::double precision AS passes_def60,
-    count(*) FILTER (WHERE a.type_code IN (4, 7, 8, 45) AND a.x >= 40)::double precision AS def_att60
-  FROM core.match_actions a
-  WHERE a.season_id = %(sid)s
-    AND a.match_id = ANY(ARRAY(SELECT match_id FROM picked_matches))
-    AND a.team_id IS NOT NULL
-  GROUP BY a.match_id, a.team_id
+  SELECT q.match_id, q.team_id, q.actions_n, q.passes_ok::double precision AS passes_ok,
+    q.passes_def60::double precision AS passes_def60, q.def_att60::double precision AS def_att60
+  FROM (
+    SELECT * FROM picked_action_ready
+    UNION ALL
+    SELECT * FROM agg.match_action_sums_live v
+    WHERE v.season_id = %(sid)s
+      AND v.match_id = ANY(ARRAY(SELECT match_id FROM picked_matches EXCEPT SELECT match_id FROM picked_action_ready))
+  ) q
 ),
 picked_action_match_passes AS MATERIALIZED (
   SELECT match_id, sum(passes_ok) AS total_passes

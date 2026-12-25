@@ -47,6 +47,29 @@ class BddOptimisationsTest(unittest.TestCase):
         cls.db.execute("DROP SCHEMA IF EXISTS api, ops, agg, core CASCADE")
         cls.db.close()
 
+    def test_the_recent_seasons_tables_are_vacuumed_after_one_percent(self):
+        """265: a partitioned table has no storage option, so each season's table has its own, those to come included."""
+        def options(season):
+            rows = self.x(
+                """SELECT DISTINCT coalesce(c.reloptions::text, '') FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+                   WHERE c.relnamespace = 'core'::regnamespace AND c.relname LIKE %s""", (f"%\\_s{season}",)).fetchall()
+            return [value for (value,) in rows]
+
+        asked = ["{autovacuum_vacuum_insert_scale_factor=0.01,autovacuum_vacuum_scale_factor=0.05}"]
+        block = (ROOT / "sql" / "265_match_action_sums.sql").read_text(encoding="utf-8")
+        block = block[block.index("DO $$"):block.index("END $$;") + len("END $$;")]
+        with self.db.transaction(force_rollback=True):
+            self.x("INSERT INTO core.seasons(id, label) SELECT y, y || '/' || y + 1 FROM generate_series(2030, 2034) y")
+            self.x("INSERT INTO core.competitions(id, name) VALUES (9265, 'Seasons')")
+            self.x("INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label, is_current) VALUES (9265, 9265, 2032, '2032', true)")
+            for season in range(2030, 2034):
+                self.x("SELECT core.ensure_season_partitions(%s)", (season,))
+                self.assertEqual(options(season), asked)
+            for (table,) in self.x("SELECT c.oid::regclass::text FROM pg_class c WHERE c.relkind = 'r' AND c.relname ~ '_s203[0-3]$'").fetchall():
+                self.x(f"ALTER TABLE {table} RESET (autovacuum_vacuum_insert_scale_factor, autovacuum_vacuum_scale_factor)")
+            self.x(block)
+            self.assertEqual({season: options(season) for season in range(2030, 2034)}, {2030: [""], 2031: asked, 2032: asked, 2033: asked})
+
     def test_GH177_search_trigram_indexes_and_unused_dropped(self):
         indexes = {
             row[0]: row[1]

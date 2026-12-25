@@ -46,3 +46,24 @@ that function is not found: renamed, the old rule would have passed for want of 
 
 Tests: `test_audit_club_aggregates.py` (WR-11), `test_grades_on_arrival.py` (WR-12), `test_models.py` (WR-13, 14),
 `test_scoring_coherence_fixes.py` (WR-15), `test_deploy_migrations.py` (WR-16).
+
+## 4. What the base keeps: action counts, autovacuum, indexes, level digests (265 to 267)
+
+| ID | Failure mode | Expected |
+|---|---|---|
+| **WR-17** | A club's season is read from kept action counts while the match's actions have changed, are not counted yet, or are gone. | `core.match_actions` stays the only truth. A write on a match's actions makes its counts stale in the same transaction (255's marks); a stale or missing match is counted from its actions, as before. One view defines the counts, for both. |
+| **WR-18** | The two seasons to fill after the Deploy hold the worker back. | 32 matches a pass, 5 seconds at most, newest first; until then the former cost, the same figures. |
+| **WR-19** | A season's table is vacuumed after 20 % of inserts, a month of matches: a read that stays in an index opens the table for each page written since. The option set on this season's tables is forgotten for the next one. | 1 %, on the tables of the seasons from the one before the current, and in `core.ensure_season_partitions` for those to come. |
+| **WR-20** | An index is dropped as a duplicate while a sort, a foreign key or a wide read used it. | Only three go: same first columns, order and condition as a longer one, and as many pages. Four narrower ones stay, listed in the test with the reason. |
+| **WR-21** | The digest of a year's level, kept with its run, survives a change of the year's rows: the next year is not computed again. The rows of a published run do change (`panna/identity_cli.py` moves a player's club). | The tables empty it themselves, in the transaction that writes, whoever writes. A digest computed while a writer is at work is not kept. A run without one is hashed as before. |
+
+The sums of `real` columns depend on the order the rows are read in, before this change as after: the kept counts change some
+plans, so the last digit of some figures of `agg.team_season_stats` can move once.
+
+Tests: `test_opta_pass_links.py` (WR-17: k8), `test_bdd_optimisations.py` (WR-19, 20), `test_vague2_worker_optimisations.py` (WR-21).
+
+## 5. The Deploy
+
+None of 264 to 268 is online: the worker and the backfill are stopped first, the base is migrated, then the new worker starts.
+The former worker runs on the migrated base (a rollback of the code needs no migration). The new worker does not run on a base
+without 265 and 267: the migrations go first, as always.

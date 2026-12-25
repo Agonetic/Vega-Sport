@@ -164,18 +164,21 @@ need_action_teams AS MATERIALIZED (
   FROM team_matches tm
   WHERE NOT EXISTS (SELECT 1 FROM hm WHERE hm.match_id = tm.match_id AND hm.team_id = tm.team_id)
 ),
+act_ready AS MATERIALIZED (
+  SELECT r.* FROM agg.match_action_sums_ready r
+  WHERE r.season_id = %(sid)s AND r.match_id = ANY(ARRAY(SELECT match_id FROM need_action_teams))
+),
 act_raw AS MATERIALIZED (
-  SELECT
-    a.match_id, a.team_id,
-    count(*) FILTER (WHERE a.y >= 200.0 / 3.0)::double precision AS left_a,
-    count(*) FILTER (WHERE a.y >= 100.0 / 3.0 AND a.y < 200.0 / 3.0)::double precision AS centre_a,
-    count(*) FILTER (WHERE a.y < 100.0 / 3.0)::double precision AS right_a
-  FROM core.match_actions a
-  WHERE a.season_id = %(sid)s
-    AND a.match_id = ANY(ARRAY(SELECT DISTINCT match_id FROM need_action_teams))
-    AND a.x >= 200.0 / 3.0 AND a.y IS NOT NULL
-    AND (a.type_code IS NULL OR a.type_code NOT IN (17, 43))
-  GROUP BY a.match_id, a.team_id
+  -- The counts of a match are kept (265); one written since is counted again from its actions.
+  SELECT q.match_id, q.team_id, q.left_a::double precision AS left_a, q.centre_a::double precision AS centre_a, q.right_a::double precision AS right_a
+  FROM (
+    SELECT * FROM act_ready
+    UNION ALL
+    SELECT * FROM agg.match_action_sums_live v
+    WHERE v.season_id = %(sid)s
+      AND v.match_id = ANY(ARRAY(SELECT match_id FROM need_action_teams EXCEPT SELECT match_id FROM act_ready))
+  ) q
+  WHERE q.left_a + q.centre_a + q.right_a > 0
 ),
 act AS (
   SELECT nat.team_id, nat.match_id, ar.left_a, ar.centre_a, ar.right_a, 'actions'::text AS src
