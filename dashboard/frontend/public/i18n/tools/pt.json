@@ -218,5 +218,20 @@
   "lock.clubsAlike": "Os clubes que jogam como ele",
   "lock.gains": "Para um titular escolhido, quem faria melhor no lugar dele",
   "lock.signing": "Que jogador de outro clube comprar, e a que preço",
-  "lock.trial": "{days} dias grátis, depois {price}"
+  "lock.trial": "{days} dias grátis, depois {price}",
+  "mcp.title": "Vega no seu assistente",
+  "mcp.address": "Endereço do servidor MCP",
+  "mcp.copy": "Copiar",
+  "mcp.copied": "Copiado",
+  "mcp.name": "Nome da chave",
+  "mcp.create": "Criar uma chave",
+  "mcp.once": "Mostrada uma única vez: copie-a agora.",
+  "mcp.done": "Já copiei",
+  "mcp.used": "Usada em {date}",
+  "mcp.unused": "Nunca usada",
+  "mcp.revoke": "Revogar",
+  "mcp.sure": "As aplicações que a usam perdem o acesso.",
+  "mcp.limit": "{max} chaves no máximo",
+  "mcp.failed": "O servidor não respondeu.",
+  "mcp.left": "Chamadas restantes: {hour} nesta hora, {month} neste mês"
 }

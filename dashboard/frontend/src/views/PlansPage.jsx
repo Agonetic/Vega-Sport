@@ -3,12 +3,16 @@
 import LegalShell from "../components/LegalShell.jsx";
 import PlanChoice from "../components/PlanChoice.jsx";
 import PlanDrawing from "../components/PlanDrawing.jsx";
+import { ASSISTANT_PLANS, MCP_PLANS } from "../../../shared/assistant-plans.js";
 import { FEATURES, LEVELS } from "../../../shared/plan-access.js";
 import { BRAND_NAME, BRAND_SHARE_IMAGE, SITE_URL } from "../brand-config.js";
 import { DEFAULT_LANGUAGE, LANGUAGE_META } from "../i18n/config.js";
+import { assistantPlansCopy } from "../i18n/assistant-server.js";
+import { translate } from "../i18n/engine.js";
 import { PLAN_TABLE, plansCopy } from "../i18n/plans-server.js";
 import { orderCopy } from "../i18n/subscription-server.js";
 import { loadServerCoreMessages } from "../i18n/server-messages.js";
+import { assistantOn, mcpOn } from "../services/account-switch.js";
 import { PLANS_PATH } from "../services/plan-access.js";
 import "../legal.css";
 import s from "./PlansPage.module.css";
@@ -36,7 +40,55 @@ export function plansMetadata(lang = DEFAULT_LANGUAGE) {
   };
 }
 
-function PlanTable({ copy, names }) {
+/** The assistant and the MCP server, each once it is on: how much of it a plan has, from the numbers the servers count with. */
+function AssistantRows({ lang, no }) {
+  const copy = assistantPlansCopy(lang);
+  const rows = [
+    assistantOn() && ["assistant", ASSISTANT_PLANS],
+    mcpOn() && ["mcp", MCP_PLANS],
+  ].filter(Boolean);
+  if (!rows.length) return null;
+  const count = (value) =>
+    new Intl.NumberFormat(LANGUAGE_META[lang]?.locale || lang).format(value);
+  const amount = (plan) =>
+    plan.trial
+      ? translate(copy, "trial", { count: count(plan.trial) }, lang)
+      : translate(copy, "month", { count: count(plan.month) }, lang);
+  return (
+    <tbody>
+      <tr>
+        <th scope="rowgroup" colSpan={PLANS.length + 1}>
+          {copy.group}
+        </th>
+      </tr>
+      {rows.map(([id, plans], row) => (
+        <tr key={id} data-feature={id}>
+          <th scope="row">
+            {copy[id][0]}
+            <span>{copy[id][1]}</span>
+          </th>
+          {PLANS.map((plan) => {
+            const own = plans[LEVELS[plan]];
+            const last = !rows[row + 1]?.[1][LEVELS[plan]];
+            return (
+              <td key={plan} data-open={own ? (last ? "last" : "") : undefined}>
+                {own ? (
+                  <b>{amount(own)}</b>
+                ) : (
+                  <svg viewBox="0 0 16 16" role="img" aria-label={no}>
+                    <path d="M5.5 8h5" />
+                  </svg>
+                )}
+              </td>
+            );
+          })}
+        </tr>
+      ))}
+    </tbody>
+  );
+}
+
+function PlanTable({ copy, names, lang }) {
   return (
     <table className={s.table} aria-label={copy.table}>
       <thead>
@@ -85,6 +137,7 @@ function PlanTable({ copy, names }) {
           ))}
         </tbody>
       ))}
+      <AssistantRows lang={lang} no={copy.no} />
     </table>
   );
 }
@@ -114,6 +167,7 @@ export default async function PlansPage({ lang = DEFAULT_LANGUAGE }) {
         />
         <PlanTable
           copy={copy}
+          lang={lang}
           names={each((plan) => messages[`account.plan.${plan}`])}
         />
         <p className={s.terms}>

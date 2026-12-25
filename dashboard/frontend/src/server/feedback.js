@@ -232,9 +232,9 @@ function consumeRateLimit(ip, now) {
   return { allowed: true, retryAfter: 0 };
 }
 
-export async function readBounded(request) {
+export async function readBounded(request, limit = MAX_BODY) {
   const declared = Number(request.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > MAX_BODY) return null;
+  if (Number.isFinite(declared) && declared > limit) return null;
   const reader = request.body?.getReader();
   if (!reader) return "";
   const chunks = [];
@@ -243,7 +243,7 @@ export async function readBounded(request) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_BODY) {
+    if (size > limit) {
       await reader.cancel();
       return null;
     }

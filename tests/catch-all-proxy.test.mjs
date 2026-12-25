@@ -29,6 +29,7 @@ const SENDERS = {
   "src/components/WithdrawalForm.jsx": [["app/api/retractation/route.js", "POST"]],
   "src/services/fantasy-client.js": [["app/api/fantasy/sync/route.js", "POST"], ["app/api/fantasy/resolve/route.js", "POST"]],
   "src/services/account-sync.js": [["app/api/account/[[...path]]/route.js", "POST"], ["app/api/account/[[...path]]/route.js", "PUT"], ["app/api/account/[[...path]]/route.js", "DELETE"]],
+  "src/services/assistant-client.js": [["app/api/assistant/route.js", "POST"]],
   "src/services/reserved-analysis.js": [["app/api/analyses/[kind]/route.js", "POST"]],
 };
 const SENDING = /method:\s*["'](?:POST|PUT|PATCH|DELETE)["']|\bcall\(\s*["'](?:POST|PUT|PATCH|DELETE)["']|sendBeacon\(/;

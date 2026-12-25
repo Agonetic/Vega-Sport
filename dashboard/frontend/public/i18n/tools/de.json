@@ -218,5 +218,20 @@
   "lock.clubsAlike": "Clubs, die genauso spielen",
   "lock.gains": "Für einen gewählten Stammspieler: wer an seiner Stelle besser wäre",
   "lock.signing": "Welchen Spieler eines anderen Clubs man kaufen sollte, und zu welchem Preis",
-  "lock.trial": "{days} Tage gratis, dann {price}"
+  "lock.trial": "{days} Tage gratis, dann {price}",
+  "mcp.title": "Vega in Ihrem Assistenten",
+  "mcp.address": "Adresse des MCP-Servers",
+  "mcp.copy": "Kopieren",
+  "mcp.copied": "Kopiert",
+  "mcp.name": "Name des Schlüssels",
+  "mcp.create": "Schlüssel erstellen",
+  "mcp.once": "Wird nur einmal angezeigt: jetzt kopieren.",
+  "mcp.done": "Kopiert",
+  "mcp.used": "Verwendet am {date}",
+  "mcp.unused": "Nie verwendet",
+  "mcp.revoke": "Widerrufen",
+  "mcp.sure": "Apps, die ihn verwenden, verlieren den Zugriff.",
+  "mcp.limit": "Höchstens {max} Schlüssel",
+  "mcp.failed": "Der Server hat nicht geantwortet.",
+  "mcp.left": "Verbleibende Aufrufe: {hour} in dieser Stunde, {month} in diesem Monat"
 }

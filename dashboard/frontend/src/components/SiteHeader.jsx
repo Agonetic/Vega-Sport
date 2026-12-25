@@ -9,6 +9,7 @@ import { TopBarSlot } from "./TopBarActions.jsx";
 import { HeaderMenus, translateNavSection } from "./SiteNavigation.jsx";
 import { SECTIONS } from "./navigation.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
+import { assistantOn } from "../services/account-switch.js";
 import { usePhoneTab } from "../hooks/usePhoneTab.js";
 import { useSecondaryNavTakeover } from "../hooks/useSecondaryNavTakeover.js";
 import { TAB_ROOTS } from "../services/tab-memory.js";
@@ -468,6 +469,18 @@ export default function SiteHeader({ path, href }) {
         />
         {/* The phone's search and account share one capsule of glass (app-shell.css). */}
         <PhoneSearch />
+        {assistantOn() && (
+          <Link
+            prefetch={false}
+            className="topbar-ask"
+            href={href("/assistant")}
+            aria-label={t("nav.assistant")}
+            title={t("nav.assistant")}
+            aria-current={path === "/assistant" ? "page" : undefined}
+          >
+            <Icon name="ask" />
+          </Link>
+        )}
         <AccountEntry />
       </div>
     </header>

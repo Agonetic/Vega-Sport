@@ -19,6 +19,7 @@ export default {
   "nav.styles": "Стили игры",
   "nav.calendar": "Календарь",
   "nav.matches": "Матчи",
+  "nav.assistant": "Ассистент",
   "nav.backTo": "Назад: {label}",
   "nav.segmentAllCompetitions": "Все",
   "nav.segmentAllPlayers": "Все",

@@ -19,6 +19,7 @@ export default {
   "nav.styles": "Speelstijlen",
   "nav.calendar": "Programma",
   "nav.matches": "Wedstrijden",
+  "nav.assistant": "Assistent",
   "nav.backTo": "Terug: {label}",
   "nav.segmentAllCompetitions": "Alle",
   "nav.segmentAllPlayers": "Alle",

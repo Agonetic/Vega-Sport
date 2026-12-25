@@ -15,7 +15,7 @@ import { accountsOn, accountSyncOn } from "./account-switch.js";
 import { LEVELS } from "../../../shared/plan-access.js";
 import { signInHref } from "./account-links.js";
 import { authClient } from "./auth-client.js";
-import { clearHint, setHint } from "./account-hint.js";
+import { clearHint, forgetConversation, setHint } from "./account-hint.js";
 import {
   failedReturnHref,
   hasVerifier,
@@ -256,6 +256,7 @@ export function provideLocalPreferences(read) {
 
 function signedOut() {
   detach();
+  forgetConversation();
   held = asking = null;
   set({
     status: "signed-out",
@@ -403,6 +404,16 @@ export async function fetchAccountBilling(fresh) {
   if (!accountSyncOn() || state.status !== "signed-in") return null;
   try {
     return await (current?.api ?? createAccountApi()).getBilling(fresh);
+  } catch {
+    return null;
+  }
+}
+
+/** The questions the account may still ask ({ level, plan, left }), or null when that could not be read. */
+export async function fetchAssistant() {
+  if (!accountSyncOn() || state.status !== "signed-in") return null;
+  try {
+    return await (current?.api ?? createAccountApi()).getAssistant();
   } catch {
     return null;
   }

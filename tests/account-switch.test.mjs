@@ -4,10 +4,13 @@
 //  W2 Neon set, no account API: auth on, sync off.
 //  W3 ACCOUNT_API_ORIGIN with a path, query, credentials, http on a public host, garbage: sync off; a trailing slash
 //     is fine.
+//  W4 the assistant and the MCP server: each on with the accounts and its own valid origin; off, the MCP server's
+//     addresses are not relayed and no page of the assistant is announced.
 //  O4 ?next= keeps a same-origin path only.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  MCP_PATHS,
   accountFeatures,
   accountsOn,
   accountSyncOn,
@@ -19,10 +22,14 @@ import { routeExists, routeNeedsSeason } from "../dashboard/frontend/src/service
 const NEON = "https://ep-steep-boat-bekuqo4w.neonauth.c-9.us-east-2.aws.neon.tech/neondb/auth";
 const SECRET = "s".repeat(32);
 const FRONT = "https://abcdefgh.lambda-url.us-east-2.on.aws";
+const ASSISTANT = "https://ijkl.lambda-url.us-east-2.on.aws";
+const MCP = "https://mnop.lambda-url.us-east-2.on.aws";
+const NONE = { assistant: false, mcp: false };
+const NO_FLAG = { NEXT_PUBLIC_VEGA_ASSISTANT: "", NEXT_PUBLIC_VEGA_MCP: "" };
 const env = (values) => ({ NODE_ENV: "production", ...values });
 
 test("W1 without valid Neon settings, accounts are off", () => {
-  const off = { auth: false, sync: false };
+  const off = { auth: false, sync: false, ...NONE };
   assert.deepEqual(accountFeatures(env({})), off);
   assert.deepEqual(accountFeatures(env({ NEON_AUTH_BASE_URL: NEON })), off);
   assert.deepEqual(accountFeatures(env({ NEON_AUTH_COOKIE_SECRET: SECRET, ACCOUNT_API_ORIGIN: FRONT })), off);
@@ -35,9 +42,9 @@ test("W1 without valid Neon settings, accounts are off", () => {
 });
 
 test("W2 Neon set, no account API: sign-in on, sync off", () => {
-  assert.deepEqual(accountFeatures(env({ NEON_AUTH_BASE_URL: NEON, NEON_AUTH_COOKIE_SECRET: SECRET })), { auth: true, sync: false });
-  assert.deepEqual(accountFeatures(env({ NEON_AUTH_BASE_URL: NEON, NEON_AUTH_COOKIE_SECRET: SECRET, ACCOUNT_API_ORIGIN: FRONT })), { auth: true, sync: true });
-  assert.deepEqual(accountFeatures(env({ NEON_AUTH_BASE_URL: ` ${NEON} `, NEON_AUTH_COOKIE_SECRET: SECRET, ACCOUNT_API_ORIGIN: `${FRONT}/` })), { auth: true, sync: true });
+  assert.deepEqual(accountFeatures(env({ NEON_AUTH_BASE_URL: NEON, NEON_AUTH_COOKIE_SECRET: SECRET })), { auth: true, sync: false, ...NONE });
+  assert.deepEqual(accountFeatures(env({ NEON_AUTH_BASE_URL: NEON, NEON_AUTH_COOKIE_SECRET: SECRET, ACCOUNT_API_ORIGIN: FRONT })), { auth: true, sync: true, ...NONE });
+  assert.deepEqual(accountFeatures(env({ NEON_AUTH_BASE_URL: ` ${NEON} `, NEON_AUTH_COOKIE_SECRET: SECRET, ACCOUNT_API_ORIGIN: `${FRONT}/` })), { auth: true, sync: true, ...NONE });
 });
 
 test("W3 an account origin that is not an origin turns sync off", () => {
@@ -49,8 +56,8 @@ test("W3 an account origin that is not an origin turns sync off", () => {
 test("W1 W2 the build flags and the routes follow the switch", () => {
   const saved = { a: process.env.NEXT_PUBLIC_VEGA_ACCOUNTS, s: process.env.NEXT_PUBLIC_VEGA_ACCOUNT_SYNC };
   try {
-    assert.deepEqual(buildFlags(env({})), { NEXT_PUBLIC_VEGA_ACCOUNTS: "", NEXT_PUBLIC_VEGA_ACCOUNT_SYNC: "", NEXT_PUBLIC_VEGA_PAYWALL: "" });
-    assert.deepEqual(buildFlags(env({ NEON_AUTH_BASE_URL: NEON, NEON_AUTH_COOKIE_SECRET: SECRET })), { NEXT_PUBLIC_VEGA_ACCOUNTS: "1", NEXT_PUBLIC_VEGA_ACCOUNT_SYNC: "", NEXT_PUBLIC_VEGA_PAYWALL: "" });
+    assert.deepEqual(buildFlags(env({})), { NEXT_PUBLIC_VEGA_ACCOUNTS: "", NEXT_PUBLIC_VEGA_ACCOUNT_SYNC: "", NEXT_PUBLIC_VEGA_PAYWALL: "", ...NO_FLAG });
+    assert.deepEqual(buildFlags(env({ NEON_AUTH_BASE_URL: NEON, NEON_AUTH_COOKIE_SECRET: SECRET })), { NEXT_PUBLIC_VEGA_ACCOUNTS: "1", NEXT_PUBLIC_VEGA_ACCOUNT_SYNC: "", NEXT_PUBLIC_VEGA_PAYWALL: "", ...NO_FLAG });
     delete process.env.NEXT_PUBLIC_VEGA_ACCOUNTS;
     delete process.env.NEXT_PUBLIC_VEGA_ACCOUNT_SYNC;
     assert.equal(accountsOn(), false);
@@ -78,13 +85,32 @@ test("W1 next.config freezes the flags, never a secret", async () => {
     Object.assign(process.env, { NEON_AUTH_BASE_URL: NEON, NEON_AUTH_COOKIE_SECRET: SECRET, ACCOUNT_API_ORIGIN: FRONT });
     delete process.env.RESEND_API_KEY;
     const config = (await import(`../dashboard/frontend/next.config.mjs?flags=${Date.now()}`)).default;
-    assert.deepEqual(config.env, { NEXT_PUBLIC_VEGA_ACCOUNTS: "1", NEXT_PUBLIC_VEGA_ACCOUNT_SYNC: "1", NEXT_PUBLIC_VEGA_PAYWALL: "", NEXT_PUBLIC_VEGA_FEEDBACK: "" });
+    assert.deepEqual(config.env, { NEXT_PUBLIC_VEGA_ACCOUNTS: "1", NEXT_PUBLIC_VEGA_ACCOUNT_SYNC: "1", NEXT_PUBLIC_VEGA_PAYWALL: "", NEXT_PUBLIC_VEGA_FEEDBACK: "", ...NO_FLAG });
     assert.ok(!JSON.stringify(config.env).includes(SECRET));
     assert.ok(!JSON.stringify(config.env).includes("neonauth"));
   } finally {
     for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
     Object.assign(process.env, saved);
   }
+});
+
+test("W4 the assistant and the MCP server each need the accounts and their own origin", () => {
+  const accounts = { NEON_AUTH_BASE_URL: NEON, NEON_AUTH_COOKIE_SECRET: SECRET, ACCOUNT_API_ORIGIN: FRONT };
+  const on = (values) => {
+    const { assistant, mcp } = accountFeatures(env(values));
+    return { assistant, mcp };
+  };
+  assert.deepEqual(on({ ASSISTANT_API_ORIGIN: ASSISTANT, VEGA_MCP_ORIGIN: MCP }), NONE);
+  assert.deepEqual(on({ ...accounts, ACCOUNT_API_ORIGIN: "", ASSISTANT_API_ORIGIN: ASSISTANT, VEGA_MCP_ORIGIN: MCP }), NONE);
+  assert.deepEqual(on({ ...accounts, ASSISTANT_API_ORIGIN: ASSISTANT }), { assistant: true, mcp: false });
+  assert.deepEqual(on({ ...accounts, VEGA_MCP_ORIGIN: `${MCP}/` }), { assistant: false, mcp: true });
+  for (const bad of ["", "garbage", `${MCP}/mcp`, `${MCP}?a=1`, MCP.replace("https", "http")])
+    assert.deepEqual(on({ ...accounts, ASSISTANT_API_ORIGIN: bad, VEGA_MCP_ORIGIN: bad }), NONE, bad);
+  const flags = buildFlags(env({ ...accounts, ASSISTANT_API_ORIGIN: ASSISTANT, VEGA_MCP_ORIGIN: MCP }));
+  assert.equal(flags.NEXT_PUBLIC_VEGA_ASSISTANT, "1");
+  assert.equal(flags.NEXT_PUBLIC_VEGA_MCP, "1");
+  assert.ok(!JSON.stringify(flags).includes("lambda-url"));
+  assert.ok(MCP_PATHS.includes("/mcp"));
 });
 
 test("O4 ?next= keeps a same-origin path only", () => {

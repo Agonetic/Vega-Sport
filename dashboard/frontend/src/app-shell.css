@@ -393,7 +393,14 @@ html[data-theme="light"] {
     width: 20px;
     height: 20px;
   }
+  .topbar .topbar-ask {
+    width: 44px;
+    height: 44px;
+    background: none;
+    color: var(--ink);
+  }
   .topbar-search:active,
+  .topbar .topbar-ask:active,
   .topbar .topbar-actions .account-entry:active {
     background: var(--glass-sel);
   }
@@ -405,7 +412,7 @@ html[data-theme="light"] {
     padding: 0 2px;
   }
   .topbar.is-detail:has(.topbar-page-actions:not(:empty))
-    :is(.topbar-search, .account-entry) {
+    :is(.topbar-search, .topbar-ask, .account-entry) {
     display: none;
   }
   .topbar .topbar-page-actions > :is(a, button) {

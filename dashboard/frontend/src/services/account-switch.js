@@ -5,7 +5,9 @@
  *   NEON_AUTH_BASE_URL       Neon Auth's URL (https; http for a local stand-in on localhost only)
  *   NEON_AUTH_COOKIE_SECRET  32 characters or more (Neon's session cache cookie)
  *   ACCOUNT_API_ORIGIN       the account front's origin (its Function URL, no path)
- * `auth` needs the first two, `sync` all three. The browser never sees them: next.config.mjs freezes
+ *   ASSISTANT_API_ORIGIN     the assistant's (backend/assistant), VEGA_MCP_ORIGIN the MCP server's: each absent, its
+ *                            pages, entries and routes do not exist
+ * `auth` needs the first two, `sync` all three, `assistant` and `mcp` their own origin too. The browser never sees them: next.config.mjs freezes
  * `buildFlags(env)` into the bundle, read by `accountsOn()` and `accountSyncOn()`.
  */
 const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -29,13 +31,18 @@ export function neonAuthUrl(env = process.env) {
   return parsed ? parsed.href.replace(/\/+$/, "") : null;
 }
 
-/** ACCOUNT_API_ORIGIN as an origin, or null (a path, a query or a public http host is not one). */
-export function accountApiOrigin(env = process.env) {
-  const parsed = url(env.ACCOUNT_API_ORIGIN);
+/** A setting as an origin, or null (a path, a query or a public http host is not one). */
+function originOf(value) {
+  const parsed = url(value);
   if (!parsed || (parsed.pathname !== "/" && parsed.pathname !== ""))
     return null;
   return parsed.origin;
 }
+export const accountApiOrigin = (env = process.env) =>
+  originOf(env.ACCOUNT_API_ORIGIN);
+export const assistantApiOrigin = (env = process.env) =>
+  originOf(env.ASSISTANT_API_ORIGIN);
+export const mcpOrigin = (env = process.env) => originOf(env.VEGA_MCP_ORIGIN);
 
 export function accountFeatures(env = process.env) {
   const secret =
@@ -43,7 +50,13 @@ export function accountFeatures(env = process.env) {
       ? env.NEON_AUTH_COOKIE_SECRET
       : "";
   const auth = Boolean(neonAuthUrl(env)) && secret.length >= 32;
-  return { auth, sync: auth && Boolean(accountApiOrigin(env)) };
+  const sync = auth && Boolean(accountApiOrigin(env));
+  return {
+    auth,
+    sync,
+    assistant: sync && Boolean(assistantApiOrigin(env)),
+    mcp: sync && Boolean(mcpOrigin(env)),
+  };
 }
 
 /**
@@ -61,15 +74,26 @@ export function paywallSetting(env = process.env) {
 
 /** What next.config.mjs puts in the bundle: flags, never a value. */
 export function buildFlags(env = process.env) {
-  const { auth, sync } = accountFeatures(env);
+  const { auth, sync, assistant, mcp } = accountFeatures(env);
   return {
     NEXT_PUBLIC_VEGA_PAYWALL: paywallSetting(env),
     NEXT_PUBLIC_VEGA_ACCOUNTS: auth ? "1" : "",
     NEXT_PUBLIC_VEGA_ACCOUNT_SYNC: sync ? "1" : "",
+    NEXT_PUBLIC_VEGA_ASSISTANT: assistant ? "1" : "",
+    NEXT_PUBLIC_VEGA_MCP: mcp ? "1" : "",
   };
 }
+
+/** The MCP server's addresses on the site, relayed by src/server/mcp-proxy.js, let through by proxy.js. */
+export const MCP_PATHS = [
+  "/mcp",
+  "/.well-known/oauth-protected-resource",
+  "/.well-known/oauth-protected-resource/mcp",
+];
 
 // Written out in full so the bundler replaces them (next.config.mjs, `env`).
 export const accountsOn = () => process.env.NEXT_PUBLIC_VEGA_ACCOUNTS === "1";
 export const accountSyncOn = () =>
   process.env.NEXT_PUBLIC_VEGA_ACCOUNT_SYNC === "1";
+export const assistantOn = () => process.env.NEXT_PUBLIC_VEGA_ASSISTANT === "1";
+export const mcpOn = () => process.env.NEXT_PUBLIC_VEGA_MCP === "1";

@@ -85,6 +85,11 @@ export function createAccountApi({
     putPreferences: (contract, revision) =>
       call("PUT", "/preferences", { body: contract, ifMatch: revision }),
     exportData: () => call("GET", "/export"),
+    /** The questions left to the assistant; the personal keys of the MCP server. */
+    getAssistant: () => call("GET", "/assistant"),
+    getKeys: () => call("GET", "/keys"),
+    createKey: (name) => call("POST", "/keys", { body: { name } }),
+    revokeKey: (id) => call("POST", "/keys/revoke", { body: { id } }),
     erase: () => call("DELETE", ""),
   };
 }

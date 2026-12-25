@@ -2027,6 +2027,48 @@ html[data-theme="light"] .account-mark-claude {
 .settings-icon {
   background: var(--pill-quiet);
 }
+/* The MCP server's address and keys (AccountKeys.jsx). */
+.settings code {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.settings-made {
+  margin: 0 0 14px;
+  padding: 6px 20px 16px;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--ink) 6%, var(--bg));
+}
+.settings-made .settings-row:first-child {
+  border: 0;
+}
+.settings-made code {
+  color: var(--ink-strong);
+}
+.settings .settings-row.settings-new input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  outline: 2px solid transparent;
+  background: color-mix(in srgb, var(--ink) 6%, var(--bg));
+  color: var(--ink-strong);
+  font-size: 14px;
+}
+.settings .settings-row.settings-new input:is(:hover, :focus) {
+  background: color-mix(in srgb, var(--ink) 11%, var(--bg));
+}
+.settings-left {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 12.5px;
+}
 .settings-tag {
   flex: none;
   padding: 4px 11px;
