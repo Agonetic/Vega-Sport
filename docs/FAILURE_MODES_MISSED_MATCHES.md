@@ -52,7 +52,7 @@ then the correction a day later.
 - **M8 An archive, a cup from another source, a match without a PitchAPI key**: never asked (the request has no address).
 - **M9 The backfill already has a job for it**: not asked twice.
 - **M10 The answer says the match is not finished** (postponed, new date): the watch of its new status, as for any summary.
-- **M11 The planner runs every minute**: with nothing to do, the query stays under 100 ms on a year of matches (25,000).
+- **M11 The rule runs often** (every minute, then every 15 minutes since 25 Dec 2026): with nothing to do, the query stays under 100 ms on a year of matches (25,000).
 - **M12 Two rounds in a row**: the same match is queued once.
 
 ## 5. Tests (written before the code)

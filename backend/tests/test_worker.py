@@ -809,6 +809,62 @@ class WorkerTest(unittest.TestCase):
         due = self.db.execute("SELECT count(*) FROM ops.fetch_jobs WHERE state='pending' AND run_after <= %s", (self.now,)).fetchone()[0]
         self.assertEqual(due, 0)
 
+    def planned(self, minutes, fails_at=()):
+        """The worker's loop for `minutes` of a clock of its own: the minutes at which each rule of the planner ran.
+        The weekly rule fails at those of `fails_at`."""
+        from vega import worker as worker_mod
+
+        ran, clock = {}, [0.0]
+
+        def noted(name, rule):
+            def run(*args, **kwargs):
+                minute = int(clock[0] // 60)
+                ran.setdefault(name, []).append(minute)
+                if name == "_weekly" and minute in fails_at:
+                    raise RuntimeError("synthetic")
+                return rule(*args, **kwargs)
+
+            return run
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        rules = [(planner, name) for name in ("_revive_failed", "_calendar", "_scores", "_overdue", "_missed", "_lineups", "_h2h", "_weekly", "_prune")]
+        self.worker.calc_enabled = self.worker.side_enabled = False
+        with contextlib.ExitStack() as patched, contextlib.redirect_stdout(io.StringIO()):
+            for module, name in (*rules, (planner.profiles, "enqueue_due")):
+                patched.enter_context(unittest.mock.patch.object(module, name, noted(name, getattr(module, name))))
+            patched.enter_context(unittest.mock.patch.object(
+                worker_mod, "time", types.SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep, time=time.time)))
+            self.worker.run(stop=lambda: clock[0] > 60 * minutes)
+        return ran
+
+    def test_the_planner_s_slow_rules_run_every_fifteen_minutes_the_others_every_minute(self):
+        ran = self.planned(31)
+        slow = {name: ran.pop(name) for name in ("_missed", "_weekly", "enqueue_due")}
+        self.assertEqual(slow, dict.fromkeys(slow, [0, 15, 30]))
+        self.assertEqual(len(ran), 7)
+        self.assertEqual(ran, dict.fromkeys(ran, list(range(32))))
+
+    def test_a_slow_round_that_fails_is_played_again_the_next_minute(self):
+        ran = self.planned(20, fails_at=(0, 1))
+        self.assertEqual((ran["_missed"], ran["_weekly"], ran["enqueue_due"]), ([0, 1, 2, 17], [0, 1, 2, 17], [2, 17]))
+
+    def test_a_run_until_idle_asks_for_the_season_calendar_its_first_round_found(self):
+        # The league is known once its day is read: its season calendar is the second round's, a slow rule again.
+        self.calendar(match("m_aaaaaa", self.now + timedelta(days=5), "not_started"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.worker.run(until_idle=True, idle_sleep=0)
+        self.assertIn("/leagues/l_aaaaaa/matches", self.api.calls)
+
+    def test_a_slow_round_takes_a_thousand_profiles_a_quick_one_none(self):
+        x = self.db.execute
+        x("INSERT INTO core.players(id,name) SELECT n, 'Player ' || n FROM generate_series(1001,2200) n")
+        x("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) SELECT 'player','pitchapi','p_00'||id,id FROM core.players")
+        x("INSERT INTO ops.reference_state(provider,entity_type,entity_id,next_due) SELECT 'pitchapi','player',id,%s FROM core.players", (self.now,))
+        self.assertEqual(planner.plan(self.db, self.now, slow=False), {"calendar": 9})
+        self.assertEqual([self.at(self.now).get("profiles", 0) for _ in range(3)], [1000, 200, 0])
+
     def test_an_error_code_never_carries_the_error_s_text(self):
         try:
             {}["a player's name"]

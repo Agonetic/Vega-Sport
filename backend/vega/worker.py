@@ -1326,12 +1326,12 @@ class Worker:
             print(f"webhooks error={error_code(error)}", flush=True)
             return Counter()
 
-    def run(self, *, max_jobs=None, until_idle=False, plan_every=60, calc_every=30, media_every=300, webhook_every=5, idle_sleep=5, stop=None):
+    def run(self, *, max_jobs=None, until_idle=False, plan_every=60, slow_plan_every=900, calc_every=30, media_every=300, webhook_every=5, idle_sleep=5, stop=None):
         stop = stop or (lambda: False)
         done = 0
         if self.backfill is not None:
             self.backfill_references()
-        last_plan = last_calc = last_media = last_webhooks = float("-inf")
+        last_plan = last_slow_plan = last_calc = last_media = last_webhooks = float("-inf")
         since_plan = 0  # jobs done since the last planning round
         while not stop():
             # The steps below report a database error and go on; without a database the
@@ -1347,7 +1347,12 @@ class Worker:
                 plan_started = time.monotonic()
                 try:
                     if self.backfill is None:
-                        planner.plan(self.conn, self.clock())
+                        # A round that fails leaves the slow rules due. A run until idle plans once more to
+                        # take what its jobs found, season calendars and profiles included: every rule, each time.
+                        slow = until_idle or tick - last_slow_plan >= slow_plan_every
+                        planner.plan(self.conn, self.clock(), slow=slow)
+                        if slow:
+                            last_slow_plan = tick
                     else:
                         planner.plan_backfill(self.conn, self.clock(), **self.backfill)
                     emit_metric("planner", (time.monotonic() - plan_started) * 1000, outcome="ok")
