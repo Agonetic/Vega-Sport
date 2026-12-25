@@ -648,6 +648,27 @@ class WorkerTest(unittest.TestCase):
         self.assertRegex(out.getvalue(), r"daily step=lineups error=WORKER_ZERODIVISIONERROR@test_worker\.py:\d+ retry_at=")
         self.assertNotEqual(self.worker._lineups, self.now.date())
 
+    def test_the_players_chances_elsewhere_are_looked_at_once_a_day(self):
+        # docs/FAILURE_MODES_SIGNING.md, S8: once a day, after the Elo; a failure waits and the rest of the pass runs.
+        from vega import signing
+
+        calls = []
+        self.addCleanup(setattr, signing, "daily", signing.daily)
+        signing.daily = lambda conn, today: (calls.append((conn is self.worker.calc_conn, today)), (None, 8971, 96))[1]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.worker.daily()
+            self.worker.daily()
+        self.assertEqual(calls, [(True, self.now.date())])
+        self.assertIn("signings arrivals=None players=8971 clubs=96", out.getvalue())
+        self.assertEqual(self.db.execute("SELECT last_success_on FROM ops.daily_steps WHERE step = 'signings'").fetchone()[0], self.now.date())
+        signing.daily = lambda conn, today: 1 / 0
+        self.now += timedelta(days=1)
+        with contextlib.redirect_stdout(out):
+            self.worker.daily()
+        self.assertRegex(out.getvalue(), r"daily step=signings error=WORKER_ZERODIVISIONERROR@test_worker\.py:\d+ retry_at=")
+        self.assertNotEqual(self.worker._signings, self.now.date())
+
     def test_61m_the_probable_elevens_every_fifteen_minutes(self):
         # FAILURE_MODES §61, 61m: the side work computes our probable elevens (probable.refresh, on the calculation
         # connection) at most every PROBABLE_EVERY (15 minutes) of the daily pass that runs about every minute; a run
@@ -787,6 +808,62 @@ class WorkerTest(unittest.TestCase):
         self.assertTrue(0 < done < 700, done)
         due = self.db.execute("SELECT count(*) FROM ops.fetch_jobs WHERE state='pending' AND run_after <= %s", (self.now,)).fetchone()[0]
         self.assertEqual(due, 0)
+
+    def planned(self, minutes, fails_at=()):
+        """The worker's loop for `minutes` of a clock of its own: the minutes at which each rule of the planner ran.
+        The weekly rule fails at those of `fails_at`."""
+        from vega import worker as worker_mod
+
+        ran, clock = {}, [0.0]
+
+        def noted(name, rule):
+            def run(*args, **kwargs):
+                minute = int(clock[0] // 60)
+                ran.setdefault(name, []).append(minute)
+                if name == "_weekly" and minute in fails_at:
+                    raise RuntimeError("synthetic")
+                return rule(*args, **kwargs)
+
+            return run
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        rules = [(planner, name) for name in ("_revive_failed", "_calendar", "_scores", "_overdue", "_missed", "_lineups", "_h2h", "_weekly", "_prune")]
+        self.worker.calc_enabled = self.worker.side_enabled = False
+        with contextlib.ExitStack() as patched, contextlib.redirect_stdout(io.StringIO()):
+            for module, name in (*rules, (planner.profiles, "enqueue_due")):
+                patched.enter_context(unittest.mock.patch.object(module, name, noted(name, getattr(module, name))))
+            patched.enter_context(unittest.mock.patch.object(
+                worker_mod, "time", types.SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep, time=time.time)))
+            self.worker.run(stop=lambda: clock[0] > 60 * minutes)
+        return ran
+
+    def test_the_planner_s_slow_rules_run_every_fifteen_minutes_the_others_every_minute(self):
+        ran = self.planned(31)
+        slow = {name: ran.pop(name) for name in ("_missed", "_weekly", "enqueue_due")}
+        self.assertEqual(slow, dict.fromkeys(slow, [0, 15, 30]))
+        self.assertEqual(len(ran), 7)
+        self.assertEqual(ran, dict.fromkeys(ran, list(range(32))))
+
+    def test_a_slow_round_that_fails_is_played_again_the_next_minute(self):
+        ran = self.planned(20, fails_at=(0, 1))
+        self.assertEqual((ran["_missed"], ran["_weekly"], ran["enqueue_due"]), ([0, 1, 2, 17], [0, 1, 2, 17], [2, 17]))
+
+    def test_a_run_until_idle_asks_for_the_season_calendar_its_first_round_found(self):
+        # The league is known once its day is read: its season calendar is the second round's, a slow rule again.
+        self.calendar(match("m_aaaaaa", self.now + timedelta(days=5), "not_started"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.worker.run(until_idle=True, idle_sleep=0)
+        self.assertIn("/leagues/l_aaaaaa/matches", self.api.calls)
+
+    def test_a_slow_round_takes_a_thousand_profiles_a_quick_one_none(self):
+        x = self.db.execute
+        x("INSERT INTO core.players(id,name) SELECT n, 'Player ' || n FROM generate_series(1001,2200) n")
+        x("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) SELECT 'player','pitchapi','p_00'||id,id FROM core.players")
+        x("INSERT INTO ops.reference_state(provider,entity_type,entity_id,next_due) SELECT 'pitchapi','player',id,%s FROM core.players", (self.now,))
+        self.assertEqual(planner.plan(self.db, self.now, slow=False), {"calendar": 9})
+        self.assertEqual([self.at(self.now).get("profiles", 0) for _ in range(3)], [1000, 200, 0])
 
     def test_an_error_code_never_carries_the_error_s_text(self):
         try:
@@ -2129,6 +2206,49 @@ class W11WorkerDispatchTest(unittest.TestCase):
                 worker_mod.daily_work_due(conn, conn, now + timedelta(minutes=35), check_sources=False),
             )
 
+    def test_W11_award_due_is_asked_only_while_an_award_year_waits_and_the_reasons_stay_the_same(self):
+        from itertools import product
+        from unittest.mock import patch
+        from vega import worker as worker_mod
+
+        now = datetime(2026, 12, 1, 2, 0, tzinfo=timezone.utc)
+        waiting, elapsed = now + timedelta(minutes=30), now - timedelta(minutes=1)
+        done = [(step, now.date(), now, None) for step in worker_mod.DAILY_ONCE_STEPS]
+        asked = []
+
+        def reasons(award_steps, due):
+            """What daily_work_due answers with these rows of ops.daily_steps, and whether it asked award.due()."""
+            rows = done + [(step, None, None, retry_at) for step, retry_at in award_steps.items()]
+            conn = types.SimpleNamespace(execute=lambda sql, params=None: types.SimpleNamespace(
+                fetchall=lambda: list(rows) if "ops.daily_steps" in str(sql) else []))
+            asked.clear()
+            with patch("vega.award.due", side_effect=lambda conn: asked.append(True) or list(due)):
+                return worker_mod.daily_work_due(conn, conn, now, check_sources=False), bool(asked)
+
+        with patch.object(worker_mod, "due_seasons", return_value=[]), \
+             patch.object(worker_mod, "elo_due", return_value=False), \
+             patch.object(worker_mod, "rounds_due", return_value=[]), \
+             patch.object(worker_mod, "projections_due", return_value=[]), \
+             patch("vega.actions.pending", return_value=[]), \
+             patch("vega.lineup.usuals_due", return_value=[]), \
+             patch("vega.power.stale_rankings", return_value=[]):
+            # The reasons of a check that always asks award.due(): the pass is due unless every year listed waits.
+            retries = (None, elapsed, waiting)
+            for r2025, r2026, upgrade, due in product(retries, retries, retries, ([], [2025], [2026], [2025, 2026])):
+                steps = {"award 2025": r2025, "award 2026": r2026,
+                         "award upgrade": upgrade, "award upgrade 2025": upgrade}
+                blocked = {2025: r2025 == waiting, 2026: r2026 == waiting}
+                expected = [] if due and all(blocked[season] for season in due) else ["award due"]
+                with self.subTest(steps=steps, due=due):
+                    self.assertEqual(reasons(steps, due), (expected, any(blocked.values())))
+
+            # The same years due, with and without one that waits: only the first case needs the query.
+            self.assertEqual(reasons({"award 2025": waiting}, [2025]), ([], True))
+            self.assertEqual(reasons({}, [2025]), (["award due"], False))
+            # `award due` is no year: its own retry holds the pass back, and once elapsed does not ask either.
+            self.assertEqual(reasons({"award due": waiting}, [2025]), ([], False))
+            self.assertEqual(reasons({"award due": elapsed}, [2025]), (["award due"], False))
+
     def test_W11_cli_modes_and_env_validation(self):
         from unittest.mock import patch
         from vega import worker as worker_mod
@@ -2330,7 +2450,7 @@ class W11WorkerDispatchTest(unittest.TestCase):
 
         client = PitchClient("pk_test_synthetic", interval=0, retries=0, transport=lambda *a: (200, {}, b"{}"), sleep=lambda _: None)
         w = Worker(Store(DummyConn()), client, clock=lambda: datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc), source_get=None)
-        w._scoped = w._archive_twins = w._analyzed = w._fetch_log_purged = w._archives = w._lineups = w._award = datetime(2026, 12, 1).date()
+        w._scoped = w._archive_twins = w._analyzed = w._fetch_log_purged = w._archives = w._lineups = w._signings = w._award = datetime(2026, 12, 1).date()
         w._probable = datetime(2026, 12, 1, 11, 59, tzinfo=timezone.utc)
         gc_calls = []
         with patch.object(worker_mod, "due_seasons", return_value=[2025, 2024]), \
@@ -2558,7 +2678,7 @@ class W11WorkerDispatchTest(unittest.TestCase):
         client = PitchClient("pk_test_synthetic", interval=0, retries=0, transport=lambda *a: (200, {}, b"{}"), sleep=lambda _: None)
         clock_now = [datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)]
         w = Worker(Store(DummyConn()), client, clock=lambda: clock_now[0], source_get=None)
-        w._scoped = w._archive_twins = w._analyzed = w._fetch_log_purged = w._archives = w._lineups = w._award = datetime(2026, 12, 2).date()
+        w._scoped = w._archive_twins = w._analyzed = w._fetch_log_purged = w._archives = w._lineups = w._signings = w._award = datetime(2026, 12, 2).date()
         w._probable = datetime(2026, 12, 2, 11, 59, tzinfo=timezone.utc)
 
         # 1. When an individual step inside daily() fails (e.g. elo raises), run_daily_once MUST NOT emit daily_once outcome=ok!
@@ -2794,7 +2914,7 @@ class W11WorkerDispatchTest(unittest.TestCase):
 
         client = types.SimpleNamespace(wait_seconds=lambda: 0.0, cooldown_seconds=lambda: 0.0)
         w = Worker(Store(DummyConn()), client, clock=lambda: now, source_get=None)
-        w._scoped = w._archive_twins = w._analyzed = w._fetch_log_purged = w._archives = w._lineups = w._award = now.date()
+        w._scoped = w._archive_twins = w._analyzed = w._fetch_log_purged = w._archives = w._lineups = w._signings = w._award = now.date()
         w._probable = now
 
         # Case A: rounds.refresh returns empty (e.g. PL R14 already amended before deploy), projections_due catches 2026.

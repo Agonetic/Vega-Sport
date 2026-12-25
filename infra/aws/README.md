@@ -423,6 +423,8 @@ Two stacks, deployed by `deploy.sh` (step 10, after the read API stack):
 - `vega-v2-alerts` (`alerts.yaml`, us-east-2): the topic (export `vega-v2-alerts-topic`), the function's, the base's and the worker's alarms, and two metric filters on `/aws/lambda/vega-v2-api` (namespace `Vega/Api`). The base's alarms were in `database.yaml` until then: the first deploy removes them there (step 1) and creates them here (step 10), the same names.
 - `vega-v2-alerts-edge` (`alerts-edge.yaml`, us-east-1): CloudFront and Route 53 metrics exist only there, and an alarm notifies only a topic of its own region, so it has its own `vega-v2-alerts` topic and subscription. It watches the distribution and probes `/api/health` from outside.
 
+The account API's four alarms are in its own stack (`account.yaml`, step 11), beside the log group their three filters read (namespace `Vega/Account`); they notify the same topic, imported. The three on payments exist only once Stripe is connected. They are not on the dashboard: `alerts.yaml` is at the size limit of a template.
+
 | Alarm | Tier | Rings when | Do |
 |---|---|---|---|
 | `vega-v2-api-unreachable` (us-east-1) | Critical (email) | `/api/health` failed 3 minutes in a row from outside (Route 53 health check `vega-v2-api-health`, 3 regions, every 30 s); it reads `api.publication`, so a base that refuses is a failure too | `curl -i https://<ApiOrigin>/api/health`; a 503 `DATA_UNAVAILABLE`: the function's log (`read failed <code>`), then the base; no answer: the distribution and the function |
@@ -450,18 +452,29 @@ Two stacks, deployed by `deploy.sh` (step 10, after the read API stack):
 | `vega-v2-panna-sync-identity-degraded` | Critical (email) | The scheduled importer reported degraded identity matching | Inspect the selected identity source and Opta coverage before changing the pinned release |
 | `vega-v2-live-read-errors`, `vega-v2-live-launch-stops`, `vega-v2-live-crash-stops`, `vega-v2-live-critical-errors`, `vega-v2-live-scheduler-*` | Critical (email) | live read Lambda errors (`>= 10` in 15 min), live ingestor launch/crash failures, critical live log outcomes, or EventBridge Scheduler errors/drops | only once `LIVE_PROVIDER` is set: check `/ecs/vega-v2-live`, `/aws/lambda/vega-v2-live-read`, and EventBridge Scheduler |
 | `vega-v2-live-stale-feed` | Warning (dashboard only) | active in-play match freshness exceeded 300 s for 5 consecutive minutes (`5/5 × 60 s`, GH #348 / #450) | check `/ecs/vega-v2-live` and live provider latency/quota on the `vega-v2` dashboard; hard live failures still page by email |
+| `vega-v2-account-5xx` | Critical (email) | the account API answered 5 errors (5xx) or more over a trailing hour (`1/1 × 3600 s`): sign-in, favourites or payments fail | Logs Insights on `/aws/lambda/vega-v2-account-front`: `filter @message like /status\W+5/`, each line names its route; no line for them: the function fails to start, runs out of time, or lacks a setting (`"configuration":"incomplete"`) |
+| `vega-v2-account-payments` | Critical (email) | 2 failures or more over a trailing 24 hours (`1/1 × 86400 s`) among the events of Stripe we refused, the payment pages, portals and withdrawals answered 502 or 503, the account deletions left half done at Neon | the same log, `filter @message like /stripe\|50[23]/`, and Stripe (Developers, Webhooks). `/account/stripe` in 400: the webhook's secret differs from `/vega/v2/stripe-webhook-secret`, or somebody else posts there. A lost event is repaired by the next daily run |
+| `vega-v2-account-left-undone` | Critical (email) | over a trailing two days (`1/1 × 172800 s`, looked at once an hour), one e-mail not sent, one daily run that could not write a subscription, one refund Stripe refuses, or its refusal to note that an e-mail left | the same log, `filter @message like /not_sent\|unwritten\|POST refunds\|POST subscriptions/`. An e-mail: Resend's own log says why; the daily run (08:00 UTC) tries again, for a few days only. A refund refused (a payment disputed at the bank, a key without the right): make it by hand at Stripe, within 14 days of the person's statement |
+| `vega-v2-account-daily-missing` | Critical (email) | no daily run of subscriptions (08:00 UTC) finished for 28 hours; it starts to look 28 hours after it is made | the same log around 08:00 UTC: a `"stripe"` line with its status (401: the key), or `Task timed out`; no line at all: the rule `vega-v2-account-daily`. Renewal reminders wait for it |
 
-Silence is a failure for the probe, worker, backfill and scheduled daily and PannaData heartbeats. The PannaData identity alarm retains its previous state between results. Other alarms treat missing data as normal. The `vega-v2` CloudWatch dashboard in us-east-2 includes the function, route errors and latency, worker services and stops, database, distribution and both severity tiers.
+Silence is a failure for the probe, worker, backfill and scheduled daily and PannaData heartbeats, and for the account's daily run. The PannaData identity alarm retains its previous state between results. Other alarms treat missing data as normal. The `vega-v2` CloudWatch dashboard in us-east-2 includes the function, route errors and latency, worker services and stops, database, distribution and both severity tiers.
 
 ### Dated player comparisons
 
 Migration 249 requires a quiesced deployment. The calculator prepares changed
 matches in short transactions. Reads use current source rows for any match
-that is missing, dirty or has a changed storage generation. A failed page
-stays dirty and retries after a minute. Look for `dated_player_refresh` or
-`dated_player_queue` errors in the worker logs.
+that is missing, dirty or has a changed storage generation. When a page fails,
+each of its matches is tried alone; those refused stay dirty and are retried
+after a minute. Look for `dated_player_refresh`,
+`dated_player_queue` or `dated_player_round` errors in the worker logs.
 
-To prepare existing history, override the command on one deployed Panna task
+It also prepares the matches nobody queued: the history, or everything after a
+source table is stored anew. When no correction waits, it goes from the newest
+match down to 2021/22, 64 matches a pass, then again six hours after the end.
+The first round takes about seven hours. `dated_player_round prepared=…` closes
+a round that prepared some.
+
+To prepare a window at once, override the command on one deployed Panna task
 using its calculator credentials. For example, for the first half of 2026/27
 through December 21, use
 
@@ -528,7 +541,7 @@ aws logs test-metric-filter --profile statarena --region us-east-2 \
 
 ### Cost
 
-About $3–5 a month: 11 alarms in us-east-2 (12 once the live circuit runs) and 2 in us-east-1, one of them on two metrics ($0.10 per alarm metric, the first 10 free), the two filter metrics ($0.30 each, within the 10 free custom metrics), the HTTPS health check ($0.50 + $1.00 for HTTPS, or $0.75 + $2.00 if a distribution does not count as an AWS endpoint), the probe's requests through the distribution and the function (about half a million a month, around $1), SNS e-mail (the first 1,000 a month free).
+About $3–5 a month: 11 alarms in us-east-2 (12 once the live circuit runs) and 2 in us-east-1, one of them on two metrics ($0.10 per alarm metric, the first 10 free), the two filter metrics ($0.30 each, within the 10 free custom metrics), the HTTPS health check ($0.50 + $1.00 for HTTPS, or $0.75 + $2.00 if a distribution does not count as an AWS endpoint), the probe's requests through the distribution and the function (about half a million a month, around $1), SNS e-mail (the first 1,000 a month free). The account API's four alarms add $0.40: the figures drawn from its log are sent only in the hours when a line matches.
 
 ## Status page
 
@@ -543,7 +556,7 @@ The private status page (repository Agonetic/Agonetic-Status, its own Vercel pro
 
 | Workflow | When | What |
 |---|---|---|
-| `ci.yml` (CI) | every change to `backend`, `infra/aws`, the site or its tests; pull requests, branch pushes, and non-forced pushes to `main` (diffed against the newest verified-green `main` ancestor via `backend/ci/main_base.py`) run only the jobs their files can break (`backend/ci/changed_suites.py`); `workflow_dispatch`, forced pushes, and missing bases run everything | every Python, PannaData/REEP, Deploy and API suite (nine parts side by side: `python-1..4`, `panna-1`, `deploy-1..2`, `api-1..2`, each in four lanes on its runner (`backend/ci/lanes.py`), balanced by measured time in `backend/ci/durations.json`), each lane on its own disposable PostgreSQL 18 with pgvector (the engine of `vega-football-db-postgres`), `cfn-lint` of the stacks, the worker image built natively on linux/arm64 and its tools started, the four deterministic Lambda packages (`api`, `live`, `account-front`, `account-store` uploaded as `lambda-packages` for Deploy reuse, GH #203), the site's tests and its build; no secret, no AWS access |
+| `ci.yml` (CI) | every change to `backend`, `infra/aws`, the site or its tests; pull requests, branch pushes, and non-forced pushes to `main` (diffed against the newest verified-green `main` ancestor via `backend/ci/main_base.py`) run only the jobs their files can break (`backend/ci/changed_suites.py`); a push to `main` starts no suite its pull request passed on the same tree and parent (`backend/ci/tested_tree.py`); `workflow_dispatch`, forced pushes, and missing bases run everything | every Python, PannaData/REEP, Deploy and API suite (nine parts side by side: `python-1..4`, `panna-1`, `deploy-1..2`, `api-1..2`, each in four lanes on its runner (`backend/ci/lanes.py`), balanced by measured time in `backend/ci/durations.json`), each lane on its own disposable PostgreSQL 18 with pgvector (the engine of `vega-football-db-postgres`), `cfn-lint` of the stacks, the worker image built natively on linux/arm64 and its tools started, the four deterministic Lambda packages (`api`, `live`, `account-front`, `account-store` uploaded as `lambda-packages` for Deploy reuse, GH #203), the site's tests and its build; no secret, no AWS access |
 | `pilot.yml` (Isolated pilot) | by hand only, from `main` | real PitchAPI data into a throwaway PostgreSQL 18: the pilot collection (1 to 306 matches, 1 by default; the four old regression fixtures on request), then 0 to 700 worker jobs on the real J−1..J+7 calendars and the other sources, at 0.5 s and within a budget of attempts per command; its own key `/vega/v2/pitchapi-pilot-key` (role `vega-v2-pilot`, never the worker's key); only measurements leave the runner |
 | `deploy.yml` (Deploy) | by hand, environment `v2-production` | verifies `main` CI is green (`infra/aws/ci/check_deploy_ci.py`, GH #196) before assuming AWS credentials — automatically falling back to the newest CI-green first-parent ancestor on `main` when `HEAD`'s CI is still running (or verifying an explicit `commit_sha` / `'head'` strictly) — reuses that run's `lambda-packages` artifact when available (skipping Bun/`npm ci`, with local-build fallback), skips Docker Buildx for `api`/`alerts` deploys, and runs `deploy.sh` with `IMAGE_TAG=<deploy_sha>` and the `vega-v2-deploy` role |
 

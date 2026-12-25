@@ -18,7 +18,7 @@ import React, {
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useStaticQuery } from "../hooks/useStaticRender.js";
-import { useFootballData } from "../hooks/FootballContext.jsx";
+import { useFootballData, useFootballUI } from "../hooks/FootballContext.jsx";
 import useActorRead from "../hooks/useActorRead.js";
 import useVisibleIntent from "../hooks/useVisibleIntent.js";
 import { actorReadParams } from "../services/actor-reads.js";
@@ -30,7 +30,7 @@ import {
   MIN_SEASON_MINUTES,
 } from "../services/season-player.js";
 import { buildCohorts } from "../services/scouting.js";
-import { Segments, Skeleton } from "./UI.jsx";
+import { Missing, Segments, Skeleton } from "./UI.jsx";
 import {
   BookmarkButton,
   ComparePlayerButton,
@@ -38,6 +38,7 @@ import {
   ResearchTabs,
 } from "./ResearchUI.jsx";
 import Icon from "./Icon.jsx";
+import { ToolLink } from "./ToolLink.jsx";
 import PlayerHonours, { usePlayerHonours } from "./PlayerHonours.jsx";
 import PlayerOverviewRadar from "./PlayerOverviewRadar.jsx";
 import PlayerProfileFilters, { FilterGroup } from "./PlayerProfileFilters.jsx";
@@ -73,7 +74,11 @@ import { chartTokens } from "./PlayerScoutCharts.jsx";
 import scout from "./PlayerScout.module.css";
 import { nationalFlagCode } from "../services/national-flags.js";
 import MessiGoats from "./MessiGoats.jsx";
-import { levelPeerClubs, useEuropeLevels } from "../services/club-scout.js";
+import {
+  isWomensClub,
+  levelPeerClubs,
+  useEuropeLevels,
+} from "../services/club-scout.js";
 import { RankingProvider } from "./RankingDialog.jsx";
 import {
   PlayerLevelGroup,
@@ -259,6 +264,12 @@ function ProfileLayout({
   );
 }
 
+/** The chosen season is being read, or could not be: a new read of the publication asks for it again. */
+function SeasonOnItsWay({ children }) {
+  const { refreshError, refreshManifest } = useFootballUI();
+  if (!refreshError) return children;
+  return <Missing read={{ error: refreshError, retry: refreshManifest }} />;
+}
 export default function PlayerSeasonProfile({
   id,
   backHref,
@@ -443,6 +454,7 @@ export default function PlayerSeasonProfile({
         : null,
     [level, europe, team],
   );
+  const apart = isWomensClub(europe.value, team?.id);
   // GH #394 SP-7: narrow server cohort query to the active minTotalMinutes & levelPeers clubs
   // on COHORT_VIEWS only (Projection needs every Top 7 club, not just levelPeers).
   const cohortTeamIds = useMemo(
@@ -465,6 +477,7 @@ export default function PlayerSeasonProfile({
       key: hintsKey,
       minTotalMinutes: reqMinTotalMinutes,
       teams: cohortTeamIds,
+      apart,
       waitingLevel,
     });
   }, [
@@ -472,6 +485,7 @@ export default function PlayerSeasonProfile({
     hintsKey,
     reqMinTotalMinutes,
     cohortTeamIds,
+    apart,
     waitingLevel,
   ]);
   const scopedProfiles = useMemo(
@@ -634,7 +648,10 @@ export default function PlayerSeasonProfile({
   );
   // A player observed this season keeps the tabs and his match log, even without a finished match.
   if (!logProfile.matches) {
-    const historyView = view === "stats" ? "stats" : "overview";
+    // The season before, kept while the chosen one is read: neither an empty season nor its figures.
+    const readSeason = f.data?.meta?.currentSeason;
+    const held = Boolean(readSeason && readSeason !== f.season);
+    const historyView = held ? view : view === "stats" ? "stats" : "overview";
     return (
       <article
         className={`research-player-profile player-profile-flat ${chartTokens}`}
@@ -658,7 +675,7 @@ export default function PlayerSeasonProfile({
             secondaryNav
             label={td("player.analysisAria")}
             value={historyView}
-            items={historyTabs}
+            items={held ? tabs : historyTabs}
             onChange={change}
             panelId="player-profile-panel"
           />
@@ -671,7 +688,9 @@ export default function PlayerSeasonProfile({
                 : td("player.tab.overview")
             }
           >
-            {historyView === "stats" ? (
+            {held ? (
+              <SeasonOnItsWay>{historyLoading}</SeasonOnItsWay>
+            ) : historyView === "stats" ? (
               <>
                 <Suspense fallback={historyLoading}>
                   <PerformanceStats id={id} />
@@ -761,7 +780,8 @@ export default function PlayerSeasonProfile({
                 />
               </FilterGroup>
             )}
-            {cohortView && (
+            {/* « Every club » is the men's leagues: a women's club player has her comparable level alone. */}
+            {cohortView && !apart && (
               <PlayerLevelGroup
                 level={level}
                 onLevel={setLevel}
@@ -1060,7 +1080,19 @@ export default function PlayerSeasonProfile({
                   art="orbit"
                 >
                   {comparisonsReady ? (
-                    <Similarity profile={profile} cohorts={cohorts} />
+                    <>
+                      <Similarity profile={profile} cohorts={cohorts} />
+                      <p style={{ margin: "14px 0 0" }}>
+                        <ToolLink
+                          to="/joueurs/"
+                          text="link.replace"
+                          id=""
+                          playerView=""
+                          playersView="replace"
+                          replace={id}
+                        />
+                      </p>
+                    </>
                   ) : (
                     <Skeleton label={td("player.loadingPeers")} lines={2} />
                   )}

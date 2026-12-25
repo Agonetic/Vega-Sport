@@ -577,9 +577,13 @@ def competition_meta(code: str) -> tuple[str, str | None, str, int, bool, bool, 
     """Return (name, country_code, kind, tier, calendar_year, is_national, aliases)."""
     if code in COMPETITIONS:
         return COMPETITIONS[code]
+    from ..power import is_non_league_competition  # here: tools/modal_shot_trajectory.py ships this file without power.py
+
     human = code.replace("_", " ").strip()
     is_nat = bool(DATED_NAME_RE.search(code) or "world_cup" in code.lower() or "nations" in code.lower())
-    kind = "international" if is_nat else ("cup" if "cup" in code.lower() or "pokal" in code.lower() or "copa" in code.lower() or "coupe" in code.lower() or "trophee" in code.lower() else "league")
+    # The Elo's own guard for a competition without a kind tells the cups these words miss (Taca_da_Liga, Magyar_Kupa,
+    # OFC_Champions_League): called leagues, their clubs were ranked and projected as a division's (274).
+    kind = "international" if is_nat else "cup" if any(w in code.lower() for w in ("cup", "pokal", "copa", "coupe", "trophee")) or is_non_league_competition(human) else "league"
     return (human, None, kind, 3, False, is_nat, (human,))
 
 

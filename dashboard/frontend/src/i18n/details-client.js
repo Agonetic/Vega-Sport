@@ -6,6 +6,7 @@ import { localizeCountry } from "./countries.js";
 import { localizeMetricLabel, localizePositionBucket } from "./domain.js";
 import { matchGradeForDisplay } from "../services/grades.js";
 import { SITE_HOST } from "../brand-config.js";
+import { reportImages, reportMatchTitle } from "../services/reports.js";
 import detailsFr from "./details-fr.js";
 import {
   loadDetails as loadRegisteredDetails,
@@ -1929,7 +1930,7 @@ export function localizeFacedSummary(
   };
 }
 
-/** Localized caption for one of the 6 report slides (/rapport). */
+/** Localized caption for one of the report slides (/rapport). */
 export function localizeReportSlideTitle(kind, index, td, fallback = "") {
   if (!td || !kind) return fallback;
   const key = `report.slide.${kind}.${index}`;
@@ -1948,12 +1949,15 @@ export function localizeReportThread(
   const fmt = (value, digits = 0) =>
     value == null ? "—" : formatLocalizedNumber(value, digits, locale);
   const parts = [];
+  const count = reportImages(report).length;
+  const inImages = (subject) =>
+    td(pluralKey("report.thread.inImages", count), { subject, count });
   if (report.kind === "player") {
     const p = report.player;
     const s = report.seasonStats;
     const power = report.power;
     const subject = `${p.name}${p.team ? ` (${p.team.name})` : ""}`;
-    parts.push(td("report.thread.inSixImages", { subject }));
+    parts.push(inImages(subject));
     if (power?.score != null) {
       parts.push(
         td("report.thread.playerPower", {
@@ -1979,7 +1983,7 @@ export function localizeReportThread(
     const r = report.record;
     const power = report.power;
     const o = report.outlook;
-    parts.push(td("report.thread.inSixImages", { subject: report.club.name }));
+    parts.push(inImages(report.club.name));
     if (power?.score != null) {
       parts.push(
         td("report.thread.clubPower", {
@@ -2006,8 +2010,7 @@ export function localizeReportThread(
   } else {
     const m = report.match;
     const best = report.playerOfMatch;
-    const subject = `${m.home.name} ${m.home.score ?? ""}–${m.away.score ?? ""} ${m.away.name}`;
-    parts.push(td("report.thread.inSixImages", { subject }));
+    parts.push(inImages(reportMatchTitle(m)));
     if (report.xg)
       parts.push(`xG ${fmt(report.xg.home, 2)}–${fmt(report.xg.away, 2)}.`);
     if (best)

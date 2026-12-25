@@ -8,7 +8,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
 import { createHandler } from "../src/handler.mjs";
-import { context, get, skip } from "./context.mjs";
+import { context, get, profilesAlone, skip } from "./context.mjs";
 
 const list = "/api/read/players?season=2025/2026&leagues=all&basis=total&sort=name&direction=asc&minutes=0";
 const profiles = list + "&detail=profile";
@@ -28,7 +28,8 @@ test("the profiles are the list's, without what a list adds to them", { skip }, 
   const { response, body } = await get(profiles);
   assert.equal(response.status, 200);
   assert.ok(full.data.players.length > 1);
-  assert.deepEqual(body.data.players, full.data.players.map((p) => ({ id: p.id, profile: p.profile })));
+  assert.deepEqual(body.data.players, profilesAlone(full.data.players));
+  assert.ok(full.data.players.every((p) => p.profile.identity.id && p.profile.latest.id), "the list keeps them whole");
   assert.deepEqual(body.data.teams, full.data.teams);
   assert.deepEqual(body.pagination, full.pagination);
   // Resolve the IDs, then read the selection and its version together.
@@ -39,7 +40,7 @@ test("the profiles are the list's, without what a list adds to them", { skip }, 
   for (const filter of ["&venue=home", "&group=O", "&whole=1"]) {
     const wide = (await get(list + filter)).body,
       light = (await get(profiles + filter)).body;
-    assert.deepEqual(light.data.players, wide.data.players.map((p) => ({ id: p.id, profile: p.profile })), filter);
+    assert.deepEqual(light.data.players, profilesAlone(wide.data.players), filter);
     assert.equal(light.meta.version, body.meta.version, "one version for a scope, whatever is selected in it");
   }
   assert.equal((await get("/api/dashboard/manifest")).body.capabilities.playerProfiles, true);

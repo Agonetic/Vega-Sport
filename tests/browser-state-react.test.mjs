@@ -6,6 +6,7 @@ import vm from "node:vm";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolveI18nStub } from "./support/render-component.mjs";
+import { compileSource } from "./support/compile.mjs";
 
 process.env.NODE_ENV = "development";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -473,11 +474,6 @@ test("readable storage overrides a request fallback before commit, including rec
 });
 
 async function providers() {
-  const babel = local("next/dist/compiled/babel/core");
-  const preset = local("next/dist/compiled/babel/preset-react");
-  const commonjs = local(
-    "next/dist/compiled/babel/plugin-transform-modules-commonjs",
-  );
   const manifest = {
     storage: "aws-relational",
     defaultSeason: season,
@@ -517,13 +513,7 @@ async function providers() {
           pathToFileURL(path.resolve(path.dirname(filename), name)).href
         );
     }
-    const code = babel.transformSync(source, {
-      presets: [[preset, { runtime: "classic" }]],
-      plugins: [commonjs],
-      babelrc: false,
-      configFile: false,
-      filename,
-    }).code;
+    const code = compileSource(source, filename);
     const mod = { exports: {} };
     vm.runInThisContext(`(function(require,module,exports){${code}\n})`, {
       filename,

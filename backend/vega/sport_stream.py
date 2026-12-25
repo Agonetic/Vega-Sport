@@ -382,7 +382,8 @@ def reconcile(state, calendar):
             raise ValueError("ambiguous completed match")
         verified[mid] = m["id"]
     history = [c for c in state["history"] if c["match"]["match_id"] in verified]
-    digest = sha256(encode([verified, sorted(missing)])).hexdigest()
+    # The models only read verified results. A match still missing must not repeat their work.
+    digest = sha256(encode(verified)).hexdigest()
     return dict(
         state,
         history=history,

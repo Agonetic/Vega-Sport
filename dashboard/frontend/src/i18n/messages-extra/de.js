@@ -84,11 +84,10 @@ export default {
   "follow.drawShort": "U",
   "follow.lossShort": "N",
   "onboarding.pillar1Title": "Spiele & Wahrscheinlichkeiten",
-  "onboarding.pillar1Text":
-    "Schussgenaue xG, Aufstellungen, Passnetzwerke und Prognosen für über 77 Wettbewerbe.",
+  "onboarding.pillar1Text": "Schussgenaue xG, Aufstellungen und Prognosen.",
   "onboarding.pillar2Title": "Spieler & Agonetic Score",
   "onboarding.pillar2Text":
-    "Positionsperzentile, Ballon-d’Or-Rennen, Vergleiche und ähnliche Spielerprofile.",
+    "Positionsperzentile, Ballon-d’Or-Rennen und Vergleiche.",
   "onboarding.pillar3Title": "Auf deine Favoriten abgestimmt",
   "onboarding.pillar3Text":
     "Deine Klubs, Spieler und Ligen erscheinen überall zuerst, synchronisiert mit deinem Konto.",

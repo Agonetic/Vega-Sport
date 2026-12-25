@@ -1,7 +1,11 @@
 "use client";
 import React, { useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../i18n/I18nProvider.jsx";
-import { formatClock, formatShortDate } from "../i18n/details-client.js";
+import {
+  formatClock,
+  formatShortDate,
+  useVisitorTimeZone,
+} from "../i18n/details-client.js";
 import {
   DEFAULT_ALERT_PREFS,
   downloadMatchIcs,
@@ -18,6 +22,7 @@ import s from "./MatchAlertButton.module.css";
  */
 export default function MatchAlertButton({ match }) {
   const { td, locale } = useI18n();
+  const timeZone = useVisitorTimeZone();
   const popId = useId();
   const wrapRef = useRef(null);
   const [open, setOpen] = useState(false);
@@ -52,10 +57,11 @@ export default function MatchAlertButton({ match }) {
 
   const homeName = match.home?.name || "";
   const awayName = match.away?.name || "";
-  const kickoffDay = match.date ? formatShortDate(match.date, locale) : "";
-  const kickoffClock = timedKickoff
-    ? formatClock(match.timeUtc || match.time_utc, locale)
-    : "";
+  const kickoff = timedKickoff ? match.timeUtc || match.time_utc : null;
+  const kickoffDay = kickoff
+    ? formatShortDate(kickoff, locale, timeZone)
+    : formatShortDate(match.date, locale, "UTC");
+  const kickoffClock = kickoff ? formatClock(kickoff, locale, timeZone) : "";
   const kickoffLabel = [kickoffDay, kickoffClock].filter(Boolean).join(" · ");
 
   const toggle = (key) => {

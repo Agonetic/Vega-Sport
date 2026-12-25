@@ -2235,7 +2235,22 @@ export function LeagueTable({ dossier, sort = "points", compact = false }) {
                   )}
                 </td>
                 <td>{club.record.matches}</td>
-                <td>{club.record.points}</td>
+                <td
+                  title={
+                    club.record.deducted
+                      ? td(
+                          pluralKey(
+                            "comp.hist.pointsDeducted",
+                            club.record.deducted,
+                          ),
+                          { count: club.record.deducted },
+                        )
+                      : undefined
+                  }
+                >
+                  {club.record.points}
+                  {club.record.deducted ? "*" : ""}
+                </td>
                 <td title={partTitle}>
                   {fmtNum(paired.expected, 1, false, locale)}
                 </td>

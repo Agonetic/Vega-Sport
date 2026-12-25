@@ -248,7 +248,21 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          # 269 rebuilds the index of the home's weekly grades without its predicate (not online, as 199 and 201).
          "269_home_weekly_grades_index.sql",
          # 270 adds one table and its view, the homes kept ready for the read API (-- vega:online).
-         "270_home_snapshots.sql"]
+         "270_home_snapshots.sql",
+         # 271 adds the five agg.signing_* tables of « S'il signe là » and their views (-- vega:online): nothing existing changes.
+         "271_signings.sql",
+         # The women's clubs, ranked among themselves (test of the whole site, 25 Dec 2026).
+         "272_power_clubs_women.sql",
+         # Whether a forecast counts a probable eleven.
+         "273_forecast_terms_eleven.sql",
+         # 274 calls four cups what they are, cups (-- vega:online): four rows of core.competitions at most, no view, no route.
+         "274_cups_named_leagues.sql",
+         # 275 sets when and how VACUUM passes on four tables read by their indexes alone: storage settings, no row and no column.
+         "275_index_only_storage.sql",
+         # 276 takes back from the collector what 017's default gave it beyond 018, 189, 192, 240, 246 and 262: rights only.
+         "276_collector_rights.sql",
+         # 277 redefines api.club_squad with the same columns: whose season is in progress (-- vega:online).
+         "277_squad_season_in_progress.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no
 # version yet); C, a table that holds (its version kept).
 A, B, C = 9601, 9602, 9603
@@ -474,6 +488,9 @@ class DeploymentMigrationsTest(unittest.TestCase):
                     "SELECT count(*) FROM api.team_absence_players", "SELECT count(*) FROM api.team_absences",
                     "SELECT count(*) FROM api.match_probable_lineups", "SELECT count(*) FROM api.match_probable_lineup_players",
                     "SELECT count(*) FROM api.match_absence_players", "SELECT count(*) FROM api.match_absences",
+                    "SELECT count(*) FROM api.signing_models", "SELECT count(*) FROM api.signing_runs",
+                    "SELECT count(*) FROM api.signing_players", "SELECT count(*) FROM api.signing_clubs",
+                    "SELECT count(*) FROM api.signing_arrivals",
                     "SELECT count(*) FROM api.matchday_editions('l_v0009601', '2026')",
                     "SELECT count(*) FROM api.matchday_rounds('l_v0009601', '2026')",
                     f"SELECT count(*) FROM api.nation_summary(2026::smallint, {NATIONS[0]})"):

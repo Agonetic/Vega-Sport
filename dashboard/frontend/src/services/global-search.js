@@ -18,6 +18,17 @@ const INDEXES = new WeakMap();
 const LIMITS = { players: 6, clubs: 4, competitions: 3 };
 const CATEGORIES = Object.keys(LIMITS);
 const EMPTY_WORDS = [];
+// The names Europe's cups go by where the catalogue has only the English one.
+const OTHER_NAMES = {
+  l_0bfbkO: [
+    "Ligue des champions",
+    "Liga de Campeones",
+    "Liga dos Campeões",
+    "Лига чемпионов",
+  ],
+  l_38d9HA: ["Ligue Europa", "Лига Европы"],
+  l_2WZ2tt: ["Ligue Conférence", "Лига конференций"],
+};
 const searchText = (value) => normalizeText(value).replace(/[’‘]/g, "'").trim();
 
 /** Use the same cup catalogue as the competitions page, once per identity. */
@@ -34,6 +45,30 @@ export function globalCompetitionCatalog(
       return true;
     }),
   );
+}
+
+/**
+ * One entry per competition: several sources file the same cup under ids of their own (« Coupe de France », three times).
+ * The first in the catalogue's order holds the most seasons and stays. An entry without a country (« International ») is
+ * a double only of the one country that has its name: three countries have a « Premier League ».
+ */
+function withoutDoubles(competitions) {
+  const byName = new Map();
+  for (const c of competitions) {
+    const name = searchText(c.name);
+    byName.set(name, [...(byName.get(name) || []), c]);
+  }
+  return [...byName.values()].flatMap((named) => {
+    if (named.length < 2) return named;
+    const countries = new Set(named.map((c) => c.country).filter(Boolean));
+    if (countries.size > 1)
+      return named.filter(
+        (c, i) =>
+          !c.country || named.findIndex((o) => o.country === c.country) === i,
+      );
+    const country = [...countries][0];
+    return [country ? { ...named[0], country } : named[0]];
+  });
 }
 
 export function searchedEdition(item, query) {
@@ -153,16 +188,19 @@ export function buildSearchIndex(data, competitions = []) {
         outside: !c.europe,
       }),
     ),
-    competitions: competitions.map((c) =>
+    competitions: withoutDoubles(competitions).map((c) =>
       entry("competitions", c.id, c.name, {
         imageUrl: c.imageUrl,
         meta: competitionCountryLabel(c),
-        aliases: (c.aliases || []).map(searchText).filter(Boolean),
+        aliases: [...(c.aliases || []), ...(OTHER_NAMES[c.id] || EMPTY_WORDS)]
+          .map(searchText)
+          .filter(Boolean),
         seasons: c.seasons || [],
         context: searchText(
           [competitionCountryLabel(c), ...(c.seasons || [])].join(" "),
         ),
-        weight: 0,
+        // At equal relevance, the great leagues and Europe's cups first.
+        weight: inEuropeFocus(c) ? 1 : 0,
         outside: !inEuropeFocus(c),
       }),
     ),
@@ -174,12 +212,10 @@ export function buildSearchIndex(data, competitions = []) {
 /** Lower is better; null when the record does not match every search word. */
 function score(item, needle, tokens) {
   if (item.key === needle || item.aliases.includes(needle)) return 0;
-  if (
-    item.key.startsWith(needle) ||
-    item.aliases.some((name) => name.startsWith(needle)) ||
-    item.initials === needle
-  )
-    return 1;
+  if (item.key.startsWith(needle) || item.initials === needle) return 1;
+  // A competition's other name comes after those that bear the name: « ligue » is Ligue 1 before the Champions League.
+  if (item.aliases.some((name) => name.startsWith(needle)))
+    return item.kind === "competitions" ? 1.5 : 1;
   // Prefix of the initials too, so that narrowing "ps" → "psg" keeps PSG.
   if (
     item.words.some((word) => word.startsWith(needle)) ||

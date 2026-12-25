@@ -1,6 +1,6 @@
 /**
  * A report of a player, a club or a match (/rapport/?id=…), shared by the page and the
- * server's images (src/server/report-cards.jsx): the six titles, the addresses of the report
+ * server's images (src/server/report-cards.jsx): the titles, the addresses of the report
  * and of its images, the file names and the text of the thread on X.
  */
 import { matchGradeForDisplay } from "./grades.js";
@@ -35,6 +35,19 @@ export const REPORT_TITLES = {
 
 export { reportImageUrl, reportUrl } from "./report-urls.js";
 
+/**
+ * The numbers of the images a report can fill: six, but a match to come has only itself and its forecast, and a player
+ * whose phases of play were not read has no profile. No empty image goes out under a professional's name.
+ */
+export function reportImages(report) {
+  if (report.kind === "match" && report.match.home.score == null)
+    return report.before ? [1, 5] : [1];
+  return [1, 2, 3, 4, 5, 6].filter(
+    (n) =>
+      n !== 3 || report.kind !== "player" || report.power?.blocks?.length > 0,
+  );
+}
+
 export function reportSlug(report) {
   const name = (report?.title || "rapport")
     .normalize("NFKD")
@@ -53,16 +66,24 @@ const fr = (value, digits = 0) =>
         maximumFractionDigits: digits,
       });
 
-/** The text that goes with the six images: a few facts, then the site's address. */
+/** « PSG 2–1 Nice », « PSG – Nice » before the match. */
+export const reportMatchTitle = (m) =>
+  m.home.score == null
+    ? `${m.home.name} – ${m.away.name}`
+    : `${m.home.name} ${m.home.score}–${m.away.score ?? ""} ${m.away.name}`;
+
+/** The text that goes with the images: a few facts, then the site's address. */
 export function reportThread(report) {
   if (!report) return "";
   let text = "";
+  const count = reportImages(report).length;
+  const inImages = count > 1 ? `en ${count} images` : "en une image";
   if (report.kind === "player") {
     const p = report.player,
       s = report.seasonStats,
       power = report.power;
     text =
-      `${p.name}${p.team ? ` (${p.team.name})` : ""} en six images. ` +
+      `${p.name}${p.team ? ` (${p.team.name})` : ""} ${inImages}. ` +
       (power?.score != null
         ? `Score Agonetic ${fr(power.score)}/100, ${power.rank}e du classement. `
         : "") +
@@ -72,7 +93,7 @@ export function reportThread(report) {
       power = report.power,
       o = report.outlook;
     text =
-      `${report.club.name} en six images. ` +
+      `${report.club.name} ${inImages}. ` +
       (power?.score != null
         ? `Score Agonetic ${fr(power.score)}/100, ${power.rank}e du Power Ranking. `
         : "") +
@@ -82,7 +103,7 @@ export function reportThread(report) {
     const m = report.match,
       best = report.playerOfMatch;
     text =
-      `${m.home.name} ${m.home.score ?? ""}–${m.away.score ?? ""} ${m.away.name} en six images.` +
+      `${reportMatchTitle(m)} ${inImages}.` +
       (report.xg
         ? ` xG ${fr(report.xg.home, 2)}–${fr(report.xg.away, 2)}.`
         : "") +

@@ -59,7 +59,8 @@ A club is the same under its name, its form aside ("Barnet FC"), or as the same 
    else: not its score, its day, its status, its clubs.
 7. The source's own match already stored beside Opta's: it goes when it says nothing more (not played, or the same score), and its address leads to Opta's.
    Something else holds it: it stays and the reason is traced.
-8. The two scores differ (the source counts extra time, Opta's 90 minutes): both stay as they are. Nothing chooses between two results.
+8. The two scores differ (the source counts extra time, Opta's 90 minutes): both stay as they are, and it is traced. Nothing chooses between two results but a
+   review: `FAILURE_MODES_EXTRA_TIME_DOUBLES.md`.
 
 ## C. The results a source withdraws
 

@@ -761,12 +761,19 @@ class ModelsTest(unittest.TestCase):
             model = self.one("SELECT version, matches, strength_spread, simulations FROM agg.forecast_models")
             self.assertEqual(model, (forecast.MODEL_VERSION, 56, forecast.STRENGTH_SPREAD, forecast.SIMULATIONS))  # the World Cup final is no club match
             # Version 2: what a club's recent form adds, fitted on the matches where both sides have one; each
-            # side's form in Elo points beside its forecast, 0 for a match further ahead than the horizon.
+            # side's form in Elo points beside its forecast, FORM_AHEAD of it for a match further ahead than the horizon (§98).
             weights = self.one("SELECT form_xg, form_luck, form_matches FROM agg.forecast_models")
             self.assertTrue(weights[2] >= 0 and (weights[2] >= forecast.MIN_FIT or weights[:2] == (0.0, 0.0)))
-            x("UPDATE core.matches SET kickoff_at = now() + interval '60 days' WHERE id = 9101")
-            forecast.refresh(self.db, 2025)
-            self.assertEqual(self.one("SELECT home_form, away_form FROM agg.match_forecasts WHERE match_id = 9101"), (0.0, 0.0))
+            forms = []
+            for days in (2, 60):
+                x("UPDATE core.matches SET kickoff_at = now() + %s * interval '1 day' WHERE id = 9101", (days,))
+                forecast.refresh(self.db, 2025)
+                forms.append(self.one("SELECT home_form, away_form FROM agg.match_forecasts WHERE match_id = 9101"))
+            x("DELETE FROM agg.match_forecast_log WHERE match_id = 9101")  # kept while it was two days ahead: another test's subject
+            near, ahead = forms
+            self.assertTrue(near[0] and near[1])
+            for whole, part in zip(near, ahead):
+                self.assertAlmostEqual(part, forecast.FORM_AHEAD * whole, places=3)
             self.assertEqual(self.one("SELECT count(*) FROM api.match_forecasts WHERE match_key = 9100 AND home_form IS NOT NULL")[0], 1)
             x("UPDATE core.matches SET kickoff_at = NULL WHERE id = 9101")
             # The league: eight clubs, each somewhere, each place taken once; nobody loses points.
@@ -778,6 +785,22 @@ class ModelsTest(unittest.TestCase):
             # Only the four clubs with a match left can still move.
             fixed = x("SELECT team_id FROM agg.season_projection_places WHERE competition_season_id=1 GROUP BY team_id HAVING count(*) = 1 ORDER BY 1").fetchall()
             self.assertTrue(set(t for (t,) in fixed) <= {5, 6, 7, 8})
+            # The official table takes four points off a club: its projection starts four lower and ends four lower, the
+            # others' points stay (which tables count: test_calculator, forecast.DEDUCTIONS).
+            before = {t: (points, projected) for t, _, points, projected in teams}
+            table = x("SELECT home_team_id, away_team_id, home_score, away_score FROM core.matches WHERE competition_season_id = 1 AND status = 'finished'").fetchall()
+            for team in TEAMS:
+                sides = [(h, a) if home == team else (a, h) for home, away, h, a in table if team in (home, away)]
+                won, drawn = sum(f > g for f, g in sides), sum(f == g for f, g in sides)
+                x("""INSERT INTO core.standings_official(competition_season_id, team_id, position, played, won, drawn, lost, points, source, as_of)
+                     VALUES (1, %s, %s, %s, %s, %s, %s, %s, 'sportscore', now())""",
+                  (team, team, len(sides), won, drawn, len(sides) - won - drawn, 3 * won + drawn - 4 * (team == 1)))
+            forecast.refresh(self.db, 2025)
+            after = {t: (points, projected) for t, points, projected in
+                     x("SELECT team_id, points, projected_points FROM agg.season_projections WHERE competition_season_id = 1").fetchall()}
+            self.assertEqual({t: before[t][0] - after[t][0] for t in TEAMS}, {t: 4 * (t == 1) for t in TEAMS})
+            self.assertAlmostEqual(before[1][1] - after[1][1], 4, places=4)
+            x("DELETE FROM core.standings_official WHERE competition_season_id = 1")
             # A second pass replaces the first: one model, the same rows.
             self.assertEqual(forecast.refresh(self.db, 2025), (2, 1))
             self.assertEqual(self.one("SELECT count(*) FROM agg.forecast_models")[0], 1)

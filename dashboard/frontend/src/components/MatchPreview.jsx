@@ -7,6 +7,7 @@ import {
   Card,
   ClubCrest,
   Grade,
+  Missing,
   PlayerAvatar,
   Segments,
   Skeleton,
@@ -93,14 +94,13 @@ function shortTeamName(name) {
 
 /** The two clubs' season before the kick-off, read once for the strip and the tab. */
 function useClubs(match) {
-  const context = useMatchContext(match);
-  const value = context.value;
+  const { value, loading, error, retry } = useMatchContext(match);
   return useMemo(() => {
-    if (!value) return { loading: context.loading, value: null };
+    if (!value) return { loading, error, retry, value: null };
     const home = clubSummary(value.data, match.home.id, { before: match }),
       away = clubSummary(value.data, match.away.id, { before: match });
     return { loading: false, value, home, away };
-  }, [value, context.loading, match]);
+  }, [value, loading, error, retry, match]);
 }
 
 function Pills({ club }) {
@@ -285,8 +285,11 @@ function ModelVerdictCard({ match, answer, reading, clubs, absents, onBench }) {
     ...(answer.form ? [[td("match.preview.last10Xg"), true]] : []),
     reading.lineups
       ? [td("match.preview.confirmedLineups"), true]
-      : [td("match.preview.probableEleven"), false],
-    [td("match.absents"), false],
+      : [td("match.preview.probableEleven"), Boolean(reading.probable)],
+    // An eleven, probable or confirmed, leaves the absent players out: they count through it.
+    ...(reading.lineups || reading.probable
+      ? []
+      : [[td("match.absents"), false]]),
   ];
 
   const handleVote = (next) => {
@@ -453,7 +456,12 @@ function ModelVerdictCard({ match, answer, reading, clubs, absents, onBench }) {
         </div>
         {!reading.lineups && missingNames && (
           <p className={s.missingCallout}>
-            {td("match.preview.caveatMissingStar", { names: missingNames })}
+            {td(
+              reading.probable
+                ? "match.preview.caveatMissingCounted"
+                : "match.preview.caveatMissingStar",
+              { names: missingNames },
+            )}
           </p>
         )}
         <div className={s.caveatBottom}>
@@ -1676,6 +1684,7 @@ export default function MatchPreview({ match }) {
               lines={6}
             />
           )}
+          {clubs.error && <Missing read={clubs} />}
           {hasAbsents && (
             <CompactAbsencesCard match={match} absents={absents} />
           )}

@@ -695,13 +695,6 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotEqual(wrong_db.returncode, 0)
         self.assertIn("dedicated local API test DB required", wrong_db.stderr)
 
-    def test_n2_a_module_gets_the_base_that_the_module_it_imports_names(self):
-        import test_databases
-        self.assertNotIn("VEGA_V2_AGG_TEST_DSN", (ROOT / "backend/tests/test_ml_registry.py").read_text())
-        self.assertIn("VEGA_V2_AGG_TEST_DSN", test_databases.keys_of({"test_ml_registry"}))
-        self.assertEqual(test_databases.keys_of({"test_no_such_module"}), test_databases.PYTHON_KEYS)
-        self.assertEqual(test_databases.keys_of({"test_ci_zones"}), frozenset())
-
     def test_n_test_databases_filters_per_part(self):
         import test_databases
 
@@ -738,6 +731,21 @@ class WorkflowTest(unittest.TestCase):
             cwd=ROOT, env=clean_env, capture_output=True, text=True,
         )
         self.assertEqual(probe.returncode, 0, probe.stderr)
+
+    def test_n2_a_base_read_through_another_module_is_created(self):
+        # test_missed_matches takes DSN from test_worker and names no base: its 11 tests were skipped in CI, on a part that
+        # did not hold test_worker (Codex's review of #668).
+        import test_databases
+
+        for module, key in (("test_missed_matches", "VEGA_V2_WORKER_TEST_DSN"), ("test_dfb_periods", "VEGA_V2_SNAPSHOTS_TEST_DSN"),
+                            ("test_worker", "VEGA_V2_WORKER_TEST_DSN"), ("test_ml_registry", "VEGA_V2_AGG_TEST_DSN")):
+            with self.subTest(module):
+                self.assertIn(key, test_databases.named(ROOT / "backend/tests" / f"{module}.py"))
+                (place,) = [(part, (n, lanes.LANES)) for part in (f"python-{i}" for i in range(1, changed_suites.PARTS["python"] + 1))
+                            for chosen in [list(python_suites.tests(python_suites.part(part)))] for n in range(1, lanes.LANES + 1)
+                            if any(t.id().startswith(module + ".") for t in python_suites.lane(chosen, (n, lanes.LANES)))]
+                self.assertIn(key, test_databases.selected("python", part=place[0]))
+                self.assertIn(key, test_databases.selected("python", part=place[0], lane=place[1]))
 
     def test_o_ci_yml_perf_optimisations(self):
         # Sharded API & Panna parts accepted by Changed zones regex and unique artifact names.

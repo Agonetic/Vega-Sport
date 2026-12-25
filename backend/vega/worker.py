@@ -98,7 +98,7 @@ SIDE_MEDIA_EVERY = 300
 # DailyTask runs, exponential backoff for ECS dispatch errors, and once-per-UTC-day housekeeping step names.
 DAILY_LOCK_NAME = "vega_v2_daily_pass"
 DAILY_DISPATCH_BACKOFF = (60, 3600)
-DAILY_ONCE_STEPS = ("scope", "archive twins", "analyze", "fetch log purge", "archives", "lineups")
+DAILY_ONCE_STEPS = ("scope", "archive twins", "analyze", "fetch log purge", "archives", "lineups", "signings")
 
 
 def emit_metric(step, ms, *, outcome="ok", lane=None, lag_seconds=None, jobs_done=None):
@@ -459,6 +459,7 @@ class Worker:
         self._award = None  # UTC day of the last award.due() (§60, 60x)
         self._award_due = set()  # the years it listed that are still to read again
         self._lineups = None  # UTC day of the last look at the line-up model (lineup.refresh)
+        self._signings = None  # UTC day of the last look at the players' chances elsewhere (signing.daily)
         self._lineup_seen = {}  # matches whose line-ups gave no forecast: lineup.forecast_matches
         self._probable = None  # when our probable elevens were last computed (probable.refresh, §61)
         self._home_snapshots = None  # which home is kept ready next, and when (home_snapshots.Keeper)
@@ -527,6 +528,7 @@ class Worker:
             "fetch log purge": "_fetch_log_purged",
             "archives": "_archives",
             "lineups": "_lineups",
+            "signings": "_signings",
             "award due": "_award",
         }
         for name, last_on, last_at, retry_at in rows:
@@ -1058,8 +1060,8 @@ class Worker:
                     print(f"archive seasons changed={changed}", flush=True)
             if stop():
                 return []
-            # Our probable elevens of the club matches of the next 7 days (probable.py, §61): display only, nothing of the
-            # forecast reads them. Every side in scope is computed again at most every probable.EVERY, before the seasons'
+            # Our probable elevens of the club matches of the next 7 days (probable.py, §61): shown on the match page, and
+            # 65 % of what each is worth against the usual one moves the forecast (forecast.refresh). Every side in scope is computed again at most every probable.EVERY, before the seasons'
             # models, which can take the rest of the hour: the line-ups and the absence reads that came since are in.
             self.probable_lineups(now)
             self.match_highlights(now, stop=stop)
@@ -1133,6 +1135,15 @@ class Worker:
                 from . import power
 
                 self._daily_step(("elo",), now, lambda: power.refresh_elo(self.calc_conn))
+            if self._signings != now.date() and not stop():
+                # A player's chance at another club (signing.py): the model once in a while, the players and the
+                # clubs as they stand once a day. After the Elo it reads, before the seasons' models.
+                from . import signing
+
+                ok, counts = self._daily_step(("signings",), now, lambda: signing.daily(self.calc_conn, now.date()), persist_success=True)
+                if ok:
+                    self._signings = now.date()
+                    print(f"signings arrivals={counts[0]} players={counts[1]} clubs={counts[2]}", flush=True)
             for season in seasons:
                 if stop():
                     return seasons
@@ -1144,6 +1155,11 @@ class Worker:
                 # Global models (inplay, returns) run ONCE per pass rather than once per due season (#165).
                 from . import inplay, returns
 
+                # What a line-up is worth, when a slope jumped in these seasons' forecasts (forecast.fit_dependents_again):
+                # on the new one now, as the in-play model, not at tomorrow's look.
+                ok, fitted = self._daily_step(("lineups again",), now, lambda: lineup.refresh(self.calc_conn))
+                if ok and fitted is not None:
+                    print(f"lineup model matches={fitted}", flush=True)
                 self._daily_step(("inplay",), now, lambda: inplay.refresh(self.calc_conn))
                 if not stop():
                     self._daily_step(("returns",), now, lambda: returns.refresh(self.calc_conn, now.date()))
@@ -1315,12 +1331,12 @@ class Worker:
             print(f"webhooks error={error_code(error)}", flush=True)
             return Counter()
 
-    def run(self, *, max_jobs=None, until_idle=False, plan_every=60, calc_every=30, media_every=300, webhook_every=5, idle_sleep=5, stop=None):
+    def run(self, *, max_jobs=None, until_idle=False, plan_every=60, slow_plan_every=900, calc_every=30, media_every=300, webhook_every=5, idle_sleep=5, stop=None):
         stop = stop or (lambda: False)
         done = 0
         if self.backfill is not None:
             self.backfill_references()
-        last_plan = last_calc = last_media = last_webhooks = float("-inf")
+        last_plan = last_slow_plan = last_calc = last_media = last_webhooks = float("-inf")
         since_plan = 0  # jobs done since the last planning round
         while not stop():
             # The steps below report a database error and go on; without a database the
@@ -1336,7 +1352,12 @@ class Worker:
                 plan_started = time.monotonic()
                 try:
                     if self.backfill is None:
-                        planner.plan(self.conn, self.clock())
+                        # A round that fails leaves the slow rules due. A run until idle plans once more to
+                        # take what its jobs found, season calendars and profiles included: every rule, each time.
+                        slow = until_idle or tick - last_slow_plan >= slow_plan_every
+                        planner.plan(self.conn, self.clock(), slow=slow)
+                        if slow:
+                            last_slow_plan = tick
                     else:
                         planner.plan_backfill(self.conn, self.clock(), **self.backfill)
                     emit_metric("planner", (time.monotonic() - plan_started) * 1000, outcome="ok")
@@ -2130,7 +2151,10 @@ def daily_work_due(conn, calc_conn, now, *, check_sources=True, schedule_windows
         if (award_entry[0] if award_entry else None) != today and not blocked("award due"):
             from . import award
 
-            due_awards = award.due(calc_conn)
+            # award.due() reads for seconds, and only tells here whether every year it lists waits for a retry: while no
+            # `award <year>` waits (`award due` is not one), the reason stands whatever it answers, so it is not asked.
+            waiting = any(name.removeprefix("award ").isdigit() and blocked(name) for name in steps)
+            due_awards = award.due(calc_conn) if waiting else []
             if not due_awards or any(not blocked(f"award {season}") for season in due_awards):
                 reasons.append("award due")
 

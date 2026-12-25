@@ -7,6 +7,7 @@ Prints the suites' environment (KEY=value lines) for $GITHUB_ENV or a shell:
 Every suite refuses any database but its own local one, so this never touches a real base.
 """
 
+import ast
 import re
 import sys
 from pathlib import Path
@@ -15,7 +16,6 @@ from urllib.parse import urlparse
 HERE = Path(__file__).resolve().parent
 TESTS = HERE.parents[0] / "tests"
 DSN_RE = re.compile(r"\bVEGA_V2_[A-Z0-9_]+_DSN\b")
-IMPORT_RE = re.compile(r"^\s*(?:from\s+(\w+)\s+import\b|import\s+(\w+(?:\s*,\s*\w+)*))", re.M)
 
 # Environment variable -> database name; the single list of the test databases.
 SUITES = {
@@ -77,6 +77,8 @@ SUITES = {
     "VEGA_V2_PANNADATA_E2E_DSN": "vega_v2_pannadata_e2e",
     # Global speed pass DB & worker suite (test_gh394_speed_and_worker.py, docs/FAILURE_MODES_GH394_SPEED.md).
     "VEGA_V2_SPEED_TEST_DSN": "vega_v2_speed_test",
+    # A player's chance at another club, on an invented football (test_signing.py, docs/FAILURE_MODES_SIGNING.md).
+    "VEGA_V2_SIGNING_TEST_DSN": "vega_v2_signing_test",
 }
 
 
@@ -84,6 +86,32 @@ SUITES = {
 API_KEYS = frozenset({"VEGA_V2_API_NODE_TEST_DSN", "VEGA_V2_ACCOUNT_TEST_DSN"})
 DEPLOY_KEYS = frozenset({"VEGA_V2_DEPLOY_FLOW_TEST_DSN"})
 PYTHON_KEYS = frozenset(SUITES) - API_KEYS - DEPLOY_KEYS
+
+
+def _imported(path):
+    """The names of the modules a Python file imports, wherever the import stands."""
+    names = set()
+    for node in ast.walk(ast.parse(path.read_text(errors="ignore"))):
+        if isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            names.add(node.module.split(".", 1)[0])
+        elif isinstance(node, ast.Import):
+            names |= {alias.name.split(".", 1)[0] for alias in node.names}
+    return names
+
+
+def named(path):
+    """The variables of SUITES a test file reads: those it names, and those of the test modules it imports, however far.
+    test_missed_matches takes DSN from test_worker: read alone, it seemed to need no base, and its tests were skipped."""
+    found, seen, left = set(), set(), [Path(path)]
+    while left:
+        file = left.pop()
+        if file in seen or file.stem == "test_ci_zones":  # it names every base and reads none
+            continue
+        seen.add(file)
+        found.update(DSN_RE.findall(file.read_text(errors="ignore")))
+        for name in _imported(file):
+            left += [p for p in (file.parent / f"{name}.py", TESTS / f"{name}.py") if p.is_file()][:1]
+    return found & set(SUITES)
 
 
 def _part_keys(part, lane=None):
@@ -95,26 +123,16 @@ def _part_keys(part, lane=None):
     import python_suites
 
     chosen = list(python_suites.tests(python_suites.part(part)))
-    return keys_of({t.id().split(".", 1)[0] for t in (python_suites.lane(chosen, lane) if lane else chosen)})
-
-
-def keys_of(modules):
-    """The PYTHON_KEYS that test modules name, or that a module of backend/tests they import names for them: test_ml_registry
-    takes its DSN from test_ml_shadow_registry, and failed as soon as no neighbour in its lane named it."""
-    found, seen, left = set(), {"test_ci_zones"}, sorted(modules)
-    while left:
-        mod = left.pop()
-        if mod in seen:
+    modules = {t.id().split(".", 1)[0] for t in (python_suites.lane(chosen, lane) if lane else chosen)}
+    found = set()
+    for mod in modules:
+        if mod == "test_ci_zones":
             continue
-        seen.add(mod)
         path = TESTS / f"{mod}.py"
         if not path.is_file():
             # Fail safe: create every Python test DB if a discovered module cannot be inspected.
             return PYTHON_KEYS
-        text = path.read_text(errors="ignore")
-        found.update(k for k in DSN_RE.findall(text) if k in PYTHON_KEYS)
-        imported = (name.strip() for pair in IMPORT_RE.findall(text) for names in pair for name in names.split(","))
-        left += [name for name in imported if name and (TESTS / f"{name}.py").is_file()]
+        found |= named(path) & PYTHON_KEYS
     return frozenset(found)
 
 
@@ -141,20 +159,24 @@ def selected(suite="all", part=None, lane=None):
     return {k: v for k, v in SUITES.items() if k in keys}
 
 
-def main(base, suite="all", part=None, lane=None):
+def create(base, chosen):
+    """The databases of `chosen` (variable -> name), new and empty on the local server `base`: variable -> address."""
     import psycopg
 
     target = urlparse(base)
     if target.hostname not in ("127.0.0.1", "localhost", "::1"):
         raise SystemExit("test databases are created on a local server only")
-    chosen = selected(suite, part=part, lane=lane)
     root = base.rstrip("/")
     with psycopg.connect(root + "/postgres", autocommit=True) as db:
         for name in chosen.values():
             db.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
             db.execute(f'CREATE DATABASE "{name}"')
-    for key, name in chosen.items():
-        print(f"{key}={root}/{name}")
+    return {key: f"{root}/{name}" for key, name in chosen.items()}
+
+
+def main(base, suite="all", part=None, lane=None):
+    for key, address in create(base, selected(suite, part=part, lane=lane)).items():
+        print(f"{key}={address}")
 
 
 if __name__ == "__main__":

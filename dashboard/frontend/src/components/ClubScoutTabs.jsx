@@ -95,6 +95,7 @@ import {
   localizeClubMetricLabel,
   localizeClubMetricShortLabel,
   localizeReferentialLabel,
+  useVisitorTimeZone,
 } from "../i18n/details-client.js";
 import s from "./ClubScoutTabs.module.css";
 import PlanGate from "./PlanGate.jsx";
@@ -223,10 +224,18 @@ export function ClubHero({ dossier, segments }) {
             key: "rank",
             label: dossier.league?.name || td("club.hero.standingsFallback"),
             value: ordinal(self.position, lang),
-            note: td("club.hero.ptsMatches", {
-              pts: r.points,
-              matches: r.matches,
-            }),
+            note: [
+              td("club.hero.ptsMatches", {
+                pts: r.points,
+                matches: r.matches,
+              }),
+              r.deducted &&
+                td(pluralKey("comp.hist.pointsDeducted", r.deducted), {
+                  count: r.deducted,
+                }),
+            ]
+              .filter(Boolean)
+              .join(" · "),
             lead: true,
           },
           {
@@ -759,6 +768,7 @@ export function ClubDetails({ dossier: base }) {
 
 export function Upcoming({ dossier, limit = 6 }) {
   const { t, td, lang, locale } = useI18n();
+  const timeZone = useVisitorTimeZone();
   const shown = dossier.upcoming.slice(0, limit);
   const f = useFootball();
   // The summary refreshes on focus even while the detailed dossier stays cached.
@@ -862,12 +872,12 @@ export function Upcoming({ dossier, limit = 6 }) {
           : coreInPlay || coreSuspended
             ? null
             : baseForecast;
-        const parisMatchDate =
+        const matchDate =
           match.timeUtc && Number.isFinite(Date.parse(match.timeUtc))
             ? formatLocalizedDate(match.timeUtc, locale, {
                 day: "numeric",
                 month: "short",
-                timeZone: "Europe/Paris",
+                timeZone,
               })
             : dateShort(match.date, locale);
         const livePenSuffix = liveTick?.penalties
@@ -915,7 +925,7 @@ export function Upcoming({ dossier, limit = 6 }) {
                 : match
             }
           >
-            <span className={c.matchDate}>{parisMatchDate}</span>
+            <span className={c.matchDate}>{matchDate}</span>
             <span className={c.muted} style={{ fontSize: 11 }}>
               {td(home ? "club.homeAbbr" : "club.awayAbbr")}
             </span>
@@ -939,7 +949,9 @@ export function Upcoming({ dossier, limit = 6 }) {
             </span>
             <span className={c.matchScore}>
               {liveScoreLabel ||
-                (match.timeUtc ? formatClock(match.timeUtc, locale) : "—")}
+                (match.timeUtc
+                  ? formatClock(match.timeUtc, locale, timeZone)
+                  : "—")}
             </span>
             <span
               title={

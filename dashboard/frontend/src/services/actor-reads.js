@@ -40,12 +40,14 @@ export const actorReadKey = (kind, params) =>
 /**
  * Reuse only a complete, same-generation season covering every competition. Its summary counts
  * finished matches (finishedAppearances); the read is returned as it is (VI-23 stage 5, §14.2).
+ * During a change of season the page still holds the season before: it is not the one asked for.
  */
 export function currentPlayerSeason(context, id, season) {
   const data = context?.data;
   if (
     context?.season !== season ||
-    data?.meta?.actor?.kind !== "player" ||
+    data?.meta?.currentSeason !== season ||
+    data.meta.actor?.kind !== "player" ||
     data.meta.actor.id !== id ||
     data.meta.actorScope !== "all" ||
     data.meta.complete !== true ||

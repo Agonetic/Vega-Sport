@@ -474,6 +474,66 @@ class Lot0LivePgE2ETest(unittest.TestCase):
                 conn.execute("DROP SCHEMA IF EXISTS ml_shadow,api,ops,agg,core CASCADE")
             conn.close()
 
+    def test_the_women_s_clubs_are_ranked_among_themselves(self):
+        """272: no match joins a women's club's Elo to a men's. The best of each league is first of its own ranking, and the
+        clubs' read (rankings.mjs) keeps the men's."""
+        with psycopg.connect(DSN, autocommit=True) as probe:
+            own_fresh = not probe.execute("SELECT to_regclass('core.competitions') IS NOT NULL").fetchone()[0]
+        if own_fresh:
+            from template_base import fresh
+
+            conn = fresh(DSN)
+        else:
+            conn = psycopg.connect(DSN, autocommit=True)
+        # Two leagues of two clubs, the first club of each beating the second; the league alone says which is the women's.
+        leagues = {98601: ("League Six", "men", (98611, 98612)), 98602: ("Women's League Six", "women", (98621, 98622))}
+        clubs = [club for *_, pair in leagues.values() for club in pair]
+        games = [98641, 98642]
+        try:
+            try:
+                with conn.transaction():
+                    conn.execute("INSERT INTO core.countries(code, name_fr) VALUES ('ENG', 'Angleterre') ON CONFLICT DO NOTHING")
+                    conn.execute("INSERT INTO core.seasons(id, label) VALUES (2025, '2025/2026') ON CONFLICT DO NOTHING")
+                    for game, (league, (name, gender, pair)) in zip(games, leagues.items()):
+                        conn.execute(
+                            "INSERT INTO core.competitions(id, name, country_code, kind, is_international, is_women, gender) "
+                            "VALUES (%s, %s, 'ENG', NULL, false, %s, %s)", (league, name, gender == "women", gender))
+                        conn.execute("INSERT INTO core.competition_seasons(id, competition_id, season_id) VALUES (%s, %s, 2025)", (league + 30, league))
+                        for club in pair:
+                            conn.execute("INSERT INTO core.teams(id, name, country_code, is_national) VALUES (%s, %s, 'ENG', false)", (club, f"Club {club}"))
+                        conn.execute(
+                            """INSERT INTO core.matches(id, competition_season_id, season_id, match_date, kickoff_at, status,
+                                 home_team_id, away_team_id, home_score, away_score, source)
+                               VALUES (%s, %s, 2025, '2025-09-13', '2025-09-13 15:00+00', 'finished', %s, %s, 2, 0, 'pitchapi')""",
+                            (game, league + 30, *pair))
+
+                power.refresh_elo(conn)
+
+                ranks = {team: (scope, women, rank) for team, scope, women, rank in conn.execute(
+                    "SELECT team_key, scope, women, rank FROM api.power_clubs WHERE season = '2025/2026'").fetchall()}
+                self.assertEqual({team: ranks[team][:2] for team in clubs},
+                                 {98611: ("clubs", False), 98612: ("clubs", False), 98621: ("clubs", True), 98622: ("clubs", True)})
+                self.assertEqual([ranks[club][2] for club in (98621, 98622)], [1, 2])
+                # The men's ranks go on without a hole where a women's club stood.
+                men = sorted(rank for scope, women, rank in ranks.values() if scope == "clubs" and not women)
+                self.assertEqual(men[0], 1)
+                self.assertLessEqual(men[-1], len(men))
+                self.assertEqual(
+                    {team for team, women in conn.execute("SELECT team_key, women FROM api.power_clubs_keys").fetchall() if women}, {98621, 98622})
+            finally:
+                with conn.transaction():
+                    for table, column, ids in (
+                        ("agg.league_level_seasons", "competition_id", list(leagues)), ("agg.league_levels", "competition_id", list(leagues)),
+                        ("agg.team_power", "team_id", clubs), ("agg.team_elo", "match_id", games), ("core.matches", "id", games),
+                        ("core.competition_seasons", "id", [league + 30 for league in leagues]), ("core.teams", "id", clubs),
+                        ("core.competitions", "id", list(leagues)),
+                    ):
+                        conn.execute(f"DELETE FROM {table} WHERE {column} = ANY(%s)", (ids,))
+        finally:
+            if own_fresh:
+                conn.execute("DROP SCHEMA IF EXISTS ml_shadow,api,ops,agg,core CASCADE")
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

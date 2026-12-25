@@ -21,7 +21,7 @@ import useLiveMatch from "../hooks/useLiveMatch.js";
 import { json, useResource } from "../services/resources.js";
 import { matchGrade10 } from "../services/grades.js";
 import { number } from "../services/format.js";
-import { kickoffFormatter } from "../services/fixtures.js";
+import { formatClock, useVisitorTimeZone } from "../i18n/formatters.js";
 import { liveTickState } from "../services/match-live.js";
 import { liveForecast } from "../services/forecasts.js";
 import {
@@ -220,12 +220,13 @@ export function HomeTicker({
 
 /**
  * A match to come or in play, in a result's box: the competition, the draw probability when known, and either the
- * kick-off (Paris time, as « À l'affiche ») or the live clock / status from `useLiveMatch` when `m.tick === "live"`.
+ * kick-off (the visitor's hour, as the calendar) or the live clock / status from `useLiveMatch` when `m.tick === "live"`.
  * Each team row carries its win probability inline on the right (before any live score, matching played results'
  * inline xG) so every card in the strip shares the same compact three-line height with zero bottom gap.
  */
 function ComingTick({ match: m, competitions, f, anchor, now, deferImages }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const timeZone = useVisitorTimeZone();
   const { fixture } = m,
     live = m.tick === "live",
     liveData = useLiveMatch(fixture.id, live, { scoreOnly: true }),
@@ -249,7 +250,7 @@ function ComingTick({ match: m, competitions, f, anchor, now, deferImages }) {
           kickoffText:
             live || !Number.isFinite(m.time)
               ? ""
-              : kickoffFormatter.format(m.time),
+              : formatClock(m.time, locale, timeZone),
           t,
           now,
         }),

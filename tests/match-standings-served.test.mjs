@@ -9,25 +9,17 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { defaultI18nStub, resolveI18nStub } from "./support/render-component.mjs";
 import * as i18nEngine from "../dashboard/frontend/src/i18n/engine.js";
+import { compileSource } from "./support/compile.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(path.join(root, "dashboard/package.json"));
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
-const babel = require("next/dist/compiled/babel/core");
-const preset = require("next/dist/compiled/babel/preset-react");
-const commonjs = require("next/dist/compiled/babel/plugin-transform-modules-commonjs");
 const e = React.createElement;
 
 async function load(file, stubs) {
   const filename = path.join(root, file);
-  const code = babel.transformSync(await fs.readFile(filename, "utf8"), {
-    presets: [[preset, { runtime: "classic" }]],
-    plugins: [commonjs],
-    babelrc: false,
-    configFile: false,
-    filename,
-  }).code;
+  const code = compileSource(await fs.readFile(filename, "utf8"), filename);
   const mod = { exports: {} };
   vm.runInThisContext("(function(require,module,exports){" + code + "\n})", { filename })(
     (name) => {

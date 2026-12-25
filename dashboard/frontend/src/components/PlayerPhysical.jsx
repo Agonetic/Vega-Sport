@@ -431,7 +431,7 @@ export default function PlayerPhysical({ id, season, rows, group }) {
                 <Term label="Suivi physique">{td("player.phys.title")}</Term>
               </h2>
               <p>
-                {td("player.phys.sub", {
+                {td("player.phys.scope", {
                   name: block.name,
                   matches: td(pluralKey("player.phys.tracked", block.matches), {
                     count: formatLocalizedNumber(block.matches, 0, locale),

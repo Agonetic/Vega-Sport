@@ -6,13 +6,10 @@ import vm from "node:vm";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import * as fixtures from "../dashboard/frontend/src/services/fixtures.js";
+import { compileSource } from "./support/compile.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."),
   requireLocal = createRequire(path.join(root, "dashboard/package.json")),
-  babel = requireLocal("next/dist/compiled/babel/core"),
-  commonjs = requireLocal(
-    "next/dist/compiled/babel/plugin-transform-modules-commonjs",
-  ),
   maxAge = 4 * 60_000;
 
 async function withRefreshHook({ start, refresh, enabled = true, madeAt }, run) {
@@ -61,12 +58,7 @@ async function withRefreshHook({ start, refresh, enabled = true, madeAt }, run) 
         root,
         "dashboard/frontend/src/hooks/usePublishedDataRefresh.js",
       ),
-      code = babel.transformSync(await fs.readFile(filename, "utf8"), {
-        plugins: [commonjs],
-        babelrc: false,
-        configFile: false,
-        filename,
-      }).code,
+      code = compileSource(await fs.readFile(filename, "utf8"), filename, { jsx: false }),
       mod = { exports: {} },
       stubs = {
         react: {

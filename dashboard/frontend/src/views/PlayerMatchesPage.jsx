@@ -26,10 +26,11 @@ import {
 } from "../services/scouting-history.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { localizeCountry } from "../i18n/countries.js";
+// Its import registers the page's French texts (opened directly, nothing else does).
 import {
   formatLocalizedNumber,
   formatShortIsoDate,
-} from "../i18n/formatters.js";
+} from "../i18n/details-client.js";
 
 function groupSeason(key) {
   if (!key) return null;
