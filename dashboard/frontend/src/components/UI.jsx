@@ -62,7 +62,7 @@ export function Media({
   ]
     .filter(Boolean)
     .join(" ");
-  // Source changes remount the attempt state, including a deferred first reveal.
+  // Source changes remount the attempt state.
   const image = (
     <MediaSource
       key={`${url || ""}\n${fallbackUrl || ""}`}
@@ -121,29 +121,16 @@ function MediaSource({
   const [failed, setFailed] = useState(false);
   const [directFailed, setDirectFailed] = useState(false);
   const [fallbackFailed, setFallbackFailed] = useState(false);
-  const [deferred, setDeferred] = useState(false);
   const [loaded, setLoaded] = useState(null);
   // In the page's own HTML, as opposed to drawn later by the browser.
   const hydrated = useHydrated();
   const [served] = useState(!hydrated);
-  const element = useRef(null);
-  useEffect(() => {
-    const node = element.current;
-    const defer = () => setDeferred(true);
-    node.addEventListener("vega:defer-image", defer);
-    return () => node.removeEventListener("vega:defer-image", defer);
-  }, []);
   const source = failed ? fallbackUrl : url;
   const direct = useResolvedMedia(source);
   const legacy = mediaImageSource(url, fallbackUrl, failed, fallbackFailed);
-  const src = deferred
-    ? null
-    : !directFailed && direct && legacy
-      ? direct
-      : legacy;
+  const src = !directFailed && direct && legacy ? direct : legacy;
   return (
     <span
-      ref={element}
       className={`${className} ${mediaStyles.media}${!initials && (!src || loaded !== src) ? " " + mediaStyles.empty : ""}`}
       style={
         size
@@ -309,7 +296,6 @@ export function AsyncState({ resource, children, loading }) {
     children(resource.value)
   );
 }
-/** Agonetic's score (/100) or match grade (/10 when scale === 10). */
 /**
  * What stands in the place of figures that are not there: nothing while they load, a failure to try again, or
  * `children` (« Aucune donnée disponible ») when there are none. `title`: the block's own, so that it is not lost.
@@ -362,7 +348,6 @@ export function Segments({ label, value, items, onChange }) {
 export function Pager({ page, total, onChange, label }) {
   const { t } = useI18n();
   if (total <= 1) return null;
-  const maxPages = Math.max(1, total);
   return (
     <nav className="pagination" aria-label={label ?? t("ui.pagination")}>
       <button
@@ -372,11 +357,8 @@ export function Pager({ page, total, onChange, label }) {
       >
         {t("ui.previous")}
       </button>
-      <span
-        aria-label={t("ui.pageOf", { page, total: maxPages })}
-        aria-live="polite"
-      >
-        {page} / {maxPages}
+      <span aria-label={t("ui.pageOf", { page, total })} aria-live="polite">
+        {page} / {total}
       </span>
       <button
         className="button button-secondary"
