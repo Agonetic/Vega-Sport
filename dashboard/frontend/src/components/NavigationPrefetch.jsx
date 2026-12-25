@@ -9,9 +9,29 @@ import {
   prefetchNavigationIntent,
   routePrefetchTarget,
 } from "../services/navigation-prefetch.js";
+import { readOpenedMatchCode } from "../services/page-code.js";
 
 const MAX_PREFETCHED_ROUTES = 96;
 const HOVER_DELAY_MS = 100;
+
+const linkOf = (event) => {
+  if (
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    event.defaultPrevented
+  )
+    return null;
+  const link = event.target?.closest?.("a[href]");
+  if (
+    !link ||
+    link.hasAttribute("download") ||
+    (link.target && link.target !== "_self")
+  )
+    return null;
+  return link;
+};
 
 export default function NavigationPrefetch() {
   const football = useFootball();
@@ -20,6 +40,19 @@ export default function NavigationPrefetch() {
   const routerRef = useRef(router);
   footballRef.current = football;
   routerRef.current = router;
+  // An opened match's code is asked for with its data, not after it.
+  useEffect(() => {
+    const onClick = (event) => {
+      const link = linkOf(event);
+      if (!link || !matchIntent(link.href, location.href, footballRef.current))
+        return;
+      const tab = new URL(link.href).searchParams.get("tab");
+      // After the router's own request, which draws the page's skeleton.
+      setTimeout(() => readOpenedMatchCode(tab));
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
   useEffect(() => {
     const connection = navigator.connection;
     if (
@@ -46,24 +79,6 @@ export default function NavigationPrefetch() {
         routerRef.current?.prefetch?.(target);
       } catch {}
     };
-    const linkOf = (event) => {
-      if (
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.shiftKey ||
-        event.defaultPrevented
-      )
-        return null;
-      const link = event.target?.closest?.("a[href]");
-      if (
-        !link ||
-        link.hasAttribute("download") ||
-        (link.target && link.target !== "_self")
-      )
-        return null;
-      return link;
-    };
     const dataIntentOf = (link) =>
       actorIntent(link.href, location.href, footballRef.current) ||
       matchIntent(link.href, location.href, footballRef.current);
@@ -79,14 +94,22 @@ export default function NavigationPrefetch() {
       const link = linkOf(event);
       if (!link) return;
       clickedLink = link;
-      // Fire both route & entity data prefetch on pointerdown (~80-150ms ahead of click/tap).
-      prefetchRoute(link.href);
+      // Fire both route & entity data prefetch on pointerdown (~80-150ms ahead of click/tap). A finger only its
+      // data: it may be starting a scroll, and the route brings the page's code (up to 210 KB for a player).
+      if (event.pointerType !== "touch") prefetchRoute(link.href);
       const intent = dataIntentOf(link);
       if (intent) scheduler.add(intent, { pressed: true });
     };
     const enter = (event) => {
       const link = linkOf(event);
-      if (!link || link.contains(event.relatedTarget)) return;
+      if (
+        !link ||
+        link.contains(event.relatedTarget) ||
+        event.pointerType === "touch" ||
+        // The focus a tap leaves on its link.
+        (event.type === "focusin" && link === clickedLink)
+      )
+        return;
       const routeTarget = routePrefetchTarget(link.href, location.href);
       const intent = dataIntentOf(link);
       if (!routeTarget && !intent) return;

@@ -8,7 +8,7 @@ import Layout from "../components/Layout.jsx";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import { Card, Empty, Pager, AsyncState } from "../components/UI.jsx";
 import { MatchLink } from "../components/MatchLink.jsx";
-const loadMatchDetail = () => import("../components/MatchDetail.jsx");
+import { loadMatchDetail } from "../services/page-code.js";
 const LazyDetail = lazy(loadMatchDetail);
 import MatchSkeleton from "../components/MatchSkeleton.jsx";
 const UpcomingMatches = lazy(() => import("../components/UpcomingMatches.jsx"));
