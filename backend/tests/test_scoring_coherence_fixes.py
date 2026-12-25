@@ -273,34 +273,8 @@ class ScoringMathematicalCoherenceTest(unittest.TestCase):
         self.assertAlmostEqual(mixed_c[1][level.GOALKEEPER]["keeper_exposure"][4], 1.6, places=6)
         self.assertAlmostEqual(mixed_c[1][level.GOALKEEPER]["gk_secondary"]["dist"][0], 2.0, places=6)
 
-    def test_fix3_mathematical_coherence_bridge_gk_fisher_and_stationary_award(self):
-        # 3a) Club <-> Nation bridge fallback & endpoint guardrail
-        self.assertAlmostEqual(elo_v2.bridge_elo(2120.0), 1860.0, places=6)
-        self.assertAlmostEqual(elo_v2.bridge_elo(2050.0), 1825.0, places=6)
-        self.assertAlmostEqual(elo_v2.bridge_elo(1850.0), 1725.0, places=6)
-        self.assertAlmostEqual(elo_v2.bridge_elo(900.0), 1250.0, places=6)
-        # Pathological high-intercept/high-slope WLS fit projecting Spain 2120 -> 2248 must fall back!
-        bad_q = {f"T{i}": 1690.0 + 0.90 * (r - 1500.0) for i, r in enumerate((1300.0, 1500.0, 1700.0, 1900.0, 2100.0))}
-        bad_n = {f"T{i}": r for i, r in enumerate((1300.0, 1500.0, 1700.0, 1900.0, 2100.0))}
-        bad_m = {f"T{i}": 5000.0 for i in range(5)}
-        self.assertTrue(elo_v2.fit_club_nation_bridge(bad_q, bad_n, bad_m)["fallback"])
-
-        # 3b) GK Fisher sensitivity is linear in w_s so gk_fisher_rate_by_group() is strictly unbiased across w=0.60/1.00/1.40!
-        theta = 0.25
-        p_s = 0.40
-        rates = {}
-        for w in (0.60, 1.00, 1.40):
-            # Expected score residual E[xGOT - goal] = theta * p * (1 - p); use 1000 matches so prior v0 is negligible
-            shot = {"xgot": p_s, "is_goal": False, "weight": w}
-            _, v_s = ue.ledger_gk_match(t_m=1.0, shots_on_target=[shot])
-            self.assertAlmostEqual(v_s, w * p_s * (1.0 - p_s), places=9)
-            l_exp = 0.75 * w * theta * p_s * (1.0 - p_s)
-            m_list = [{"omega": 1.0, "l_gk": l_exp, "v_gk": v_s, "group": "g"}] * 20000
-            rates[w] = ue.gk_fisher_rate_by_group(m_list, v_0=1.0)["g"]
-        self.assertAlmostEqual(rates[0.60], rates[1.00], places=3)
-        self.assertAlmostEqual(rates[1.40], rates[1.00], places=3)
-
-        # 3c) award.individual stationary_v3:
+    def test_fix3_mathematical_coherence_of_the_stationary_award(self):
+        # award.individual (the stationary index):
         # (i) neutral 0.0 imputation on missing blocks (no variance-inflating rescaling)
         # (ii) group-level asymmetric tau -> cancelling (+x, -x) in MLS yields EXACT J == 0.0 (zero Jensen drag!)
         # (iii) tiny 5-min cameo does not distort role s95

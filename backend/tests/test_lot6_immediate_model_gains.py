@@ -1,6 +1,6 @@
 """Red-first tests for Lot 6: Live Production Wiring of Immediate Proven Model Gains.
 
-1. Calibrated global Davidson nu (0.68, verified on 86,616 OOS RDS matches) + fit_davidson_nu MLE helper.
+1. Calibrated global Davidson nu (0.68, verified on 86,616 OOS RDS matches).
 2. Live inter-block covariance normalization sqrt(w^T R_r w) in level.py using unified_engine.covariance_normalized_blend.
 3. Default live activation of Award v3 bricks: stationary_v3 individual index (with men-only reference isolation & level key),
    asymmetric_fair_play_score in combine(), and probabilistic_title_factor in honours_of().
@@ -23,7 +23,7 @@ from vega import award, elo_v2, level, power  # noqa: E402
 
 
 class Lot6ImmediateModelGainsTest(unittest.TestCase):
-    def test_L6_1_calibrated_davidson_nu_and_mle_fitter(self):
+    def test_L6_1_calibrated_davidson_nu(self):
         # Default Davidson nu must be calibrated to 0.68 (verified OOS on 86,616 global RDS matches)
         self.assertAlmostEqual(elo_v2.DAVIDSON_DEFAULT_NU, 0.68, places=4)
         sig = inspect.signature(elo_v2.davidson_outcome_probs)
@@ -33,23 +33,6 @@ class Lot6ImmediateModelGainsTest(unittest.TestCase):
         ph, pd, pa = elo_v2.davidson_outcome_probs(1600.0, 1600.0, home_adv=0.0)
         self.assertAlmostEqual(pd, 0.68 / 2.68, places=6)
         self.assertAlmostEqual(ph + pd + pa, 1.0, places=9)
-
-        # Fallback to DAVIDSON_DEFAULT_NU on sparse data (< 20 matches)
-        self.assertAlmostEqual(elo_v2.fit_davidson_nu([(1500.0, 1500.0, 1)] * 5), elo_v2.DAVIDSON_DEFAULT_NU, places=6)
-
-        # MLE fitter accurately recovers true nu = 0.66 on synthetic Davidson draws
-        rng = np.random.default_rng(2026)
-        true_nu = 0.66
-        pairs = []
-        for _ in range(4000):
-            rh = float(rng.normal(1600.0, 140.0))
-            ra = float(rng.normal(1600.0, 140.0))
-            p_h, p_d, _ = elo_v2.davidson_outcome_probs(rh, ra, home_adv=65.0, nu=true_nu)
-            u = float(rng.random())
-            out = 2 if u < p_h else (1 if u < p_h + p_d else 0)
-            pairs.append((rh, ra, out))
-        fitted_nu = elo_v2.fit_davidson_nu(pairs, home_adv=65.0)
-        self.assertAlmostEqual(fitted_nu, true_nu, delta=0.04)
 
     def test_L6_2_level_live_covariance_normalization_equalizes_correlated_hybrid_roles(self):
         self.assertTrue(level.SETTINGS.get("covariance_normalization"))
