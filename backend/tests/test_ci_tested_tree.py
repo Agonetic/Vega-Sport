@@ -78,7 +78,7 @@ class TestedTreeTest(unittest.TestCase):
     def commit(self, path, text):
         (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
         (self.repo / path).write_text(text)
-        self.git("add", "-A")
+        self.git("add", "backend/ci/*.py", path)
         self.git("commit", "-q", "-m", path)
         return self.git("rev-parse", "HEAD")
 
@@ -96,7 +96,7 @@ class TestedTreeTest(unittest.TestCase):
         env = {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "FAKE_WORLD": str(world), "FULL": full,
                "EVENT": event, "REF": ref, "BEFORE": "", "GH_TOKEN": "test", "RUNNER_TEMP": str(self.work),
                "GITHUB_OUTPUT": str(out), "GITHUB_REPOSITORY": REPO, "GITHUB_REPOSITORY_ID": str(REPO_ID),
-               "GITHUB_SHA": self.git("rev-parse", "HEAD")}
+               "GITHUB_SHA": self.git("rev-parse", "HEAD"), "PYTHONDONTWRITEBYTECODE": "1"}
         done = subprocess.run(["bash", "-e", "-c", step()], cwd=self.repo, env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertNotIn("Traceback", done.stderr)
