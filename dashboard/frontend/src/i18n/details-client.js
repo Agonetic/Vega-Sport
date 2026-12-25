@@ -81,6 +81,7 @@ const MATCH_STAT_T_KEYS = Object.freeze({
   "Passes longues réussies": "metrics.src.accurateLongBalls",
   "Centres réussis": "metrics.src.accurateCrosses",
   "Ballons dans la surface adverse": "metrics.src.touchesOppBox",
+  "Touches dans la surface": "metrics.touchesBox",
   Corners: "metrics.src.corners",
   "Duels gagnés": "metrics.duelsWon",
   "Duels au sol gagnés": "metrics.src.groundDuelsWon",
