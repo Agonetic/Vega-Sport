@@ -295,6 +295,8 @@ jobs:
           docker run --rm --entrypoint node vega-worker:${{ github.sha }} /app/backend/archives/edition.mjs - - > /dev/null
           # Every file a source adapter reads is where it looks for it in the image.
           docker run --rm --entrypoint python vega-worker:${{ github.sha }} -c "from vega.sources import curated, honours, wikidata; from vega import archives; import sys; missing = [str(p) for p in (curated.SHARED / 'league-rules.json', curated.SHARED / 'cup-logos.json', honours.SCRIPTS / 'player_honours.py', wikidata.BRIDGE, archives.EDITION, archives.TWINS) if not p.exists()]; sys.exit('missing: ' + ', '.join(missing) if missing else 0)"
+          # The worker's health check (worker.yaml, WorkerTask), as ECS runs it: were its command absent, ECS would stop every worker.
+          docker run --rm --read-only --entrypoint grep vega-worker:${{ github.sha }} -qvx vega-starting /proc/1/comm
           # The account's SQL files, where the migration task reads them (vega/migrate.py ACCOUNT_SQL).
           docker run --rm --entrypoint python vega-worker:${{ github.sha }} -c "from vega import migrate; import sys; names = sorted(p.name for p in migrate.ACCOUNT_SQL.glob('*.sql')); sys.exit(0 if names[:2] == ['001_accounts.sql', '002_account_api.sql'] else 'account SQL missing: ' + str(names))"
   api-package:
