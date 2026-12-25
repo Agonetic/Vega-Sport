@@ -336,6 +336,14 @@ button:disabled {
   width: var(--media-28);
   height: var(--media-28);
 }
+.global-search-page {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--media-28);
+  height: var(--media-28);
+  color: var(--muted);
+}
 .global-search-copy {
   display: flex;
   flex: 1;

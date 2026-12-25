@@ -389,7 +389,7 @@ export const WIKI_ENTRIES = Object.freeze([
       howToRead:
         "Les probabilités additionnent toujours 100 % sur les issues possibles et se mettent à jour après chaque journée terminée.",
       where:
-        "Compétitions (Projection) · Fiche joueur (Projection / Remplaçant)",
+        "Compétitions (Projection) · Fiche joueur (Projection) · Joueurs (Remplaçant)",
     },
     en: {
       title: "Projections & Fit",
@@ -398,7 +398,7 @@ export const WIKI_ENTRIES = Object.freeze([
       howToRead:
         "Outcome probabilities sum to 100% and update automatically after every completed matchday.",
       where:
-        "Competitions (Projection) · Player profile (Projection / Replacement)",
+        "Competitions (Projection) · Player profile (Projection) · Players (Replacement)",
     },
   },
 

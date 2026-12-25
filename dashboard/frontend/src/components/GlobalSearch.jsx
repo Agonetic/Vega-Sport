@@ -25,6 +25,8 @@ import { cachedResource, json, useResource } from "../services/resources.js";
 import { compactCatalogue } from "../services/compact-reads.js";
 import { expandManifest } from "../services/manifest-shape.js";
 import useFavourites from "../hooks/useFavourites.js";
+import { matchPages, NavIcon } from "./SiteNavigation.jsx";
+import { itemHref } from "./navigation.js";
 import { nationName, useNations } from "../services/nations.js";
 import { cupIndex, servesCupWorkerIndex } from "../services/catalog-client.js";
 import {
@@ -242,14 +244,19 @@ export default function GlobalSearch({
     () => matchNations(nationList.value?.nations, deferred, lang, t),
     [nationList.value, deferred, lang, t],
   );
+  const pages = useMemo(() => matchPages(deferred, t), [deferred, t]);
   const results = useMemo(() => {
     const withNations = (r) => ({
       ...r,
       nations: nationResults,
-      order: (r.order || []).flatMap((kind) =>
-        kind === "clubs" ? ["clubs", "nations"] : [kind],
-      ),
-      total: (r.total || 0) + nationResults.length,
+      pages,
+      order: [
+        ...(r.order || []).flatMap((kind) =>
+          kind === "clubs" ? ["clubs", "nations"] : [kind],
+        ),
+        "pages",
+      ],
+      total: (r.total || 0) + nationResults.length + pages.length,
     });
     if (!remote) return withNations(localResults);
     const players = liftFavouriteResults(
@@ -279,6 +286,7 @@ export default function GlobalSearch({
     localResults,
     currentRemote?.value,
     nationResults,
+    pages,
     deferred,
     favourites,
   ]);
@@ -288,21 +296,23 @@ export default function GlobalSearch({
   );
   const stale = deferred !== query;
   const href = (item) =>
-    f?.href
-      ? f.href(PAGES[item.kind], {
-          id: item.id,
-          q: "",
-          league: "",
-          leagues: "",
-          ranking: "",
-          ...(item.kind === "players" ? { playerView: "" } : {}),
-          ...(item.kind === "competitions"
-            ? { edition: searchedEdition(item, query) }
-            : {}),
-          // A result outside the Top 7 + UEFA scope opens with every competition.
-          ...(f.focus === "europe" && item.outside ? { focus: "all" } : {}),
-        })
-      : `${PAGES[item.kind]}?id=${encodeURIComponent(item.id)}`;
+    item.kind === "pages"
+      ? itemHref(f?.href || ((path) => path), item.item)
+      : f?.href
+        ? f.href(PAGES[item.kind], {
+            id: item.id,
+            q: "",
+            league: "",
+            leagues: "",
+            ranking: "",
+            ...(item.kind === "players" ? { playerView: "" } : {}),
+            ...(item.kind === "competitions"
+              ? { edition: searchedEdition(item, query) }
+              : {}),
+            // A result outside the Top 7 + UEFA scope opens with every competition.
+            ...(f.focus === "europe" && item.outside ? { focus: "all" } : {}),
+          })
+        : `${PAGES[item.kind]}?id=${encodeURIComponent(item.id)}`;
   const allPlayers = () =>
     f?.href
       ? f.href("/joueurs/", {
@@ -514,14 +524,20 @@ export default function GlobalSearch({
                           onPointerMove={() => setActive(index)}
                           onClick={close}
                         >
-                          <Media
-                            name={item.name}
-                            url={item.imageUrl}
-                            initials={kind !== "competitions"}
-                            className={
-                              kind === "players" ? "player-avatar" : "crest"
-                            }
-                          />
+                          {kind === "pages" ? (
+                            <span className="global-search-page">
+                              <NavIcon name={item.icon} />
+                            </span>
+                          ) : (
+                            <Media
+                              name={item.name}
+                              url={item.imageUrl}
+                              initials={kind !== "competitions"}
+                              className={
+                                kind === "players" ? "player-avatar" : "crest"
+                              }
+                            />
+                          )}
                           <span className="global-search-copy">
                             <strong>{item.name}</strong>
                             {meta && <span>{meta}</span>}
