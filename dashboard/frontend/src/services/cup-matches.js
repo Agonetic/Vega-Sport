@@ -124,16 +124,28 @@ const ROUND_BY_TIES = {
  * A cup's numbered rounds (open-matchday's gw) named by their ties, walking back from the last one: each round before
  * holds twice as many ties; the two legs of a tie (the same pairs in two rounds) are one round; an earlier irregular
  * round (replays, a preliminary round) is left unnamed, out of the bracket. A match that already has its round's name
- * keeps it.
+ * keeps it. The source writes the same number on whole cups: a number names a round only when the numbers before it
+ * end on earlier days, with nothing still to come.
  */
-export function numberedCupRounds(matches) {
+export function numberedCupRounds(
+  matches,
+  today = new Date().toISOString().slice(0, 10),
+) {
   const rounds = new Map();
+  let coming = false;
   for (const match of matches || []) {
-    if (!match.gw || match.roundName) continue;
+    if (match.roundName) continue;
+    const ahead = match.status !== "finished" && match.date >= today;
+    if (!match.gw) {
+      coming ||= ahead;
+      continue;
+    }
     const round = rounds.get(match.gw) || {
       gw: match.gw,
       pairs: new Set(),
       first: match.date || "9999",
+      last: "",
+      open: false,
     };
     round.pairs.add(
       [match.home, match.away]
@@ -142,6 +154,8 @@ export function numberedCupRounds(matches) {
         .join("|"),
     );
     if (match.date && match.date < round.first) round.first = match.date;
+    if (match.date > round.last) round.last = match.date;
+    round.open ||= ahead;
     rounds.set(match.gw, round);
   }
   // The two legs of a round: the same set of pairs in two numbered rounds.
@@ -152,12 +166,15 @@ export function numberedCupRounds(matches) {
     const key = [...round.pairs].sort().join(",");
     const legs = groups.find((g) => g.key === key);
     if (legs) legs.gws.push(round.gw);
-    else groups.push({ key, gws: [round.gw], ties: round.pairs.size });
+    else
+      groups.push({ ...round, key, gws: [round.gw], ties: round.pairs.size });
   }
   const names = new Map();
   let expected = null;
-  for (const group of groups.reverse()) {
+  for (const [index, group] of groups.reverse().entries()) {
     if (
+      coming ||
+      groups.slice(index + 1).some((g) => g.open || g.last >= group.first) ||
       !ROUND_BY_TIES[group.ties] ||
       (expected !== null && group.ties !== expected)
     )

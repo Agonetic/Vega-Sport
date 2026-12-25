@@ -1,11 +1,12 @@
 """Evidence and retention checks for completed Open Matchday results (FAILURE_MODES.md §41).
 
-Two pinned files attest finals:
+Three pinned files attest finals:
 - open_matchday_history.json, the 35 results withdrawn on 18 November 2026, with the ids the restore tool
   (vega.open_matchday_restore) brings back: never created here;
 - open_matchday_published.json, the results the source published, then dropped from its sliding window, rebuilt from
   its Git history (each with the commit that published it; the English ones and 8625's final with the organizer's
-  proof): created once in their edition when the base does not hold them.
+  proof): created once in their edition when the base does not hold them;
+- open_matchday_reviewed.json, the results it dropped inside its window since, each reviewed by hand with its evidence.
 
 The source's results file is a sliding window. A result that leaves it by its left edge stays as stored
 (`left_edge`); an attested result the base holds stays as stored wherever its day (`retained`).
@@ -18,6 +19,7 @@ from pathlib import Path
 from . import SourceError
 
 FILES = {
+    "open_matchday_reviewed.json": "25a554959227705009facc16525adfbb89887501de94096b8347bb8aff2cdd1e",
     "open_matchday_history.json": "2b92073f69f52809b618e2b94c86ca6f50f0e9721f12fe056b6e00cedc1c1377",
     "open_matchday_published.json": "7c9639c1204504e2e27cc59313384e600546dc912b90504fce058f26555a3d3c",
 }
