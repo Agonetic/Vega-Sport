@@ -75,7 +75,8 @@ jobs:
           echo "$zones" >> "$GITHUB_OUTPUT"
   # One entry per part of the suites, side by side (changed_suites.PARTS): python-N (non-Panna, non-Deploy Python
   # suites), panna-N (PannaData/REEP suites), deploy-N (Deploy end-to-end runs), each balanced by measured time
-  # (python_suites.py, durations.json); api-N (Read API and Account API Node suites).
+  # (python_suites.py, durations.json); api-N (Read API and Account API Node suites). A part runs in four lanes side by
+  # side, one per core of its runner, each with its own PostgreSQL 18 (backend/ci/lanes.py: image and flags).
   suites:
     name: Suites (${{ matrix.part }})
     needs: changes
@@ -86,32 +87,13 @@ jobs:
       fail-fast: false
       matrix:
         part: ${{ fromJSON(needs.changes.outputs.parts) }}
-    services:
-      postgres:
-        # The base's engine (database.yaml: PostgreSQL 18), with pgvector for the optional migration.
-        # PGDATA inside pgvector/pgvector:pg18 is /var/lib/postgresql/18/docker (under /var/lib/postgresql).
-        # Startup initdb flags preload pg_stat_statements without restarting the tmpfs container.
-        # Keep synchronous_commit=on (zero-fsync RAM write on tmpfs+fsync=off) so immediate VACUUM ANALYZE
-        # deterministically marks heap pages all-visible in the visibility map.
-        image: pgvector/pgvector:pg18
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: v2-ci-only
-          POSTGRES_DB: postgres
-          POSTGRES_INITDB_ARGS: >-
-            --auth-local=peer --auth-host=scram-sha-256
-            -c shared_preload_libraries=pg_stat_statements
-            -c fsync=off
-            -c full_page_writes=off
-            -c checkpoint_timeout=1h
-        ports: ['5432:5432']
-        options: >-
-          --tmpfs /var/lib/postgresql:rw,size=2g
-          --health-cmd "PGPASSWORD=$POSTGRES_PASSWORD pg_isready -h 127.0.0.1 -U postgres -d postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       PYTHONPATH: backend
     steps:
       - uses: actions/checkout@v7
+      # In the background: the servers start while the next steps install what the suites need.
+      - name: Start the lanes' databases
+        run: nohup python3 backend/ci/lanes.py start > "$RUNNER_TEMP/databases.log" 2>&1 &
       # test_deploy_flow.py starts from production's tree, e4014803 (git archive): that commit alone, not the history.
       - name: Production's commit for the Deploy's end-to-end runs
         if: startsWith(matrix.part, 'deploy-')
@@ -139,21 +121,13 @@ jobs:
       - name: PannaData dependencies
         if: startsWith(matrix.part, 'panna-')
         run: pip install -r backend/panna/requirements.txt
-      - name: Disposable test databases
-        run: |
-          suite="${{ matrix.part }}"
-          suite="${suite%%-*}"
-          python backend/ci/test_databases.py --suite "$suite" --part "${{ matrix.part }}" postgresql://postgres:v2-ci-only@127.0.0.1:5432 >> "$GITHUB_ENV"
       # Before the Python and API suites: Python E2E tests read through read_http.mjs (pg). Deploy and Panna skip npm.
       - name: Read API dependencies
         if: startsWith(matrix.part, 'api') || startsWith(matrix.part, 'python-')
         run: npm ci --prefix backend/api
       - name: Python suites
         if: startsWith(matrix.part, 'python-') || startsWith(matrix.part, 'panna-') || startsWith(matrix.part, 'deploy-')
-        env:
-          # GH171-l reads the server's own log (docker logs) of the service container (FAILURE_MODES_OPTIMISATIONS.md).
-          VEGA_V2_PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: python backend/ci/python_suites.py ${{ matrix.part }}
+        run: python backend/ci/lanes.py ${{ matrix.part }}
       - name: Read API suites
         if: startsWith(matrix.part, 'api')
         env:
@@ -162,7 +136,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/public-reads"
-          python backend/ci/api_suites.py "${{ matrix.part }}" 2>&1 | tee "$RUNNER_TEMP/public-reads/tests.log"
+          python backend/ci/lanes.py "${{ matrix.part }}" 2>&1 | tee "$RUNNER_TEMP/public-reads/tests.log"
           if python backend/ci/api_suites.py "${{ matrix.part }}" --list | grep -q 'public-cold-reads\.test\.mjs'; then
             test -s "$VEGA_COLD_READ_EVIDENCE"
           fi
@@ -176,10 +150,15 @@ jobs:
       # The account tables are applied alone on their own database (backend/account/test/schema.test.mjs).
       - name: Account dependencies
         if: matrix.part == 'api-1' || matrix.part == 'api'
-        run: npm ci --prefix backend/account
+        run: |
+          npm ci --prefix backend/account
+          python backend/ci/test_databases.py --suite api --part "${{ matrix.part }}" postgresql://postgres:v2-ci-only@127.0.0.1:5432 >> "$GITHUB_ENV"
       - name: Account suites
         if: matrix.part == 'api-1' || matrix.part == 'api'
         run: npm test --prefix backend/account
+      - name: The databases' start, when a step failed
+        if: failure()
+        run: cat "$RUNNER_TEMP/databases.log"
   site:
     name: Site tests and build
     needs: changes
