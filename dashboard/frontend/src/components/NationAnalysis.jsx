@@ -23,7 +23,7 @@ import {
 } from "../services/level-analysis.js";
 import { competitionLabel, sideOf } from "../services/nations.js";
 import SelectPill from "./SelectPill.jsx";
-import { Empty, Segments, Skeleton } from "./UI.jsx";
+import { Missing, Segments, Skeleton } from "./UI.jsx";
 import {
   Analysis,
   Block,
@@ -559,7 +559,7 @@ export default function NationAnalysis({ nation, matches, nameOf }) {
   if (!read && rivals.loading)
     return <Skeleton label={t("ui.loading")} lines={10} />;
   const own = read?.own;
-  if (!own) return <Empty>{t("ui.noData")}</Empty>;
+  if (!own) return <Missing read={{ value: null, ...rivals }} />;
   const choices = read.read.filter((n) => n.full && n.id !== nation.id);
   const rival = choices.find((n) => n.id === versus) || choices[0] || null;
   const order = own.full
@@ -587,6 +587,7 @@ export default function NationAnalysis({ nation, matches, nameOf }) {
   const showing = shown === "rival" && rival ? rival : own;
   return (
     <Analysis data-nation-analysis="">
+      <Missing read={rivals} />
       <Findings
         items={[
           order.length && line(order[0], "an-up"),
