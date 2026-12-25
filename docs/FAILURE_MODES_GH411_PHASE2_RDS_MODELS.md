@@ -17,6 +17,7 @@ Document rédigé **avant** l'écriture des tests et du code (règle TDD stricte
 | ID | Mode de défaillance | Cas limite | Résultat attendu |
 |---|---|---|---|
 | **P2-2a** | `inplay-v2` applique le facteur de score (`ahead`/`behind`) statiquement sur tout le temps restant même si l'adversaire égalise à la minute suivante (non-markovien). | Match 1-0 à la 60e minute avec `ahead < 1, behind > 1` ; carton rouge ; temps additionnel aléatoire. | `ctmc_outcome()` / `ctmc_timeline()` (`inplay-v3`) propagent la distribution sur l'écart au score `d ∈ [-8, +8]` pas à pas (1 minute) avec intensités dépendantes de l'état courant `d` et mélange stochastique de temps additionnel `{2, 4, 6, 8}` min ; probabilités `≥ 0`, somme exacte `1.0`, parité Python–JS `< 1e-9`. |
+| **P2-2b** | La copie du site refait toute la fin du match pour chaque minute de la courbe, à chaque message du direct (≈ 18 000 minutes parcourues pour 91 points). | Courbe d'un match en cours ou fini ; « Tournants » ; une seule carte à la 88e ; deux équipes de même force. | `ctmcReader()` lit la chaîne à rebours, du dernier coup de sifflet possible à la minute demandée : un parcours par état de cartons rouges, mêmes valeurs que Python à `1e-9`, rien de gardé après le lecteur ; deux camps égaux ont exactement la même probabilité. |
 
 ## 3. xPts Poisson-Binomial tir par tir avec fusion des rebonds (`backend/vega/xpts.py`, `backend/vega/calculator.py`, migration `207`)
 

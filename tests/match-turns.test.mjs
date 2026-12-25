@@ -11,6 +11,7 @@ import {
   play,
   stateAt,
   weights,
+  worth,
 } from "../dashboard/frontend/src/services/match-turns.js";
 
 const near = (a, b, by = 1e-9, what = "") =>
@@ -325,4 +326,24 @@ test("the curve runs from the kick-off to the result without going back", () => 
   });
   // Two values at a goal's minute: before and after it.
   assert.equal(line.filter(([m]) => m === 12).length, 2);
+});
+
+test("MT-14: the view walks the match once per state of dismissals", () => {
+  let minutes = 0;
+  const profile = new Proxy(INPLAY.profile, {
+    get(shares, key) {
+      if (/^\d+$/.test(String(key))) minutes++;
+      return shares[key];
+    },
+  });
+  const game = read(busy(), {
+    reds: [RED("home", 55)],
+    inplay: { ...INPLAY, profile },
+  });
+  for (const side of [0, 1]) {
+    const played = play(game, side);
+    curve(game, played, side);
+    for (const k of [0, 1]) worth(game, played, side, k);
+  }
+  assert.ok(minutes <= 2 * 98, `${minutes} minutes walked`);
 });
