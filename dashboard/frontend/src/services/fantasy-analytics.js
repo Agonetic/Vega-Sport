@@ -15,7 +15,11 @@ import {
   rulesetForProvider,
   scoreFantasyPlayer,
 } from "./fantasy-scoring.js";
+import { eventTally } from "./fantasy-live.js";
 import { foldText } from "./fold-text.js";
+import { placeOf } from "./match-clock.js";
+import { navRounds } from "./match-nav.js";
+import { playerRows } from "./match-tabs.js";
 
 const TERMINAL_STATUSES = new Set([
   "finished",
@@ -642,56 +646,129 @@ export function findTransferUpgrades({
   return candidates.slice(0, limit);
 }
 
-// ── #5 Live Matchday Fantasy Points (Agonetic Fallback + /matchs Pill) ────────────
+// ── #5 Live Matchday Fantasy Points (Agonetic Fallback) ────────────
+
+const DAY_MS = 86_400_000;
+const kickoffOf = (fx) => Date.parse(fx.time_utc || fx.timeUtc || fx.date);
+const isOff = (fx) =>
+  fx.status !== "finished" && TERMINAL_STATUSES.has(fx.status);
+// The base's result stands; until then, the live feed's state.
+const liveOf = (fx, liveScores) =>
+  fx.status === "finished" ? null : liveScores[fx.id] || null;
+function stateOf(fx, liveScores) {
+  const status = liveOf(fx, liveScores)?.status || fx.status;
+  if (status === "in_play" || status === "half_time") return "live";
+  return status === "finished" ? "finished" : "upcoming";
+}
+
+/**
+ * The ids of the matchday under way, or played last. A round is cut where four days pass without a match (the two legs
+ * of a cup): a part with half the matches of the largest, or less, was moved to another date and is not a matchday.
+ */
+function currentMatchday(fixtures, now) {
+  let current = null;
+  for (const round of navRounds({ matches: fixtures })) {
+    const parts = [];
+    for (const fx of round.matches) {
+      const at = kickoffOf(fx),
+        last = parts.at(-1);
+      if (isOff(fx) || !Number.isFinite(at)) continue;
+      if (last && at - last.end < 4 * DAY_MS) {
+        last.ids.push(fx.id);
+        last.end = at;
+      } else parts.push({ start: at, end: at, ids: [fx.id] });
+    }
+    const largest = Math.max(...parts.map((part) => part.ids.length));
+    for (const part of parts)
+      if (
+        part.start <= now &&
+        part.ids.length * 2 > largest &&
+        !(current?.start >= part.start)
+      )
+        current = part;
+  }
+  return new Set(current?.ids);
+}
+
+/** Each club's match to show: the one in play, else that of the current matchday, else the next one ({ teamId: fixture }). */
+export function currentClubFixtures(
+  fixtures,
+  { liveScores = {}, now = Date.now() } = {},
+) {
+  const matchday = currentMatchday(fixtures, now);
+  const distance = (fx) => Math.abs(kickoffOf(fx) - now);
+  const nearest = fixtures
+    .filter((fx) => !isOff(fx))
+    .sort((a, b) => distance(a) - distance(b));
+  const byClub = new Map();
+  for (const wanted of [
+    (fx) => stateOf(fx, liveScores) === "live",
+    (fx) => matchday.has(fx.id),
+    (fx) => kickoffOf(fx) >= now,
+  ])
+    for (const fx of nearest.filter(wanted))
+      for (const club of [fx.home_team || fx.home, fx.away_team || fx.away])
+        if (club?.id && !byClub.has(club.id)) byClub.set(club.id, fx);
+  return byClub;
+}
+
+const CARDS = {
+  yellowcard: "yellow_card",
+  secondyellow: "red_card",
+  redcard: "red_card",
+};
+
+/** A finished match's own answers (/api/matches/{id}/events and /players), its events as the live feed names them. */
+export function playedMatch(events, players) {
+  return {
+    events: (events?.events || []).map((e) => ({
+      type:
+        e.event_type === "goal"
+          ? e.is_own_goal
+            ? "own_goal"
+            : "goal"
+          : CARDS[e.event_type],
+      player: e.player?.id,
+      period: placeOf(e),
+    })),
+    players: new Map(playerRows(players).map((row) => [row.id, row])),
+  };
+}
 
 /**
  * Fallback real-time matchday points estimator for non-Pulselive leagues (MPG, LaLiga,
  * Biwenger, MLS, Bundesliga, Kickbase, Fantacalcio, Cartola, Fantrax) using Agonetic's live fixtures & scores.
+ * `clubFixtures`: currentClubFixtures; `liveScores`: useLiveScores with their events; `played`: { matchId: playedMatch }.
  */
 export function estimateLiveFantasyFromVega({
   providerId,
   squad,
-  fixtures = [],
+  clubFixtures = new Map(),
   liveScores = {},
+  played = {},
 } = {}) {
   const ruleset = rulesetForProvider(providerId);
-  const byTeam = new Map();
-  for (const fx of Array.isArray(fixtures) ? fixtures : []) {
-    const home = fx.home_team || fx.home;
-    const away = fx.away_team || fx.away;
-    if (!home?.id || !away?.id) continue;
-    const live = liveScores?.[fx.id] || null;
-    const status = live?.status || fx.status || "not_started";
-    const state =
-      status === "in_play" || status === "half_time" || status === "live"
-        ? "live"
-        : status === "finished"
-          ? "finished"
-          : "upcoming";
-    const sh = live?.score?.home ?? fx.score?.home ?? fx.home_score ?? null;
-    const sa = live?.score?.away ?? fx.score?.away ?? fx.away_score ?? null;
-    const scoreStr = sh != null && sa != null ? `${sh}–${sa}` : "";
-    const events = Array.isArray(live?.events) ? live.events : [];
-    const minute = Number(live?.minute ?? (state === "finished" ? 90 : 0)) || 0;
-
-    const put = (tid, opp, isHome, goalsAgainst) => {
-      const existing = byTeam.get(tid);
-      if (!existing || state === "live") {
-        byTeam.set(tid, {
-          matchId: fx.id,
-          state,
-          score: scoreStr,
-          minute,
-          opponentShort: shortClubCode(opp.name),
-          isHome,
-          goalsAgainst: goalsAgainst ?? 0,
-          events,
-        });
-      }
+  const matchOf = (teamId) => {
+    const fx = clubFixtures.get(teamId);
+    if (!fx) return null;
+    const home = fx.home_team || fx.home,
+      away = fx.away_team || fx.away,
+      isHome = home.id === teamId;
+    const live = liveOf(fx, liveScores),
+      state = stateOf(fx, liveScores);
+    const sh = live?.score?.home ?? fx.score_home ?? home.score ?? null;
+    const sa = live?.score?.away ?? fx.score_away ?? away.score ?? null;
+    return {
+      state,
+      score: sh != null && sa != null ? `${sh}–${sa}` : "",
+      minute: live?.minute ?? (state === "finished" ? 90 : 0),
+      opponentShort: shortClubCode((isHome ? away : home).name),
+      isHome,
+      goalsAgainst: isHome ? sa : sh,
+      events: played[fx.id]?.events || live?.events,
+      players: played[fx.id]?.players,
     };
-    put(home.id, away, true, sa);
-    put(away.id, home, false, sh);
-  }
+  };
 
   let liveTotal = 0;
   let benchTotal = 0;
@@ -702,33 +779,25 @@ export function estimateLiveFantasyFromVega({
   let isLive = false;
 
   const players = (squad?.players || []).map((p) => {
-    const fx = p.vegaTeamId ? byTeam.get(p.vegaTeamId) || null : null;
+    const fx = matchOf(p.vegaTeamId);
     const state = fx?.state || "upcoming";
     if (state === "live") isLive = true;
 
-    let goals = 0;
-    let assists = 0;
-    let yellowCards = 0;
-    let redCards = 0;
-    if (fx?.events?.length && p.vegaPlayerId) {
-      for (const ev of fx.events) {
-        if (ev.cancelled) continue;
-        if (ev.type === "goal" && ev.playerId === p.vegaPlayerId) goals += 1;
-        if (ev.type === "goal" && ev.assistPlayerId === p.vegaPlayerId)
-          assists += 1;
-        if (ev.type === "yellow_card" && ev.playerId === p.vegaPlayerId)
-          yellowCards += 1;
-        if (ev.type === "red_card" && ev.playerId === p.vegaPlayerId)
-          redCards += 1;
-      }
-    }
+    const { goals, yellowCards, redCards, ...tally } = eventTally(
+      fx?.events,
+      (id) => Boolean(id) && id === p.vegaPlayerId,
+    );
+    // The base's events name no assist: a finished match's come with his minutes.
+    const row = fx?.players?.get(p.vegaPlayerId);
+    const assists = tally.assists + (row?.assists || 0);
 
     const pos = p.position || "M";
-    const mins = state === "upcoming" ? 0 : fx?.minute || 0;
+    const measured = p.vegaPlayerId && fx?.players?.size;
+    const mins =
+      state === "upcoming" ? 0 : measured ? row?.minutes || 0 : fx.minute;
     const cleanSheets =
-      state !== "upcoming" &&
       mins >= 60 &&
-      (fx?.goalsAgainst ?? 1) === 0 &&
+      fx.goalsAgainst === 0 &&
       (pos === "G" || pos === "D" || pos === "M")
         ? 1
         : 0;

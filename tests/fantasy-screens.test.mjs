@@ -5,14 +5,14 @@ import assert from "node:assert/strict";
 import { compile, React, src } from "./support/render-component.mjs";
 import { lateReads, openPage, says } from "./support/drive-component.mjs";
 
-const Nothing = () => null;
+const Nothing = () => null, Missing = () => null;
 const byDefault = (value) => ({ __esModule: true, default: value });
 const icons = new Proxy({}, { get: () => Nothing });
 const word = (key, vars) => (vars?.name ? `${key} ${vars.name}` : key);
 const i18n = { useI18n: () => ({ lang: "fr", t: word }) };
 const link = byDefault(({ children }) => children);
-const [leagues, analytics, scoring, squads, format] = await Promise.all(
-  ["fantasy-leagues", "fantasy-analytics", "fantasy-scoring", "fantasy-squads", "format"].map((name) => src(`services/${name}.js`)),
+const [leagues, analytics, scoring, squads, format, live] = await Promise.all(
+  ["fantasy-leagues", "fantasy-analytics", "fantasy-scoring", "fantasy-squads", "format", "live-client"].map((name) => src(`services/${name}.js`)),
 );
 
 // ── The mini-leagues ─────────────────────────────────────────────────────────
@@ -135,7 +135,7 @@ test("the arrow keys go along the season's curve, one round at a press", async (
 // ── The dashboard ────────────────────────────────────────────────────────────
 
 /** The dashboard with two linked games, on one of its tabs. */
-async function dashboard(t, { tab, client, tables = lateReads() }) {
+async function dashboard(t, { tab, client, tables = lateReads(), stubs = {} }) {
   const page = openPage(t), LivePane = () => null, PaneOfLeagues = await leaguePane(tables, lateReads());
   const saved = [];
   const { default: Dashboard } = await compile("components/FantasyClubDashboard.jsx", {
@@ -157,10 +157,11 @@ async function dashboard(t, { tab, client, tables = lateReads() }) {
     "../services/fantasy-scoring.js": scoring,
     "../services/fantasy-analytics.js": analytics,
     "../services/home-country.js": { countryFlag: () => "" },
+    "../services/live-client.js": live,
     "../services/format.js": format,
     "../i18n/I18nProvider.jsx": i18n,
     "../i18n/extra-client.js": { useI18nExtra() {} },
-    "./UI.jsx": { Empty: Nothing, Grade: Nothing, Media: Nothing, Skeleton: Nothing },
+    "./UI.jsx": { Empty: Nothing, Grade: Nothing, Media: Nothing, Missing, Skeleton: Nothing },
     "./NationalFlag.jsx": byDefault(Nothing),
     "./PageFeedback.jsx": byDefault(Nothing),
     "./fantasy/FantasyPlannerPane.jsx": byDefault(Nothing),
@@ -168,6 +169,7 @@ async function dashboard(t, { tab, client, tables = lateReads() }) {
     "./fantasy/FantasyHistoryPane.jsx": byDefault(Nothing),
     "./fantasy/FantasyLeaguePane.jsx": byDefault(PaneOfLeagues),
     "./fantasy/FantasyUpgradeDrawer.jsx": byDefault(Nothing),
+    ...stubs,
   });
   const view = await page.mount(Dashboard);
   return {
@@ -175,7 +177,7 @@ async function dashboard(t, { tab, client, tables = lateReads() }) {
     view,
     saved,
     choose: (name) => view.fire((element) => element.props.className === "fantasy-club-pill" && says(name)(element)),
-    live: () => view.find((element) => element.type === LivePane).props,
+    live: () => view.find((element) => element.type === LivePane)?.props,
     leagues: () => view.find((element) => element.type === PaneOfLeagues),
   };
 }
@@ -193,6 +195,129 @@ test("the live points of the team left behind do not come under the team shown",
   await points.answer(0, { ok: true, totalPoints: 77, players: [] });
   assert.equal(board.live().liveData?.totalPoints, 88);
   assert.equal(board.live().loading, false);
+});
+
+// A LaLiga matchday on a Sunday evening: one match over, one in its second half, one the next day. The shapes are those of
+// /api/fixtures/season?detail=nav, /live/matches/{id}, /api/matches/{id}/events and /api/matches/{id}/players.
+const club = (name) => ({ id: `t_${name}`, name, image_url: null });
+const season = [
+  ["m_over01", "1", "2026-12-13T20:00", "Real Madrid", "Sevilla", 0, 4],
+  ["m_over02", "1", "2026-12-13T17:30", "Betis", "Getafe", 3, 0],
+  ["m_over03", "1", "2026-12-13T15:15", "Girona", "Elche", 2, 0],
+  ["m_done04", "2", "2026-12-20T15:15", "Betis", "Elche", 2, 0],
+  ["m_live05", null, "2026-12-20T20:00", "Sevilla", "Real Madrid"],
+  ["m_next06", null, "2026-12-21T20:00", "Getafe", "Girona"],
+  ["m_next07", null, "2027-01-03T15:15", "Real Madrid", "Betis"],
+  ["m_next08", null, "2027-01-03T17:30", "Sevilla", "Girona"],
+  ["m_next09", null, "2027-01-03T20:00", "Elche", "Getafe"],
+].map(([id, round_name, at, home, away, score_home = null, score_away = null]) => ({
+  id, round_name, score_home, score_away, date: at.slice(0, 10), time_utc: `${at}:00Z`, has_playoff: round_name && false,
+  status: score_home == null ? "not_started" : "finished", home_team: club(home), away_team: club(away),
+}));
+const liveEvent = (seq, type, player, more) => ({
+  seq, revision: seq, type, minute: 10 * seq, minuteAdded: null, period: "first_half", teamId: null, player, playerName: player,
+  relatedPlayer: null, relatedPlayerName: null, cancelled: false, ...more,
+});
+const IN_PLAY = {
+  match: "m_live05", revision: 9, status: "in_play", minute: 68, period: "second_half", score: { home: 0, away: 2 },
+  events: [
+    liveEvent(1, "penalty_goal", "p_mbappe"),
+    liveEvent(2, "goal", "p_vini", { cancelled: true }),
+    liveEvent(3, "own_goal", "p_salas"),
+    liveEvent(4, "goal", "p_vini", { relatedPlayer: "p_mbappe" }),
+    liveEvent(5, "yellow_card", "p_salas"),
+    liveEvent(6, "red_card", "p_salas"),
+  ],
+};
+const baseEvent = (event_type, id, more) => ({ event_type, player: { id, name: id }, minute: 30, period: "FirstHalf", is_own_goal: false, is_penalty: false, ...more });
+const measured = (id, figures) => ({
+  player: { id, name: id }, team_id: "t_Betis",
+  stats: [{ key: "top_stats", stats: Object.fromEntries(Object.entries(figures).map(([key, value]) => [key, { key, stat: { type: "integer", value } }])) }],
+});
+const ANSWERS = {
+  "/api/fixtures/season": { matches: season },
+  "/api/matches/m_done04/events": {
+    match_id: "m_done04",
+    events: [baseEvent("goal", "p_isco", { is_penalty: true }), baseEvent("goal", "p_affengruber", { is_own_goal: true }), baseEvent("secondyellow", "p_affengruber")],
+  },
+  "/api/matches/m_done04/players": [measured("p_isco", { minutes_played: 71, goals: 1, assists: 1 }), measured("p_affengruber", { minutes_played: 80, goals: 0, assists: 0 })],
+};
+
+/** The « Live » tab of LaLiga Fantasy at 21:10 that Sunday. `answers`: what each path gives; an Error is thrown. */
+async function matchday(t, answers = ANSWERS, readLive = async () => null) {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-20T21:10:00Z") });
+  const asked = [], watched = {};
+  const player = (name, position, clubName, more) => ({
+    externalId: name, name, position, clubName, vegaPlayerId: `p_${name.toLowerCase()}`, vegaTeamId: `t_${clubName}`, ...more,
+  });
+  const squad = team("laliga_fantasy", "", {
+    players: [
+      player("Mbappe", "F", "Real Madrid", { isCaptain: true }),
+      player("Courtois", "G", "Real Madrid"),
+      player("Salas", "D", "Sevilla"),
+      player("Isco", "M", "Betis"),
+      player("Affengruber", "D", "Elche"),
+      player("Stuani", "F", "Girona"),
+    ],
+  });
+  const board = await dashboard(t, {
+    tab: "live",
+    client: {},
+    stubs: {
+      "../hooks/useFantasySquads.js": byDefault(() => ({ squads: { laliga_fantasy: squad } })),
+      "../hooks/useLiveScores.js": byDefault((ids, enabled, eventIds) => (Object.assign(watched, { ids, eventIds }), LIVE)),
+      "../services/live-client.js": { ...live, readLive },
+      "../services/resources.js": {
+        json: async (url) => {
+          const path = url.split("?")[0], answer = answers[path];
+          asked.push(path);
+          if (answer instanceof Error) throw answer;
+          return { data: answer };
+        },
+        useResource(key, load, enabled) {
+          const [state, set] = React.useState({ loading: true }), [turn, again] = React.useState(0);
+          React.useEffect(() => {
+            if (enabled) load({}).then((value) => set({ value, loading: false }), (error) => set({ error, loading: false }));
+          }, [key, enabled, turn]);
+          return { ...state, retry: () => again(turn + 1) };
+        },
+      },
+    },
+  });
+  const settle = () => React.act(() => new Promise(setImmediate));
+  await settle();
+  return { board, asked, watched, settle };
+}
+const LIVE = { m_live05: IN_PLAY };
+const failed = (status) => Object.assign(new Error(`HTTP ${status}`), { status });
+const pointsOf = (board) =>
+  board.live().liveData.players.map((p) => [p.name, p.fixtureState, p.fixtureScore, p.goals, p.assists, p.cleanSheets, p.yellowCards, p.redCards, p.livePoints]);
+
+test("the « Live » tab of an estimated game follows each club's match of the current matchday, with what its players did", async (t) => {
+  const { board, asked, watched } = await matchday(t);
+  assert.deepEqual(pointsOf(board), [
+    ["Mbappe", "live", "0–2", 1, 1, 0, 0, 0, 9], // 2 for the hour, 4 for the penalty, 3 for the assist
+    ["Courtois", "live", "0–2", 0, 0, 1, 0, 0, 6],
+    ["Salas", "live", "0–2", 0, 0, 0, 1, 1, -2],
+    ["Isco", "finished", "2–0", 1, 1, 1, 0, 0, 11],
+    ["Affengruber", "finished", "2–0", 0, 0, 0, 0, 1, -1],
+    ["Stuani", "upcoming", "", 0, 0, 0, 0, 0, 0],
+  ]);
+  assert.deepEqual([board.live().liveData.isLive, board.live().liveData.liveTotal], [true, 32]);
+  assert.deepEqual(watched, { ids: ["m_live05"], eventIds: ["m_live05"] }, "only the matches under way of the squad's clubs");
+  assert.deepEqual(asked, ["/api/fixtures/season", "/api/matches/m_done04/events", "/api/matches/m_done04/players"]);
+});
+
+test("a finished match not in the base yet keeps the live feed's events, and one that cannot be read can be tried again", async (t) => {
+  const answers = { ...ANSWERS, "/api/matches/m_done04/events": failed(500) };
+  const { board, settle } = await matchday(t, answers, async () => ({ ...IN_PLAY, match: "m_done04", events: [liveEvent(1, "goal", "p_isco")] }));
+  const failure = () => board.view.find((element) => element.type === Missing);
+  assert.ok(failure()?.props.read.error, "no points made up");
+  assert.equal(board.live(), undefined);
+  answers["/api/matches/m_done04/events"] = failed(404);
+  await React.act(() => failure().props.read.retry());
+  await settle();
+  assert.deepEqual(pointsOf(board)[3], ["Isco", "finished", "2–0", 1, 0, 1, 0, 0, 8]);
 });
 
 test("a team's refresh that fails says so, on that team only, until the next one", async (t) => {

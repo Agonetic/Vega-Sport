@@ -1369,3 +1369,48 @@ for (const [file, watched] of [
       file,
     );
   });
+
+test("hooks/useLiveScores.js: the events of the matches asked for stay from one poll to the next, each read once", async () => {
+  const goal = { seq: 1, revision: 4, type: "goal", minute: 12, period: "first_half", teamId: "t_a", player: "p_a", relatedPlayer: null, cancelled: false };
+  const ids = ["m_live01", "m_live02"], reads = [], subs = new Map();
+  let feed = snapshot("m_live01", 4, { home: 1, events: [goal] });
+  // What GET /live/scores says of a match: everything but its events and its figures.
+  const score = ({ events, stats, ...rest }) => rest;
+  const stub = {
+    ...realLiveClient,
+    peekLiveConfig: () => CONFIG,
+    loadLiveConfig: async () => CONFIG,
+    readLiveScores: async () => ({ matches: { m_live01: score(feed), m_live02: score(snapshot("m_live02", 7)) } }),
+    readLive: async (id) => (reads.push(id), feed),
+    subscribeLive: (id, onMessage) => (subs.set(id, onMessage), () => {}),
+  };
+  await mountHook(
+    stub,
+    async ({ render, getState, states, clock }) => {
+      const held = () => [getState().m_live01.revision, getState().m_live01.events?.map((e) => e.seq)];
+      await render(ids, true);
+      await flush();
+      await clock.advanceBy(60_000);
+      assert.deepEqual([held(), reads], [[4, undefined], []], "a list that shows no event reads none");
+
+      await render(ids, true, ["m_live01"]);
+      await flush();
+      assert.deepEqual([held(), reads], [[4, [1]], ["m_live01"]]);
+      const shown = states.length;
+      feed = { ...feed, revision: 5, events: [goal, { ...goal, seq: 2, revision: 5 }] };
+      await React.act(async () => subs.get("m_live01")(delta("m_live01", 5, { home: 2, events: [{ ...goal, seq: 2 }] })));
+      await clock.advanceBy(90_000);
+      assert.deepEqual([held(), reads.length], [[5, [1, 2]], 1], "the socket's own events need no other read");
+
+      feed = { ...feed, revision: 8, events: [...feed.events, { ...goal, seq: 3, revision: 8 }] };
+      await clock.advanceBy(30_000);
+      await flush();
+      assert.deepEqual([held(), reads.length], [[8, [1, 2, 3]], 2], "revisions the socket missed are read again, once");
+      await clock.advanceBy(60_000);
+      assert.equal(reads.length, 2);
+      assert.ok(states.slice(shown).every((state) => state.m_live01.events.length), "never without its events in between");
+      assert.equal(getState().m_live02.events, undefined);
+    },
+    "hooks/useLiveScores.js",
+  );
+});
