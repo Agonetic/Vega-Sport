@@ -2,7 +2,7 @@
  * read over every club competition, the matches he played, and four figures chosen by his line. */
 import { compactGeneration } from "./compact-reads.js";
 import { weightedMeanGrade } from "./grades.js";
-import { shortCompetition } from "./home-insights.js";
+import { shortCompetition } from "./season-scope.js";
 import { activeLocale } from "../i18n/engine.js";
 
 export const RECENT_MATCHES = 5;
