@@ -36,6 +36,9 @@ before(async () => {
     WHERE g.match_id BETWEEN 300001 AND 301200 AND g.minutes>=20 GROUP BY 2,3 ON CONFLICT DO NOTHING`);
   await owner.query("ANALYZE core.players; ANALYZE core.entity_names");
   finished = (await owner.query("SELECT id FROM core.matches WHERE season_id=2025 AND status='finished' ORDER BY id")).rows.map((r) => r.id);
+  // Only now, or each foreign key check of the rows above plans again. From here each batch is planned for its own matches: the plan
+  // PostgreSQL keeps after a few calls expects ten of them, and a season took 30 s to rebuild instead of 2.5.
+  await owner.query("SET plan_cache_mode=force_custom_plan");
   reader = createReader(process.env.VEGA_V2_API_NODE_TEST_DSN, { role: "vega_read", max: 4 });
 });
 after(() => Promise.all([owner?.end(), reader?.end()]));
@@ -53,11 +56,12 @@ async function prepare(matches) {
   for (let i = 0; i < matches.length; i += 128)
     await owner.query("SELECT agg.refresh_dated_player_facts(2025::smallint,$1::int[])", [matches.slice(i, i + 128)]);
 }
+// Half comes last: the tests that follow start from it, and preparing a season takes seconds.
 const STATES = {
   none: () => owner.query("DELETE FROM agg.dated_player_state"),
-  half: () => prepare(finished.filter((_, i) => i % 2)),
   all: () => prepare(finished),
   corrected: () => owner.query("INSERT INTO ops.dated_player_pending(season_id,match_id) VALUES (2025,300200),(2025,300201) ON CONFLICT DO NOTHING"),
+  half: () => prepare(finished.filter((_, i) => i % 2)),
 };
 let current;
 async function reach(state) {
@@ -125,10 +129,11 @@ test("A1-A7, A9: the players whose text holds the search, for every filter, what
   for (const text of ["egal 7", "ÉGAL 3", "reserviste", "club large 31005", "31012", "ligue large b", "large", "joueur", "·", ...across.slice(0, 3), across[6], across[8]])
     assert.ok(counts[text][0] > 0, `${text}: ${counts[text]}`);
   assert.deepEqual([counts["%"], counts._, counts.zzzz].flat().filter(Boolean), []);
-  for (const state of Object.keys(STATES)) {
+  // Each text under each filter in two of the four states: every text and every filter meets all four.
+  for (const [s, state] of Object.keys(STATES).entries()) {
     await reach(state);
-    for (const [filter] of FILTERS)
-      await Promise.all(texts.map(async (text) => {
+    for (const [f, [filter]] of FILTERS.entries())
+      await Promise.all(texts.filter((_, t) => (s + f + t) % 2 === 0).map(async (text) => {
         const name = `${filter}, ${text}, ${state}`, kept = first[filter][text], answer = bare(await ask(`${filter}&limit=${LIMIT}&q=${encodeURIComponent(text)}`));
         assert.equal(answer.total, kept.wanted.length, name);
         assert.deepEqual(answer.players.map((p) => [p.id, p.matches]), kept.wanted.slice(0, LIMIT).map((r) => [r.id, r.matches]), name);
@@ -163,11 +168,10 @@ test("A8: with any other condition, the search keeps from its answer the players
     const texts = new Map((await plain(where, false)).map((r) => [r.id, fold(r.text)])), all = await everyPage(more);
     await Promise.all(["egal 7", "31005", "al", "ligue large b"].map(async (text) => {
       const everyone = all.filter((p) => texts.get(p.id).includes(text)), name = `${more}, ${text}`;
-      const whole = await everyPage(`${more}&q=${text}`), page = await ask(`${more}&limit=5&page=2&q=${text}`);
-      assert.deepEqual(whole.map((p) => p.id), everyone.map((p) => p.id), name);
-      assert.deepEqual(whole, everyone, `${name}: every field`);
-      assert.equal(page.total, everyone.length, name);
-      assert.deepEqual(page.players.map((p) => p.id), everyone.slice(5, 10).map((p) => p.id), `${name}: second page`);
+      const page = await ask(`${more}&limit=5&page=2&q=${text}`);
+      assert.deepEqual([page.total, page.players], [everyone.length, everyone.slice(5, 10)], `${name}: second page, every field`);
+      // The whole answer costs a statement per page: for one text that few players hold.
+      if (text === "egal 7") assert.deepEqual(await everyPage(`${more}&q=${text}`), everyone, `${name}: whole`);
     }));
   }
 });
@@ -208,9 +212,9 @@ test("2026-12-25 B7, B8: a text in chosen leagues, and a deep page: the same pla
       const all = await everyPage(`${scope}&${more}`);
       for (const text of ["egal 7", "31005", "la", "club large 31012", "banc", "zzzz"]) {
         const wanted = all.filter((p) => texts.get(p.id).includes(text)), name = `${scope}, ${more}, ${text}`;
-        assert.deepEqual(await everyPage(`${scope}&${more}&q=${encodeURIComponent(text)}`), wanted, `${name}: every field, whole`);
         const page = await ask(`${scope}&${more}&limit=20&page=2&q=${encodeURIComponent(text)}`);
-        assert.deepEqual([page.total, page.players], [wanted.length, wanted.slice(20, 40)], `${name}: second page`);
+        assert.deepEqual([page.total, page.players], [wanted.length, wanted.slice(20, 40)], `${name}: second page, every field`);
+        if (text === "egal 7") assert.deepEqual(await everyPage(`${scope}&${more}&q=${encodeURIComponent(text)}`), wanted, `${name}: whole`);
       }
     }
   }

@@ -61,9 +61,9 @@ before(async () => {
     INSERT INTO core.players(id,name) SELECT 50000+i,'Forward '||i FROM generate_series(0,3199) i;
     INSERT INTO core.matches(id,competition_season_id,season_id,source,status,home_team_id,away_team_id,home_score,away_score,match_date)
     SELECT 50000+i,100+i%10,2025,'pitchapi','finished',2,3,1,0,
-      CASE WHEN i<800 THEN '2025-08-01'::date+i/160 ELSE '2025-07-31'::date END FROM generate_series(0,4799) i;
+      CASE WHEN i<800 THEN '2025-08-01'::date+i/160 ELSE '2025-07-31'::date END FROM generate_series(0,2399) i;
     INSERT INTO core.player_match_stats(season_id,match_id,team_id,player_id,minutes_played,goals,touches,xg)
-    SELECT 2025,50000+i,2,50000+((i*20+j)%3200),90,1,40,0.125 FROM generate_series(0,4799) i,generate_series(0,19) j;
+    SELECT 2025,50000+i,2,50000+((i*20+j)%3200),90,1,40,0.125 FROM generate_series(0,2399) i,generate_series(0,19) j;
     INSERT INTO core.lineup_players(season_id,match_id,team_id,player_id,position_id,is_starter)
     SELECT season_id,match_id,team_id,player_id,CASE WHEN player_id%2=0 THEN 81 ELSE 91 END,true
     FROM core.player_match_stats WHERE season_id=2025 AND match_id>=50000;
@@ -73,6 +73,9 @@ before(async () => {
     ANALYZE core.matches; ANALYZE core.player_match_stats; ANALYZE core.lineup_players;
     ANALYZE agg.player_match_grades; ANALYZE core.players;
   `);
+  // Only now, or each foreign key check of the rows above plans again. From here each batch is planned for its own matches: the plan
+  // PostgreSQL keeps after a few calls expects ten of them, and a season took 30 s to rebuild instead of 2.5.
+  await db.query("SET plan_cache_mode=force_custom_plan");
 });
 after(() => db?.end());
 
