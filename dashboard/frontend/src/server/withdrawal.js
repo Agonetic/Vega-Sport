@@ -200,7 +200,7 @@ export async function handleWithdrawal(
           mail({
             to: config.recipients,
             reply_to: receipt,
-            subject: `[Vega Sport] Rétractation ${outcome === "done" ? "faite" : "à traiter à la main"}`,
+            subject: `[Agonetic Sport] Rétractation ${outcome === "done" ? "faite" : "à traiter à la main"}`,
             text: [
               `Reçue le ${at.toISOString()}`,
               `Nom : ${name}`,
@@ -235,7 +235,7 @@ export async function handleWithdrawal(
               "",
               keep,
               "",
-              "Vega Sport",
+              "Agonetic Sport",
             ].join("\n"),
           }),
         ]

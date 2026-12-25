@@ -1,11 +1,11 @@
 /**
- * Server-only catalog of Vega Sport's notations, ratings, metrics, and abbreviations (/wiki).
+ * Server-only catalog of Agonetic Sport's notations, ratings, metrics, and abbreviations (/wiki).
  * Imported exclusively by server modules (`src/i18n/wiki-server.js`, `src/views/WikiPage.jsx`)
  * so zero bytes are added to client JS chunks on other routes.
  */
 
 export const WIKI_CATEGORY_ORDER = Object.freeze([
-  "vega",
+  "agonetic",
   "expected",
   "attack",
   "passing",
@@ -15,30 +15,35 @@ export const WIKI_CATEGORY_ORDER = Object.freeze([
 ]);
 
 /**
- * Curated terms & notations across Vega Sport.
+ * Curated terms & notations across Agonetic Sport.
  * Every entry provides full French (`fr`) and English (`en`) prose plus multilingual `aliases`
  * so queries work whether typed in French, English, or shorthand notation.
  */
 export const WIKI_ENTRIES = Object.freeze([
   /* ================================================= 1. NOTES & CLASSEMENTS VEGA */
   {
-    id: "score-vega",
-    category: "vega",
+    id: "score-agonetic",
+    category: "agonetic",
     notation: "0–100",
     aliases: [
-      "score vega",
-      "vega score",
-      "indice vega",
+      "score agonetic",
+      "agonetic score",
+      "indice agonetic",
       "niveau actuel",
       "power ranking joueur",
       "player level",
-      "score-vega",
-      "classement vega",
+      "score-agonetic",
+      "classement agonetic",
       "niveau joueur",
     ],
-    related: ["note-vega", "ballon-dor", "elo-vega", "niveau-championnat"],
+    related: [
+      "note-agonetic",
+      "ballon-dor",
+      "elo-agonetic",
+      "niveau-championnat",
+    ],
     fr: {
-      title: "Score Vega",
+      title: "Score Agonetic",
       summary:
         "Niveau global d’un joueur sur 100, utilisé dans le Power Ranking et sur sa fiche. Il combine sa production sur le terrain (finition, création, progression, conservation et défense, ou buts évités pour un gardien), sa part de titularisations et le niveau de son club.",
       howToRead:
@@ -46,7 +51,7 @@ export const WIKI_ENTRIES = Object.freeze([
       where: "Power Ranking · Fiche joueur · Annuaire joueurs",
     },
     en: {
-      title: "Vega Score",
+      title: "Agonetic Score",
       summary:
         "A player’s overall level out of 100, used in the Power Ranking and on player profiles. It combines on-pitch output across five blocks (finishing, creation, progression, ball retention and defending — or goals prevented for goalkeepers), starting share and club strength.",
       howToRead:
@@ -55,24 +60,24 @@ export const WIKI_ENTRIES = Object.freeze([
     },
   },
   {
-    id: "note-vega",
-    category: "vega",
+    id: "note-agonetic",
+    category: "agonetic",
     notation: "0–10",
     aliases: [
-      "note vega",
+      "note agonetic",
       "note /10",
       "note du match",
       "note / match",
       "note de saison",
       "match grade",
-      "vega grade",
+      "agonetic grade",
       "rating",
       "note",
       "forme recente",
     ],
-    related: ["score-vega", "centile", "ballon-dor"],
+    related: ["score-agonetic", "centile", "ballon-dor"],
     fr: {
-      title: "Note Vega (Note /10)",
+      title: "Note Agonetic (Note /10)",
       summary:
         "Note individuelle sur 10 évaluant la performance d’un joueur sur un match seul, par rapport à ce qui est attendu à son poste face à cet adversaire — indépendamment du statut de son club. En saison, c’est la moyenne pondérée par les minutes sur ses matchs de 20 minutes ou plus.",
       howToRead:
@@ -80,7 +85,7 @@ export const WIKI_ENTRIES = Object.freeze([
       where: "Fiche match · Fiche joueur · Accueil (Joueur de la semaine)",
     },
     en: {
-      title: "Vega Grade (Rating /10)",
+      title: "Agonetic Grade (Rating /10)",
       summary:
         "Individual match rating out of 10 measuring what a player produced in that match alone relative to positional expectations against that opponent — regardless of club prestige. Across a season, it is the minutes-weighted mean over appearances of 20 minutes or more.",
       howToRead:
@@ -90,7 +95,7 @@ export const WIKI_ENTRIES = Object.freeze([
   },
   {
     id: "ballon-dor",
-    category: "vega",
+    category: "agonetic",
     notation: "60 · 30 · 10 %",
     aliases: [
       "ballon d'or",
@@ -103,13 +108,13 @@ export const WIKI_ENTRIES = Object.freeze([
       "palmares collectif",
       "fair-play",
     ],
-    related: ["score-vega", "note-vega", "revelations"],
+    related: ["score-agonetic", "note-agonetic", "revelations"],
     fr: {
       title: "Course au Ballon d’Or (Score saison)",
       summary:
         "Classement sur 100 dédié à la saison en cours seule (du 1er août au 31 juillet), réunissant les 30 meilleurs joueurs des clubs de première division sur trois critères : performances individuelles pondérées par l’enjeu (60 %), palmarès et tours atteints (30 %), classe et fair-play via les cartons (10 %).",
       howToRead:
-        "Contrairement au Score Vega du Power Ranking, l’année précédente n’entre pas en compte et les matchs à fort enjeu (Ligue des champions, phases finales, sélections) pèsent davantage.",
+        "Contrairement au Score Agonetic du Power Ranking, l’année précédente n’entre pas en compte et les matchs à fort enjeu (Ligue des champions, phases finales, sélections) pèsent davantage.",
       where: "Classement Ballon d’Or · Accueil",
     },
     en: {
@@ -117,17 +122,17 @@ export const WIKI_ENTRIES = Object.freeze([
       summary:
         "A 0–100 ranking dedicated to the single season alone (August 1 to July 31), bringing together the top 30 top-flight players across three criteria: stake-weighted individual performance (60%), collective honours and knockout rounds reached (30%), and fair play from cards (10%).",
       howToRead:
-        "Unlike the Power Ranking Vega Score, the prior season carries no weight and high-stakes matches (Champions League, knockouts, internationals) count more.",
+        "Unlike the Power Ranking Agonetic Score, the prior season carries no weight and high-stakes matches (Champions League, knockouts, internationals) count more.",
       where: "Ballon d’Or Ranking · Overview",
     },
   },
   {
-    id: "elo-vega",
-    category: "vega",
+    id: "elo-agonetic",
+    category: "agonetic",
     notation: "Elo",
     aliases: [
       "elo",
-      "elo vega",
+      "elo agonetic",
       "classement elo",
       "club elo",
       "nation elo",
@@ -137,7 +142,7 @@ export const WIKI_ENTRIES = Object.freeze([
     ],
     related: ["force-club", "niveau-championnat", "probabilites-cote-juste"],
     fr: {
-      title: "Elo Vega",
+      title: "Elo Agonetic",
       summary:
         "Mesure continue de la force d’un club ou d’une sélection nationale issue de l’ensemble de ses rencontres officielles. L’Elo progresse lorsqu’une équipe bat un adversaire mieux classé (ou s’impose largement) et recule en cas de contre-performance.",
       howToRead:
@@ -145,7 +150,7 @@ export const WIKI_ENTRIES = Object.freeze([
       where: "Power Ranking · Nations · Fiche club · Pronostics",
     },
     en: {
-      title: "Vega Elo",
+      title: "Agonetic Elo",
       summary:
         "Continuous strength rating for clubs and national teams derived from all official matches. Elo rises when a team beats stronger opposition (or wins convincingly) and drops after an upset.",
       howToRead:
@@ -155,7 +160,7 @@ export const WIKI_ENTRIES = Object.freeze([
   },
   {
     id: "force-club",
-    category: "vega",
+    category: "agonetic",
     notation: "0–100",
     aliases: [
       "force club",
@@ -164,11 +169,11 @@ export const WIKI_ENTRIES = Object.freeze([
       "score club",
       "power club",
     ],
-    related: ["elo-vega", "indice-vega-club", "niveau-championnat"],
+    related: ["elo-agonetic", "indice-agonetic-club", "niveau-championnat"],
     fr: {
       title: "Force Club",
       summary:
-        "Traduction sur 100 de l’Elo Vega d’un club : elle représente sa probabilité estimée de battre un club moyen des premières divisions mesurées sur terrain neutre (un match nul comptant pour moitié).",
+        "Traduction sur 100 de l’Elo Agonetic d’un club : elle représente sa probabilité estimée de battre un club moyen des premières divisions mesurées sur terrain neutre (un match nul comptant pour moitié).",
       howToRead:
         "50 situe le club dans la moyenne des premières divisions ; au-dessus de 80, il fait partie de l’élite continentale.",
       where: "Power Ranking (Clubs) · Fiche club · Rapport club",
@@ -176,18 +181,18 @@ export const WIKI_ENTRIES = Object.freeze([
     en: {
       title: "Club Strength",
       summary:
-        "A 0–100 expression of a club’s Vega Elo: its estimated chance of beating an average top-flight club on neutral ground (with a draw counting as half a win).",
+        "A 0–100 expression of a club’s Agonetic Elo: its estimated chance of beating an average top-flight club on neutral ground (with a draw counting as half a win).",
       howToRead:
         "50 sits at the top-division average; scores above 80 place a club among the continental elite.",
       where: "Power Ranking (Clubs) · Club profile · Club report",
     },
   },
   {
-    id: "indice-vega-club",
-    category: "vega",
+    id: "indice-agonetic-club",
+    category: "agonetic",
     notation: "0–100",
     aliases: [
-      "indice vega club",
+      "indice agonetic club",
       "profil tactique",
       "club index",
       "tactical profile",
@@ -196,7 +201,7 @@ export const WIKI_ENTRIES = Object.freeze([
     ],
     related: ["force-club", "centile", "field-tilt", "ppda"],
     fr: {
-      title: "Indice Vega club & profil tactique",
+      title: "Indice Agonetic club & profil tactique",
       summary:
         "Synthèse sur 100 du jeu produit par un club, obtenue par la moyenne de ses centiles sur cinq grandes phases : attaque, contrôle, pressing et duels, coups de pied arrêtés, finition et gardien.",
       howToRead:
@@ -204,7 +209,7 @@ export const WIKI_ENTRIES = Object.freeze([
       where: "Fiche club (Profil & Style)",
     },
     en: {
-      title: "Club Vega Index & Tactical Profile",
+      title: "Club Agonetic Index & Tactical Profile",
       summary:
         "A 0–100 summary of a club’s statistical profile, averaging its percentiles across five phases of play: attack, control, pressing & duels, set pieces, and finishing & goalkeeping.",
       howToRead:
@@ -213,11 +218,11 @@ export const WIKI_ENTRIES = Object.freeze([
     },
   },
   {
-    id: "indice-vega-role",
-    category: "vega",
+    id: "indice-agonetic-role",
+    category: "agonetic",
     notation: "0–100",
     aliases: [
-      "indice vega par role",
+      "indice agonetic par role",
       "profil par role",
       "scores par competence",
       "presence offensive",
@@ -229,9 +234,9 @@ export const WIKI_ENTRIES = Object.freeze([
       "pizza",
       "role index",
     ],
-    related: ["centile", "score-vega", "projection"],
+    related: ["centile", "score-agonetic", "projection"],
     fr: {
-      title: "Indice Vega par rôle & profil statistique",
+      title: "Indice Agonetic par rôle & profil statistique",
       summary:
         "Positionne un joueur sur 100 dans chaque rôle tactique de son poste (présence offensive, percussion, création, construction, récupération, défense de surface…) à partir des statistiques par 90 minutes pondérées pour ce rôle.",
       howToRead:
@@ -239,7 +244,7 @@ export const WIKI_ENTRIES = Object.freeze([
       where: "Fiche joueur (Vue d’ensemble & Scouting)",
     },
     en: {
-      title: "Role Vega Index & Statistical Profile",
+      title: "Role Agonetic Index & Statistical Profile",
       summary:
         "Scores a player out of 100 in each tactical role of their position (box presence, ball carrying, creation, build-up, ball winning, box defending…) using role-weighted per-90 percentiles.",
       howToRead:
@@ -249,7 +254,7 @@ export const WIKI_ENTRIES = Object.freeze([
   },
   {
     id: "centile",
-    category: "vega",
+    category: "agonetic",
     notation: "0–99",
     aliases: [
       "centile",
@@ -262,7 +267,7 @@ export const WIKI_ENTRIES = Object.freeze([
       "mediane / 90",
       "position dans la cohorte",
     ],
-    related: ["par-90", "indice-vega-role", "absent-non-zero"],
+    related: ["par-90", "indice-agonetic-role", "absent-non-zero"],
     fr: {
       title: "Centile (Centile au poste)",
       summary:
@@ -282,7 +287,7 @@ export const WIKI_ENTRIES = Object.freeze([
   },
   {
     id: "niveau-championnat",
-    category: "vega",
+    category: "agonetic",
     notation: "Elo ligue",
     aliases: [
       "niveau du championnat",
@@ -292,13 +297,13 @@ export const WIKI_ENTRIES = Object.freeze([
       "referentiel",
       "pool europeen",
     ],
-    related: ["score-vega", "elo-vega", "projection"],
+    related: ["score-agonetic", "elo-agonetic", "projection"],
     fr: {
       title: "Niveau du championnat",
       summary:
         "Force moyenne des clubs d’un championnat placée sur une échelle commune à toutes les compétitions, calibrée par les rencontres internationales et les joueurs ayant changé de ligue.",
       howToRead:
-        "Sert à ajuster le Score Vega et les comparaisons inter-championnats : une même production statistique pèse davantage dans une ligue plus relevée.",
+        "Sert à ajuster le Score Agonetic et les comparaisons inter-championnats : une même production statistique pèse davantage dans une ligue plus relevée.",
       where: "Power Ranking · Fiche joueur",
     },
     en: {
@@ -306,13 +311,13 @@ export const WIKI_ENTRIES = Object.freeze([
       summary:
         "Average strength of a league’s clubs placed on a single cross-league scale, anchored by international fixtures and players transferring between leagues.",
       howToRead:
-        "Adjusts Vega Scores and cross-league scouting: identical raw output carries more weight in a stronger division.",
+        "Adjusts Agonetic Scores and cross-league scouting: identical raw output carries more weight in a stronger division.",
       where: "Power Ranking · Player profile",
     },
   },
   {
     id: "rang-provisoire",
-    category: "vega",
+    category: "agonetic",
     notation: "Statut",
     aliases: [
       "rang provisoire",
@@ -321,11 +326,11 @@ export const WIKI_ENTRIES = Object.freeze([
       "donnees gardien partielles",
       "non classe",
     ],
-    related: ["score-vega", "revelations", "absent-non-zero"],
+    related: ["score-agonetic", "revelations", "absent-non-zero"],
     fr: {
       title: "Rang provisoire",
       summary:
-        "Indicateur signalant qu’un joueur dispose bien d’un Score Vega estimé, mais ne remplit pas encore tous les critères d’un classement définitif (temps de jeu limité, championnat partiellement mesuré, apparitions en sélection seule ou données gardien incomplètes).",
+        "Indicateur signalant qu’un joueur dispose bien d’un Score Agonetic estimé, mais ne remplit pas encore tous les critères d’un classement définitif (temps de jeu limité, championnat partiellement mesuré, apparitions en sélection seule ou données gardien incomplètes).",
       howToRead:
         "La raison précise s’affiche en regard du joueur : son score reste informatif, avec une incertitude plus grande qu’un titulaire établi.",
       where: "Power Ranking (Joueurs) · Fiche joueur",
@@ -333,7 +338,7 @@ export const WIKI_ENTRIES = Object.freeze([
     en: {
       title: "Provisional Rank",
       summary:
-        "Flag indicating that a player has an estimated Vega Score but does not yet meet full ranking criteria (limited minutes, partially calibrated league, national-team appearances only, or partial goalkeeper data).",
+        "Flag indicating that a player has an estimated Agonetic Score but does not yet meet full ranking criteria (limited minutes, partially calibrated league, national-team appearances only, or partial goalkeeper data).",
       howToRead:
         "The specific reason is shown beside the player: the score remains informative, with wider uncertainty than an established starter.",
       where: "Power Ranking (Players) · Player profile",
@@ -341,10 +346,10 @@ export const WIKI_ENTRIES = Object.freeze([
   },
   {
     id: "revelations",
-    category: "vega",
+    category: "agonetic",
     notation: "U23",
     aliases: ["revelations", "breakouts", "devant", "jeunes", "u23", "pepite"],
-    related: ["ballon-dor", "score-vega", "rang-provisoire"],
+    related: ["ballon-dor", "score-agonetic", "rang-provisoire"],
     fr: {
       title: "Révélations",
       summary:
@@ -364,7 +369,7 @@ export const WIKI_ENTRIES = Object.freeze([
   },
   {
     id: "projection",
-    category: "vega",
+    category: "agonetic",
     notation: "Simulation",
     aliases: [
       "projection",
@@ -376,7 +381,7 @@ export const WIKI_ENTRIES = Object.freeze([
       "similaires",
       "players similar",
     ],
-    related: ["elo-vega", "probabilites-cote-juste", "niveau-championnat"],
+    related: ["elo-agonetic", "probabilites-cote-juste", "niveau-championnat"],
     fr: {
       title: "Projections & compatibilité",
       summary:
@@ -627,7 +632,7 @@ export const WIKI_ENTRIES = Object.freeze([
       "set piece xg",
       "cpa",
     ],
-    related: ["xg", "npxg", "indice-vega-club"],
+    related: ["xg", "npxg", "indice-agonetic-club"],
     fr: {
       title: "xG en jeu ouvert & xG sur CPA",
       summary:
@@ -646,25 +651,25 @@ export const WIKI_ENTRIES = Object.freeze([
     },
   },
   {
-    id: "xg-vega",
+    id: "xg-agonetic",
     category: "expected",
-    notation: "xG Vega",
-    aliases: ["xg vega", "modele xg vega", "vega xg", "xg calibre"],
+    notation: "xG Agonetic",
+    aliases: ["xg agonetic", "modele xg agonetic", "agonetic xg", "xg calibre"],
     related: ["xg", "probabilites-cote-juste"],
     fr: {
-      title: "xG Vega",
+      title: "xG Agonetic",
       summary:
-        "Modèle de buts attendus propre à Vega, calibré sur les tirs collectés et leur contexte (distance, angle, type d’action). Il sert aux modèles internes, et remplace les xG du fournisseur pour un match dont tous les tirs ne sont pas chiffrés.",
+        "Modèle de buts attendus propre à Agonetic, calibré sur les tirs collectés et leur contexte (distance, angle, type d’action). Il sert aux modèles internes, et remplace les xG du fournisseur pour un match dont tous les tirs ne sont pas chiffrés.",
       howToRead:
-        "Affiché sous son nom, « xG Vega », quand il remplace le xG d’un match, il se lit sur la même échelle de 0 à 1.",
+        "Affiché sous son nom, « xG Agonetic », quand il remplace le xG d’un match, il se lit sur la même échelle de 0 à 1.",
       where: "Fiche match (Onglet Tirs & Analyses)",
     },
     en: {
-      title: "Vega xG",
+      title: "Agonetic xG",
       summary:
-        "Vega’s in-house Expected Goals model calibrated on shot coordinates and context (distance, angle, play pattern), used by internal models, and in place of provider xG for a match whose shots are not all rated.",
+        "Agonetic’s in-house Expected Goals model calibrated on shot coordinates and context (distance, angle, play pattern), used by internal models, and in place of provider xG for a match whose shots are not all rated.",
       howToRead:
-        "Shown under its own name, “Vega xG”, when it stands in for a match’s xG, on the same 0–1 scale.",
+        "Shown under its own name, “Agonetic xG”, when it stands in for a match’s xG, on the same 0–1 scale.",
       where: "Match page (Shots & Analysis tabs)",
     },
   },
@@ -1085,13 +1090,17 @@ export const WIKI_ENTRIES = Object.freeze([
       "progressive carries",
       "line breaking passes",
     ],
-    related: ["passes-dernier-tiers", "dribbles-reussis", "indice-vega-role"],
+    related: [
+      "passes-dernier-tiers",
+      "dribbles-reussis",
+      "indice-agonetic-role",
+    ],
     fr: {
       title: "Progression (Passes & courses vers l’avant)",
       summary:
         "Passes réussies et courses balle au pied qui font nettement avancer le ballon vers le but adverse — complétées par les passes qui cassent une ligne défensive.",
       howToRead:
-        "L’un des cinq blocs clés du Score Vega : distingue les joueurs qui déplacent vraiment le bloc adverse de ceux qui se contentent de passes latérales.",
+        "L’un des cinq blocs clés du Score Agonetic : distingue les joueurs qui déplacent vraiment le bloc adverse de ceux qui se contentent de passes latérales.",
       where: "Fiche joueur (Profil) · Fiche match (Analyses)",
     },
     en: {
@@ -1099,7 +1108,7 @@ export const WIKI_ENTRIES = Object.freeze([
       summary:
         "Completed passes and ball carries that move play significantly closer to the opposition goal — complemented by line-breaking passes.",
       howToRead:
-        "One of the five core blocks of the Vega Score: separates players who break pressure from those who circulate sideways.",
+        "One of the five core blocks of the Agonetic Score: separates players who break pressure from those who circulate sideways.",
       where: "Player profile · Match page (Analysis)",
     },
   },
@@ -1208,14 +1217,14 @@ export const WIKI_ENTRIES = Object.freeze([
       "ball retention",
       "touches",
     ],
-    related: ["centile", "dribbles-reussis", "score-vega"],
+    related: ["centile", "dribbles-reussis", "score-agonetic"],
     fr: {
       title: "Sécurité de balle (Conservation)",
       summary:
         "Capacité d’un joueur à protéger le ballon sous pression : regroupe les ballons perdus balle au pied (sur tacle ou pressing) et les fautes commises, ramenés à son volume de jeu.",
       howToRead:
         "Statistique inversée en centile : moins le joueur perd de ballons et commet de fautes, plus son score de sécurité de balle est élevé.",
-      where: "Fiche joueur (Compétences & Score Vega)",
+      where: "Fiche joueur (Compétences & Score Agonetic)",
     },
     en: {
       title: "Ball Security (Retention)",
@@ -1223,7 +1232,7 @@ export const WIKI_ENTRIES = Object.freeze([
         "A player’s ability to protect possession under pressure, combining times dispossessed on the ball and fouls committed.",
       howToRead:
         "Inverted in percentiles: fewer turnovers and fouls yield a higher Ball Security score.",
-      where: "Player profile (Skill scores & Vega Score)",
+      where: "Player profile (Skill scores & Agonetic Score)",
     },
   },
   {
@@ -1239,7 +1248,7 @@ export const WIKI_ENTRIES = Object.freeze([
       "profil de jeu",
       "postes occupes",
     ],
-    related: ["passes-par-action", "field-tilt", "indice-vega-role"],
+    related: ["passes-par-action", "field-tilt", "indice-agonetic-role"],
     fr: {
       title: "Réseaux de passes & zones d’activité",
       summary:
@@ -1500,7 +1509,7 @@ export const WIKI_ENTRIES = Object.freeze([
       summary:
         "Nombre de buts qu’un gardien a empêchés par rapport à la difficulté des tirs cadrés qu’il a subis (`xGOT subis − buts encaissés`, hors buts contre son camp).",
       howToRead:
-        "Positif (+4,2) : le gardien réalise davantage d’arrêts qu’un gardien moyen face aux mêmes tirs. Négatif (−3,1) : il encaisse plus que l’attendu. C’est la mesure centrale du Score Vega des gardiens.",
+        "Positif (+4,2) : le gardien réalise davantage d’arrêts qu’un gardien moyen face aux mêmes tirs. Négatif (−3,1) : il encaisse plus que l’attendu. C’est la mesure centrale du Score Agonetic des gardiens.",
       where: "Fiche joueur (Gardien) · Fiche club · Fiche match",
     },
     en: {
@@ -1508,7 +1517,7 @@ export const WIKI_ENTRIES = Object.freeze([
       summary:
         "Goals a goalkeeper saved relative to the post-shot quality of on-target efforts faced (`xGOT faced − goals conceded`, excluding own goals).",
       howToRead:
-        "Positive (+4.2) means outperforming an average keeper on the same shots; negative (−3.1) means conceding more than expected. Core driver of goalkeepers’ Vega Score.",
+        "Positive (+4.2) means outperforming an average keeper on the same shots; negative (−3.1) means conceding more than expected. Core driver of goalkeepers’ Agonetic Score.",
       where: "Player profile (Goalkeeper) · Club profile · Match page",
     },
   },
@@ -1694,7 +1703,7 @@ export const WIKI_ENTRIES = Object.freeze([
       summary:
         "Ramène une statistique à l’équivalent d’un match complet (`statistique × 90 / minutes jouées`) afin de comparer équitablement titulaires réguliers et remplaçants.",
       howToRead:
-        "Chez Vega, le dénominateur ne prend que les minutes des matchs où cette statistique a été réellement mesurée, sans diluer par les matchs non couverts.",
+        "Chez Agonetic, le dénominateur ne prend que les minutes des matchs où cette statistique a été réellement mesurée, sans diluer par les matchs non couverts.",
       where: "Annuaire joueurs · Fiche joueur · Comparateur",
     },
     en: {
@@ -1702,7 +1711,7 @@ export const WIKI_ENTRIES = Object.freeze([
       summary:
         "Scales a statistic to a full 90-minute match (`stat × 90 / minutes played`) so regular starters and rotation players can be compared fairly.",
       howToRead:
-        "Vega divides only by minutes from matches where that statistic was actually observed, never diluting by uncovered fixtures.",
+        "Agonetic divides only by minutes from matches where that statistic was actually observed, never diluting by uncovered fixtures.",
       where: "Players directory · Player profile · Comparison",
     },
   },
@@ -1724,7 +1733,7 @@ export const WIKI_ENTRIES = Object.freeze([
     fr: {
       title: "Absent ≠ zéro (« — ») & couverture",
       summary:
-        "Règle fondamentale de Vega : une donnée non collectée sur un match s’affiche « — » et n’est jamais remplacée par 0. Les taux, moyennes et écarts (buts − xG, points − xPts) sont calculés uniquement sur les matchs où tous les termes sont observés.",
+        "Règle fondamentale d’Agonetic : une donnée non collectée sur un match s’affiche « — » et n’est jamais remplacée par 0. Les taux, moyennes et écarts (buts − xG, points − xPts) sont calculés uniquement sur les matchs où tous les termes sont observés.",
       howToRead:
         "La couverture (ex. 24 / 28 matchs renseignés) vous indique sur combien de rencontres une statistique avancée s’appuie réellement.",
       where: "Tout le site (Tableaux, fiches & infobulles)",
@@ -1732,7 +1741,7 @@ export const WIKI_ENTRIES = Object.freeze([
     en: {
       title: "Missing ≠ Zero (“—”) & Coverage",
       summary:
-        "Core Vega convention: an uncollected value renders as “—” and is never fabricated as 0. Ratios, averages and deltas (Goals − xG, Points − xPts) are computed strictly on matches where all required fields were observed.",
+        "Core Agonetic convention: an uncollected value renders as “—” and is never fabricated as 0. Ratios, averages and deltas (Goals − xG, Points − xPts) are computed strictly on matches where all required fields were observed.",
       howToRead:
         "Coverage counts (e.g. 24 / 28 observed matches) show how many appearances back an advanced metric.",
       where: "Site-wide (Tables, profiles & tooltips)",
@@ -1747,27 +1756,27 @@ export const WIKI_ENTRIES = Object.freeze([
       "probabilites",
       "pronostic",
       "cote juste",
-      "vega (cote juste)",
+      "agonetic (cote juste)",
       "fair odds",
       "win probability",
       "cotes",
       "bookmakers",
     ],
-    related: ["elo-vega", "xg-vega", "projection"],
+    related: ["elo-agonetic", "xg-agonetic", "projection"],
     fr: {
-      title: "Probabilités de match & cote juste Vega",
+      title: "Probabilités de match & cote juste Agonetic",
       summary:
-        "Probabilités de victoire domicile, nul et victoire extérieur calculées par Vega avant le coup d’envoi (à partir des forces d’équipes, de l’avantage terrain et des compositions) puis ajustées minute par minute selon le score, le temps restant et les cartons rouges.",
+        "Probabilités de victoire domicile, nul et victoire extérieur calculées par Agonetic avant le coup d’envoi (à partir des forces d’équipes, de l’avantage terrain et des compositions) puis ajustées minute par minute selon le score, le temps restant et les cartons rouges.",
       howToRead:
-        "La « cote juste Vega » (`1 / probabilité`) traduit directement la probabilité du modèle en cote décimale, sans aucune marge de bookmaker.",
+        "La « cote juste Agonetic » (`1 / probabilité`) traduit directement la probabilité du modèle en cote décimale, sans aucune marge de bookmaker.",
       where: "Accueil · Calendrier · Fiche match (Avant-match & Direct)",
     },
     en: {
-      title: "Match Probabilities & Vega Fair Odds",
+      title: "Match Probabilities & Agonetic Fair Odds",
       summary:
         "Home win, draw and away win probabilities computed before kick-off (from team strength, home advantage and lineups) and updated minute by minute from scoreline, clock and red cards.",
       howToRead:
-        "“Vega fair odds” (`1 / probability`) converts the model’s probability straight into decimal odds with zero bookmaker margin.",
+        "“Agonetic fair odds” (`1 / probability`) converts the model’s probability straight into decimal odds with zero bookmaker margin.",
       where: "Overview · Calendar · Match page (Preview & Live)",
     },
   },
@@ -1981,7 +1990,7 @@ export const WIKI_ENTRIES = Object.freeze([
 
 export const WIKI_QUICK_QUERIES = Object.freeze({
   fr: [
-    "Score Vega",
+    "Score Agonetic",
     "Note /10",
     "xG",
     "xGOT",
@@ -1993,7 +2002,7 @@ export const WIKI_QUICK_QUERIES = Object.freeze({
     "Centile",
   ],
   en: [
-    "Vega Score",
+    "Agonetic Score",
     "Rating /10",
     "xG",
     "xGOT",

@@ -1,4 +1,4 @@
-"""Red-first tests for Lot 2: Unified 9-role engine, Score Vega v11, and Note du Match v2."""
+"""Red-first tests for Lot 2: Unified 9-role engine, Score Agonetic v11, and Note du Match v2."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from vega import elo_v2, level, unified_engine as ue  # noqa: E402
 
 
 class Lot2UnifiedEngineSV11MatchV2Test(unittest.TestCase):
-    """L2-1..L2-7 mathematical invariants from 01-score-vega.md & 04-note-du-match.md."""
+    """L2-1..L2-7 mathematical invariants from 01-score-agonetic.md & 04-note-du-match.md."""
 
     def test_l2_1_continuous_temporal_decay_has_zero_aug1_cliff(self):
         self.assertAlmostEqual(ue.time_weight(0), 1.0, places=6)
@@ -231,7 +231,7 @@ class Lot2UnifiedEngineSV11MatchV2Test(unittest.TestCase):
         self.assertEqual(ue.award_match_stake("champions_league", "playoff", "Knockout round play-offs"), 1.15)
         self.assertEqual(ue.award_match_stake("champions_league", "qualifying", "First qualifying round"), 1.00)
 
-        # Score Vega v11 constants wired into backend/vega/level.py
+        # Score Agonetic v11 constants wired into backend/vega/level.py
         self.assertEqual(level.LEVEL_VERSION, "score-vega-v11.1")
         self.assertAlmostEqual(level.PSI, 5.0, places=6)
         self.assertAlmostEqual(level.START_SHARE_CAP, 2.5, places=6)

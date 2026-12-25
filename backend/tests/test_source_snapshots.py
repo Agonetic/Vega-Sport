@@ -373,7 +373,7 @@ class CupGuardTest(SnapshotDatabase):
 
 
 # -- open-matchday --
-# OTHER: another folder only open-matchday gives and Vega still reads (SCO_3_league-one left the scope on 18 Nov 2026).
+# OTHER: another folder only open-matchday gives and Agonetic still reads (SCO_3_league-one left the scope on 18 Nov 2026).
 FOLDER, OTHER = "ENG_5_national-league", "WAL_1_cymru-premier"
 RESULTS = ("date,home,away,ft_home,ft_away,ht_home,ht_away,home_shots,away_shots,home_corners,away_corners\n"
            "2026-11-01,North FC,South FC,2,1,1,0,11,7,6,3\n")

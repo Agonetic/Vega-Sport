@@ -4,7 +4,7 @@ Implements the consumer-side validation and persistence contract for frozen mode
 artifacts, gate evaluations, input snapshots, and audit events stored in `ml_shadow.*`
 (migration `232_ml_shadow_registry.sql`).
 
-Every admitted release is verified independently by Vega-Sport before acceptance:
+Every admitted release is verified independently by Agonetic-Sport before acceptance:
 - Clean 40-character lowercase hexadecimal Git commit SHA (no dirty/working-tree hashes).
 - Exact 32-byte SHA-256 digests for manifests, artifacts, schemas, and registries.
 - A separately pinned canonical manifest and streamed verification of every local file.
@@ -354,7 +354,7 @@ def validate_release_manifest(
         or header["artifact_sha256"] in LIVEWP_V21_PINS
         or any(art["sha256"] in LIVEWP_V21_PINS for art in artifacts)
     ):
-        raise GateAValidationError("Vega-LEM v5.1 LiveWP is REPLAY_ONLY")
+        raise GateAValidationError("Agonetic-LEM v5.1 LiveWP is REPLAY_ONLY")
     return {
         **header, "release_id": rid, "manifest_sha256": expected, "parent_release_ids": parents,
         "scientific_status": manifest.scientific_status, "permitted_uses": uses,
@@ -637,7 +637,7 @@ def verify_release_permitted(conn, release_id: UUID | str, required_use: str) ->
                  WHERE a.release_id=r.release_id AND a.sha256=ANY(%s)))""",
             (rid, list(LIVEWP_V21_PINS), list(LIVEWP_V21_PINS)),
         ).fetchone():
-            raise ReleasePermissionError("Vega-LEM v5.1 LiveWP is REPLAY_ONLY")
+            raise ReleasePermissionError("Agonetic-LEM v5.1 LiveWP is REPLAY_ONLY")
     try:
         uses = _validate_permissions(status, row[5])
         if len(row) != 10:

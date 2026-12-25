@@ -596,7 +596,7 @@ class UefaTest(unittest.TestCase):
         x("INSERT INTO core.entity_names(entity_type, entity_id, name, normalized, kind, source) VALUES ('player', 50, 'Old', 'old', 'alias', 'vega'), ('player', 50, 'CR', 'cr', 'alias', 'wikidata')")
         self.assertEqual(sources.run_due(self.db, None, NOW, names={"vega"}), {("vega", scope): "ok" for scope in ("player_aliases", "player_facts", "transfermarkt:2026-07-06", "transfermarkt-values:2026-07-06", "club_aliases", "stadium_plans", "league_zones", "cup_logos", "sportscore_ids", "country_names", "national_teams", "team_identity", "editorial_lists")})
         names = self.db.execute("SELECT entity_id, normalized, source::text FROM core.entity_names WHERE entity_type='player' ORDER BY 1, 2").fetchall()
-        # The homonym gets nothing; the removed Vega alias goes; Wikidata's stays.
+        # The homonym gets nothing; the removed Agonetic alias goes; Wikidata's stays.
         self.assertEqual(names, [(50, "cr", "wikidata"), (50, "cr7", "vega")])
 
     def test_curated_player_facts_require_matching_identity_and_can_be_retried(self):

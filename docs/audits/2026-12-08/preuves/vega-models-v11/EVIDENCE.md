@@ -2,7 +2,7 @@
 
 - **Date**: 2026-12-08
 - **Branch**: `feat/vega-models-v11-unified` (worktree `/home/romai/Perso/Vega/.claude/worktrees/vega-models-impl`, branched from `origin/main@4064310b92`)
-- **Specifications**: PR #480 (`docs/calculs/08-modeles-vega/01..06` + `Vega-Modeles-Mathematiques.pdf`)
+- **Specifications**: PR #480 (`docs/calculs/08-modeles-agonetic/01..06` + `Vega-Modeles-Mathematiques.pdf`)
 - **Linear**: Not linked via MCP (`linear_linear` MCP is bound to `Inception_technology1`, not `Vega Inteligence`).
 
 ## 1. Setup & Environment

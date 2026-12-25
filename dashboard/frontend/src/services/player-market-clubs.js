@@ -94,7 +94,7 @@ export function marketClubCrest(name, teams) {
   return "";
 }
 
-/** Bounded, independently recoverable reads through Vega's own identity search. */
+/** Bounded, independently recoverable reads through Agonetic's own identity search. */
 export async function loadMarketClubCrests(names, season, { signal } = {}) {
   const result = new Map();
   const requests = new Map();

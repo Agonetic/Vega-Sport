@@ -79,7 +79,7 @@ export function lastSixSummary(club) {
   };
 }
 
-/** Find top absent star players (by Score Vega or grade, >= 300 mins) across both clubs. */
+/** Find top absent star players (by Score Agonetic or grade, >= 300 mins) across both clubs. */
 export function topAbsentStars(clubs, absents, limit = 2) {
   if (!clubs?.value || !absents) return [];
   const found = [];
@@ -260,7 +260,7 @@ const rowGrade = (row) =>
       : null;
 
 /**
- * Assemble the enriched Key Players rows for both clubs, merging season Score Vega (/100),
+ * Assemble the enriched Key Players rows for both clubs, merging season Score Agonetic (/100),
  * last-5 match grades (/10) sparkline, xGI/90, Mins %, and API insights (toScore %, assist %,
  * rotation risk, historical vsOpponent xGI/90).
  */
@@ -309,7 +309,7 @@ export function keyPlayerRows(match, clubs, absents, insights) {
     const teamMatches = club.matches || 0;
     const last5Ids = last5IdsBySide[side];
 
-    // Club rank by Score Vega (/100) among active (non-departed) squad members
+    // Club rank by Score Agonetic (/100) among active (non-departed) squad members
     const ranked = [...squad]
       .filter(
         (p) =>

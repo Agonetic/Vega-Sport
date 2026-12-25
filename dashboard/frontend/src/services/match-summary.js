@@ -12,7 +12,7 @@ export { matchXg, teamXg, xgName } from "./match-xg.js";
 const probability = (value) =>
   Number.isFinite(value) && value >= 0 && value <= 1;
 
-/** Which measure reads the shots: the source's when it has them all, else Vega's, else none. Never the two. */
+/** Which measure reads the shots: the source's when it has them all, else Agonetic's, else none. Never the two. */
 function modelOf(match, attempts) {
   const own = attempts.filter((shot) => !shot.isOwnGoal);
   if (match.coverage?.shots === false || !own.length) return null;

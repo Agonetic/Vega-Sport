@@ -10,7 +10,7 @@
 // - The team figure of the whole match is printed beside one half's curve.
 // - One side's team xG is unknown, or the source flags the statistics: half a pair, or a doubtful one.
 // - No shot has an xG: a gap is measured against an empty curve.
-// - The gap is measured on the source's shots while the curve draws Vega's xG.
+// - The gap is measured on the source's shots while the curve draws Agonetic's xG.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -96,7 +96,7 @@ test("A partial record never fabricates a score, a half-time result or a shot lo
   );
 });
 
-// The Vega model must not combine values with the other xG series, lose
+// The Agonetic model must not combine values with the other xG series, lose
 // legitimate zeros or present a partial feed as a complete score distribution.
 // A minute with two goals or a dismissal has no attributable per-goal swing.
 const scored = {
@@ -117,9 +117,9 @@ const scored = {
   ],
 };
 const counts = { home: 2, away: 1 };
-/** The same shots without the source's figure: Vega's stands in for it (docs/FAILURE_MODES_MATCH_XG.md, XG-2). */
+/** The same shots without the source's figure: Agonetic's stands in for it (docs/FAILURE_MODES_MATCH_XG.md, XG-2). */
 const vegaOnly = (match) => ({ ...match, shots: match.shots.map((s) => ({ ...s, xg: null })) });
-test("Match replay uses the full joint distribution of the recorded Vega attempts", () => {
+test("Match replay uses the full joint distribution of the recorded Agonetic attempts", () => {
   const review = reviewShots(vegaOnly(scored));
   const view = shotWindow(review, "all", "vega");
   assert.equal(review.xgModel, "vega");
@@ -276,7 +276,7 @@ test("compare teams on a single pitch, conserving both activity totals", () => {
   );
 });
 // Failure modes: missing xG is not zero, and including the raw value in
-// the Vega series or a shootout in either series would change the comparison.
+// the Agonetic series or a shootout in either series would change the comparison.
 test("situation totals follow exactly the selected xG model and half", () => {
   const review = reviewShots({
     ...match,
@@ -524,7 +524,7 @@ test("The team xG stands beside a curve whose shots do not add up to it", () => 
     ),
     null,
   );
-  // The source's shots add up here: Vega's are not on screen beside them (XG-2).
+  // The source's shots add up here: Agonetic's are not on screen beside them (XG-2).
   const same = played(1.628, 1.75, shots);
   assert.equal(beside(same, "all", "vega"), null);
   assert.deepEqual(beside(vegaOnly(same), "all", "vega"), { home: 1.628, away: 1.75 });

@@ -39,8 +39,8 @@ Les centiles saison du xA et des grosses occasions créées exigent une observat
 → [scouting.js](../../../dashboard/frontend/src/services/scouting.js#L47), [PlayerScoutOverview.jsx](../../../dashboard/frontend/src/components/PlayerScoutOverview.jsx#L146)
 
 **10. Deux définitions de la note saison (résolu le 15 novembre 2026).**
-La note du fournisseur avait deux moyennes de saison : une moyenne simple sur le profil et l'annuaire, une moyenne pondérée par les minutes sur l'accueil. La note Vega qui la remplace n'a qu'une définition, partout : la note du z moyen pondéré par les minutes, sur les matchs de 20 minutes ou plus.
-→ [Note du match](../08-modeles-vega/04-note-du-match.md)
+La note du fournisseur avait deux moyennes de saison : une moyenne simple sur le profil et l'annuaire, une moyenne pondérée par les minutes sur l'accueil. La note Agonetic qui la remplace n'a qu'une définition, partout : la note du z moyen pondéré par les minutes, sur les matchs de 20 minutes ou plus.
+→ [Note du match](../08-modeles-agonetic/04-note-du-match.md)
 
 **11. La cohorte d'une performance compte des performances, pas des joueurs.**
 Le centile d'un match compare à toutes les performances de 30 minutes ou plus du même poste : les titulaires indiscutables pèsent davantage dans la distribution que les joueurs peu utilisés. C'est cohérent avec la question posée (« ce match est-il bon pour un match de défenseur ? ») mais diffère du centile saison, qui compte chaque joueur une fois.
@@ -60,7 +60,7 @@ Buts indépendants, xG d'équipe agrégé (la répartition des occasions est ign
 
 **18. Plongement : moins de joueurs placés.** Un joueur doit connaître 90 % des statistiques gardées ; combien de joueurs perd la production n'est pas mesuré.
 
-**19. xG de Vega : moins souple.** Les contraintes l'empêchent de remonter loin du but, au prix d'un ajustement un peu moins bon quand les tirs disent le contraire (mesuré sur une entrée synthétique seulement).
+**19. xG d'Agonetic : moins souple.** Les contraintes l'empêchent de remonter loin du but, au prix d'un ajustement un peu moins bon quand les tirs disent le contraire (mesuré sur une entrée synthétique seulement).
 
 **20. Durées des états de match.** Non corrigées (affichage du chantier VI-22) ; un but sans score dans les événements fait échouer le recalcul de l'édition.
 
@@ -68,7 +68,7 @@ Buts indépendants, xG d'équipe agrégé (la répartition des occasions est ign
 
 **22. Minutes par but ou passe décisive.** Le bloc Saison et le tableau par compétition comptaient un but ou une passe inconnus pour 0. *(Corrigé le 17 novembre 2026 : le chiffre n'existe que sur des buts et des passes connus sur tous les matchs joués, voir [Agrégation](../05-joueurs/01-agregation-saison.md).)*
 
-**23. Un ajustement du xG de Vega qui n'a pas convergé était publié.** *(Corrigé le 17 novembre 2026 : il n'est plus publié, et le modèle précédent reste ; voir [Le xG de Vega](../02-metriques-attendues/05-xg-vega.md).)*
+**23. Un ajustement du xG d'Agonetic qui n'a pas convergé était publié.** *(Corrigé le 17 novembre 2026 : il n'est plus publié, et le modèle précédent reste ; voir [Le xG d'Agonetic](../02-metriques-attendues/05-xg-agonetic.md).)*
 
 **24. Indicateurs de tir des cohortes lues en résumé.** Les lectures de championnat et du référentiel européen ne portent pas les listes de tirs : les autres clubs n'ont ni xG par tir, ni finition, ni gardien, ni conversion. Le club du dossier les reçoit de sa propre lecture complète ; moins de 5 clubs mesurés, ces quatre indicateurs n'ont ni rang ni médiane. *(17 novembre 2026, étape 5 : les totaux de saison de l'onglet avancé, qui multiplient la moyenne par tous les matchs et lisent une absence comme 0, restent au chantier VI-22 ; voir [Indicateurs d'équipe](../04-clubs/01-indicateurs-club.md).)*
 

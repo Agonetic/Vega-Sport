@@ -349,7 +349,7 @@ export function AsyncState({ resource, children, loading }) {
     children(resource.value)
   );
 }
-/** Vega's score (/100) or match grade (/10 when scale === 10). */
+/** Agonetic's score (/100) or match grade (/10 when scale === 10). */
 /**
  * What stands in the place of figures that are not there: nothing while they load, a failure to try again, or
  * `children` (« Aucune donnée disponible ») when there are none. `title`: the block's own, so that it is not lost.

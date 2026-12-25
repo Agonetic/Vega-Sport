@@ -67,7 +67,7 @@ export default {
   "follow.players": "Seus jogadores",
   "follow.lastMatches": "Últimas 6 partidas",
   "follow.last": "Última",
-  "follow.score": "Vega Score {score}",
+  "follow.score": "Agonetic Score {score}",
   "follow.out": "Fora",
   "follow.outUntil": "Fora até {date}",
   "follow.form": "Forma",
@@ -86,7 +86,7 @@ export default {
   "onboarding.pillar1Title": "Jogos e probabilidades",
   "onboarding.pillar1Text":
     "xG chute a chute, escalações, redes de passes e previsões em mais de 77 competições.",
-  "onboarding.pillar2Title": "Jogadores e Score Vega",
+  "onboarding.pillar2Title": "Jogadores e Score Agonetic",
   "onboarding.pillar2Text":
     "Percentis por função, corrida pela Bola de Ouro, comparações e perfis semelhantes.",
   "onboarding.pillar3Title": "Sob medida para seus favoritos",
@@ -160,7 +160,7 @@ export default {
   "account.del.subscriptionActive":
     "Há uma assinatura ativa: cancele-a antes de excluir a conta. Nada foi apagado.",
   "account.del.identityFailed":
-    "Seus dados Vega foram apagados, mas não foi possível remover o login. Tente novamente.",
+    "Seus dados Agonetic foram apagados, mas não foi possível remover o login. Tente novamente.",
   "account.del.alreadyErased": "Esta conta já foi excluída.",
   "account.del.unreachable":
     "O servidor de contas não respondeu a tempo. A exclusão pode ter sido concluída: recarregue a página para verificar.",
@@ -204,12 +204,12 @@ export default {
     "A sua assinatura está cancelada, mas continua aberta até {date}. Excluir a conta agora termina a assinatura, sem reembolso, e apaga as suas preferências e favoritos. Esta ação não pode ser desfeita.",
   "account.security.passwordTitle": "Senha",
   "account.security.oauthOnlyNote":
-    "Você entra com o Google; não há uma senha Vega definida nesta conta.",
+    "Você entra com o Google; não há uma senha Agonetic definida nesta conta.",
   "account.security.passwordUnknown": "Verificando métodos de acesso…",
   "account.security.methodsTitle": "Métodos de acesso",
   "account.security.methodEmailPassword": "E-mail e senha",
   "account.security.exportSubtitle":
-    "Baixe uma cópia em JSON de todos os dados Vega da sua conta.",
+    "Baixe uma cópia em JSON de todos os dados Agonetic da sua conta.",
   "account.security.currentDeviceFallback": "Este dispositivo",
   "account.sessions.thisDevice": "Sessão atual",
   "account.sessions.loadError":
@@ -324,14 +324,14 @@ export default {
   "fantasyClub.manageAction": "Gerenciar em /compte",
   "fantasyClub.evaluatedCount": "{evaluated}/{total} jogadores avaliados",
   "fantasyClub.startersBasis": "Base: {count} titulares",
-  "fantasyClub.kpiExpected": "Esperado (Vega xPts)",
+  "fantasyClub.kpiExpected": "Esperado (Agonetic xPts)",
   "fantasyClub.deltaHint": "Diferença entre produção real e esperada (xG + xA)",
   "fantasyClub.deltaDue": "Abaixo do xG+xA: potencial de reação",
   "fantasyClub.deltaHot": "Acima do xG+xA no momento",
   "fantasyClub.deltaOnPar": "Alinhado às estatísticas esperadas",
-  "fantasyClub.kpiGrade": "Nota Vega média",
+  "fantasyClub.kpiGrade": "Nota Agonetic média",
   "fantasyClub.kpiGradeHint": "Média de jogo dos 11 titulares",
-  "fantasyClub.kpiVegaScore": "Score Vega médio",
+  "fantasyClub.kpiVegaScore": "Score Agonetic médio",
   "fantasyClub.kpiVegaScoreHint": "Nível médio do time titular",
   "fantasyClub.kpiAvgMinHint": "Minutos médios por jogo",
   "fantasyClub.kpiOutput": "Produção real",
@@ -422,7 +422,7 @@ export default {
   "fantasyClub.criteria.carFSFC": "FS (+0,5) / FC (-0,3)",
   "fantasyClub.rank.title": "Classificação e mini-ligas",
   "fantasyClub.rank.privateNotice":
-    "{league} mantém as classificações sob login privado: o Vega avalia seu elenco diretamente com as regras oficiais.",
+    "{league} mantém as classificações sob login privado: o Agonetic avalia seu elenco diretamente com as regras oficiais.",
   "fantasyClub.rank.lastRound": "Última rodada: {pts} pts",
   "fantasyClub.rank.refreshHint":
     "Atualize seu time para carregar o ranking geral e as mini-ligas.",
@@ -441,13 +441,13 @@ export default {
   "account.fantasy.bookmarkletTitle": "Enviar da sua liga em 1 clique",
   "account.fantasy.bookmarkletDesc":
     "Arraste este botão para a barra de favoritos, abra seu elenco (MPG, LaLiga, Biwenger, Kickbase, Bundesliga, Fantacalcio, MLS, UCL…) e clique nele.",
-  "account.fantasy.bookmarkletBtn": "Enviar para Vega Fantasy",
+  "account.fantasy.bookmarkletBtn": "Enviar para Agonetic Fantasy",
   "account.fantasy.bookmarkletCopy": "Copiar bookmarklet",
   "account.fantasy.bookmarkletCopied": "Copiado!",
   "account.fantasy.bookmarkletPrivacy":
     "Executa localmente no navegador — nunca pede senhas ou tokens.",
   "account.fantasy.importBanner":
-    "Elenco recebido ({count} nomes detectados) — vinculando jogadores Vega…",
+    "Elenco recebido ({count} nomes detectados) — vinculando jogadores Agonetic…",
   "account.notif.fantasyTitle": "Alertas de fechamento Fantasy",
   "account.notif.linkedFantasy_one": "{count} liga Fantasy vinculada",
   "account.notif.linkedFantasy_other": "{count} ligas Fantasy vinculadas",
@@ -496,9 +496,10 @@ export default {
   "fantasyClub.history.chip.bboost": "Bench Boost",
   "fantasyClub.history.chip.3xc": "Triple Cap.",
   "fantasyClub.planner.captainTitle":
-    "Conselheiro de Capitão (Elo Vega × xPts)",
+    "Conselheiro de Capitão (Elo Agonetic × xPts)",
   "fantasyClub.planner.benchTitle": "Ordem de banco recomendada",
-  "fantasyClub.planner.fdrTitle": "Dificuldade de jogos Elo Vega (5 rodadas)",
+  "fantasyClub.planner.fdrTitle":
+    "Dificuldade de jogos Elo Agonetic (5 rodadas)",
   "fantasyClub.planner.fdrLegend": "1 = favorável · 5 = muito difícil",
   "fantasyClub.planner.avgFdr": "FDR méd.",
   "fantasyClub.planner.nextProj": "Proj. R+1",
@@ -519,7 +520,7 @@ export default {
   "fantasyClub.live.statusLive": "Ao vivo",
   "fantasyClub.live.statusFinal": "Última rodada",
   "fantasyClub.live.estimatedNote":
-    "Estimativa em tempo real a partir dos eventos ao vivo Vega.",
+    "Estimativa em tempo real a partir dos eventos ao vivo Agonetic.",
   "fantasyClub.live.kpiTotal": "Total rodada",
   "fantasyClub.live.kpiPlaying": "Jogando",
   "fantasyClub.live.kpiDone": "Encerrados",

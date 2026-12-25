@@ -140,7 +140,7 @@ for (const [name, search] of [
 // Whole comparisons can put 3,000 IDs on a page. An array membership test
 // against each appearance then repeats a linear walk of the page. A different
 // membership plan must preserve full ordered rows, page boundaries and totals.
-// Both identity and last-played IDs must keep the PitchAPI key or Vega fallback
+// Both identity and last-played IDs must keep the PitchAPI key or Agonetic fallback
 // without scanning all matches twice, even on an empty page.
 test("dated comparison pages keep the same results without repeated page array scans", { skip }, async () => {
   const before = await versions();

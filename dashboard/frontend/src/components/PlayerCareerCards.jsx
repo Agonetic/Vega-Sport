@@ -1,5 +1,5 @@
 "use client";
-/* The career tab's Vega index season by season and the player's injuries. */
+/* The career tab's Agonetic index season by season and the player's injuries. */
 import React from "react";
 import { useCardFold } from "./PhoneFold.jsx";
 import { Skeleton } from "./UI.jsx";
@@ -71,7 +71,7 @@ export function VegaIndexHistory({ id }) {
       <header className={s.evolutionHead}>
         <div className={s.evolutionTitleGroup}>
           <h2>
-            <Term label="Évolution de l’indice Vega">
+            <Term label="Évolution de l’indice Agonetic">
               {td("player.vegaHist.title")}
             </Term>
           </h2>

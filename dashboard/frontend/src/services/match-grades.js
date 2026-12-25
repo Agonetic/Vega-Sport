@@ -1,5 +1,5 @@
 /**
- * Vega's grade of each player in one match (/api/rankings/match): how exceptional the match was
+ * Agonetic's grade of each player in one match (/api/rankings/match): how exceptional the match was
  * for his role, whatever his season, on the 0–100 curve of the season's ranking (50 an ordinary
  * match of the role), and his rank in the match. A grade is given from 20 minutes, or below
  * them when the match stood a full standard deviation from the ordinary.
@@ -14,7 +14,7 @@ export const playerOf = (row) => row?.playerId ?? row?.id;
 export const LEADING_MINUTES = 60;
 
 /**
- * The match's best players (at most `count`), by Vega's grade from 60 minutes: the rows' own
+ * The match's best players (at most `count`), by Agonetic's grade from 60 minutes: the rows' own
  * normal score z when they carry it and are not fewer than the grades, else the grades' rank, each row then built from the grade
  * itself (its player's name, photo, team, minutes, goals) with the id of an appearance of
  * `match` (« match:player »), as the rows it stands in for.

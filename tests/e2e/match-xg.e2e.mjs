@@ -26,7 +26,7 @@ for (const [name, query] of Object.entries(MATCHES)) {
   const stats = (await (await fetch(`${API}/api/matches/${id}/stats`)).json()).data, all = (stats.periods || []).find((p) => p.period === "All") || stats.periods[0];
   const xg = all.groups.flatMap((g) => g.items).find((i) => i.key === "expected_goals"), team = [figure(xg.home), figure(xg.away)];
   const own = name.includes("own goal");
-  const quiet = async (page) => assert.equal(await page.locator("main").getByText("xG Vega").count(), 0, "xG Vega beside the source's");
+  const quiet = async (page) => assert.equal(await page.locator("main").getByText("xG Agonetic").count(), 0, "xG Agonetic beside the source's");
   jobs.push(() => visit(`${name}, summary`, `/matchs?${Q}&${query}`, async (page) => {
     await page.locator(".ms-compare .ms-clubs").waitFor();
     if (!own) await page.waitForFunction((v) => document.querySelector(".ms-compare")?.innerText.includes(v), team[0]);

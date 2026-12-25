@@ -1,7 +1,7 @@
 "use client";
 /**
  * Feature #3 — Gameweek Planner Pane:
- * Vega Elo 5-fixture Difficulty Matrix, Top-3 Captaincy Advisor (Elo × xPts),
+ * Agonetic Elo 5-fixture Difficulty Matrix, Top-3 Captaincy Advisor (Elo × xPts),
  * Recommended Bench Order, availability flags, and <15% Ownership Differential Radar.
  */
 import React from "react";

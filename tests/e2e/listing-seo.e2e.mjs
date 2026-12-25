@@ -41,7 +41,7 @@
 //  P13 What the titles say, served in French unless noted: a league « Classement », a cup « Matchs et résultats »
 //     and no « Classement » (L10), a shared name its country (L11), England in Spanish « Inglaterra » (L12).
 //  P14 A team of the past (West Germany): titled by its own name in French and in English (L12), and its drawn
-//     page holds no « NaN » (its header read the Elo history where a figure was expected: « Vega Elo NaN »,
+//     page holds no « NaN » (its header read the Elo history where a figure was expected: « Agonetic Elo NaN »,
 //     seen on 10 December 2026 for every nation the season does not rank).
 //  P15 After another competition was reached in the page (as P12), a link of the header to another section (a soft
 //     navigation, the link hovered first as a visitor does) and Back, Back, Forward, Forward: the section's tab

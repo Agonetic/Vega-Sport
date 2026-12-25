@@ -1,19 +1,19 @@
 /**
- * Server-side Fantasy League live sync & Vega-Sport player resolution engine.
+ * Server-side Fantasy League live sync & Agonetic-Sport player resolution engine.
  *
  * Supports:
  *  - Pulselive / FPL engine (5 live leagues: England FPL, Liga Portugal Fantasy,
  *    Saudi Pro League Fantasy, Fantasy Eliteserien, Fantasy Allsvenskan)
  *  - Cartola FC public Globo API (Brazil Brasileirão, including team search)
  *  - Fantrax public FXEA API (USA MLS, Premier League, Serie A)
- *  - Universal roster text parser & batch Vega player matcher (all 29 worldwide
+ *  - Universal roster text parser & batch Agonetic player matcher (all 29 worldwide
  *    fantasy leagues, including USA MLS Fantasy, France MPG, Spain LaLiga Fantasy /
  *    Biwenger, Germany Bundesliga / Kickbase, Italy Fantacalcio, Netherlands Scorito,
  *    UEFA UCL Fantasy, Argentina Gran DT, Mexico Liga MX, etc.)
  *
  * Security:
  *  - Strictly allowlisted upstream origins derived only from FANTASY_BY_ID.
- *  - Bounded payload sizes, timeouts, and concurrency caps against Vega's Read API.
+ *  - Bounded payload sizes, timeouts, and concurrency caps against Agonetic's Read API.
  *  - Injectable `fetchImpl` and `apiOrigin` for deterministic offline unit tests.
  */
 import { API_ORIGIN } from "../api-origin.js";
@@ -220,7 +220,7 @@ function getApiOrigin(override) {
   return String(raw).replace(/\/+$/, "");
 }
 
-/** Matches Vega Read API's /api/search NFD folding (preserves ß, ø, æ, & etc.). */
+/** Matches Agonetic Read API's /api/search NFD folding (preserves ß, ø, æ, & etc.). */
 function vegaSearchQuery(value) {
   return String(value || "")
     .normalize("NFD")
@@ -253,7 +253,7 @@ async function searchVega(query, season, { fetchImpl, apiOrigin }) {
   return body;
 }
 
-/** Scores how well a Vega /api/search player candidate matches an external fantasy player. */
+/** Scores how well an Agonetic /api/search player candidate matches an external fantasy player. */
 export function scorePlayerCandidate(candidate, player) {
   if (!candidate?.id || !candidate?.name) return -100;
   const candTokens = nameTokens(candidate.name);
@@ -392,7 +392,7 @@ async function resolveOnePlayer(player, season, deps) {
   };
 }
 
-/** Resolves Vega player IDs + club IDs for a list of external/manual fantasy players. */
+/** Resolves Agonetic player IDs + club IDs for a list of external/manual fantasy players. */
 export async function matchPlayersToVega(players, season, deps = {}) {
   const safeSeason = resolveSeason(season);
   const resolved = await mapConcurrent(
@@ -401,7 +401,7 @@ export async function matchPlayersToVega(players, season, deps = {}) {
     (player) => resolveOnePlayer(player, safeSeason, deps),
   );
 
-  // Resolve unique matched Vega club names -> Vega team IDs (t_...) for fixture highlighting.
+  // Resolve unique matched Agonetic club names -> Agonetic team IDs (t_...) for fixture highlighting.
   const uniqueClubNames = [
     ...new Set(
       resolved
@@ -1127,7 +1127,7 @@ export async function fetchFantasyLeagueStandings(
 
 /**
  * Feature #1 — Rival Spy: fetches any rival manager's active gameweek XI from a Pulselive league
- * and matches players to Vega IDs so we can compare shared players, differentials, and captaincy.
+ * and matches players to Agonetic IDs so we can compare shared players, differentials, and captaincy.
  */
 export async function fetchFantasyRivalSquad(
   { providerId, rivalId, gameweek = null, season = DEFAULT_SEASON } = {},
@@ -1563,7 +1563,7 @@ export async function fetchFantasyLiveGameweek(
 /**
  * Feature #3 & #4 — Pulselive Market Snapshot: returns slim price, ownership %, availability,
  * and official points/form for the league's active player pool so Differentials & Transfer
- * Upgrade Finder enrich Vega Read API cohorts with real fantasy market signals.
+ * Upgrade Finder enrich Agonetic Read API cohorts with real fantasy market signals.
  */
 export async function fetchFantasyMarket({ providerId } = {}, deps = {}) {
   const provider = FANTASY_BY_ID[providerId];
@@ -1744,7 +1744,7 @@ export function parseRosterText(raw) {
   return out;
 }
 
-/** Batch-resolves pasted roster text or a list of player names against Vega-Sport's Read API. */
+/** Batch-resolves pasted roster text or a list of player names against Agonetic-Sport's Read API. */
 export async function resolveManualRoster(
   { providerId, text = "", names = null, season = DEFAULT_SEASON } = {},
   deps = {},

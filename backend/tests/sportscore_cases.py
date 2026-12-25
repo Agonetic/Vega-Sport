@@ -6,7 +6,7 @@ tree that runs them.
 
 Each case has a current edition (2026/2027) holding Aster City, Birch Town and Cedar Athletic (and
 the clubs of its `extra`), a previous one (2025/2026) holding Fjord Rovers only, and a next one
-(2027/2028, not current until a "flip") holding Aster City, Birch Town and Dune Town. Vega's own
+(2027/2028, not current until a "flip") holding Aster City, Birch Town and Dune Town. Agonetic's own
 table of the current edition is written at VEGA_AT: VEGA, the case's own `vega` rows, or none
 (`vega=False`). `matches` are the edition's stored matches; `legacy` rows are official rows stored
 before migration 138, without a basis.
@@ -59,7 +59,7 @@ def served(source, at, *groups, keep=None):
 
 
 def vega_rows(points):
-    """Vega's table: [(team, pos, w, d, l, gf, ga)] as rows with their computed points."""
+    """Agonetic's table: [(team, pos, w, d, l, gf, ga)] as rows with their computed points."""
     return [row(t, pos, w, d, l, gf, ga, 3 * w + d) for t, pos, w, d, l, gf, ga in points]
 
 
@@ -67,7 +67,7 @@ def vega_rows(points):
 START = [row("Aster City", 1, 3, 1, 0, 8, 1, 8), row("Birch Town", 2, 2, 1, 1, 5, 4, 7),
          row("Cedar Athletic", 3, 0, 1, 3, 2, 7, 1)]
 VEGA = vega_rows([("Aster City", 1, 3, 1, 0, 8, 1), ("Birch Town", 2, 2, 1, 1, 5, 4), ("Cedar Athletic", 3, 0, 1, 3, 2, 7)])
-# Aster City 1-0 Birch Town, then Vega's table counting it.
+# Aster City 1-0 Birch Town, then Agonetic's table counting it.
 VEGA_AFTER = vega_rows([("Aster City", 1, 4, 1, 0, 9, 1), ("Birch Town", 2, 1, 1, 3, 3, 6), ("Cedar Athletic", 3, 1, 0, 3, 2, 7)])
 AFTER = [row("Aster City", 1, 4, 1, 0, 9, 1, 11), row("Birch Town", 2, 1, 1, 3, 3, 6, 4),
          row("Cedar Athletic", 3, 1, 0, 3, 2, 7, 3)]
@@ -111,7 +111,7 @@ def game(label, home, away, score, kickoff, status="finished", stage="regular", 
 
 def match(kickoff, stage="regular", vega=None, vega_at=None, label=None, home="Aster City", away="Birch Town", score=(1, 0)):
     """A match written by the store (the edition's version moves): finished, in a round of `stage`;
-    Vega's table rewritten if given. Aster City 1-0 Birch Town by default."""
+    Agonetic's table rewritten if given. Aster City 1-0 Birch Town by default."""
     return ("match", dict(game(label or "event " + kickoff.isoformat(), home, away, score, kickoff, stage=stage), vega=vega, vega_at=vega_at))
 
 
@@ -130,7 +130,7 @@ def official(source, base, points, basis, as_of, stage=None, group=None):
     return ("official", dict(source=source, row=dict(base, pts=points), basis=basis, as_of=as_of, stage=stage, group=group))
 
 
-# The edition's double round-robin: Vega counts Aster 10, Birch 4, Cedar 3; the table deducts 2 from Aster.
+# The edition's double round-robin: Agonetic counts Aster 10, Birch 4, Cedar 3; the table deducts 2 from Aster.
 DAY = timedelta(days=1)
 REAL_GAMES = [game("m1", "Aster City", "Birch Town", (2, 0), T0 - 6 * DAY), game("m2", "Birch Town", "Aster City", (1, 1), T0 - 5 * DAY),
               game("m3", "Aster City", "Cedar Athletic", (3, 0), T0 - 4 * DAY), game("m4", "Cedar Athletic", "Aster City", (0, 2), T0 - 3 * DAY),
@@ -255,7 +255,7 @@ CASES = [
     dict(id="S19", key="l_1Isor4", note="no accepted table, the first response refused", accepted=False,
          steps=[dict(at=T0, body=tables(("", TWO_UNKNOWN)),
                      expect=dict(code="UNMATCHED_TEAMS", official=[], as_of=None, version=None, success=None, served=VEGA_SERVED))]),
-    dict(id="S20", key="l_1Kknkl", note="no accepted table, no Vega table, the first response refused", accepted=False, vega=False,
+    dict(id="S20", key="l_1Kknkl", note="no accepted table, no Agonetic table, the first response refused", accepted=False, vega=False,
          steps=[dict(at=T0, body=tables(("", TWO_UNKNOWN)),
                      expect=dict(code="UNMATCHED_TEAMS", official=[], as_of=None, version=None, success=None, served=None))]),
     dict(id="S21", key="l_1LMdEO", note="behind after a counted match, refused, then a new complete table",

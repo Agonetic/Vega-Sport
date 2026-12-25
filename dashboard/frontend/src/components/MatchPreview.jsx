@@ -187,7 +187,7 @@ export function PreviewStrip({ match }) {
   );
 }
 
-/** Best season Score Vega player of one club (>= 300 minutes), used as spotlight fallback (GH #441). */
+/** Best season Score Agonetic player of one club (>= 300 minutes), used as spotlight fallback (GH #441). */
 function bestClubVegaPlayer(clubs, side) {
   if (!clubs?.value || !clubs[side]) return null;
   return (
@@ -197,7 +197,7 @@ function bestClubVegaPlayer(clubs, side) {
   );
 }
 
-/** Of the players the « Absents » card shows, the one with the best season grade/Score Vega (>= 300 mins). */
+/** Of the players the « Absents » card shows, the one with the best season grade/Score Agonetic (>= 300 mins). */
 function greatAbsent(match, clubs, absents, t, td, locale) {
   if (!clubs.value) return null;
   let best = null;

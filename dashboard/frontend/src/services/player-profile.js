@@ -116,7 +116,7 @@ export function performanceProfile(row, appearances) {
   );
 }
 
-/** Rank of a Vega grade among the grades shown in the same match (by the normal score z). */
+/** Rank of an Agonetic grade among the grades shown in the same match (by the normal score z). */
 const gradesByMatch = new WeakMap();
 export function matchGradeRank(row, appearances) {
   if (!isNumber(row.grade) || !isNumber(row.gradeZ)) return null;

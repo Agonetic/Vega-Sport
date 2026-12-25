@@ -1,7 +1,7 @@
 """Players the ranking does not rank yet, already playing like its regulars (breakout-v3).
 
-Uses Score Vega own within a season, falling back to the legacy rate only for seasons
-without Score Vega. The two scales must never mix, even for an underpopulated position.
+Uses Score Agonetic own within a season, falling back to the legacy rate only for seasons
+without Score Agonetic. The two scales must never mix, even for an underpopulated position.
 It resolves unified birth dates `coalesce(core.players.birth_date, linked.birth_date)` across
 Wikidata, Transfermarkt, and Opta, separates men's and women's cohorts by `universe`, and
 stores the normal-conjugate posterior exceedance probability `P(true_own >= threshold)`

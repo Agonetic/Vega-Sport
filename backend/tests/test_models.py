@@ -38,7 +38,7 @@ class FormulaTest(unittest.TestCase):
         self.assertEqual((half_up(64.5), half_up(63.9), half_up(2.5)), (65, 64, 3))
         # 18 clubs, 11 below, none equal but the club itself -> 64.
         self.assertEqual(centile(list(range(11)) + [11] + list(range(12, 18)), 11), 64)
-        # Vega index example: 0.30×80 + 0.30×60 + 0.15×70 + 0.10×50 + 0.10×40 + 0.05×55 = 64.25 -> 64.
+        # Agonetic index example: 0.30×80 + 0.30×60 + 0.15×70 + 0.10×50 + 0.10×40 + 0.05×55 = 64.25 -> 64.
         phases = {"attack": 80, "defence": 60, "control": 70, "pressing": 50, "finishing": 40, "set_pieces": 55}
         self.assertEqual(half_up(sum(models.PHASE_WEIGHTS[p] * v for p, v in phases.items())), 64)
 
@@ -155,7 +155,7 @@ class ModelsTest(unittest.TestCase):
         self.assertEqual({r[1] for r in ranked}, {"goalkeeper", "full_back", "centre_back", "defensive_midfielder", "central_midfielder", "winger", "centre_forward"})
         self.assertTrue(all(0 <= r[5] <= 100 for r in ranked))
         self.assertEqual(ranked[0][6], 1)
-        # The legacy profile keeps raw weighted contributions. Only Score Vega ranks the player.
+        # The legacy profile keeps raw weighted contributions. Only Score Agonetic ranks the player.
         difference = self.one("""WITH expected AS (
             SELECT p.player_id, l.score, l.rank,
               row_number() OVER (PARTITION BY p.universe, p.role ORDER BY l.rank) AS role_rank
@@ -227,7 +227,7 @@ class ModelsTest(unittest.TestCase):
                            WHERE season_id = %s AND status = 'published'""", season)
 
     def test_player_levels_beside_the_ranking(self):
-        # Score Vega v9 (issue #82, FAILURE_MODES §49, 49p and 49q) and v9.1 (issue #90, §54, 54h): the level is
+        # Score Agonetic v9 (issue #82, FAILURE_MODES §49, 49p and 49q) and v9.1 (issue #90, §54, 54h): the level is
         # computed by the ranking's run, beside it. Expected values are recomputed here from the rows the run
         # kept and the rows inserted.
         from vega import level, power
@@ -1052,7 +1052,7 @@ class ModelsTest(unittest.TestCase):
                 x(statement)
             x("DELETE FROM core.teams WHERE id = %s", (unrated,))
 
-    # §60: the Ballon d'Or is published alongside Score Vega. These cases run before the tests adding a World Cup
+    # §60: the Ballon d'Or is published alongside Score Agonetic. These cases run before the tests adding a World Cup
     # final or matches to play (test_zzz*), and each puts the base back as it found it.
 
     AWARD = """SELECT player_id, team_id, position, universe, eligible, linked, top_division, measured, individual, collective, card_points,
@@ -1595,7 +1595,7 @@ class ModelsTest(unittest.TestCase):
         self.assertEqual(set(self.award_rows()), {p for p, *_ in self.facts["players"]})
 
     def test_60ad_the_league_rank_is_read_from_the_base_tables(self):
-        # The league's official table (sportscore, whole league) beside Vega's: agreeing, clubs 6 and 8 swapped (a points
+        # The league's official table (sportscore, whole league) beside Agonetic's: agreeing, clubs 6 and 8 swapped (a points
         # deduction); one club's matches counted otherwise; two clubs at one place with different points.
         from vega import award
 
@@ -2961,8 +2961,8 @@ class ModelsTest(unittest.TestCase):
                          (SELECT id FROM agg.level_runs WHERE season_id=2025 AND status='published')
                      FROM agg.player_power p WHERE p.run_id=%s AND p.season_id=2025""", (run,))
                 x("UPDATE agg.player_power SET rate=0 WHERE run_id=%s AND player_id=7751", (run,))
-                # 7756 was a regular only in Score Vega. 7754 has only a legacy prior.
-                # 7751 was not a regular in Score Vega, despite an older contradictory flag.
+                # 7756 was a regular only in Score Agonetic. 7754 has only a legacy prior.
+                # 7751 was not a regular in Score Agonetic, despite an older contradictory flag.
                 x(row + "VALUES (2024, 7751, 'test_role', 1, 25, 1900, 1, 0.3, true, true, %s)", (run,))
                 x("""INSERT INTO agg.player_level(season_id, player_id, position, team_id, universe, eligible, linked, minutes,
                           level, own, blocks, starts, club, start_share, club_level, score, rank, position_rank, run_id)

@@ -1,7 +1,7 @@
 # Niveau d'un championnat au début de sa saison (L0-8, 10 décembre 2026)
 
 Cas d'échec : `docs/FAILURE_MODES_LOT0_SCHEMA_AND_LEAGUE_V41.md`, ligne **L0-8** (a à g), écrite avant les tests.
-Méthode : `docs/calculs/08-modeles-vega/06-elo-championnats.md`, « Une saison qui vient de commencer ».
+Méthode : `docs/calculs/08-modeles-agonetic/06-elo-championnats.md`, « Une saison qui vient de commencer ».
 
 ## Ce qui était faux
 

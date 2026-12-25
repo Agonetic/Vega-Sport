@@ -1,4 +1,4 @@
-// Single source of truth for Vega-Sport's 8 supported languages (#111 / VI-62).
+// Single source of truth for Agonetic-Sport's 8 supported languages (#111 / VI-62).
 export const SUPPORTED_LANGUAGES = Object.freeze([
   "fr",
   "en",

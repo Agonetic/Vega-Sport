@@ -38,4 +38,4 @@ Le groupe décide :
 - de la cohorte de comparaison (centiles) ;
 - de l'ordre des sections du profil (G : gardien, passe, défense ; D : défense, passe, création, finition ; M : passe, création, défense, finition ; O et F : finition, création, passe, défense) ;
 - des chiffres clés affichés (`FIGURES`) et des axes du radar et de la pizza ;
-- des profils de rôle évalués (voir [Indices Vega](../05-joueurs/03-indices-vega-et-roles.md)).
+- des profils de rôle évalués (voir [Indices Agonetic](../05-joueurs/03-indices-agonetic-et-roles.md)).

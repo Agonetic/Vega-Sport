@@ -275,7 +275,7 @@ class GH432StandingsDatabaseTests(unittest.TestCase):
                       results[1], results[2], results[3], results[4], results[5], results[6], results[2]*3, results, '2026-04-02T00:00Z'
                FROM core.table_results(8603)"""
         )
-        # Transient round_id IS NULL match in Round 2 (calendar-before-summary): must fall back to Vega!
+        # Transient round_id IS NULL match in Round 2 (calendar-before-summary): must fall back to Agonetic!
         self.db.execute(
             """INSERT INTO core.matches(id, season_id, competition_season_id, round_id, home_team_id, away_team_id,
                  status, home_score, away_score, kickoff_at, match_date, first_finished_at, source)
@@ -352,7 +352,7 @@ class GH432StandingsDatabaseTests(unittest.TestCase):
                       results[1], results[2], results[3], results[4], results[5], results[6], results[2]*3+results[3], results, '2026-09-17T00:00Z'
                FROM core.table_results(8608)"""
         )
-        # October League Phase Round 2 finishes -> MUST fall back to fresh Vega (not frozen by August qualifying play-off!)
+        # October League Phase Round 2 finishes -> MUST fall back to fresh Agonetic (not frozen by August qualifying play-off!)
         self.db.execute(
             """INSERT INTO core.matches(id, season_id, competition_season_id, round_id, home_team_id, away_team_id,
                  status, home_score, away_score, kickoff_at, match_date, first_finished_at, source)
@@ -372,7 +372,7 @@ class GH432StandingsDatabaseTests(unittest.TestCase):
 
         teams = [(840, "t_tur001", "Galatasaray"), (841, "t_tur002", "Fenerbahce")]
         self._seed_league(8604, 8604, "l_0S1uaf", "Super Lig", "TUR", teams)
-        # Historical 2021/2022 edition with is_current = NULL (as Opta backfill writes it) and Vega standings
+        # Historical 2021/2022 edition with is_current = NULL (as Opta backfill writes it) and Agonetic standings
         self.db.execute(
             """INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label, is_current)
                VALUES (8605, 8604, 2021, '2021/2022', NULL)"""

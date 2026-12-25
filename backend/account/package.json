@@ -2,7 +2,7 @@
   "name": "vega-account",
   "private": true,
   "type": "module",
-  "description": "Vega accounts: access levels, the signed pass, the gate before the cache, the account tables, and the account API (front and store functions).",
+  "description": "Agonetic accounts: access levels, the signed pass, the gate before the cache, the account tables, and the account API (front and store functions).",
   "engines": {
     "node": ">=20"
   },

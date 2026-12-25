@@ -1,6 +1,6 @@
 /**
  * The one image gate of the site (FAILURE_MODES.md §21): an image is asked of the API only when its
- * URL is a known provider's, Vega's reference to a reviewed packed image, or UEFA's logo of a club.
+ * URL is a known provider's, Agonetic's reference to a reviewed packed image, or UEFA's logo of a club.
  * The API (/api/assets, media=1) then answers with the base's copy: no address is built from a URL.
  */
 const VEGA_REFERENCE = /^\/sha256\/[a-f0-9]{64}\.(?:png|jpg|webp)$/;

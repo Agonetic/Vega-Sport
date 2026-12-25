@@ -197,7 +197,7 @@ async function body(read, f, suffix, params) {
     case "/players":
     case "/players/display":
     case "/players/halves": {
-      // The whole match's rows carry each player's Vega grade (the halves have none), shown by
+      // The whole match's rows carry each player's Agonetic grade (the halves have none), shown by
       // every reader's one rule: from 20 minutes, or below them when |z| >= 1 (performance.mjs
       // SHOWN, rankings.mjs GRADE_MINUTES, api.player_appearances; FAILURE_MODES §38).
       if (suffix === "/players/display" && f.status === "finished") {
@@ -354,7 +354,7 @@ const PLAYERS_SPEC = {
     "api.match_lineup_player_rows"],
 };
 
-// Vega's own xG (agg.shot_xg) can recompute while core.matches.revision stays the same (PN-80 / OP-03).
+// Agonetic's own xG (agg.shot_xg) can recompute while core.matches.revision stays the same (PN-80 / OP-03).
 const SHOTS_SPEC = {
   family: "match-shots", data: true, ttl: [3600, 120, 15], maxBytes: 2 * 1024 * 1024,
   reads: ["api.match_detail_fixtures", "api.match_family_coverage", "api.internal_id", "api.match_shot_rows"],

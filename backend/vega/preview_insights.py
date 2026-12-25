@@ -85,7 +85,7 @@ def slot_of_position(pos, formation=None, top_pos=None):
 
 
 def channel_of_y(y, max_y=100.0):
-    """Classify pitch y into 'right', 'centre', or 'left' (Vega orientation: y=0 right, y=max left)."""
+    """Classify pitch y into 'right', 'centre', or 'left' (Agonetic orientation: y=0 right, y=max left)."""
     if y is None or max_y is None or max_y <= 0:
         return None
     ratio = float(y) / float(max_y)

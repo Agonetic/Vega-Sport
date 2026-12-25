@@ -250,7 +250,7 @@ def _dated_backfill(args):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Native PannaData (blocs A+B+C+D) sync into Vega RDS.")
+    parser = argparse.ArgumentParser(description="Native PannaData (blocs A+B+C+D) sync into Agonetic RDS.")
     parser.add_argument(
         "--mode",
         choices=(
@@ -311,7 +311,7 @@ def main(argv=None) -> int:
     parser.add_argument("--limit", type=int, default=200, help="Max rows returned by --mode review (1..1000)")
     parser.add_argument("--review-id", type=int, default=None, help="ops.identity_review.id for --mode resolve-item")
     parser.add_argument("--action", choices=("link", "create", "ignore"), default=None, help="Adjudication action for --mode resolve-item")
-    parser.add_argument("--target-id", type=int, default=None, help="Canonical Vega entity ID for --mode resolve-item or --mode entity-alias")
+    parser.add_argument("--target-id", type=int, default=None, help="Canonical Agonetic entity ID for --mode resolve-item or --mode entity-alias")
     parser.add_argument("--resolved-by", default="manual", help="Operator label recorded in ops.identity_review.resolved_by")
     parser.add_argument("--retire-old-key", action="store_true", help="Demote target's existing current provider key to is_current=false when linking")
     parser.add_argument("--record-historical-name", action="store_true", help="Record review provider_name in core.entity_names(kind='historical') when linking")

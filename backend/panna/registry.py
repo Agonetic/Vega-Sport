@@ -8,7 +8,7 @@ import re
 REPO = "peteowen1/pannadata"
 RELEASE = "opta-latest"
 GITHUB_API = "https://api.github.com"
-# The window: Vega season 2021/22 onwards; a day from 2021-01-01 for what is decided by its day.
+# The window: Agonetic season 2021/22 onwards; a day from 2021-01-01 for what is decided by its day.
 FIRST_SEASON = 2021
 FIRST_DAY = datetime.date(2021, 1, 1)
 # An event key without a fixture and without a readable season waits this many days, then is unresolved.
@@ -92,7 +92,7 @@ def dataset_of(container, name):
 
 
 # Each competition's convention for a plain or host year label (« 2021 », « 2022 Qatar »). A split label
-# (« 2021-2022 ») needs none. Named tournaments follow Vega's sporting_season (backend/vega/seasons.py and its
+# (« 2021-2022 ») needs none. Named tournaments follow Agonetic's sporting_season (backend/vega/seasons.py and its
 # EXCEPTIONS: Euro 2020 played in 2021 is 2020/21, AFCON 2021 played in 2022 is 2021/22); qualifiers and friendlies are
 # decided by their day; calendar leagues and cups by their year. A competition absent from here is decided both ways,
 # and unresolved where the two disagree (backend/panna/FAILURE_MODES.md GH278-g).
@@ -105,7 +105,7 @@ DATED = frozenset({
     "AFCON_Qualifiers", "AFC_WC_Qualifiers", "Asian_Cup_Qualifiers", "CAF_WC_Qualifiers", "CONMEBOL_WC_Qualifiers",
     "Concacaf_WC_Qualifiers", "UEFA_Euro_Qualifiers", "UEFA_WC_Qualifiers", "Intl_Friendlies",
 })
-# Vega's sporting_season knows no Gulf Cup of Nations among the tournaments: its year, as for a calendar league.
+# Agonetic's sporting_season knows no Gulf Cup of Nations among the tournaments: its year, as for a calendar league.
 CALENDAR = frozenset({
     "AFC_Champions_League_Elite", "Allsvenskan", "Argentine_Liga_Profesional", "Brazilian_Serie_A", "CAF_CL",
     "CAF_Confederation_Cup", "CONMEBOL_Libertadores", "CONMEBOL_Sudamericana", "Concacaf_Champions_Cup", "Eliteserien",

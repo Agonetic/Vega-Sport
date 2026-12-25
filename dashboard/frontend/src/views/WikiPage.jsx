@@ -1,5 +1,5 @@
 // The Wiki & Glossary page (/wiki): calm typographic opening directly into the
-// searchable lexicon of Vega Sport ratings, expected metrics, stats and abbreviations.
+// searchable lexicon of Agonetic Sport ratings, expected metrics, stats and abbreviations.
 // Server component: full HTML renders at byte 0; only the active language's entries cross to the client.
 import "../wiki.css";
 import LegalShell from "../components/LegalShell.jsx";

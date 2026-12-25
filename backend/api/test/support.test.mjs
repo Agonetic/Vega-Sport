@@ -8,7 +8,7 @@ const PHOTO = {
   author: "Someone", license: "CC BY-SA 4.0",
 };
 
-test("club facts by the club's Vega id", { skip }, async () => {
+test("club facts by the club's Agonetic id", { skip }, async () => {
   const { response, body } = await get("/api/club-facts?club=t_aaaaa1");
   assert.equal(response.status, 200);
   // The support family; the tag's form since GH137A (FAILURE_MODES_OPTIMISATIONS.md): its check, then its content.

@@ -49,7 +49,7 @@ export async function startAuthStandIn({
   const pool = new pg.Pool({ connectionString: dsn, max: 4 });
   const outbox = [];
   const options = {
-    appName: "Vega stand-in",
+    appName: "Agonetic stand-in",
     baseURL: `http://127.0.0.1:${port}`,
     basePath: BASE_PATH,
     secret: "stand-in-secret-0123456789abcdef0123456789",

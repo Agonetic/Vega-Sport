@@ -1,4 +1,4 @@
-"""Vega's own expected goals: the chance of a goal from where and how a shot is taken.
+"""Agonetic's own expected goals: the chance of a goal from where and how a shot is taken.
 
 A logistic model on what the base knows of every shot: the distance to the goal's centre,
 the angle the goal fills from there, the body part and the situation. It knows nothing of
@@ -33,7 +33,7 @@ _OPTA_X_KNOTS = ((0.0, 0.0), (5.8, 5.5), (11.5, 11.0), (17.0, 16.5), (50.0, 52.5
 _OPTA_Y_KNOTS = ((0.0, 0.0), (21.1, 13.84), (36.8, 24.84), (45.2, 30.34), (50.0, 34.0), (54.8, 37.66), (63.2, 43.16), (78.9, 54.16), (100.0, 68.0))
 
 # Strictly PRE-SHOT Opta qualifiers allowed in pre-shot xG; post-shot & hindsight-leaked qualifiers are blacklisted.
-# Quarantined Opta hindsight leaks (Vega-LEM paired StatsBomb 360° audit):
+# Quarantined Opta hindsight leaks (Agonetic-LEM paired StatsBomb 360° audit):
 #   - "214" (big_chance):         Opta Leak #6 (7.03x outcome-dependent annotator hindsight, p=0.0012)
 #   - "113" (strong):             Subjective post-strike execution descriptor
 #   - "154" (intentional_assist): Retroactive assist asymmetry on shots

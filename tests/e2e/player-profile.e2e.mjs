@@ -94,7 +94,7 @@ try {
       assert.deepEqual(state.offscreen, []);
       assert.doesNotMatch(
         await el("main").innerText(),
-        /\b(?:player|players|directory|club|metrics|ui)\.[a-zA-Z]+\.|\b(?:NaN|undefined|Infinity)\b|Vega Labs|Application error/,
+        /\b(?:player|players|directory|club|metrics|ui)\.[a-zA-Z]+\.|\b(?:NaN|undefined|Infinity)\b|Agonetic Labs|Application error/,
       );
       assert.deepEqual(run.errors, []);
       await page.screenshot({

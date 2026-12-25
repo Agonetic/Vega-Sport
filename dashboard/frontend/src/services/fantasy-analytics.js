@@ -2,7 +2,7 @@
  * Pure Fantasy Football Analytics Engine powering all 7 pro capabilities:
  *   1. Rival Spy & Mini-League Head-to-Head (`compareRivalSquads`)
  *   2. Season Rank Curve & Bench Regret (`summarizeFantasyHistory`)
- *   3. Gameweek Planner: Vega Elo FDR + Captain & Start/Sit + Differentials (`buildGameweekPlanner`)
+ *   3. Gameweek Planner: Agonetic Elo FDR + Captain & Start/Sit + Differentials (`buildGameweekPlanner`)
  *   4. Transfer / Waiver Upgrade Finder (`findTransferUpgrades`)
  *   5. Live Matchday Fantasy Points (`estimateLiveFantasyFromVega`, `fixtureLiveFantasySummary`)
  *   6. 1-Click Private League Importer (`buildBookmarkletCode`, `parseImportedRosterParam`)
@@ -21,7 +21,7 @@ const TERMINAL_STATUSES = new Set([
 ]);
 const HOME_ELO_BONUS = 65;
 
-/** Normalises names for cross-matching Pulselive market entries against Vega Read API rows. */
+/** Normalises names for cross-matching Pulselive market entries against Agonetic Read API rows. */
 export function marketKey(name) {
   return String(name || "")
     .replace(/ß/g, "ss")
@@ -291,7 +291,7 @@ export function summarizeFantasyHistory(history) {
   };
 }
 
-// ── #3 Gameweek Planner: Vega Elo FDR + Captain & Start/Sit + Differentials ──
+// ── #3 Gameweek Planner: Agonetic Elo FDR + Captain & Start/Sit + Differentials ──
 
 /** Converts team vs opponent Elo ratings (+ home advantage) into a 1..5 difficulty rating. */
 export function computeEloFdr(teamElo, oppElo, isHome, forecastWinProb = null) {
@@ -325,7 +325,7 @@ function shortClubCode(name) {
   return clean.slice(0, 3).toUpperCase() || "TBD";
 }
 
-/** Extracts the next `count` upcoming fixtures for each teamId with Vega Elo FDR ratings. */
+/** Extracts the next `count` upcoming fixtures for each teamId with Agonetic Elo FDR ratings. */
 export function buildClubFixtureMatrix(
   fixtures,
   clubEloByTeamId = new Map(),
@@ -588,7 +588,7 @@ export function buildGameweekPlanner({
 
 /**
  * Finds the Top 5 same-position, same-league upgrades for an outgoing squad player,
- * ranked by expected fantasy points (xPts), upcoming Vega Elo FDR, and value per price.
+ * ranked by expected fantasy points (xPts), upcoming Agonetic Elo FDR, and value per price.
  */
 export function findTransferUpgrades({
   outgoingPlayer,
@@ -668,13 +668,13 @@ export function findTransferUpgrades({
   return candidates.slice(0, limit);
 }
 
-// ── #5 Live Matchday Fantasy Points (Vega Fallback + /matchs Pill) ────────────
+// ── #5 Live Matchday Fantasy Points (Agonetic Fallback + /matchs Pill) ────────────
 
 const GOAL_PTS_BY_POS = { G: 10, D: 6, M: 5, F: 4 };
 
 /**
  * Fallback real-time matchday points estimator for non-Pulselive leagues (MPG, LaLiga,
- * Biwenger, MLS, Bundesliga, Kickbase, Fantacalcio, Cartola, Fantrax) using Vega's live fixtures & scores.
+ * Biwenger, MLS, Bundesliga, Kickbase, Fantacalcio, Cartola, Fantrax) using Agonetic's live fixtures & scores.
  */
 export function estimateLiveFantasyFromVega({
   providerId,

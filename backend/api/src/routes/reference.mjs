@@ -5,7 +5,7 @@
  * rows of 022's api.match_rounds for one league and season, read from its editions).
  *
  * Differences with the legacy read, by construction: standings come from the
- * official table when a source publishes one (SportScore), otherwise from Vega's own
+ * official table when a source publishes one (SportScore), otherwise from Agonetic's own
  * table (`source: "Vega"`), where the legacy read answered 404 and the site computed
  * the table from the fixtures. Rows carry the team's id and its own name (legacy:
  * SportScore's spelling), and `season` is always given. Validators are content hashes.
@@ -102,7 +102,7 @@ export async function standingsBody(read, competition, season) {
   const tables = new Map();
   for (const r of rows) {
     const key = `${r.stage ?? ""}\u0000${r.group_name ?? ""}`;
-    // An official table is named by its group, "" without one (legacy); Vega's own by the league.
+    // An official table is named by its group, "" without one (legacy); Agonetic's own by the league.
     // Include `stage` only on multi-phase rows so single-phase responses keep their exact legacy shape.
     if (!tables.has(key)) {
       const table = { name: r.group_name ?? (r.source === "vega" ? r.league_name : ""), rows: [] };

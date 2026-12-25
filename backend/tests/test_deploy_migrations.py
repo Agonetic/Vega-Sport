@@ -48,11 +48,11 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          "165_league_history_spellings.sql",
          # #68: a match's extra-time and shoot-out scores beside its two strengths (view only).
          "166_match_strengths_extra_time.sql",
-         # #82: Score Vega v9, the players' level beside the ranking (new tables and two reads).
+         # #82: Score Agonetic v9, the players' level beside the ranking (new tables and two reads).
          "167_player_level.sql",
          # #70 / VI-49 (§51): the nations' world ranking and the national Elo's run settings.
          "168_nation_world_ranking.sql",
-         # #90 (§54): Score Vega v9.1, the keeper without goals prevented is flagged on his level row.
+         # #90 (§54): Score Agonetic v9.1, the keeper without goals prevented is flagged on his level row.
          "169_player_level_measured.sql",
          # §55: the national teams an Elo run read (agg.nation_elo_runs), the marking and the identity pass re-armed.
          "170_nation_elo_national_set.sql",
@@ -64,7 +64,7 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          "173_nation_last_played.sql",
          # §59 (VI-15): the players' suspensions (core.player_suspensions), the daily focus of the reader's queue, a club's absences.
          "174_absences_suspensions.sql",
-         # #105 (§60): the Ballon d'Or race on the Score Vega v9.1 beside the v8 race (three tables, two reads).
+         # #105 (§60): the Ballon d'Or race on the Score Agonetic v9.1 beside the v8 race (three tables, two reads).
          "175_player_award.sql",
          # §61: our probable elevens before the provider's line-ups (two tables, two reads; display only).
          "176_match_probable_lineups.sql",
@@ -133,7 +133,7 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          "203_p0_provider_contract.sql",
          # GH #402 / VI-210 (P0-2): Opta clock/second_yellow inplay events, non-negative home_weight_v2, historical club_squad, finished/penalties view guards.
          "204_p0_match_engine_and_sql.sql",
-         # GH #125 / VI-66: Score Vega v10 and Award v2 additive columns, core.competition_prestige, updated api views.
+         # GH #125 / VI-66: Score Agonetic v10 and Award v2 additive columns, core.competition_prestige, updated api views.
          "205_score_v10_and_award_v2.sql",
          # GH #410 / VI-214 (Phase 1.2): consumer v10 columns, returns-v3 absence_source/role_group, non-causal substitutions framing.
          "206_phase1_consumers_v10_and_substitutions.sql",
@@ -173,7 +173,7 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          "223_match_preview_bundle_perf.sql",
          # League detection fallback when core.competitions.kind IS NULL (-- vega:online).
          "224_match_preview_league_detection.sql",
-         # Lot 0 additive schema prerequisites for the 6 unified Vega v11/v3/v2 models (offline ALTER TABLE).
+         # Lot 0 additive schema prerequisites for the 6 unified Agonetic v11/v3/v2 models (offline ALTER TABLE).
          "225_vega_models_v11_schema.sql",
          # Track Club Elo version & parameters per Elo run for atomic worker invalidation (-- vega:online).
          "226_club_elo_runs.sql",
@@ -186,11 +186,11 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          "233_ml_shadow_observations.sql",
          # Phase 1 / PR 6: immutable prospective forecast ledger and separately permissioned outcome/benchmark tables (offline FKs).
          "234_ml_shadow_forecast_ledger.sql",
-         # Phase 2 / PRs 11-16: Vega-LEM v5.1 isolated ml_shadow sidecar tables (offline FKs).
+         # Phase 2 / PRs 11-16: Agonetic-LEM v5.1 isolated ml_shadow sidecar tables (offline FKs).
          "235_ml_shadow_lem_v51.sql",
-         # Phase 3 / PRs 20-21: Vega-TacticRL v3.1 isolated ml_shadow decision reports & repertoire tables (offline FKs).
+         # Phase 3 / PRs 20-21: Agonetic-TacticRL v3.1 isolated ml_shadow decision reports & repertoire tables (offline FKs).
          "236_ml_shadow_tacticrl_v31.sql",
-         # Phase 3 / PRs 19 & 22: Score Vega v12 pure-A0 shadow challenger & multi-dimensional scouting tables (offline FKs).
+         # Phase 3 / PRs 19 & 22: Score Agonetic v12 pure-A0 shadow challenger & multi-dimensional scouting tables (offline FKs).
          "237_ml_shadow_scouting_and_score_v12.sql",
          # Receipt verification is offline.
          "238_ml_shadow_receipt_recovery.sql",

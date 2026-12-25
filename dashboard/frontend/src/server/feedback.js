@@ -358,7 +358,7 @@ export function buildFeedbackEmail({
       ? `${sectionLabel} (${page})`
       : page;
   const subject = sanitizeSingleLine(
-    `[Vega Sport Feedback] ${moodInfo ? `${moodInfo.emoji} ` : ""}${subjectContext}`,
+    `[Agonetic Sport Feedback] ${moodInfo ? `${moodInfo.emoji} ` : ""}${subjectContext}`,
     140,
   );
 
@@ -372,7 +372,7 @@ export function buildFeedbackEmail({
     : "Not selected";
 
   const text = [
-    "Vega Sport — User feedback",
+    "Agonetic Sport — User feedback",
     "",
     `Page: ${fullUrl}`,
     `Section: ${sectionLabel}`,
@@ -389,7 +389,7 @@ export function buildFeedbackEmail({
 <html lang="en">
 <body style="margin:0;padding:24px;background:#f6f8fb;color:#0d2134;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.5;">
   <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e7ee;border-radius:12px;padding:24px;">
-    <h1 style="margin:0 0 16px;font-size:18px;line-height:1.3;color:#081726;">Vega Sport — User feedback</h1>
+    <h1 style="margin:0 0 16px;font-size:18px;line-height:1.3;color:#081726;">Agonetic Sport — User feedback</h1>
     <table style="width:100%;border-collapse:collapse;margin-bottom:18px;font-size:13px;">
       <tr>
         <td style="padding:6px 12px 6px 0;color:#55677b;white-space:nowrap;vertical-align:top;">Page</td>

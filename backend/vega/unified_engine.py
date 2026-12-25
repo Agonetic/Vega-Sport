@@ -1,11 +1,11 @@
-"""Unified 9-role football scoring engine shared by Score Vega v11, Ballon d'Or v3,
+"""Unified 9-role football scoring engine shared by Score Agonetic v11, Ballon d'Or v3,
 Joueur de la saison, and Note du match v2.
 
 Single source of truth implementing the exact specifications in:
-- docs/calculs/08-modeles-vega/01-score-vega.md
-- docs/calculs/08-modeles-vega/02-ballon-dor.md
-- docs/calculs/08-modeles-vega/03-joueur-de-la-saison.md
-- docs/calculs/08-modeles-vega/04-note-du-match.md
+- docs/calculs/08-modeles-agonetic/01-score-agonetic.md
+- docs/calculs/08-modeles-agonetic/02-ballon-dor.md
+- docs/calculs/08-modeles-agonetic/03-joueur-de-la-saison.md
+- docs/calculs/08-modeles-agonetic/04-note-du-match.md
 """
 
 from __future__ import annotations
@@ -284,7 +284,7 @@ def canonical_event_sort_key(period, minute: int | float | None, minute_added: i
 
 
 def sv_shot_weight(score_diff_before: int) -> float:
-    """Raw Score Vega garbage-time weight c_s^SV (no division by c_bar: paired with t_tilde)."""
+    """Raw Score Agonetic garbage-time weight c_s^SV (no division by c_bar: paired with t_tilde)."""
     return 0.60 if abs(int(score_diff_before)) >= 3 else 1.00
 
 
@@ -572,7 +572,7 @@ def club_prior_v11(
     *,
     psi: float = 5.0,
 ) -> float:
-    """Score Vega v11 light club context prior (PSI = 5.0, league-gated positive dominance 0.25..0.85) (01 §4.2)."""
+    """Score Agonetic v11 light club context prior (PSI = 5.0, league-gated positive dominance 0.25..0.85) (01 §4.2)."""
     if dom_c > 0.0:
         frac = max(0.0, min(1.0, (float(league_elo) - 1400.0) / 300.0))
         w_dom = 0.25 + 0.60 * frac
@@ -582,7 +582,7 @@ def club_prior_v11(
 
 
 def start_share_prior_v11(share: float | None, pos_mean_z: float, club_minute_share: float = 1.0) -> float:
-    """Score Vega v11 position-centered start-share prior capped at +-2.5 Elo (01 §4.3)."""
+    """Score Agonetic v11 position-centered start-share prior capped at +-2.5 Elo (01 §4.3)."""
     if share is None:
         return 0.0
     clipped = max(0.05, min(0.95, float(share)))

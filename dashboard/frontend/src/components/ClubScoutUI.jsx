@@ -111,7 +111,7 @@ export function ClubEmptySeason({ dossier, played = 0, children }) {
 /**
  * Plain images: the site's reveal deadline would freeze Media elements that
  * mount after a long read into their initials. The source goes through the
- * site's checked resolver, as Media's does: a Vega reference is read through
+ * site's checked resolver, as Media's does: an Agonetic reference is read through
  * /api/assets, never from its reserved host; a refused one shows the initials.
  * A failure belongs to its source: a new url is a new attempt, as Media's (VI-30).
  */
@@ -2029,7 +2029,7 @@ export function SquadTable({ dossier, mark = null, limit = 30 }) {
               <Term>xG + xA</Term>
             </th>
             <th scope="col">
-              <Term label="Score Vega">{t("players.colVegaScore")}</Term>
+              <Term label="Score Agonetic">{t("players.colVegaScore")}</Term>
             </th>
           </tr>
         </thead>

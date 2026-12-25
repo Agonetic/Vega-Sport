@@ -1,4 +1,4 @@
-// GH #305 / VI-182: Vega-native l_v/p_v/m_v IDs in read routes (written before the implementation;
+// GH #305 / VI-182: Agonetic-native l_v/p_v/m_v IDs in read routes (written before the implementation;
 // FAILURE_MODES_OPTIMISATIONS.md GH305).
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +18,7 @@ before(async () => {
   await db.connect();
   try {
     await db.query("BEGIN");
-    // Seed a Vega-native competition (no PitchAPI provider_id -> l_v0009401), a native match
+    // Seed an Agonetic-native competition (no PitchAPI provider_id -> l_v0009401), a native match
     // (m_v0009401) and a native player (p_v0009401) so GH305-a and GH305-b test real reads.
     await db.query("INSERT INTO core.countries(code) VALUES ('ENG') ON CONFLICT DO NOTHING");
     await db.query("INSERT INTO core.competitions(id, name, country_code, kind) VALUES ($1, 'FA Cup', 'ENG', 'cup') ON CONFLICT DO NOTHING", [NATIVE_COMP_ID]);
@@ -88,7 +88,7 @@ test("GH305-a: parseReadScope accepts l_v\\d{7} in leagues= and league= across c
   }
 });
 
-test("GH305-b: clubs competition=, players match=, and player-honours id= accept Vega-native v\\d{7} IDs", { skip }, async () => {
+test("GH305-b: clubs competition=, players match=, and player-honours id= accept Agonetic-native v\\d{7} IDs", { skip }, async () => {
   const clubComp = await get(`/api/read/clubs?season=2025/2026&leagues=all&competition=${NATIVE_LEAGUE_KEY}`);
   assert.equal(clubComp.response.status, 200, JSON.stringify(clubComp.body?.error));
 

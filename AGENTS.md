@@ -1,4 +1,4 @@
-# Vega-Sport
+# Agonetic-Sport
 
 Linear · Agonetic · team `VI` · `repo:vega-sport`. Material frontend changes require design approval.
 

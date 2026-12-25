@@ -231,7 +231,7 @@ export function actorQuery(kind, scope, actor, includes, pagination, generation,
 // The form of each kind's answer (its version names it): to change with it.
 // 2: each side's scoring (VI-23 stage 8): a read cached before it would read as unknown.
 // club-3: the matches to come's forecasts (GH139): a read cached before has none to show.
-// club-4: squad player season Score Vega map (`playerScores`, GH #441) on club reads with appearances.
+// club-4: squad player season Score Agonetic map (`playerScores`, GH #441) on club reads with appearances.
 // club-5: the goals of a match without a shot, on club reads with shots.
 const SHAPE = { league: "league-2", club: "club-5", player: "player-2" };
 

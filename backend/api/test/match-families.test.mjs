@@ -29,7 +29,7 @@ const byId = (key) => (list) => [...list].sort((a, b) => (key(a) < key(b) ? -1 :
 // A stat the source sent without a value is not kept.
 const valued = (groups) =>
   groups.map((g) => ({ ...g, stats: Object.fromEntries(Object.entries(g.stats).filter(([, s]) => s.stat.value !== null)) })).filter((g) => Object.keys(g.stats).length);
-// The source's rating is not read any more: Vega's own grade stands in its place, and this
+// The source's rating is not read any more: Agonetic's own grade stands in its place, and this
 // match of the source's fixture has none (it is not in the seed's ranking).
 const unrated = (groups) => groups.map((g) => ({ ...g, stats: Object.fromEntries(Object.entries(g.stats).filter(([label]) => label !== "Rating")) }));
 
@@ -191,7 +191,7 @@ test("unknown matches, families and parameters", { skip }, async () => {
   assert.equal((await get(BASE + "/events", { "if-none-match": first.response.headers.get("etag") })).response.status, 304);
 });
 
-test("a shot carries Vega's own expected goals when the base has scored it", async () => {
+test("a shot carries Agonetic's own expected goals when the base has scored it", async () => {
   const { shotsBody } = await import("../src/match-families.mjs");
   const row = { period: "first_half", team_id: "t_aaaaa1", id: "s1", x: 94, y: 30, minute: 12, xg: 0.21, xgot: 0.4, vega_xg: 0.18, outcome: "saved", is_on_target: true };
   const body = shotsBody("m_aaaaa1", [row, { ...row, id: "s2", vega_xg: null }]);

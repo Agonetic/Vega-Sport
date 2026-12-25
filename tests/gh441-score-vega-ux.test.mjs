@@ -1,17 +1,17 @@
 /**
- * GH #441 / VI-227 — Score Vega persistence across filters/sorts and strict
- * separation of season Score Vega (/100) vs match Note (/10).
+ * GH #441 / VI-227 — Score Agonetic persistence across filters/sorts and strict
+ * separation of season Score Agonetic (/100) vs match Note (/10).
  *
  * Failure modes documented BEFORE implementation (strict TDD):
  *  - FM-1: "score" missing from DEFAULT_COLUMNS, stripped by cleanSettings(), absent from MetricPicker.
- *  - FM-2: playerDirectoryRanking() drops "score" when filtering by league/query; clicking a column sort hides Score Vega.
+ *  - FM-2: playerDirectoryRanking() drops "score" when filtering by league/query; clicking a column sort hides Score Agonetic.
  *  - FM-3: Competing "Meilleures notes" (grade) ranking preset in PLAYER_RANKINGS.
- *  - FM-4: AdvancedFilters "Note minimale" (gmin) filters 0..100 match grade instead of Score Vega (smin).
- *  - FM-5: PlayerScoutOverview KPI strip & PlayerFloatingBar show competing Note / match beside Score Vega.
- *  - FM-6: PlayerComparison displays raw unscaled 0..100 match grade instead of Score Vega.
- *  - FM-7: PlayerSeasonStats displays season-level Note /10 column competing with Score Vega history.
- *  - FM-8: Club SquadTable & MatchPreview season players card show Note /10 instead of Score Vega (/100).
- *  - FM-9: Terminology "Note Vega" / "Vega Grade" blurs match Note (/10) with Score Vega (/100) across locales.
+ *  - FM-4: AdvancedFilters "Note minimale" (gmin) filters 0..100 match grade instead of Score Agonetic (smin).
+ *  - FM-5: PlayerScoutOverview KPI strip & PlayerFloatingBar show competing Note / match beside Score Agonetic.
+ *  - FM-6: PlayerComparison displays raw unscaled 0..100 match grade instead of Score Agonetic.
+ *  - FM-7: PlayerSeasonStats displays season-level Note /10 column competing with Score Agonetic history.
+ *  - FM-8: Club SquadTable & MatchPreview season players card show Note /10 instead of Score Agonetic (/100).
+ *  - FM-9: Terminology "Note Agonetic" / "Agonetic Grade" blurs match Note (/10) with Score Agonetic (/100) across locales.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -36,14 +36,14 @@ test("FM-1: DEFAULT_COLUMNS starts with score, cleanSettings preserves score and
   assert.deepEqual(cleaned.columns, ["score", "matches", "goals"]);
   assert.equal(cleaned.scoreColumnMigrated, true);
 
-  // Returning users with legacy saved columns (no score, no migration flag) get Score Vega prepended once
+  // Returning users with legacy saved columns (no score, no migration flag) get Score Agonetic prepended once
   const migrated = cleanSettings({
     columns: ["matches", "minutes", "goals", "assists", "xg", "xa", "chancesCreated"],
   });
   assert.equal(migrated.columns[0], "score", "Legacy saved columns must receive 'score' via one-time migration");
   assert.equal(migrated.scoreColumnMigrated, true);
 
-  // Users who deliberately uncheck Score Vega after migration keep their choice
+  // Users who deliberately uncheck Score Agonetic after migration keep their choice
   const unchecked = cleanSettings({
     columns: ["matches", "goals"],
     scoreColumnMigrated: true,
@@ -69,7 +69,7 @@ test("FM-2 & FM-3: PLAYER_RANKINGS excludes grade; playerDirectoryRanking keeps 
   assert.equal(playerDirectoryRanking({ ...base, ranking: "goals" }, true, true), "goals");
 });
 
-test("FM-4: Advanced filters use Score Vega minimal (smin 0..100) and filterPlayerAverages enforces row.score >= minScore", async () => {
+test("FM-4: Advanced filters use Score Agonetic minimal (smin 0..100) and filterPlayerAverages enforces row.score >= minScore", async () => {
   const adv = await import(path.join(FE, "services/advanced-filters.js"));
   const dir = await import(path.join(FE, "services/player-directory.js"));
   const compact = await import(path.join(FE, "services/compact-reads.js"));
@@ -81,8 +81,8 @@ test("FM-4: Advanced filters use Score Vega minimal (smin 0..100) and filterPlay
   assert.equal(adv.countAdvanced(parsed), 2);
   const chips = adv.advancedChips(parsed);
   assert.ok(
-    chips.some((c) => c.key === "smin" && /Score Vega\s*≥\s*70/.test(c.label)),
-    `Expected Score Vega >= 70 chip, got: ${JSON.stringify(chips)}`,
+    chips.some((c) => c.key === "smin" && /Score Agonetic\s*≥\s*70/.test(c.label)),
+    `Expected Score Agonetic >= 70 chip, got: ${JSON.stringify(chips)}`,
   );
 
   // Out-of-bounds / junk smin rejected safely

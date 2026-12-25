@@ -14,7 +14,7 @@ export function neighbourRows(answer) {
       name: player.name,
       imageUrl: player.image_url || null,
       similarity: Number.isFinite(player.similarity) ? player.similarity : null,
-      // His Vega score beside the club: the neighbours are close in style, not in level.
+      // His Agonetic score beside the club: the neighbours are close in style, not in level.
       context: [
         player.team?.name,
         player.position,

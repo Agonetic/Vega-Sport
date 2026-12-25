@@ -536,7 +536,7 @@ export default function AccountOnboardingDialog() {
                   height="32"
                   aria-hidden="true"
                 />
-                <span>Vega Sport</span>
+                <span>Agonetic Sport</span>
               </div>
             </div>
 

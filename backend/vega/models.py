@@ -1,9 +1,9 @@
-"""Vega models over agg: cohorts, percentiles, club index, levels, roles, similarity.
+"""Agonetic models over agg: cohorts, percentiles, club index, levels, roles, similarity.
 
 Every formula is the one the site uses today, as written in docs/calculs on main:
-04-clubs/02 (centiles, phases, indice Vega club), 04-clubs/03 (référentiels, niveau),
+04-clubs/02 (centiles, phases, indice Agonetic club), 04-clubs/03 (référentiels, niveau),
 04-clubs/04 (clubs similaires), 05-joueurs/02 (centiles saison), 05-joueurs/03 (rôles,
-indice Vega joueur) and 05-joueurs/04 (joueurs similaires). Values shown as fictitious
+indice Agonetic joueur) and 05-joueurs/04 (joueurs similaires). Values shown as fictitious
 on the site (potential, projections, market value) are not invented here:
 their tables stay empty until a source or a validated model exists.
 
@@ -591,7 +591,7 @@ def _roles(conn, c):
 
 
 def refresh_player_index(conn, season):
-    """Indice Vega joueur: the best role score in the player's canonical cohort.
+    """Indice Agonetic joueur: the best role score in the player's canonical cohort.
 
     Canonical cohort: Europe for players of the seven leagues, else the league cohort
     where the player has the most minutes. Potential and career stage stay empty:
@@ -883,7 +883,7 @@ def refresh_daily(conn, season, *, elo=True, global_models=True):
     # The same forecast carried through a match's minutes (inplay.py); hoisted per pass when global_models=False.
     if global_models:
         inplay.refresh(conn)
-    # Vega's own expected goals of the season's shots (xg.py). A rejected fit has written
+    # Agonetic's own expected goals of the season's shots (xg.py). A rejected fit has written
     # nothing: the models below still run, and the rejection is raised once they have.
     rejected = None
     try:

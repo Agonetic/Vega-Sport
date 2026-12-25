@@ -6,7 +6,7 @@
  * actually renders the lazy-loaded broadcaster UI.
  */
 
-/** Canonical 3-letter country code aliases (ISO-2, ISO-3, and legacy variants -> Vega code). */
+/** Canonical 3-letter country code aliases (ISO-2, ISO-3, and legacy variants -> Agonetic code). */
 export const COUNTRY_ALIASES = Object.freeze({
   AR: "ARG",
   AT: "AUT",
@@ -131,7 +131,7 @@ export const BROADCAST_COUNTRY_FLAGS = Object.freeze({
   USA: "us",
 });
 
-/** Normalize ISO-2 / ISO-3 / legacy country code to a supported broadcast Vega code. */
+/** Normalize ISO-2 / ISO-3 / legacy country code to a supported broadcast Agonetic code. */
 export function normalizeBroadcastCountry(code) {
   if (typeof code !== "string") return null;
   const raw = code.trim().toUpperCase();

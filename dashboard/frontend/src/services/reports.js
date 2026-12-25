@@ -64,7 +64,7 @@ export function reportThread(report) {
     text =
       `${p.name}${p.team ? ` (${p.team.name})` : ""} en six images. ` +
       (power?.score != null
-        ? `Score Vega ${fr(power.score)}/100, ${power.rank}e du classement. `
+        ? `Score Agonetic ${fr(power.score)}/100, ${power.rank}e du classement. `
         : "") +
       `${fr(s.totals.goals)} but${s.totals.goals > 1 ? "s" : ""} et ${fr(s.totals.assists)} passe${s.totals.assists > 1 ? "s" : ""} décisive${s.totals.assists > 1 ? "s" : ""} en ${s.matches} matchs cette saison.`;
   } else if (report.kind === "club") {
@@ -74,7 +74,7 @@ export function reportThread(report) {
     text =
       `${report.club.name} en six images. ` +
       (power?.score != null
-        ? `Score Vega ${fr(power.score)}/100, ${power.rank}e du Power Ranking. `
+        ? `Score Agonetic ${fr(power.score)}/100, ${power.rank}e du Power Ranking. `
         : "") +
       `${r.wins} victoires, ${r.draws} nuls, ${r.losses} défaites cette saison.` +
       (o ? ` ${fr(o.title)} % de chances de titre selon nos simulations.` : "");

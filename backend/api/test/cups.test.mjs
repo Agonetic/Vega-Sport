@@ -17,13 +17,13 @@ const samples = JSON.parse(
 const withoutMatchSides = (body) => ({ ...body, matches: body.matches.map(({ sides, ...match }) => match) });
 const sample = (kind, competition, season) => samples.find(([k, c, s]) => k === kind && c === competition && s === season)[3];
 
-// The cups by their Vega id, found through the index (as the site does).
+// The cups by their Agonetic id, found through the index (as the site does).
 async function cupId(key, format) {
   const { cups } = (await get("/api/cups/index")).body;
   return cups.find((c) => c.key === key && c.format === format)?.id;
 }
 
-test("the cup index lists each cup by its Vega id, never by its source", { skip }, async () => {
+test("the cup index lists each cup by its Agonetic id, never by its source", { skip }, async () => {
   const { response, body } = await get("/api/cups/index");
   assert.equal(response.status, 200);
   for (const cup of body.cups) {

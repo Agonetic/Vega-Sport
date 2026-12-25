@@ -103,7 +103,7 @@ test("a club's season: record, top players, projection and coming matches", () =
   }, today);
   assert.equal(replayed.outlook.replays, 10_000);
   assert.deepEqual(r.upcoming.map((m) => [m.opponent, m.win, m.draw, m.loss]), [["Celta Vigo", 85, 11, 5]]);
-  assert.match(reportThread(r), /Score Vega 93,4\/100|Score Vega 93\/100/);
+  assert.match(reportThread(r), /Score Agonetic 93,4\/100|Score Agonetic 93\/100/);
 });
 
 // GH139-h/i (FAILURE_MODES_OPTIMISATIONS.md, written before the change): a fixture of the club read carries its match's

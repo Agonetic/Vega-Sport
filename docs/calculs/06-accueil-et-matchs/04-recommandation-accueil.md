@@ -1,4 +1,4 @@
-# Vega Sport : recommandation de l'accueil
+# Agonetic Sport : recommandation de l'accueil
 
 Proposition du 14 novembre 2026 : rien de ce qui suit n'est construit ; les décisions qu'elle attend sont à la fin. Gardée dans le dépôt à partir du document partagé.
 
@@ -54,7 +54,7 @@ Deux sortes d'événements, une vue de la rangée et un clic sur l'une de ses ca
 | Visite | un identifiant aléatoire, nouveau à chaque session d'onglet, jamais gardé au-delà | un ordre par visite, une récompense par visite |
 | Groupe | nouveau, revenant avec des clubs suivis, revenant sans | les comptes du bandit |
 | Ordre | A, B, C, D | ce que la visite a montré |
-| Carte | sa position (1 à 4) et l'identifiant Vega du match | la carte qui a attiré le clic |
+| Carte | sa position (1 à 4) et l'identifiant Agonetic du match | la carte qui a attiré le clic |
 
 - **Stockage :** des lignes typées dans une nouvelle table `ops.home_events`, une partition par jour, effacées après 90 jours ; le worker les additionne chaque nuit dans `agg.home_bandit` (ordre, groupe, vues, clics), seule table que lit le bandit.
 - **Écriture :** l'API de lecture reste en lecture seule. Une petite route à part reçoit les événements (envoyés par lots quand l'onglet est masqué, `navigator.sendBeacon`), vérifie le type de chaque champ et écrit avec un rôle qui ne peut qu'insérer dans cette table.

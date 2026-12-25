@@ -507,7 +507,7 @@ class SourceIdentityTest(unittest.TestCase):
     def test_cup_teams_merge_into_the_same_pitchapi_teams(self):
         from vega.sources import cups
 
-        # Vega knows Germany under another name too; the source writes both.
+        # Agonetic knows Germany under another name too; the source writes both.
         self.db.execute("""INSERT INTO core.entity_names(entity_type, entity_id, name, normalized, kind, source)
                            VALUES ('team', 2, 'Deutschland', 'deutschland', 'alias', 'vega')""")
         body = {"name": "World Cup 2026", "season": "2026", "source": {"name": "OpenFootball", "url": "https://github.com/openfootball/worldcup.json"},

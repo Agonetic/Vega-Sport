@@ -11,7 +11,7 @@ test("a cup's projection is read from the source that holds its rounds", () => {
   assert.equal(cupProjectionSource(null), null);
 });
 
-test("an open-matchday cup's Vega id comes from the cups' index, as the other cup sources'", async () => {
+test("an open-matchday cup's Agonetic id comes from the cups' index, as the other cup sources'", async () => {
   const index = { cups: [{ id: "l_v0000087", key: "ENG_CUP_efl-cup", format: "table-v1" }, { id: "l_v0000077", key: "germany-cup", format: "rounds-v1" }] };
   const read = async () => index;
   assert.equal(await cupId("open-matchday", "ENG_CUP_efl-cup", read), "l_v0000087");

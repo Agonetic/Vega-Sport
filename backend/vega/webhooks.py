@@ -255,7 +255,7 @@ class WebhookApiClient:
     def list(self):
         return self._request("GET", "/webhook-endpoints")
 
-    def create(self, *, url, events=DEFAULT_EVENTS, description="Vega-Sport production webhook receiver"):
+    def create(self, *, url, events=DEFAULT_EVENTS, description="Agonetic-Sport production webhook receiver"):
         if not isinstance(url, str) or not url.startswith("https://"):
             raise ValueError("webhook URL must start with https://")
         return self._request(
@@ -335,7 +335,7 @@ def _redact_secret(obj):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Manage PitchAPI webhook endpoints for Vega-Sport")
+    parser = argparse.ArgumentParser(description="Manage PitchAPI webhook endpoints for Agonetic-Sport")
     parser.add_argument("--api-key-ssm", default="/vega/v2/pitchapi-key", help="SSM param fallback when PITCHAPI_API_KEY env is unset")
     parser.add_argument("--region", default=os.environ.get("AWS_REGION", "us-east-2"))
     sub = parser.add_subparsers(dest="command", required=True)
@@ -346,7 +346,7 @@ def main(argv=None):
     reg = sub.add_parser("register")
     reg.add_argument("--url", required=True)
     reg.add_argument("--events", default=",".join(DEFAULT_EVENTS))
-    reg.add_argument("--description", default="Vega-Sport production webhook receiver")
+    reg.add_argument("--description", default="Agonetic-Sport production webhook receiver")
     reg.add_argument("--ssm-param", default="/vega/v2/pitchapi-webhook-secret")
 
     rot = sub.add_parser("rotate-secret")

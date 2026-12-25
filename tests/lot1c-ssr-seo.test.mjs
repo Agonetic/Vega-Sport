@@ -24,12 +24,12 @@ const MANIFEST = {
   seasons: [{ id: "2026/2027", chunks: [] }],
 };
 
-test("LOT1C-1: prepareEntityBootstrap handles player/club/match, Vega-native IDs, cache keys, versioned reads, and fallbacks", async () => {
+test("LOT1C-1: prepareEntityBootstrap handles player/club/match, Agonetic-native IDs, cache keys, versioned reads, and fallbacks", async () => {
   const { prepareEntityBootstrap, resolveEntityId } = await import(
     "../dashboard/frontend/src/server/entity-bootstrap.js"
   );
 
-  // Supports both PitchAPI 6-char IDs and Vega-native [ptm]_v\d{7} IDs
+  // Supports both PitchAPI 6-char IDs and Agonetic-native [ptm]_v\d{7} IDs
   assert.equal(resolveEntityId("player", "p_2e0FPo"), "p_2e0FPo");
   assert.equal(resolveEntityId("player", "p_v0000123"), "p_v0000123");
   assert.equal(resolveEntityId("club", "t_0tnX1I"), "t_0tnX1I");

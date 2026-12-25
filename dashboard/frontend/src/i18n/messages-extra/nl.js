@@ -67,7 +67,7 @@ export default {
   "follow.players": "Jouw spelers",
   "follow.lastMatches": "Laatste 6 duels",
   "follow.last": "Laatste",
-  "follow.score": "Vega Score {score}",
+  "follow.score": "Agonetic Score {score}",
   "follow.out": "Afwezig",
   "follow.outUntil": "Afwezig tot {date}",
   "follow.form": "Vorm",
@@ -86,7 +86,7 @@ export default {
   "onboarding.pillar1Title": "Wedstrijden & kansen",
   "onboarding.pillar1Text":
     "xG per schot, opstellingen, passnetwerken en prognoses voor 77+ competities.",
-  "onboarding.pillar2Title": "Spelers & Vega Score",
+  "onboarding.pillar2Title": "Spelers & Agonetic Score",
   "onboarding.pillar2Text":
     "Percentielen per rol, Ballon d’Or-race, vergelijkingen en vergelijkbare profielen.",
   "onboarding.pillar3Title": "Afgestemd op jouw favorieten",
@@ -164,7 +164,7 @@ export default {
   "account.del.subscriptionActive":
     "Er is een actief abonnement: zeg dit op voordat je het account verwijdert. Er is niets verwijderd.",
   "account.del.identityFailed":
-    "Je Vega-gegevens zijn verwijderd, maar de inlogidentiteit kon niet worden gewist. Probeer opnieuw.",
+    "Je Agonetic-gegevens zijn verwijderd, maar de inlogidentiteit kon niet worden gewist. Probeer opnieuw.",
   "account.del.alreadyErased": "Dit account is al verwijderd.",
   "account.del.unreachable":
     "De accountserver antwoordde niet op tijd. De verwijdering is misschien gelukt: laad de pagina opnieuw om dit te controleren.",
@@ -208,12 +208,12 @@ export default {
     "Je abonnement is opgezegd maar loopt nog tot {date}. Verwijder je het account nu, dan stopt het zonder terugbetaling en verdwijnen je voorkeuren en favorieten. Dit kan niet ongedaan worden gemaakt.",
   "account.security.passwordTitle": "Wachtwoord",
   "account.security.oauthOnlyNote":
-    "Je logt in met Google; er is geen Vega-wachtwoord ingesteld.",
+    "Je logt in met Google; er is geen Agonetic-wachtwoord ingesteld.",
   "account.security.passwordUnknown": "Inlogmethoden worden gecontroleerd…",
   "account.security.methodsTitle": "Inlogmethoden",
   "account.security.methodEmailPassword": "E-mail en wachtwoord",
   "account.security.exportSubtitle":
-    "Download een JSON-kopie van alle Vega-gegevens van je account.",
+    "Download een JSON-kopie van alle Agonetic-gegevens van je account.",
   "account.security.currentDeviceFallback": "Dit apparaat",
   "account.sessions.thisDevice": "Huidige sessie",
   "account.sessions.loadError": "Kon actieve sessies niet laden.",
@@ -328,14 +328,14 @@ export default {
   "fantasyClub.manageAction": "Beheren in /compte",
   "fantasyClub.evaluatedCount": "{evaluated}/{total} spelers beoordeeld",
   "fantasyClub.startersBasis": "Basis: {count} basisspelers",
-  "fantasyClub.kpiExpected": "Verwacht (Vega xPts)",
+  "fantasyClub.kpiExpected": "Verwacht (Agonetic xPts)",
   "fantasyClub.deltaHint": "Verschil tussen echte en verwachte score (xG + xA)",
   "fantasyClub.deltaDue": "Onder xG+xA: herstel verwacht",
   "fantasyClub.deltaHot": "Presteert boven xG+xA",
   "fantasyClub.deltaOnPar": "In lijn met verwachte cijfers",
-  "fantasyClub.kpiGrade": "Gem. Vega-cijfer",
+  "fantasyClub.kpiGrade": "Gem. Agonetic-cijfer",
   "fantasyClub.kpiGradeHint": "Seizoensgemiddelde van de basiself",
-  "fantasyClub.kpiVegaScore": "Gem. Score Vega",
+  "fantasyClub.kpiVegaScore": "Gem. Score Agonetic",
   "fantasyClub.kpiVegaScoreHint": "Gemiddeld niveau van de basiself",
   "fantasyClub.kpiAvgMinHint": "Gemiddelde minuten per duel",
   "fantasyClub.kpiOutput": "Echte productie",
@@ -425,7 +425,7 @@ export default {
   "fantasyClub.criteria.carFSFC": "FS (+0,5) / FC (-0,3)",
   "fantasyClub.rank.title": "Ranglijst & subleagues",
   "fantasyClub.rank.privateNotice":
-    "{league} houdt ranglijsten achter een privé-login: Vega beoordeelt je selectie direct op basis van de officiële puntentelling.",
+    "{league} houdt ranglijsten achter een privé-login: Agonetic beoordeelt je selectie direct op basis van de officiële puntentelling.",
   "fantasyClub.rank.lastRound": "Laatste ronde: {pts} ptn",
   "fantasyClub.rank.refreshHint":
     "Vernieuw je team om je algemene rang en subleagues te laden.",
@@ -444,13 +444,13 @@ export default {
   "account.fantasy.bookmarkletTitle": "Verzend vanaf je competitie in 1 klik",
   "account.fantasy.bookmarkletDesc":
     "Sleep deze knop naar je bladwijzerbalk, open je selectie (MPG, LaLiga, Biwenger, Kickbase, Bundesliga, Fantacalcio, MLS, UCL…) en klik erop.",
-  "account.fantasy.bookmarkletBtn": "Stuur naar Vega Fantasy",
+  "account.fantasy.bookmarkletBtn": "Stuur naar Agonetic Fantasy",
   "account.fantasy.bookmarkletCopy": "Bookmarklet kopiëren",
   "account.fantasy.bookmarkletCopied": "Gekopieerd!",
   "account.fantasy.bookmarkletPrivacy":
     "Draait lokaal in je browser — vraagt nooit om wachtwoorden of tokens.",
   "account.fantasy.importBanner":
-    "Selectie ontvangen ({count} namen gevonden) — koppelen aan Vega-spelers…",
+    "Selectie ontvangen ({count} namen gevonden) — koppelen aan Agonetic-spelers…",
   "account.notif.fantasyTitle": "Fantasy-deadline-meldingen",
   "account.notif.linkedFantasy_one": "{count} Fantasy-competitie gekoppeld",
   "account.notif.linkedFantasy_other": "{count} Fantasy-competities gekoppeld",
@@ -499,9 +499,10 @@ export default {
   "fantasyClub.history.chip.freehit": "Free Hit",
   "fantasyClub.history.chip.bboost": "Bench Boost",
   "fantasyClub.history.chip.3xc": "Triple Cap.",
-  "fantasyClub.planner.captainTitle": "Aanvoerder-advies (Vega Elo × xPts)",
+  "fantasyClub.planner.captainTitle": "Aanvoerder-advies (Agonetic Elo × xPts)",
   "fantasyClub.planner.benchTitle": "Aanbevolen bankvolgorde",
-  "fantasyClub.planner.fdrTitle": "Programmamoeilijkheid Vega Elo (5 duels)",
+  "fantasyClub.planner.fdrTitle":
+    "Programmamoeilijkheid Agonetic Elo (5 duels)",
   "fantasyClub.planner.fdrLegend": "1 = makkelijkst · 5 = zwaarst",
   "fantasyClub.planner.avgFdr": "Gem. FDR",
   "fantasyClub.planner.nextProj": "Proj. SR+1",
@@ -522,7 +523,7 @@ export default {
   "fantasyClub.live.statusLive": "Live",
   "fantasyClub.live.statusFinal": "Laatste ronde",
   "fantasyClub.live.estimatedNote":
-    "Realtime schatting op basis van Vega live-wedstrijdgebeurtenissen.",
+    "Realtime schatting op basis van Agonetic live-wedstrijdgebeurtenissen.",
   "fantasyClub.live.kpiTotal": "Rondetotaal",
   "fantasyClub.live.kpiPlaying": "Bezig",
   "fantasyClub.live.kpiDone": "Gespeeld",

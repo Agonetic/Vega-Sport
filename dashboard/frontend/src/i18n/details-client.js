@@ -94,7 +94,7 @@ const MATCH_STAT_T_KEYS = Object.freeze({
   "Hors-jeu": "metrics.src.offsides",
   Récupérations: "metrics.recoveries",
   Min: "report.minShort",
-  "Note Vega": "common.vegaGrade",
+  "Note Agonetic": "common.vegaGrade",
   "Note /10": "common.matchGrade",
   B: "report.goalsShort",
   PD: "report.assistsShort",

@@ -61,7 +61,7 @@ UNINDEXED_MIG188_TEAM_TABLES = (
 )
 
 # PN-79 / OP-02: Empirically proven linear scale factors from raw Opta [0..100] pitch & goalmouth
-# coordinates into Vega's UEFA 105x68m frame (goal width 7.32m centered at y=34.0m, crossbar 2.44m).
+# coordinates into Agonetic's UEFA 105x68m frame (goal width 7.32m centered at y=34.0m, crossbar 2.44m).
 OPTA_PITCH_X_SCALE = 105.0 / 100.0
 OPTA_PITCH_Y_SCALE = 68.0 / 100.0
 OPTA_GOALMOUTH_Y_SCALE = 7.32 / 9.6
@@ -76,7 +76,7 @@ def normalize_opta_shot_coords(
     *,
     thin_feed: bool = False,
 ) -> tuple[float | None, float | None, float | None, float | None]:
-    """Scale raw Opta [0..100] shot pitch & goalmouth coords into Vega's 105x68m frame (PN-79 / OP-02).
+    """Scale raw Opta [0..100] shot pitch & goalmouth coords into Agonetic's 105x68m frame (PN-79 / OP-02).
 
     Nulls (0.0, 0.0) thin-feed pitch & goalmouth sentinels and out-of-range coordinates.
     """
@@ -225,7 +225,7 @@ UNDERSTAT_LEAGUE_TO_OPTA = {
     "Ligue_1": "Ligue_1", "FRA": "Ligue_1", "RFPL": "Russian_Premier_League",
 }
 
-# Opta player_stats camelCase -> Vega core.player_match_stats columns
+# Opta player_stats camelCase -> Agonetic core.player_match_stats columns
 OPTA_TO_PLAYER_STATS = {
     "minsPlayed": "minutes_played",
     "goals": "goals",
@@ -308,7 +308,7 @@ OPTA_PLAYER_STATS_HEADER = frozenset({
     "dob_raw", "sub_position", "captain", "known_name", "short_first_name", "short_last_name",
 })
 
-# Opta position slot -> Vega core.players / lineup_players position_id (starters: slot > 3)
+# Opta position slot -> Agonetic core.players / lineup_players position_id (starters: slot > 3)
 # PC-2 (GH #401): Default defender is centre_back (35) and wing back is full_back (51, group 'D').
 # Prefer opta_position_id(position, position_side, sub_position, formation) whenever side/formation exist.
 OPTA_POSITION_ID = {
@@ -321,7 +321,7 @@ OPTA_POSITION_ID = {
     "striker": 105,
     "forward": 105,
 }
-# Opta substitute sub_position -> PitchAPI/Vega substitute line codes (0=GK, 1=DEF, 2=MID, 3=FWD/ATT; <= 3)
+# Opta substitute sub_position -> PitchAPI/Agonetic substitute line codes (0=GK, 1=DEF, 2=MID, 3=FWD/ATT; <= 3)
 # PC-2 (GH #401): attacking midfielder maps to 3 ('O'), matching starter 85 ('O') in core.position_group().
 OPTA_SUB_POSITION_ID = {
     "goalkeeper": 0,
@@ -358,7 +358,7 @@ def opta_position_id(
     sub_position: str | None = None,
     formation: str | None = None,
 ) -> int | None:
-    """Decode Opta (position, position_side, sub_position, formation) into a canonical Vega position_id.
+    """Decode Opta (position, position_side, sub_position, formation) into a canonical Agonetic position_id.
 
     Mirrors SQL core.opta_position_id() (Migration 203 / 211) so power.role_of(),
     level._winger_slot(), level.centre_back_slot() and core.position_group() classify Opta-only
@@ -426,7 +426,7 @@ def normalize_opta_own_goal_teams(
     home_score: int | None,
     away_score: int | None,
 ) -> list[tuple]:
-    """Ensure own-goal event rows carry the credited team (Vega 132_match_scoring contract).
+    """Ensure own-goal event rows carry the credited team (Agonetic 132_match_scoring contract).
 
     Each event tuple has layout (sort_min, second, vtid, ev_type, minute, period, pid, rel, is_og, is_pen, ev_id).
     If non-shootout goal counts already match (home_score, away_score), leave untouched.
@@ -586,7 +586,7 @@ def competition_meta(code: str) -> tuple[str, str | None, str, int, bool, bool, 
 
 
 def resolve_season_id(competition: str | None, season_raw: str | None, match_day: date | None = None) -> int | None:
-    """Resolve Vega season_id (starting year, e.g. 2021 for 2021/2022) or None if before 2021/2022."""
+    """Resolve Agonetic season_id (starting year, e.g. 2021 for 2021/2022) or None if before 2021/2022."""
     comp = (competition or "").strip()
     raw = (str(season_raw or "")).strip()
     if comp in DATED_COMPETITIONS or DATED_NAME_RE.search(comp):

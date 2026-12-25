@@ -47,7 +47,7 @@ async function open({ key = KEY, env = {}, id = `acc-${++person}`, email = `${id
   const handler = createFrontFromEnv(
     {
       VEGA_NEON_AUTH_URL: AUTH_URL, VEGA_SITE_ORIGINS: SITE, VEGA_PASS_KEYS: `k1:${Buffer.alloc(32, 7).toString("base64url")}`, VEGA_PASS_KEY_CURRENT: "k1",
-      VEGA_ACCOUNT_STORE_FUNCTION: "store", VEGA_STRIPE_SECRET_KEY: key, VEGA_STRIPE_WEBHOOK_SECRET: SECRET, VEGA_RESEND_API_KEY: "re_x", VEGA_MAIL_FROM: "Vega Sport <hello@app.example>", VEGA_SITE_URL: SITE_URL, ...env,
+      VEGA_ACCOUNT_STORE_FUNCTION: "store", VEGA_STRIPE_SECRET_KEY: key, VEGA_STRIPE_WEBHOOK_SECRET: SECRET, VEGA_RESEND_API_KEY: "re_x", VEGA_MAIL_FROM: "Agonetic Sport <hello@app.example>", VEGA_SITE_URL: SITE_URL, ...env,
     },
     { invoke: localInvoker(createStore({ pool }).handle), fetchJwks: jwksServer(() => [signer]).fetch, clock: whole, stripeFetch: fetch, neon: { deleteUser: async () => ({ ok: neon.ok, retry: true }) }, log: (line) => logs.push(line) },
   );
@@ -397,13 +397,13 @@ test("M1: each mail once: the confirmation, the end of the trial, the cancellati
   const sub = await s.buy(), held = s.stripe.kept.subscriptions.get(sub.id);
   await s.hook(s.stripe.event("customer.subscription.updated", held));
   const [mail] = s.sent;
-  assert.deepEqual([s.sent.length, mail.to, mail.from], [1, [s.email], "Vega Sport <hello@app.example>"]);
-  assert.equal(mail.subject, "Votre abonnement Vega Sport Plus");
+  assert.deepEqual([s.sent.length, mail.to, mail.from], [1, [s.email], "Agonetic Sport <hello@app.example>"]);
+  assert.equal(mail.subject, "Votre abonnement Agonetic Sport Plus");
   assert.match(mail.text, /6,99\s€ par mois/);
   for (const url of ["/compte", "/conditions-generales-de-vente", "/retractation"]) assert.ok(mail.text.includes(SITE_URL + url), url);
   s.at.offset = 3 * DAY + 60;
   assert.equal((await s.daily()).sent, 1);
-  assert.match(s.sent[1].subject, /^Votre essai Vega Sport Plus se termine le /);
+  assert.match(s.sent[1].subject, /^Votre essai Agonetic Sport Plus se termine le /);
   assert.equal((await s.daily()).sent, 0);
   Object.assign(held, { cancel_at_period_end: true, canceled_at: s.whole() });
   await s.hook(s.stripe.event("customer.subscription.updated", held));
@@ -467,22 +467,22 @@ test("M3: the reminders the law asks for: a year 35 days before, a month every h
 test("M7: a change of plan is told, made or planned, and a cancellation taken back", { skip }, async () => {
   const s = await open();
   const sub = await s.buy({ plan: "pro" }), held = s.stripe.kept.subscriptions.get(sub.id), subjects = () => s.sent.splice(0).map(({ subject }) => subject);
-  assert.deepEqual(subjects(), ["Votre abonnement Vega Sport Pro"]);
+  assert.deepEqual(subjects(), ["Votre abonnement Agonetic Sport Pro"]);
   s.stripe.plan(sub.id, "vega_plus_month");
   await s.change(sub, {});
-  assert.match(s.sent[0].text, /passera à Vega Sport Plus le .+, à 6,99\s€ par mois\. Rien ne change d'ici là\./);
-  assert.match(subjects().join(), /^Changement prévu le .+ : Vega Sport Plus$/);
+  assert.match(s.sent[0].text, /passera à Agonetic Sport Plus le .+, à 6,99\s€ par mois\. Rien ne change d'ici là\./);
+  assert.match(subjects().join(), /^Changement prévu le .+ : Agonetic Sport Plus$/);
   await s.change(sub, {});
   await s.daily();
   assert.deepEqual(subjects(), [], "once");
   held.items.data[0].price = s.price("vega_plus_month");
   await s.change(sub, { schedule: null });
-  assert.match(s.sent[0].text, /est maintenant Vega Sport Plus\.\n\nVous payez 6,99\s€ par mois/);
-  assert.deepEqual(subjects(), ["Votre abonnement passe à Vega Sport Plus"]);
+  assert.match(s.sent[0].text, /est maintenant Agonetic Sport Plus\.\n\nVous payez 6,99\s€ par mois/);
+  assert.deepEqual(subjects(), ["Votre abonnement passe à Agonetic Sport Plus"]);
   await s.change(sub, { cancel_at_period_end: true, canceled_at: s.whole() });
-  assert.deepEqual(subjects(), ["Résiliation de votre abonnement Vega Sport Plus"]);
+  assert.deepEqual(subjects(), ["Résiliation de votre abonnement Agonetic Sport Plus"]);
   await s.change(sub, { cancel_at_period_end: false, canceled_at: null });
-  assert.deepEqual(subjects(), ["Votre abonnement Vega Sport Plus continue"]);
+  assert.deepEqual(subjects(), ["Votre abonnement Agonetic Sport Plus continue"]);
 });
 
 test("M8: a subscription sold before the changes were told is noted in silence; a change nobody could read waits", { skip }, async () => {
@@ -507,9 +507,9 @@ test("M9: a payment refused is told once a period, and the end that follows; not
   s.sent.length = 0;
   await s.change(sub, { status: "past_due" });
   await s.change(sub, {});
-  assert.deepEqual([s.sent.length, s.sent[0].subject, await s.level()], [1, "Paiement refusé pour votre abonnement Vega Sport Pro", 3]);
+  assert.deepEqual([s.sent.length, s.sent[0].subject, await s.level()], [1, "Paiement refusé pour votre abonnement Agonetic Sport Pro", 3]);
   await s.change(sub, { status: "canceled", canceled_at: s.whole(), ended_at: s.whole(), cancellation_details: { reason: "payment_failed" } });
-  assert.deepEqual([s.sent.length, s.sent[1].subject, await s.level()], [2, "Fin de votre abonnement Vega Sport Pro", 1]);
+  assert.deepEqual([s.sent.length, s.sent[1].subject, await s.level()], [2, "Fin de votre abonnement Agonetic Sport Pro", 1]);
   const other = await open(), left = await other.buy({ plan: "pro" });
   other.sent.length = 0;
   await other.change(left, { status: "canceled", canceled_at: other.whole(), ended_at: other.whole(), cancellation_details: { reason: "cancellation_requested" } });
@@ -522,7 +522,7 @@ test("M10: the renewal names the plan and the price it renews into", () => {
   const next = { price: price("plus", 699, "month"), at: end }, at = end - 30 * DAY;
   assert.deepEqual([mailsOwed(sub, at, next).map(({ kind }) => kind), mailsOwed(sub, at, UNREAD), mailsOwed(sub, at, null).length], [["renewal"], [], 1]);
   const { subject, text } = writeMail("renewal", sub, { site: SITE_URL, contact: "a@b.c", next });
-  assert.match(subject, /^Votre abonnement Vega Sport Plus se renouvelle/);
+  assert.match(subject, /^Votre abonnement Agonetic Sport Plus se renouvelle/);
   assert.match(text, /6,99\s€ seront prélevés ce jour-là, puis 6,99\s€ par mois/);
 });
 
@@ -558,7 +558,7 @@ test("M4: every text in every language, no blank left, under Stripe's limit", ()
       const mail = writeMail(kind, { ...sub, status }, { site: SITE_URL, contact: "a@b.c", lang, ...(kind === "planned" && { next: { price: sub.items.data[0].price, at: 1_800_604_800 } }) });
       const all = mail.subject + mail.text + mail.html;
       assert.doesNotMatch(all, /undefined|\{\w+\}|NaN|Invalid/, `${lang} ${kind}`);
-      assert.match(all, /Vega Sport Pro/);
+      assert.match(all, /Agonetic Sport Pro/);
     }
     assert.deepEqual(Object.keys(MAILS[lang]).sort(), Object.keys(MAILS.fr).sort());
   }

@@ -1,8 +1,8 @@
 <img src=".github/branding/github-social-preview-1280x640.png" alt="Agonetic" width="520">
 
-# Vega Sport — Application et backend
+# Agonetic Sport — Application et backend
 
-Vega Sport est **l'application d'analyse sportive d’Agonetic**, actuellement centrée sur le football : matchs, compétitions, clubs et joueurs, avec ses propres calculs (centiles, rôles, classements de puissance).
+Agonetic Sport est **l'application d'analyse sportive d’Agonetic**, actuellement centrée sur le football : matchs, compétitions, clubs et joueurs, avec ses propres calculs (centiles, rôles, classements de puissance).
 
 Ce dépôt contient **le frontend du dashboard et le backend qui l'alimente** : interface Next.js dans `dashboard/frontend`, API de lecture, worker et migrations PostgreSQL dans `backend`, infrastructure AWS dans `infra/aws`. Le site est hébergé sur Vercel ; il lit l'API via CloudFront et Lambda, sur une base RDS que le worker remplit et recalcule en continu.
 
@@ -10,14 +10,14 @@ Ce dépôt contient **le frontend du dashboard et le backend qui l'alimente** : 
 
 | Dépôt | Rôle |
 | --- | --- |
-| [Vega-Sport](https://github.com/Agonetic/Vega-Sport) — ce dépôt | Application : frontend du dashboard, collecte, calculs, base, API et infrastructure |
+| [Agonetic-Sport](https://github.com/Agonetic/Vega-Sport) — ce dépôt | Application : frontend du dashboard, collecte, calculs, base, API et infrastructure |
 | [Agonetic-Research](https://github.com/Agonetic/Agonetic-Research) | Recherche : articles, méthodes, algorithmes, jeux de données et expériences reproductibles |
 | [Agonetic-Business](https://github.com/Agonetic/Agonetic-Business) | Site de présentation d’Agonetic, de ses activités et de ses méthodes ; liens vers l'application |
-| [Vega-Status](https://github.com/Agonetic/Vega-Status) | Dashboard opérationnel : collecte, file de tâches, calculs et qualité des données du backend de Sport |
+| [Agonetic-Status](https://github.com/Agonetic/Agonetic-Status) | Dashboard opérationnel : collecte, file de tâches, calculs et qualité des données du backend de Sport |
 
 Les pages et interactions de l'application se développent ici, avec les données et les contrats API dont elles dépendent. Une méthode étudiée dans Agonetic-Research est intégrée explicitement dans Sport, avec sa validation, lorsqu'elle doit alimenter l'application.
 
-Vega-Status lit `GET /api/ops/status`, dont la route et les vues SQL sont maintenues dans ce dépôt. Les changements de ce contrat se coordonnent entre Sport et Status. Agonetic-Business présente le projet et renvoie vers les rubriques de l'application ; ses pages et son déploiement sont maintenus dans son propre dépôt.
+Agonetic-Status lit `GET /api/ops/status`, dont la route et les vues SQL sont maintenues dans ce dépôt. Les changements de ce contrat se coordonnent entre Sport et Status. Agonetic-Business présente le projet et renvoie vers les rubriques de l'application ; ses pages et son déploiement sont maintenus dans son propre dépôt.
 
 ## Contribuer
 
@@ -31,7 +31,7 @@ Lire [AGENTS.md](AGENTS.md) avant de commencer : coordination dans Linear, véri
 | Matchs (`/matchs`, `/calendrier`) | résultats et calendrier ; fiche de match : statistiques, chronologie des xG, carte des tirs, compositions, réseau de passes, zones de chaleur, momentum, face-à-face, suivi en direct ; avant un match, ses probabilités (victoire, nul, défaite, score le plus probable) |
 | Compétitions (`/competitions`) | classement, journées et tableaux des championnats et des coupes d'Europe, coupes nationales et tournois des sources complémentaires, projection de fin de saison (points, titre, places) |
 | Clubs (`/clubs`) | fiche club : résultats, style, effectif, niveau européen |
-| Joueurs (`/joueurs`) | annuaire filtrable (Explorer, Indices), fiche joueur : statistiques par 90 minutes, centiles et rangs dans sa cohorte, rôles, Indice Vega (son score au classement de puissance), valeur des actions, comparaison (avec l'estimation « et s'il jouait à sa place ? »), profils similaires, matchs |
+| Joueurs (`/joueurs`) | annuaire filtrable (Explorer, Indices), fiche joueur : statistiques par 90 minutes, centiles et rangs dans sa cohorte, rôles, Indice Agonetic (son score au classement de puissance), valeur des actions, comparaison (avec l'estimation « et s'il jouait à sa place ? »), profils similaires, matchs |
 | Classement des joueurs (`/classement-joueurs`) | la course au Ballon d'Or de chaque saison, les révélations de la saison et la méthode |
 | Archives (`/archives`) | saisons de 1850 à 2020 |
 | Méthode (`/methode`) | comment les chiffres sont calculés |
@@ -52,7 +52,7 @@ PitchAPI + sources complémentaires
             ▼
    API de lecture Node (Lambda) derrière CloudFront, réponses versionnées et mises en cache
             ▼
-   dashboard Vega Sport (Next.js/Vercel)     Vega Status (dépôt séparé, lit /api/ops/status)
+   dashboard Agonetic Sport (Next.js/Vercel)     Agonetic Status (dépôt séparé, lit /api/ops/status)
 ```
 
 Principes tenus par le code et ses tests :
@@ -60,7 +60,7 @@ Principes tenus par le code et ses tests :
 - **Tables typées seulement** : aucune réponse brute ni colonne JSON n'est stockée ; un champ inconnu de la source est noté (`ops.unknown_fields`), pas gardé.
 - **Une identité par entité réelle** : les équipes et joueurs des différentes sources sont reliés par règles relues (`backend/vega/sources/identity.py`), jamais par leur seul nom ; gestion manuelle des cas limites, anciens noms et `old_id` via [docs/IDENTITY_CLI.md](docs/IDENTITY_CLI.md).
 - **Migrations immuables**, numérotées, vérifiées par somme de contrôle ; une vue lit des tables, jamais une autre vue.
-- **L'API ne connaît que le schéma `api`** et aucune route ne nomme une source ; les identifiants publics sont ceux de Vega.
+- **L'API ne connaît que le schéma `api`** et aucune route ne nomme une source ; les identifiants publics sont ceux d'Agonetic.
 - **Absent n'est pas zéro**, sauf là où la base sait que la source publie la mesure pour le match (`agg.match_zeros`).
 
 ## Données
@@ -79,7 +79,7 @@ Les formules sont documentées telles que le code les applique dans [docs/calcul
   - joueurs : contribution par match relative au rôle et à l'adversaire, niveau du club, année du trophée du 1ᵉʳ août au 31 juillet, Coupe du monde comprise ;
   - enjeu : un match compte pour le prestige de sa compétition × son tour (championnat 1, Ligue des champions 1,15, sa finale 1,32, finale de Coupe du monde 1,50).
 - **Niveau des championnats** : la force moyenne des clubs de chaque championnat, saison par saison.
-- **xG de Vega** ([méthode et vérification](docs/calculs/02-metriques-attendues/05-xg-vega.md)) : un second calcul des buts attendus, d'après la distance, l'angle, la partie du corps et la situation du tir, jugé sur une saison non vue ; il double le xG de la source sans le remplacer.
+- **xG d'Agonetic** ([méthode et vérification](docs/calculs/02-metriques-attendues/05-xg-agonetic.md)) : un second calcul des buts attendus, d'après la distance, l'angle, la partie du corps et la situation du tir, jugé sur une saison non vue ; il double le xG de la source sans le remplacer.
 - **Profils proches** ([méthode](docs/calculs/05-joueurs/04-similarite-radar-et-traits.md)) : chaque joueur placé sur les axes appris de toutes les statistiques de la saison ; ses voisins sont les joueurs au même genre de saison, sans que le poste entre dans le calcul.
 - **Révélations** ([règle et vérification](docs/calculs/05-joueurs/10-revelations.md)) : les joueurs sous le seuil de minutes du classement de moins de 23 ans (âge connu) dont le rendement par 90 minutes est déjà celui du meilleur cinquième des titulaires de leur rôle ; ceux de 2025/2026 rejouent plus et gardent un rendement supérieur un an après.
 - **Retour d'absence** ([ce que montrent les données](docs/calculs/05-joueurs/09-retour-d-absence.md)) : après une absence lue dans les feuilles de match, le temps de jeu revient en trois ou quatre matchs et le niveau par 90 minutes ne baisse pas ; la forme récente n'annonce rien de plus que la saison, le site n'en tire donc pas de prévision.
@@ -101,13 +101,13 @@ Les formules sont documentées telles que le code les applique dans [docs/calcul
 | Déploiement | GitHub Actions, workflow **Deploy** (manuel) | `infra/aws/deploy.sh` : migrations, image du worker, API ; piles CloudFormation `vega-v2-*` |
 | Intégration continue | GitHub Actions, `ci.yml` | suites backend, API et site, modèles d'infrastructure, image et paquet |
 
-Les ressources AWS gardent leurs noms d'origine (`vega-v2-…`). Procédure, rôles et coûts : [infra/aws/README.md](infra/aws/README.md).
+Le produit s'appelait Vega Sport jusqu'au 24 décembre 2026. Les noms techniques gardent `vega` : le paquet Python `backend/vega`, les variables `VEGA_*`, les en-têtes `X-Vega-*`, les champs `vega_*` de l'API, le stockage du navigateur, la base et les ressources AWS (`vega-v2-…`). Ils relient le site, l'API, la base et AWS : n'en renommer aucun d'un seul côté. Procédure, rôles et coûts : [infra/aws/README.md](infra/aws/README.md).
 
 ## État du projet (12 novembre 2026)
 
 - Le backend actuel sert le site depuis le 10 novembre 2026 ; le précédent a été retiré ce jour-là.
 - Le rattrapage de l'historique (saisons depuis 2021/2022) est en cours.
-- En service depuis le 12 novembre : classements de puissance version 3 (enjeu des matchs, Coupe du monde), championnats brésiliens sur l'échelle commune, zéros omis par la source rendus aux fiches et aux listes, niveau des championnats, pronostics de match et projections de fin de saison, équipes des Coupes du monde des clubs et sélections de la Ligue des nations reliées à leurs équipes, date de naissance et taille des joueurs lues de Wikidata, xG de Vega sur les tirs, partenaires de passe des joueurs, lecture des deux mi-temps des clubs et des joueurs, profils les plus proches d'un joueur, impact des changements et circuits de passes des clubs, probabilité de victoire minute par minute.
+- En service depuis le 12 novembre : classements de puissance version 3 (enjeu des matchs, Coupe du monde), championnats brésiliens sur l'échelle commune, zéros omis par la source rendus aux fiches et aux listes, niveau des championnats, pronostics de match et projections de fin de saison, équipes des Coupes du monde des clubs et sélections de la Ligue des nations reliées à leurs équipes, date de naissance et taille des joueurs lues de Wikidata, xG d'Agonetic sur les tirs, partenaires de passe des joueurs, lecture des deux mi-temps des clubs et des joueurs, profils les plus proches d'un joueur, impact des changements et circuits de passes des clubs, probabilité de victoire minute par minute.
 - Limites connues : les championnats sans assez de matchs contre les autres (MLS, Arabie saoudite, Mexique, Argentine…) donnent un score à leurs joueurs, pas de rang ; la date de naissance et la taille viennent de Wikidata, club par club, pour les seuls joueurs reliés sans doute possible (environ quatre sur dix dans les grands clubs, moins ailleurs), aucun pied fort ; hors Coupe du monde, le football de sélections n'a que des résultats.
 - En service depuis le 14 novembre : forme récente dans le pronostic d'un match (version 2), équipe qui mène dans les probabilités minute par minute d'un match (version 2), tirs cadrés subis sur la page d'un gardien, chiffres de pressing et de territoire sur la fiche d'un match quand la source les envoie, Coupes du monde des clubs 2021 à 2023 dans le sélecteur, sélections des sources de coupes marquées comme telles.
 - Mesuré et laissé de côté ([détail](docs/calculs/07-limites/02-points-d-attention.md)) : courbe d'âge, jours de repos dans le pronostic, règle unique des zéros omis.

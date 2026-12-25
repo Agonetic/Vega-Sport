@@ -555,7 +555,7 @@ out['no_regular_time_score_ingested_from_pitchapi'] = {
     'note': 'score_home_90 is a synthetic hypothetical field, not a claim about provider schema; no such field is recognized by the ingestion code.',
 }
 
-# Exactly the validation-model coefficients documented in docs/calculs/.../05-xg-vega.md.
+# Exactly the validation-model coefficients documented in docs/calculs/.../05-xg-agonetic.md.
 # These are not claimed to be the current production DB coefficients.
 coef = [-1.375,1.027,-0.167,0.155,1.467,0.114,-0.177,-0.706,-0.414,0.510,0.608,-0.478,-0.377,-1.374]
 probabilities = {}

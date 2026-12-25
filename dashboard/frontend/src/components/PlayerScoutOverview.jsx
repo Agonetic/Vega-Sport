@@ -1349,7 +1349,7 @@ export default function PlayerScoutOverview({
 // The badge's shade by the grade's tail share of full matches (grades.js): 10 to 90.
 const gradeShade = (grade) => [10, 30, 50, 70, 90][gradeTone(grade) - 1];
 
-/** Version C match log: Vega grade curve and one row per published appearance. */
+/** Version C match log: Agonetic grade curve and one row per published appearance. */
 /**
  * The Matchs tab. « Par compétition » sums the profile's (finished) matches; the period's table and
  * its grade plot list `logRows`, every played observation (VI-23 stage 6, §15).

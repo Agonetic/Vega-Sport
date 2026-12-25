@@ -191,7 +191,7 @@ export function mergeSeason(manifest, selected, parts) {
       xaAppearanceCount: sum("xaAppearanceCount"),
       startDate: dates[0] || null,
       endDate: dates.at(-1) || null,
-      gradeSource: "Vega",
+      gradeSource: "Agonetic",
       rankingAvailable: false,
     },
     competitions,

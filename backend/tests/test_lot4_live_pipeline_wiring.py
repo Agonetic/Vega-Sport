@@ -1,4 +1,4 @@
-"""Red-first tests for Lot 4: Live SQL/worker pipeline wiring of Award v3, Score Vega v11, Match Grade v2, and Season Race v11."""
+"""Red-first tests for Lot 4: Live SQL/worker pipeline wiring of Award v3, Score Agonetic v11, Match Grade v2, and Season Race v11."""
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 # Lot 0 — Failure Modes & Contracts: Additive Schema (`225`) & League Levels `v4.1`
 
-References: `docs/calculs/08-modeles-vega/01-score-vega.md` (§2.D), `02-ballon-dor.md` (§2.B–C), `03-joueur-de-la-saison.md` (§3), `04-note-du-match.md` (§3.D), `06-elo-championnats.md` (§1, §3.A.5, §4.A).
+References: `docs/calculs/08-modeles-agonetic/01-score-agonetic.md` (§2.D), `02-ballon-dor.md` (§2.B–C), `03-joueur-de-la-saison.md` (§3), `04-note-du-match.md` (§3.D), `06-elo-championnats.md` (§1, §3.A.5, §4.A).
 
 ## Failure Modes
 

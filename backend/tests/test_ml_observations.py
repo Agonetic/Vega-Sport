@@ -260,7 +260,7 @@ class MlObservationsPgTest(unittest.TestCase):
                 published_at=t_kickoff - timedelta(minutes=70),
                 received_at=t_kickoff - timedelta(minutes=65),
             )
-            # Away team: published at T-65, BUT received by Vega late at T-50 (INADMISSIBLE at T-60!).
+            # Away team: published at T-65, BUT received by Agonetic late at T-50 (INADMISSIBLE at T-60!).
             ml_observations.record_lineup_observation(
                 self.db,
                 season_id=sid,

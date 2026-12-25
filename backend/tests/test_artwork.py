@@ -390,7 +390,7 @@ class ArtworkCorrectionsTest(ArtworkTest):
 
 
 class MirrorShapeTest(unittest.TestCase):
-    """21k (mirror): the exact UEFA club logo form is copied; other UEFA paths and the Vega reference are not."""
+    """21k (mirror): the exact UEFA club logo form is copied; other UEFA paths and the Agonetic reference are not."""
 
     def test_the_mirror_accepts_the_exact_uefa_form_only(self):
         from vega import media

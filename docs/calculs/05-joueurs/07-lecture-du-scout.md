@@ -21,8 +21,8 @@ Toutes les phrases portent sur le même joueur et la même cohorte que le reste 
 
 > Meilleur rôle : *rôle*, indice *N* sur 100 face aux *joueurs du poste*.
 
-- **Source** : le premier rôle de la carte « Indice Vega par rôle » (`roleAssessments`, [scouting.js](../../../dashboard/frontend/src/services/scouting.js#L295)), c'est-à-dire l'indice le plus haut parmi les rôles du groupe du joueur.
-- **Calcul** : moyenne à poids égaux des centiles des trois indicateurs du rôle (deux pour « Arrêts »), arrondie à l'entier. Table des rôles et formule : [Indices Vega et profils de rôle](03-indices-vega-et-roles.md).
+- **Source** : le premier rôle de la carte « Indice Agonetic par rôle » (`roleAssessments`, [scouting.js](../../../dashboard/frontend/src/services/scouting.js#L295)), c'est-à-dire l'indice le plus haut parmi les rôles du groupe du joueur.
+- **Calcul** : moyenne à poids égaux des centiles des trois indicateurs du rôle (deux pour « Arrêts »), arrondie à l'entier. Table des rôles et formule : [Indices Agonetic et profils de rôle](03-indices-agonetic-et-roles.md).
 - **Absent** : si aucun rôle n'a d'indice. Un rôle n'a pas d'indice dès qu'un seul de ses indicateurs n'est pas classé.
 - Le nom du groupe vient de `role.peers` : « gardiens », « défenseurs », « milieux », « milieux offensifs et attaquants », « joueurs de champ ».
 
@@ -36,13 +36,13 @@ Toutes les phrases portent sur le même joueur et la même cohorte que le reste 
 
 ### 3. Production
 
-> Production : *a* but et *b* passe décisive par 90 min, note Vega *n* sur 100.
+> Production : *a* but et *b* passe décisive par 90 min, note Agonetic *n* sur 100.
 
 - **Buts et passes décisives par 90** : `90 × total ÷ minutes des matchs où la mesure est renseignée` (`seasonMetric`, [season-player.js](../../../dashboard/frontend/src/services/season-player.js#L301)), deux décimales. Pas de centile ici, donc pas de règle de couverture complète ni de seuil de minutes.
-- **Note Vega** : la note du z moyen des matchs de 20 minutes ou plus, pondéré par leurs minutes, la même partout sur le site (voir [Note du match](../08-modeles-vega/04-note-du-match.md) et [Agrégation](01-agregation-saison.md#note-saison)) ; la moyenne simple des notes du fournisseur a été retirée le 15 novembre 2026. Le morceau disparaît si aucun match n'est noté.
+- **Note Agonetic** : la note du z moyen des matchs de 20 minutes ou plus, pondéré par leurs minutes, la même partout sur le site (voir [Note du match](../08-modeles-agonetic/04-note-du-match.md) et [Agrégation](01-agregation-saison.md#note-saison)) ; la moyenne simple des notes du fournisseur a été retirée le 15 novembre 2026. Le morceau disparaît si aucun match n'est noté.
 - **Matchs lus** : les matchs terminés seulement ; un match annulé, en cours ou à venir n'entre ni dans les taux, ni dans la note (17 novembre 2026, étape 5).
 - **Absent** : si ni les buts ni les passes décisives ne sont renseignés sur aucun match.
-- **Un taux inconnu n'est pas écrit** : la phrase ne cite que les taux connus, jamais « 0,00 » pour une valeur absente (audit N8, corrigé le 17 novembre 2026, [PlayerScoutOverview.jsx](../../../dashboard/frontend/src/components/PlayerScoutOverview.jsx)). Buts 0,69 par 90, passes décisives jamais renseignées, note 48 : « Production : 0,69 but par 90 min, note Vega 48 sur 100. » (la version précédente écrivait « 0,69 but et 0,00 passe décisive »).
+- **Un taux inconnu n'est pas écrit** : la phrase ne cite que les taux connus, jamais « 0,00 » pour une valeur absente (audit N8, corrigé le 17 novembre 2026, [PlayerScoutOverview.jsx](../../../dashboard/frontend/src/components/PlayerScoutOverview.jsx)). Buts 0,69 par 90, passes décisives jamais renseignées, note 48 : « Production : 0,69 but par 90 min, note Agonetic 48 sur 100. » (la version précédente écrivait « 0,69 but et 0,00 passe décisive »).
 
 ### 4. Point de vigilance
 
@@ -53,7 +53,7 @@ Toutes les phrases portent sur le même joueur et la même cohorte que le reste 
 
 ## Exemple
 
-Un milieu joue 1 800 minutes sur la période, marque 2 buts et donne 3 passes décisives. Dans cet exemple, le z moyen pondéré par les minutes des matchs admissibles vaut 0,5, ce qui donne une note Vega arrondie de 57 sur 100. Dans sa cohorte :
+Un milieu joue 1 800 minutes sur la période, marque 2 buts et donne 3 passes décisives. Dans cet exemple, le z moyen pondéré par les minutes des matchs admissibles vaut 0,5, ce qui donne une note Agonetic arrondie de 57 sur 100. Dans sa cohorte :
 
 - Construction : passes réussies P84, précision des passes P78, ballons touchés P81 → `(84 + 78 + 81) / 3 = 81` ; Récupération : récupérations P88, interceptions P70, tacles P62 → 73 ; Création et Percussion plus bas ;
 - parmi les axes de style, les plus hauts sont récupérations P88 et passes réussies P84, le plus bas dribbles réussis P12.
@@ -62,7 +62,7 @@ La carte affiche :
 
 - Meilleur rôle : construction, indice 81 sur 100 face aux milieux.
 - Points forts : récupérations (P88) et passes réussies (P84).
-- Production : 0,10 but et 0,15 passe décisive par 90 min, note Vega 57 sur 100.
+- Production : 0,10 but et 0,15 passe décisive par 90 min, note Agonetic 57 sur 100.
 - Point de vigilance : dribbles réussis (P12).
 
 `90 × 2 / 1 800 = 0,10` et `90 × 3 / 1 800 = 0,15`.

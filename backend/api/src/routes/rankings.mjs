@@ -15,8 +15,8 @@
  * UEFA coefficients, the FIFA ranking), whoever supplies it; the supplier stays in the
  * body's `provider`.
  *
- * GET /api/rankings/power?kind=players|clubs|nations&season=&limit=[&page= for nations] — Vega's power
- * rankings. Player rows retain the legacy format with Score Vega ranks on refreshed
+ * GET /api/rankings/power?kind=players|clubs|nations&season=&limit=[&page= for nations] — Agonetic's power
+ * rankings. Player rows retain the legacy format with Score Agonetic ranks on refreshed
  * seasons. Clubs and national teams are ordered by their Elo strength
  * after their last match of the season.
  *
@@ -57,7 +57,7 @@
  * number of ranked players of his role.
  *
  * GET /api/rankings/level?season=&universe=&position=&limit=&page= — the players' level of a
- * season (Score Vega v9, vega/level.py, docs/calculs/10-score-vega-v9): how many Elo points a
+ * season (Score Agonetic v9, vega/level.py, docs/calculs/10-score-vega-v9): how many Elo points a
  * club gains with the player, `own` (what he does at his positions and how often he starts)
  * and `club` (the level he plays at), and the score out of 100 on the level's curve. Read
  * beside the power ranking, which it does not change. `position` is one of nine: a winger
@@ -403,7 +403,7 @@ async function matchForecast(read, params) {
 /**
  * A coming match's bookmakers' odds (vega/sources/odds.py): each bookmaker's full-time result
  * prices now and when first read, its margin, the market's consensus (each bookmaker's
- * chances with its margin taken out, averaged), the best price of each outcome, and Vega's own
+ * chances with its margin taken out, averaged), the best price of each outcome, and Agonetic's own
  * forecast beside them with its fair odds (1 / chance).
  */
 /**
@@ -927,7 +927,7 @@ async function breakouts(read, params) {
 }
 
 /**
- * A player's Vega score season by season (the player page's « Évolution de l'indice Vega »):
+ * A player's Agonetic score season by season (the player page's « Évolution de l'indice Agonetic »):
  * every season of the ranking he has a score in, oldest first.
  */
 async function powerHistory(read, params) {
@@ -1068,7 +1068,7 @@ async function powerRanking(read, params) {
   const page = paged ? Number(params.get("page")) : 1;
   if (kind === "players") {
     // Compatibility list for eligible players of a measured top division. New runs
-    // leave both legacy indices null and use the Score Vega rank. /award owns the race.
+    // leave both legacy indices null and use the Score Agonetic rank. /award owns the race.
     const rows = await read(
       // Pick top-N keys via lean api.power_players_keys (agg.player_power_award_race) before joining display views.
       `WITH sk AS MATERIALIZED (SELECT season_id FROM api.season_keys WHERE season=$1),
@@ -1194,7 +1194,7 @@ export const POSITION_LABEL = {
 const LEVEL_BLOCKS = ["finishing", "creation", "progression", "defence", "retention"];
 /** Why a level's rank is provisional, the first that holds: « minutes » (under the season's bar), « league » (men, a
  * league whose level is not measured), « keeper_data » (a keeper without goals prevented on half his minutes in goal:
- * his level is his starts and his club alone, Score Vega v9.1); else null. */
+ * his level is his starts and his club alone, Score Agonetic v9.1); else null. */
 export const levelReason = (r) => (r.eligible === false ? "minutes" : r.universe !== "women" && r.linked === false ? "league"
   : r.measured === false ? "keeper_data" : null);
 
@@ -1328,7 +1328,7 @@ async function levelPlayer(read, params) {
   };
 }
 
-/** A player's Score Vega level season by season, oldest first. */
+/** A player's Score Agonetic level season by season, oldest first. */
 async function levelHistory(read, params) {
   validateParams(params, ["player"]);
   const id = params.get("player");
@@ -1611,7 +1611,7 @@ export function roundRace(rows, mode) {
 
 /**
  * One closed round of a league (the latest by default): its Team of the Round, the best
- * eleven by Vega's match grades in the formation that fits them best, and the league's
+ * eleven by Agonetic's match grades in the formation that fits them best, and the league's
  * Player of the Season race after it (the shrunk mean grade of the season), both frozen at
  * the round's closure. The race is its first ten unless race=all; raceTotal counts all of it.
  */

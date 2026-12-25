@@ -33,6 +33,6 @@ Ce que la vérification ne couvre pas : les règles 4 et 5 (2025/2026 est la pre
 ## Où il se lit
 
 - Page « Classement des joueurs » : la liste « Révélations » de la saison, les vingt premiers, avec la part des titulaires de leur poste qu'ils dépassent.
-- Fiche d'un joueur signalé : une phrase sous l'Indice Vega (« Révélation : en 610 minutes, son rendement par 90 minutes le place devant 93 % des titulaires à son poste »). La fiche peut présenter à la fois ce signal, le score de puissance et son rang provisoire.
+- Fiche d'un joueur signalé : une phrase sous l'Indice Agonetic (« Révélation : en 610 minutes, son rendement par 90 minutes le place devant 93 % des titulaires à son poste »). La fiche peut présenter à la fois ce signal, le score de puissance et son rang provisoire.
 
 Recalculé avec les modèles de la saison, après le classement (`agg.player_breakouts`, `agg.breakout_runs`). L'API ne sert une liste que si la règle en vigueur l'a calculée ; une saison terminée est recalculée une fois quand la règle change. Au 13 novembre 2026, dix joueurs de 2026/2027 sont signalés.

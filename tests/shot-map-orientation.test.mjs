@@ -1,5 +1,5 @@
 // Regression tests for lateral (left/right) orientation across every shot-map renderer.
-// In Vega's canonical acting_ltr frame (both PitchAPI and normalized Opta):
+// In Agonetic's canonical acting_ltr frame (both PitchAPI and normalized Opta):
 // - x = 0..105 m (0 = own goal line, 105 = attacked goal line)
 // - y = 0..68 m (0 = attacker's RIGHT touchline, 34 = centre, 68 = attacker's LEFT touchline)
 // - goalCrossedY: 30.34 m = attacker's RIGHT post, 37.66 m = attacker's LEFT post.

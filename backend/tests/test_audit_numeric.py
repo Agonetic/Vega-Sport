@@ -125,7 +125,7 @@ class EmbeddingEligibilityTest(unittest.TestCase):
 
 # ---------------------------------------------------------------------- B9 xG (16a)
 
-# The validation model of docs/calculs/02-metriques-attendues/05-xg-vega.md (audit annex B).
+# The validation model of docs/calculs/02-metriques-attendues/05-xg-agonetic.md (audit annex B).
 DOCUMENTED = [-1.375, 1.027, -0.167, 0.155, 1.467, 0.114, -0.177, -0.706, -0.414, 0.510, 0.608, -0.478, -0.377, -1.374]
 # The fit test's model of test_xg.py before VI-23: outside the constrained space
 # (distance_sq +0.15, angle_distance 1.4).

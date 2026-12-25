@@ -41,7 +41,7 @@ SCOPE = "standings:" + KEY
 NOW = datetime(2026, 11, 19, 17, 26, 9, tzinfo=timezone.utc)
 EDITION, PREVIOUS = 3026, 3025
 NODE_READY = bool(shutil.which("node")) and (ROOT / "api" / "node_modules" / "pg").is_dir()
-# The clubs of the served table: Vega's id, its name and public id as production serves them.
+# The clubs of the served table: Agonetic's id, its name and public id as production serves them.
 CLUBS = {301 + n: (r["name"], r["id"]) for n, r in enumerate(SERVED["tables"][0]["rows"])}
 BY_KEY = {key: team for team, (_, key) in CLUBS.items()}
 
@@ -76,7 +76,7 @@ def build(db):
             x("INSERT INTO core.teams(id, name, country_code) VALUES (%s, %s, 'FIN')", (team, name))
             x("INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id) VALUES ('team', 'pitchapi', %s, %s)", (key, team))
             x("INSERT INTO core.team_seasons(team_id, competition_season_id) VALUES (%s, %s), (%s, %s)", (team, PREVIOUS, team, EDITION))
-        # 2025: Vega's own table, ranks 1-12 (the previous season, which a withheld 2026 must not fall through to).
+        # 2025: Agonetic's own table, ranks 1-12 (the previous season, which a withheld 2026 must not fall through to).
         for n, team in enumerate(CLUBS, 1):
             x("""INSERT INTO agg.standings(competition_season_id, stage, group_name, team_id, position, played, won, drawn, lost,
                    goals_for, goals_against, points, updated_at)

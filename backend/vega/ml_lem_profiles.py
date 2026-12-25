@@ -1,4 +1,4 @@
-"""Descriptive Vega-LEM 5.1 profiles. Never expose outcomes as prediction inputs.
+"""Descriptive Agonetic-LEM 5.1 profiles. Never expose outcomes as prediction inputs.
 
 Shot labels and representations use the same release-pinned, effective-dated
 identity map as the shot bridge. Use a dedicated idle autocommit writer for

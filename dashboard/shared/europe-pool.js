@@ -3,7 +3,7 @@
  * (GET /api/clubs/europe/summary) and the dashboard frontend (services/club-scout.js).
  *
  * Keeps exact metric, expected-points (Poisson xG), coverage, paired-support, position,
- * centile, phase and Vega-index parity with club-scout.js while replacing 10 raw
+ * centile, phase and Agonetic-index parity with club-scout.js while replacing 10 raw
  * /api/clubs/europe/matches downloads (~2.3 MB) with one compact summary payload.
  */
 

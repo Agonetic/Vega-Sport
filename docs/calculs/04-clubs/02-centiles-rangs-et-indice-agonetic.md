@@ -1,4 +1,4 @@
-# Centiles, rangs et indice Vega club
+# Centiles, rangs et indice Agonetic club
 
 Code : `centile`, `rankCohort`, `PHASES` dans [club-scout.js](../../../dashboard/frontend/src/services/club-scout.js#L1120).
 
@@ -43,10 +43,10 @@ Une phase = moyenne arrondie des centiles disponibles de ses indicateurs :
 
 Les indicateurs « moins = mieux » (xG concédés, PPDA…) entrent avec leur centile inversé.
 
-## Indice Vega club
+## Indice Agonetic club
 
 $$
-\text{Indice Vega} = \operatorname{arrondi}\left(\frac{\sum_p w_p \cdot \text{phase}_p}{\sum_p w_p}\right)
+\text{Indice Agonetic} = \operatorname{arrondi}\left(\frac{\sum_p w_p \cdot \text{phase}_p}{\sum_p w_p}\right)
 $$
 
 la somme portant sur les phases disponibles, avec :
@@ -60,7 +60,7 @@ la somme portant sur les phases disponibles, avec :
 | Finition et gardien | 10 % |
 | Coups de pied arrêtés | 5 % |
 
-Si une phase manque, les poids des autres sont renormalisés. L'indice va de 0 à 100 et **se lit relativement à la cohorte** : 70 signifie « au niveau du 70e centile moyen de ce référentiel », pas une note absolue. Le rang Vega (`vegaRank`) trie les clubs par indice décroissant.
+Si une phase manque, les poids des autres sont renormalisés. L'indice va de 0 à 100 et **se lit relativement à la cohorte** : 70 signifie « au niveau du 70e centile moyen de ce référentiel », pas une note absolue. Le rang Agonetic (`vegaRank`) trie les clubs par indice décroissant.
 
 Exemple : attaque 80, défense 60, contrôle 70, pressing 50, finition 40, CPA 55 →
 `(0,30×80 + 0,30×60 + 0,15×70 + 0,10×50 + 0,10×40 + 0,05×55) / 1 = 64,25` → **64**.

@@ -4,7 +4,7 @@ Heavy batch calculations (daily Elo/player/club models, round closures, Monte Ca
 season projections) saturate db.t4g.medium when triggered during peak European daytime.
 When enabled (`VEGA_SCHEDULE_WINDOWS=1` or `--schedule-windows`), this module restricts:
 
-1. Global heavy passes (`due_seasons`, Elo, Score Vega rankings, xG, embeddings,
+1. Global heavy passes (`due_seasons`, Elo, Score Agonetic rankings, xG, embeddings,
    complementary sources, `DAILY_ONCE_STEPS`, `award`) to the global night window
    `01:00-05:00 UTC` (`02:00-06:00` CET / `03:00-07:00` CEST).
 2. Per-edition regional batch work (`rounds.refresh`, `forecast.refresh` for closed or

@@ -21,7 +21,7 @@ Toutes les commandes de mutation :
 | `--mode repair-match-pairs` | Fusionner chirurgicalement une liste explicite de doublons de matchs audités `--pair <dup_mid>:<canon_mid>` (préserve mi-temps, alias `is_current=false`, redirections et prévisions) | Oui (`--dry-run` dispo) |
 | `--mode rotate-team-key` | Réparer une rotation d'identifiant club en cours de saison chez le même fournisseur (fusionne le doublon club, consolide les matchs 1-à-1 en doublon, promeut la clé active tout en gardant l'ancienne en alias + purge `agg.*`) | Oui (`--dry-run` dispo) |
 | `--mode reep-audit` | Auditer en lecture seule la précision Reep v1 (4 seuils `>= 99,5 %`) et la RAM ARM64 | Non (lecture seule) |
-| `--mode sync --native-identity` | Synchroniser les données et le registre Vega. Le mode manuel renvoie 1 en cas de dégradation. | Oui, sans `--dry-run` |
+| `--mode sync --native-identity` | Synchroniser les données et le registre Agonetic. Le mode manuel renvoie 1 en cas de dégradation. | Oui, sans `--dry-run` |
 | `--mode identity-verify` | Comparer les propriétaires, les décisions et la disponibilité des clés avec la référence initiale. | Non |
 | `--mode sync --with-reep` | Ancien mode manuel réservé aux interventions sur une version Reep validée. | Oui (`--dry-run` disponible) |
 
@@ -215,7 +215,7 @@ AWS_PROFILE=statarena aws logs get-log-events \
 
 ### Contrôler la synchronisation quotidienne
 
-La tâche quotidienne utilise le registre Vega sans télécharger Reep. Elle ajoute `--report-identity-separately`. Vérifier les deux événements `native_identity_guard` du même lot et la ligne `scheduled_sync_complete`. Une exécution saine indique `identity_source=native`, `reep_status=disabled`, `status=ok`, `identity_status=ok` et `errors=0`. Une importation complète avec des preuves insuffisantes signale `degraded` et déclenche l’alarme d’identité. Un échec de fichier ou de préservation renvoie 1. Une exécution bloquée par le verrou ne publie aucun succès.
+La tâche quotidienne utilise le registre Agonetic sans télécharger Reep. Elle ajoute `--report-identity-separately`. Vérifier les deux événements `native_identity_guard` du même lot et la ligne `scheduled_sync_complete`. Une exécution saine indique `identity_source=native`, `reep_status=disabled`, `status=ok`, `identity_status=ok` et `errors=0`. Une importation complète avec des preuves insuffisantes signale `degraded` et déclenche l’alarme d’identité. Un échec de fichier ou de préservation renvoie 1. Une exécution bloquée par le verrou ne publie aucun succès.
 
 Comparer `run_additions` pour ce lot, `batch_additions` pour tous les lots depuis la référence et `concurrent_additions` pour les autres traitements. La commande `--mode identity-verify` répartit les ajouts et retraits volontaires par source et type dans `native_inventory`. Contrôler séparément `held_proposals`. Une proposition écartée conserve le lien déjà accepté.
 
@@ -224,13 +224,13 @@ Un match direct doit avoir une clé PitchAPI active et sans litige. Les résulta
 ### Diagnostic manuel de l’ancien rapprochement Reep
 
 1. Vérifier `reep_load_warn`, `reep_refresh_warn` et `reep_reverse_tm_warn` dans les journaux. Un HTTP 404 permanent sur le manifeste nécessite de vérifier la disponibilité de la version épinglée. Les erreurs temporaires font l’objet de trois tentatives au maximum.
-2. Pour une copie autorisée de la version épinglée, lancer `python -m vega.panna --mode reep-audit --reep-dir /chemin/vers/la-version` avec la connexion de collecte sur une base de contrôle. Le répertoire doit contenir `release.json` et les quatre Parquet d’origine. Vega vérifie l’empreinte SHA-256 du manifeste et celle de chaque fichier.
+2. Pour une copie autorisée de la version épinglée, lancer `python -m vega.panna --mode reep-audit --reep-dir /chemin/vers/la-version` avec la connexion de collecte sur une base de contrôle. Le répertoire doit contenir `release.json` et les quatre Parquet d’origine. Agonetic vérifie l’empreinte SHA-256 du manifeste et celle de chaque fichier.
 3. Pour évaluer une nouvelle version, utiliser `--mode reep-audit --latest` en lecture seule. Contrôler les quatre seuils de précision de 99,5 % sur des identités indépendantes et la couverture réelle. La tâche exige des correspondances Opta réciproques avec Transfermarkt pour les équipes et les joueurs et avec FBref ou Understat pour les matchs. Un audit partiel peut servir au diagnostic. Ne changer la version et l’empreinte dans `reep.py` qu’après validation des trois catégories. Le sélecteur `latest` est interdit en écriture.
 4. Le mode natif reprend les rencontres et compositions en attente (`complete:identity_pending` ou ancien `complete`) après vérification des empreintes. Il recherche aussi les identités sur des rencontres antérieures à la fenêtre de 60 jours. Les statistiques historiques stabilisées restent soumises au filtre incrémental. Seul l’ancien mode Reep inscrit une version `complete:reep=<version>`.
 
 Voir le [déploiement coordonné et les deux alarmes](../infra/aws/README.md#pannadata-import-and-identity-recovery).
 
-### Mesurer les liens Opta dans Vega
+### Mesurer les liens Opta dans Agonetic
 
 `python -m vega.panna --mode opta-coverage` lit le registre courant dans une seule transaction en lecture seule. La tâche Fargate accepte la surcharge `["--mode","opta-coverage"]`. La commande ne télécharge rien, ne modifie aucun lien et ne publie aucun succès de synchronisation. Les journaux ne contiennent que des compteurs.
 
@@ -240,7 +240,7 @@ L’absence d’attribution directe à Reep ne prouve ni l’indépendance des a
 
 ### Passage au registre natif Opta
 
-La collecte utilise la même base Vega. Les identifiants externes restent dans PostgreSQL. Les rapports contiennent les effectifs agrégés et les références des lots. Les rôles applicatifs ne peuvent ni modifier ni supprimer la référence initiale. La migration 247 installe des déclencheurs sur des tables existantes et exige un déploiement complet avec arrêt coordonné du worker.
+La collecte utilise la même base Agonetic. Les identifiants externes restent dans PostgreSQL. Les rapports contiennent les effectifs agrégés et les références des lots. Les rôles applicatifs ne peuvent ni modifier ni supprimer la référence initiale. La migration 247 installe des déclencheurs sur des tables existantes et exige un déploiement complet avec arrêt coordonné du worker.
 
 1. Déployer le code, la base et les filtres CloudWatch. Conserver la commande quotidienne existante pendant les contrôles. Avec la révision déployée de la tâche PannaData, exécuter `--mode identity-baseline`. La première exécution fige toutes les clés et leur propriétaire, leur statut, les alias, les redirections, les décisions et la provenance dans une transaction cohérente. Toute nouvelle exécution compare avec cette même référence.
 2. Exiger `ok=true` dans `--mode identity-verify`. Vérifier les nouvelles clés des autres traitements séparément. L’import natif s’arrête seulement si une clé Opta de la référence ou d’un lot est perdue, retirée ou déplacée hors d’une fusion enregistrée (`opta_keys_lost`, `batch_keys_lost`). Les autres écarts donnent `drift=true` dans `native_identity_guard` et `ok=false` dans cet audit, sans arrêter l’import. La clé d’un match retiré puis supprimé par son calendrier public n’est pas une perte. Examiner les changements concurrents avec l’administrateur. Ne pas remplacer la référence pour contourner un écart.
@@ -253,11 +253,11 @@ La collecte utilise la même base Vega. Les identifiants externes restent dans P
 
 Le calendrier principal peut avoir été remplacé par Opta. La validation des clubs accepte aussi les confrontations précédentes que PitchAPI a publiées avec date UTC, équipes et score final distincts du match qui contient la liste. Elle exige une provenance PitchAPI explicite et exclut les clés contestées, les doublons contradictoires et les adversaires liés par Reep. Les confrontations peuvent remonter à 540 jours. La validation des joueurs reste limitée à 90 jours. Contrôler `club_evidence`, `tested`, `wrong` et `abstained`. Un échantillon vide ne valide aucune règle.
 
-La migration 250 conserve aussi le résultat original communiqué par PitchAPI dans `ops.independent_fixture_results`. Le collecteur l'enregistre avant la réconciliation. Chaque rencontre conserve ses clés source, ses noms d'équipe, sa date et ses scores. Lors du rapprochement, Vega vérifie de nouveau le propriétaire de chaque clé. Un résultat retiré, un conflit entre les sources ou une clé litigieuse ne peut pas servir de preuve. Ce registre privé ne modifie aucun identifiant public.
+La migration 250 conserve aussi le résultat original communiqué par PitchAPI dans `ops.independent_fixture_results`. Le collecteur l'enregistre avant la réconciliation. Chaque rencontre conserve ses clés source, ses noms d'équipe, sa date et ses scores. Lors du rapprochement, Agonetic vérifie de nouveau le propriétaire de chaque clé. Un résultat retiré, un conflit entre les sources ou une clé litigieuse ne peut pas servir de preuve. Ce registre privé ne modifie aucun identifiant public.
 
 Pour initialiser une période après déploiement, exécuter une tâche ponctuelle sur la définition du **collecteur** avec `--capture-fixture-results` et une liste de une à huit compétitions actives séparées par des virgules. Utiliser uniquement des clés de championnat PitchAPI de la saison courante. Vérifier la révision, le nombre de calendriers validés, le nombre de matchs terminés et le nombre d'écritures. Refaire la validation masquée sur la définition PannaData. Les secrets du collecteur restent sur sa propre tâche.
 
-Pour une nouvelle association de joueur, le collecteur conserve les noms fournis par PitchAPI sur les fiches actives. Un nom affiché par Vega peut venir d’Opta et ne constitue pas une confirmation indépendante. Plusieurs orthographes sur une même apparition comptent pour une seule observation. Une correspondance incertaine reste en attente.
+Pour une nouvelle association de joueur, le collecteur conserve les noms fournis par PitchAPI sur les fiches actives. Un nom affiché par Agonetic peut venir d’Opta et ne constitue pas une confirmation indépendante. Plusieurs orthographes sur une même apparition comptent pour une seule observation. Une correspondance incertaine reste en attente.
 
 La tâche réévalue les candidats lors des changements de calendrier, de nom indépendant ou de composition, même si les fichiers Opta restent identiques. Elle réexamine aussi les désaccords avec Transfermarkt quand la vérification de l’effectif ne signale plus de conflit. Elle contrôle alors de nouveau toutes les preuves avant d’accepter le lien. Pour limiter le coût, le signal de reprise lié aux matchs porte sur les 512 dernières rencontres admissibles de chacune des deux saisons autour de la publication et sur les confrontations historiques retenues. Une correction plus ancienne peut attendre le prochain changement de fichier ou de signal. Le rapprochement vérifie alors les fichiers complets. Les statistiques déjà stabilisées conservent leur fenêtre incrémentale. Un effectif contradictoire après un départ est conservé comme conflit, sans supprimer les apparitions précédentes.
 

@@ -45,7 +45,6 @@ import {
 } from "../../../shared/competition-scope.js";
 import { AsyncState, Empty, Media, Modal } from "./UI.jsx";
 import { MetricInfo, MetricPicker } from "./ResearchUI.jsx";
-import { COLORS } from "./ResearchCharts.jsx";
 import PlayerDuelBoard, {
   OVERVIEW_RANKS,
   OVERVIEW_STATS,
@@ -67,6 +66,8 @@ import {
   formatLocalizedNumber,
   localizePlayerMetricShort,
 } from "../i18n/details-client.js";
+
+const COLORS = ["#3b8eff", "#bc8a37", "#a579df", "#dc6d7a"];
 
 export async function comparisonSamples(
   f,

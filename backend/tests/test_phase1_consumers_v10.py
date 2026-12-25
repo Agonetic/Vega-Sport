@@ -1,4 +1,4 @@
-"""Strict TDD tests for GH #410 / VI-214 (Phase 1.2 backend consumers on Score Vega v10 + RDS).
+"""Strict TDD tests for GH #410 / VI-214 (Phase 1.2 backend consumers on Score Agonetic v10 + RDS).
 
 Written BEFORE implementing Phase 1.2 changes, directly from docs/FAILURE_MODES_GH410_PHASE1_CONSUMERS.md.
 """

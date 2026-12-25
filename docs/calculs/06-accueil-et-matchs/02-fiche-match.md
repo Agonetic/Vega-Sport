@@ -8,7 +8,7 @@ Valeurs PitchAPI, ordonnées en sections (possession, tirs, buts attendus, duels
 
 ### Pressing et territoire
 
-Une section de plus quand la source envoie ces chiffres pour le match (vue `api.match_team_pressing_rows`, groupe « Pressing » de `/api/matches/{id}/stats`) : passes adverses par action défensive (PPDA, celui de la source, à ne pas confondre avec l'[approximation Vega](../04-clubs/01-indicateurs-club.md) des pages club), ballons gagnés dans chaque tiers, récupérations, entrées dans le dernier tiers et dans la surface avec la part que la source écrit à côté. Aucun calcul.
+Une section de plus quand la source envoie ces chiffres pour le match (vue `api.match_team_pressing_rows`, groupe « Pressing » de `/api/matches/{id}/stats`) : passes adverses par action défensive (PPDA, celui de la source, à ne pas confondre avec l'[approximation Agonetic](../04-clubs/01-indicateurs-club.md) des pages club), ballons gagnés dans chaque tiers, récupérations, entrées dans le dernier tiers et dans la surface avec la part que la source écrit à côté. Aucun calcul.
 
 La source ne les envoie que pour **certaines compétitions et pour les matchs lus depuis le 12 novembre 2026** : relus ce jour-là, environ 100 000 matchs passés n'en ont rendu aucun. Un match qui ne les a pas n'a pas la section ; aucune moyenne de saison n'en est tirée tant que la couverture d'une compétition n'est pas complète.
 
@@ -60,7 +60,7 @@ Sous le graphique du momentum (la pression minute par minute que publie la sourc
 
 ## Profil d'un joueur dans le match
 
-Centiles de la performance par rapport aux performances du même poste dans la saison, et rang de sa note parmi les joueurs du match : voir [Centiles et cohortes](../05-joueurs/02-centiles-et-cohortes.md) et [Note du match](../08-modeles-vega/04-note-du-match.md).
+Centiles de la performance par rapport aux performances du même poste dans la saison, et rang de sa note parmi les joueurs du match : voir [Centiles et cohortes](../05-joueurs/02-centiles-et-cohortes.md) et [Note du match](../08-modeles-agonetic/04-note-du-match.md).
 
 ## Discipline d'un joueur
 

@@ -1,4 +1,4 @@
-"""Walk-forward evaluation harness for Score Vega v9.1 vs v10 (GH #125 / VI-66).
+"""Walk-forward evaluation harness for Score Agonetic v9.1 vs v10 (GH #125 / VI-66).
 
 Commands:
   evaluate_level.py synthetic --seed N --write-input FILE
@@ -151,7 +151,7 @@ def synthetic(seed=42, n_players=360):
         "provenance": {
             "kind": "synthetic",
             "seed": seed,
-            "description": "Synthetic 2-season player transfer panel for walk-forward Score Vega v9.1 vs v10 diagnostics.",
+            "description": "Synthetic 2-season player transfer panel for walk-forward Score Agonetic v9.1 vs v10 diagnostics.",
         },
         "players": rows,
     }

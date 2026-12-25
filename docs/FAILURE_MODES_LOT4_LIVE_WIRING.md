@@ -1,6 +1,6 @@
 # Lot 4 — Failure Modes & Contracts: Live Pipeline Wiring (Ballon d'Or `v3`, Score Vega `v11`, Match Grade `v2`, Season Race `v11`)
 
-References: `docs/calculs/08-modeles-vega/01..06` and PR #481.
+References: `docs/calculs/08-modeles-agonetic/01..06` and PR #481.
 
 ## Failure Modes
 

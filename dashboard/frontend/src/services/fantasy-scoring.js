@@ -192,7 +192,7 @@ function statTotal(row, key) {
 /**
  * Evaluates a single fantasy player against the provider's authentic scoring ruleset.
  * Returns per-match score, expected score (xPts), delta (regression/upside), season total,
- * plus raw Vega metrics used to build the club performance table.
+ * plus raw Agonetic metrics used to build the club performance table.
  */
 export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
   const ruleset = rulesetForProvider(providerId);
@@ -405,7 +405,7 @@ export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
  * Evaluates a whole fantasy team as a "club" under its league's scoring criteria:
  * - Team headline performance (XI sum or XI average depending on league)
  * - Expected team performance & finishing/luck delta
- * - Average Vega Score & Match Grade /10
+ * - Average Agonetic Score & Match Grade /10
  * - Line-by-line strength (G / D / M / F)
  * - Callouts: MVP, best xG+xA upside, low-minutes rotation alerts
  */

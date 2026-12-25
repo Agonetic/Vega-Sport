@@ -1,5 +1,5 @@
 // FAILURE_MODES.md §21 (21l), written before the code: one image gate for the site, accepting the
-// three provider shapes, Vega's reference to a reviewed packed image and the exact UEFA club logo.
+// three provider shapes, Agonetic's reference to a reviewed packed image and the exact UEFA club logo.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { acceptedImageSource } from "../dashboard/frontend/src/services/image-source.js";

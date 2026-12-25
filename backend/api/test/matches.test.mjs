@@ -105,7 +105,7 @@ test("match summary of a collected match", { skip }, async () => {
     players: true, playerStats: true, grades: true, xg: true, xa: false, shots: true, teamStatsReliable: true,
     listedPlayers: 3, playedPlayers: 3, gradedPlayers: 3, xgPlayers: 3, xaPlayers: 0,
   });
-  // The match's best Vega grades, from 60 minutes: by the normal score z (2.5, 0 and −1.5).
+  // The match's best Agonetic grades, from 60 minutes: by the normal score z (2.5, 0 and −1.5).
   const grade = (z) => 100 / (1 + 10 ** (-z / 4));
   assert.deepEqual(m.leadingPlayers.map((p) => [p.playerId, p.gradeZ]), [["p_aaaab1", 2.5], ["p_aaaab4", 0], ["p_aaaab2", -1.5]]);
   const { grade: best, ...first } = m.leadingPlayers[0];
