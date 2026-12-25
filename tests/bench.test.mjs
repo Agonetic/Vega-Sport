@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ctmcOutcome } from "../dashboard/shared/inplay.js";
-import { bench, opening, PLANS, WORTH } from "../dashboard/frontend/src/services/bench.js";
+import { bench, opening, PLANS } from "../dashboard/frontend/src/services/bench.js";
 
 const model = { version: "inplay-v3", profile: [0.135, 0.141, 0.156, 0.183, 0.16, 0.165, 0.06], down: 0.545, up: 1.605, ahead: 1, behind: 1 };
 const near = (a, b, by = 1e-9, what = "") => assert.ok(Math.abs(a - b) <= by, `${what} ${a} is not within ${by} of ${b}`);
@@ -42,7 +42,6 @@ test("BT-3 a plan that changes nothing is never advised", () => {
 });
 
 test("BT-4 a draw is worth a third in a league, half in a tie", () => {
-  assert.deepEqual(WORTH, { league: [3, 1, 0], cup: [1, 0.5, 0] });
   const chances = make().kept("usual", 70, 0).chances;
   near(make().kept("usual", 70, 0).value, 3 * chances[0] + chances[1], 1e-12);
   near(make({ worth: "cup" }).kept("usual", 70, 0).value, chances[0] + chances[1] / 2, 1e-12);

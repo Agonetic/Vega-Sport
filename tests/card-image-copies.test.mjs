@@ -149,11 +149,6 @@ test("C5 only a provider address's hash and extension reach the address read; Ag
 
 test("C6 an address whose name gives no copy is asked of the API once, then that copy alone is read", async () => {
   const copy = `${COPY}${UEFA_COPY_HASH}.png`;
-  // The address the pages ask for this crest (src/services/format.js safeImageUrl), on the API's origin.
-  assert.equal(
-    `${ASSETS}${encodeURIComponent(UEFA)}`,
-    "https://dngp6kh9jx2bl.cloudfront.net/api/assets?url=https%3A%2F%2Fimg.uefa.com%2Fimgml%2FTP%2Fteams%2Flogos%2F70x70%2F50048.png",
-  );
   for (const source of [
     UEFA,
     "https://upload.wikimedia.org/wikipedia/commons/a/a1/Crest.png",

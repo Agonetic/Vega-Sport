@@ -39,6 +39,8 @@ const TEAM_METRICS = {
   xgFor: "s.xg",
   xgAgainst: "s.xg_against",
 };
+// The run each club's `power` comes from: refresh_elo rewrites it without an edition's version.
+const ELO_RUN = "SELECT max(r.id) FROM api.power_run_times r WHERE r.kind='elo' AND r.status='published'";
 const SORTS = ["name", "count", "matches", "points", "goalsFor", "goalsAgainst"];
 
 const emptyResult = () => ({ matches: 0, wins: 0, draws: 0, losses: 0, points: 0, goalsFor: 0, goalsAgainst: 0, cleanSheets: 0 });
@@ -240,7 +242,7 @@ export function createClubReadRoute(read, clock = Date.now) {
     const ttl = seasonTtl(filters.scope.season, now);
     const versioned = versionParam(params);
     const gate = versioned
-      ? versionGate(req, params, await scopeVersion(read, "clubs-v1", filters.scope, now), { ttl })
+      ? versionGate(req, params, await scopeVersion(read, "clubs-v1", filters.scope, now, { extra: ELO_RUN }), { ttl })
       : null;
     if (gate?.unchanged) return gate.unchanged;
     const validated = versioned ? null : await readValidator(req, params, filters.scope, read, { ttl });

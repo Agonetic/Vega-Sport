@@ -562,21 +562,6 @@ html[data-theme="light"] {
     width: 100%;
     justify-content: center;
   }
-  :root .team-page .team-hero-figs,
-  .team-skeleton .team-hero-figs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  :root .team-page .team-hero-figs .team-fig {
-    padding: 0 12px;
-    border-left: 0;
-  }
-  :root .team-page .team-hero-figs .team-fig:nth-child(odd) {
-    padding-left: 0;
-  }
-  :root .team-page .team-hero-figs .team-fig:nth-child(even) {
-    padding-left: 12px;
-    border-left: 1px solid var(--veil-line);
-  }
   :root .team-page .team-fig dd {
     font-size: 20px;
   }

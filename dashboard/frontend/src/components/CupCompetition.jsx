@@ -703,7 +703,7 @@ export default function CupCompetition({
                     {archive && season !== archive.season && (
                       <button
                         className="button button-secondary"
-                        onClick={() => setSeason(archive.season)}
+                        onClick={() => pickSeason(archive.season)}
                       >
                         {td("cup.seeBracketSeason", { season: archive.season })}
                       </button>

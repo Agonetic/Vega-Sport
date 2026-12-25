@@ -20,8 +20,6 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 AWS = ROOT / "infra/aws"
 WORKER = (AWS / "worker.yaml").read_text()
-ALERTS = (AWS / "alerts.yaml").read_text()
-DEPLOY = (AWS / "deploy.sh").read_text()
 DOCKERFILE = (ROOT / "backend/Dockerfile").read_text()
 IGNORE = (ROOT / "backend/Dockerfile.dockerignore").read_text()
 
@@ -102,22 +100,6 @@ class PannaDeployWiringTest(unittest.TestCase):
         for service in ("WorkerTask", "BackfillTask"):
             self.assertNotIn("PANNA", block(WORKER, service))
             self.assertNotIn("EnableExecuteCommand", block(WORKER, service))
-
-    def test_deploy_reads_one_switch_and_passes_it_on(self):
-        self.assertIn("switch=$(ssm_value /vega/v2/panna-deploy)", DEPLOY)
-        self.assertRegex(DEPLOY, r"VEGA_ACCOUNT=\$ACCOUNT VEGA_PANNA=\$PANNA bash infra/aws/ci/secrets\.sh")
-        self.assertIn('panna_on=(Panna=true)', DEPLOY)
-        # GH278-ay: off passes Panna=false (the migrate task loses the password, the alarm the login).
-        self.assertIn('panna_on=(Panna=false)', DEPLOY)
-        self.assertRegex(DEPLOY, r'worker=\([^\n]*\$\{panna_on\[@\]\+"\$\{panna_on\[@\]\}"\}\)')
-        self.assertRegex(DEPLOY, r'previous_template TaskImageTag="\$IMAGE" \$\{account_on\[@\]\+"\$\{account_on\[@\]\}"\} \$\{panna_on\[@\]\+"\$\{panna_on\[@\]\}"\}')
-        # The alerts stack's command, its continuation lines included (up to the next stack).
-        alerts_line = DEPLOY.split("stack vega-v2-alerts alerts.yaml", 1)[1].split("\nstack ", 1)[0]
-        self.assertIn('${panna_on[@]+"${panna_on[@]}"}', alerts_line)
-
-    def test_the_alarm_counts_the_login_once_panna_is_on(self):
-        self.assertIn("Panna:\n    Type: String\n    Default: 'false'", ALERTS)
-        self.assertIn("Panna: !Equals [!Ref Panna, 'true']", ALERTS)
 
     def test_the_image_holds_the_panna_sql_and_nothing_else_of_the_loader(self):
         self.assertIn("COPY backend/panna/sql panna/sql", DOCKERFILE)

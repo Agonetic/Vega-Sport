@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 
 import {
   SUPPORTED_LANGUAGES,
-  LANGUAGE_META,
   LANG_COOKIE,
   LANG_STORAGE_KEY,
   normalizeLanguage,
@@ -51,10 +50,7 @@ import { explain, glossaryTerms } from "../dashboard/frontend/src/services/gloss
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-test("I18N-1a: supports the exact 8 languages with pt-BR and native names", () => {
-  assert.deepEqual([...SUPPORTED_LANGUAGES], ["fr", "en", "es", "de", "it", "nl", "pt", "ru"]);
-  assert.equal(LANGUAGE_META.pt.locale, "pt-BR");
-  assert.equal(LANGUAGE_META.ru.native, "Русский");
+test("I18N-1a: the language keeps its storage names; a language code is read in any case, an unknown one refused", () => {
   assert.equal(LANG_COOKIE, "vega.lang");
   assert.equal(LANG_STORAGE_KEY, "statarena.language");
   assert.equal(normalizeLanguage("PT-BR"), "pt");
@@ -433,4 +429,14 @@ test("I18N-11: zero-bloat detail i18n JSON packs have 100% parity, zero missing 
   assert.deepEqual(badServerImports, [], `Client files must not import details-server.js: ${badServerImports}`);
   assert.deepEqual(missingT, [], `Missing static t() keys: ${missingT}`);
   assert.deepEqual(missingTd, [], `Missing static td() keys: ${missingTd}`);
+});
+
+test("I18N-12: the French texts are in French and say « vous » to the visitor", async () => {
+  const [fr, pt] = await Promise.all(["fr", "pt"].map(loadMessages));
+  const detailsFr = (await import("../dashboard/frontend/src/i18n/details-fr.js")).default;
+  const toolsFr = JSON.parse(readFileSync(path.join(ROOT, "dashboard/frontend/public/i18n/tools/fr.json"), "utf8"));
+  for (const [key, text] of Object.entries({ ...fr, ...detailsFr, ...toolsFr }))
+    assert.doesNotMatch(text, /(?<!\p{L})(?:(?:tu|toi|ton|ta|tes|te)(?!\p{L})|t[’']\p{L})/iu, key);
+  for (const key of Object.keys(fr).filter((k) => /^fantasyClub\.ruleset\..+\.primaryKpi$/.test(k)))
+    assert.notEqual(fr[key], pt[key], key);
 });

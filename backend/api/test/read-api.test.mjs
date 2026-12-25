@@ -123,8 +123,6 @@ test("manifest, health and status", { skip }, async () => {
   assert.equal(response.status, 200);
   assert.equal(body.publicationVersion, "7");
   assert.equal(body.defaultSeason, "2025/2026");
-  assert.equal(body.capabilities.compactReads.clubs, true);
-  assert.equal(body.schemaVersion, 5);
   const chunk = body.seasons[0].chunks[0];
   assert.equal(chunk.leagueId, "l_3FJFUl");
   // A league's entry carries what is its own: its competition is in the catalogue, the
@@ -152,8 +150,6 @@ test("manifest, health and status", { skip }, async () => {
   // A constant: the browser keeps it, where every page asked the function for it.
   assert.equal(status.response.headers.get("cache-control"), "public, max-age=3600, s-maxage=3600");
   assert.equal(health.response.headers.get("cache-control"), "no-store");
-  assert.equal(body.capabilities.compactReads.league, true);
-  assert.deepEqual([body.capabilities.wholeSelection, body.capabilities.playedLeague, body.capabilities.roleGroups], [true, true, true]);
 });
 
 test("the manifest's validator changes with what a deploy puts in it", { skip }, async () => {

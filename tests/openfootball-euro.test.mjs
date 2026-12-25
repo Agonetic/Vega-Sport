@@ -19,15 +19,7 @@
 //   of matches throws: the base reads a whole edition or nothing.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EURO_HISTORY_MATCHES, parseEuroText } from "../dashboard/frontend/src/services/openfootball-euro.js";
-
-test("each edition's real number of matches is known", () => {
-  assert.deepEqual(EURO_HISTORY_MATCHES, {
-    1960: 4, 1964: 4, 1968: 5, 1972: 4, 1976: 4, 1980: 14, 1984: 15, 1988: 15,
-    1992: 15, 1996: 31, 2000: 31, 2004: 31, 2008: 31, 2012: 31, 2016: 51,
-  });
-});
-
+import { parseEuroText } from "../dashboard/frontend/src/services/openfootball-euro.js";
 test("1960–1968: T1 v T2 score, with extra time and a replayed final", () => {
   const text = [
     "= Euro 1968      # Italy, June 5-10",

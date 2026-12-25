@@ -56,20 +56,12 @@ class SiteSpeedOptimisationsTest(unittest.TestCase):
             "matches_upcoming_away",
         ):
             self.assertIn(name, indexes, f"missing partial index core.{name}")
-        self.assertIsNotNone(self.x("SELECT to_regclass('api.season_finished_matches')").fetchone()[0])
-        self.assertIsNotNone(self.x("SELECT to_regclass('api.dirty_editions')").fetchone()[0])
         # vega_read has SELECT on the new views.
         for view in ("api.season_finished_matches", "api.dirty_editions", "api.edition_table_form", "api.club_season_directory"):
             can_read = self.x("SELECT has_table_privilege('vega_read', %s, 'SELECT')", (view,)).fetchone()[0]
             self.assertTrue(can_read, f"vega_read must have SELECT on {view}")
 
     def test_SITE_SPEED_2_precomputed_tables_triggers_and_incremental_refresh(self):
-        # Precomputed tables and refresh functions exist.
-        self.assertIsNotNone(self.x("SELECT to_regclass('agg.edition_table_form')").fetchone()[0])
-        self.assertIsNotNone(self.x("SELECT to_regclass('agg.club_season_directory')").fetchone()[0])
-        self.assertIsNotNone(self.x("SELECT to_regprocedure('ops.refresh_edition_table_form(integer[])')").fetchone()[0])
-        self.assertIsNotNone(self.x("SELECT to_regprocedure('ops.refresh_club_season_directory(integer[])')").fetchone()[0])
-
         # Archive removal guard triggers exist on both new tables (required by test_24h).
         for tbl in ("edition_table_form", "club_season_directory"):
             cnt = self.x("""

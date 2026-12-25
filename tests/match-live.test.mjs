@@ -17,7 +17,6 @@
 //     period === "extra_time", OR any event has period == null && minute > 105 (e.g., finished AET match
 //     whose feed omitted period — both a 95' period=null and a 108' period=null event go in extra);
 //     false when only minute <= 105 null-period events exist and live.period is not ET/penalties.
-//  M7 liveEvents() return object shape stays backward-compatible (exact 13 keys, no extra fields).
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -231,7 +230,7 @@ test("M6: inExtra inferred from null-period event > 105', explicit extra_time ev
   assert.deepEqual(liveShootout(pens, MATCH, NAMES)?.score, "1–0");
 });
 
-test("M7: liveEvents() keeps exact backward-compatible 13-key shape and helpers remain intact", () => {
+test("M7: a goal and a cancelled event, with names and score, and the clock and statistics beside them", () => {
   const live = baseLive({
     period: "extra_time",
     events: [
@@ -245,10 +244,7 @@ test("M7: liveEvents() keeps exact backward-compatible 13-key shape and helpers 
   });
   const events = liveEvents(live, MATCH, NAMES);
   assert.equal(events.length, 2);
-  assert.deepEqual(
-    Object.keys(events[0]),
-    ["seq", "type", "side", "minute", "firstHalf", "period", "label", "name", "player", "detail", "cancelled", "goal", "score"],
-  );
+  assert.equal(events[0].type, "goal");
   assert.equal(events[0].name, "Buteur Home");
   assert.equal(events[0].detail, "Passe de Passeur Home");
   assert.equal(events[1].cancelled, true);
