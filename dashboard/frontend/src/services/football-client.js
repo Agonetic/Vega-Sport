@@ -32,8 +32,6 @@ export class FootballDataClient {
     this.payloads = new Map();
     this.payloadKeys = new Map();
     this.endpointReads = createResourceCache();
-    this.day = data.meta.endDate;
-    this.browseMode = "catalog";
   }
   async checkStatus() {
     if (this.statusKnown) return;
@@ -135,16 +133,15 @@ export class FootballDataClient {
       }));
   }
   async loadFixtures({ signal } = {}) {
-    const { browseMode, day, competitionId, season } = this;
+    const { competitionId, season } = this;
     const league =
       this.catalog.find((x) => x.id === competitionId) || this.competition;
-    const key =
-      browseMode === "day" ? `date:${day}` : `${competitionId}:${season}`;
+    const key = `${competitionId}:${season}`;
     if (this.fixtures.has(key)) return;
     this.fixtures.set(key, { loading: true });
     await this.statusPromise;
     let result;
-    if (browseMode !== "day" && this.useCupSnapshot) {
+    if (this.useCupSnapshot) {
       try {
         const saved = await cupWorkerSnapshot(
           "native",
@@ -172,21 +169,18 @@ export class FootballDataClient {
         if (!this.configured)
           throw new Error("Les données en direct ne sont pas disponibles.");
         const matches = await completeFixtures(
-          browseMode === "day" ? { day } : { league: league.id, season },
+          { league: league.id, season },
           { signal, manifest: this.manifest },
         );
         result = {
-          matches:
-            browseMode === "day"
-              ? matches
-              : matches.map((match) => ({
-                  ...match,
-                  league: match.league || {
-                    id: league.id,
-                    name: league.name,
-                  },
-                  season: match.season ?? season,
-                })),
+          matches: matches.map((match) => ({
+            ...match,
+            league: match.league || {
+              id: league.id,
+              name: league.name,
+            },
+            season: match.season ?? season,
+          })),
           source: "api",
           editionArtwork: matches.find(
             (match) => match.season === String(season),
@@ -197,14 +191,14 @@ export class FootballDataClient {
           this.fixtures.delete(key);
           throw error;
         }
-        const matches =
-          browseMode === "day"
-            ? this.localFixtures().filter((m) => m.date === day)
-            : this.localFixtures(competitionId, season);
-        result = { matches, source: "snapshot", error: error.message };
+        result = {
+          matches: this.localFixtures(competitionId, season),
+          source: "snapshot",
+          error: error.message,
+        };
       }
     }
-    if (browseMode !== "day" && competitionId === SAUDI_PRO_LEAGUE)
+    if (competitionId === SAUDI_PRO_LEAGUE)
       result.matches = reconcileSaudiFixtures(result.matches);
     for (const match of result.matches) this.fixtureIndex.set(match.id, match);
     this.fixtures.set(key, result);
