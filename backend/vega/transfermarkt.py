@@ -982,9 +982,11 @@ class Reader:
                FROM new n
                ON CONFLICT DO NOTHING""", {"current": current, "now": now, "periods": list(PERIODS["suspensions"])}).rowcount
         # Every linked club, not doubted (by key OR entity): its squads of the seasons the base holds of it, and the year before
-        # (a calendar-year league is the provider's year before).
+        # (a calendar-year league is the provider's year before). The squads already there are left out first: every hour,
+        # proposing each of them again to ON CONFLICT read their index once a squad.
         queued += self.conn.execute(
-            f"""WITH seasons AS (SELECT DISTINCT v.team, m.season_id FROM core.matches m
+            f"""WITH held AS MATERIALIZED (SELECT provider_key AS key FROM ops.transfermarkt_reads WHERE kind = 'squad'),
+                    seasons AS (SELECT DISTINCT v.team, m.season_id FROM core.matches m
                                 CROSS JOIN LATERAL (VALUES (m.home_team_id), (m.away_team_id)) v(team))
                INSERT INTO ops.transfermarkt_reads(kind, provider_key, priority, next_due_at)
                SELECT DISTINCT 'squad', i.provider_key || ':' || y.year, least(9, greatest(1, %s - y.year + 1))::smallint, %s::timestamptz
@@ -992,6 +994,7 @@ class Reader:
                JOIN seasons s ON s.team = i.entity_id
                CROSS JOIN LATERAL (VALUES (s.season_id), (s.season_id - 1)) y(year)
                WHERE i.entity_type = 'team' AND i.provider = 'transfermarkt' AND i.is_current AND y.year <= %s AND y.year >= %s
+                 AND NOT EXISTS (SELECT 1 FROM held h WHERE h.key = i.provider_key || ':' || y.year)
                  AND {team_q}
                ON CONFLICT DO NOTHING""", (current, now, current, SQUAD_YEARS[0])).rowcount
         # Every club of ours no link reached (and not quarantined): its search, priority by its last season.

@@ -337,9 +337,12 @@ class KeptHalves:
         self.evidence: dict[int, Evidence] = {}
         self.reports: dict[int, list] = {}
         self.facts = facts_of(conn, {m for _s, m in pairs})
+        self.attested: set[int] = set()  # matches of the archive that the order of a file says nothing of (settle_shots_by_order)
         for sid, mids in _by_season(pairs).items():
             stored = [m for m in mids if m not in bare]
             if table == "shots":
+                self.attested.update(mid for mid, in conn.execute(
+                    "SELECT match_id FROM core.archive_match_attestations WHERE match_id = ANY(%s)", (mids,)))
                 for mid, key, period in conn.execute(
                     "SELECT match_id, provider_shot_key, period::text FROM core.shots WHERE season_id = %s AND match_id = ANY(%s)",
                     (sid, stored)).fetchall():

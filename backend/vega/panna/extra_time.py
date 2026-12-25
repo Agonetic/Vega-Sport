@@ -139,13 +139,17 @@ def _shoot_outs(conn, sid: int, mids, facts) -> dict[int, ShootOut]:
     return out
 
 
-def settle_extra_time(conn, pairs, *, dry_run: bool = False) -> Counter:
+def settle_extra_time(conn, pairs, *, dry_run: bool = False, changed_out: set | None = None) -> Counter:
     """Deduce the scores of the matches `pairs` of (season, match) from their stored goals, then what reads them: own
     goals, halves, order (PN-155). Call it with the matches locked. Counts: matches changed, goals of extra time added,
-    shoot-out scores and goalless extra times among them, matches with goals left out of a score that nothing explains."""
+    shoot-out scores and goalless extra times among them, matches with goals left out of a score that nothing explains.
+
+    `changed_out` receives the (season, match) changed, for a caller with more to publish in its transaction: published
+    here, their versions would be held while it queues the others, and the calculator does the reverse (deadlock)."""
     from .ingest import _bump_matches_tx
 
     found: Counter = Counter(matches=0, goals=0, goalless=0, shoot_outs=0, unproven=0)
+    moved: set[tuple[int, int]] = set()
     for sid, mids in _by_season(pairs).items():
         stored = {mid: (tuple(row[:2]), tuple(row[2:4]), tuple(row[4:6]), tuple(row[6:])) for mid, *row in
                   conn.execute(_TO_READ, {"sid": sid, "mids": mids}).fetchall()}
@@ -195,7 +199,12 @@ def settle_extra_time(conn, pairs, *, dry_run: bool = False) -> Counter:
                WHERE m.id = n.id""",
             (list(changed), *map(list, zip(*(sum(new, ()) for new in changed.values())))))
         seat_events(conn, sid, list(changed), appended=False)
-        _bump_matches_tx(conn, set(changed), calculate=set(changed))
+        moved.update((sid, mid) for mid in changed)
+    if changed_out is not None:
+        changed_out |= moved
+    elif moved:
+        mids = {mid for _sid, mid in moved}
+        _bump_matches_tx(conn, mids, calculate=mids)
     return found
 
 
@@ -216,10 +225,11 @@ def settle_scores(conn, pairs, *, recent_days: int | None = None, chunk_size: in
 
         def _settle(chunk=chunk) -> int:
             conn.execute("SELECT id FROM core.matches WHERE id = ANY(%s) ORDER BY id FOR NO KEY UPDATE", ([mid for _sid, mid in chunk],))
-            scores = settle_extra_time(conn, chunk)["matches"]
+            moved: set[tuple[int, int]] = set()
+            scores = settle_extra_time(conn, chunk, changed_out=moved)["matches"]
             credited = credit_own_goals(conn, chunk)
-            if credited:
-                _bump_matches_tx(conn, credited, calculate=credited)
+            if mids := {mid for _sid, mid in moved} | credited:
+                _bump_matches_tx(conn, mids, calculate=mids)
             return scores + len(credited)
 
         changed += _run_tx_with_retry(conn, _settle, label=f"settle_scores:{start}")

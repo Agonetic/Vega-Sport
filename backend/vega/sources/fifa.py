@@ -173,20 +173,30 @@ def save(conn, day, rows, url=None, checked=None):
     return len(planned), unmatched
 
 
-def run(conn, get, scope, now):
-    if scope != "fifa_men:editions":
-        raise ValueError(scope)
-    dates = catalogue(get, now.date())
-    stored = {label: (edition_id, checked) for label, edition_id, checked in conn.execute(
+def _stored(conn):
+    """{day: (edition id, when it was last checked)} of the editions the base holds."""
+    return {label: (edition_id, checked) for label, edition_id, checked in conn.execute(
         "SELECT label, id, checked_at FROM core.ranking_editions WHERE kind='fifa_men' AND provider='fifa'"
     ).fetchall()}
+
+
+def prepare(conn, get, scope, now):
+    """{day: (rows, source url)} of the editions due, read with no transaction open and before any of them is written."""
+    if scope != "fifa_men:editions":
+        raise ValueError(scope)
+    dates, stored = catalogue(get, now.date()), _stored(conn)
     due = [d for d in dates if d not in stored][-MAX_EDITIONS:]
     latest = max(stored) if stored else None
     if latest is not None and dates and max(dates) == latest and (stored[latest][1] is None or stored[latest][1] <= now - REREAD):
         due.append(latest)
+    return {day: edition(get, dates[day]) for day in due}
+
+
+def run(conn, get, scope, now, prepared=None):
+    editions = prepared if prepared is not None else prepare(conn, get, scope, now)
+    stored = _stored(conn)
     written = unmatched = 0
-    for day in due:
-        rows, url = edition(get, dates[day])
+    for day, (rows, url) in editions.items():
         if not rows:  # not published yet: read again on a later run
             continue
         if day in stored:
