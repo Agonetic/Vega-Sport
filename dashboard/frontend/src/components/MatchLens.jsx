@@ -74,26 +74,22 @@ export function LensTools({
                   "--hi": (hi / lens.length) * 100 + "%",
                 }}
               >
-                <input
-                  aria-label={td(vk("start"))}
-                  type="range"
-                  min="0"
-                  max={lens.length}
-                  value={lo}
-                  onChange={(e) =>
-                    onRange({ ...range, lo: Math.min(hi - 1, +e.target.value) })
-                  }
-                />
-                <input
-                  aria-label={td(vk("end"))}
-                  type="range"
-                  min="0"
-                  max={lens.length}
-                  value={hi}
-                  onChange={(e) =>
-                    onRange({ ...range, hi: Math.max(lo + 1, +e.target.value) })
-                  }
-                />
+                {[
+                  ["start", lo, (v) => ({ lo: Math.min(hi - 1, v) })],
+                  ["end", hi, (v) => ({ hi: Math.max(lo + 1, v) })],
+                ].map(([name, value, moved]) => (
+                  <input
+                    key={name}
+                    aria-label={td(vk(name))}
+                    type="range"
+                    min="0"
+                    max={lens.length}
+                    value={value}
+                    onChange={(e) =>
+                      onRange({ ...range, ...moved(+e.target.value) })
+                    }
+                  />
+                ))}
               </div>
               <output>{hi}′</output>
             </div>

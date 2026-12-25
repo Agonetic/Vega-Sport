@@ -1,5 +1,3 @@
-// `.vx-range`: two sliders over one track. Its rule is stronger than the site's text fields (styles.css), whose box hid
-// the first handle.
 export const lensStyles = /*css*/ `
 .vx-models,.vx-replay,.vx-links,.vx-tools,.vx-native,.vx-attacks,.vx-pairs,.vx-chart,.vx-log,.vx-shot-list,.vx-rewind {
   min-width:0;font:inherit;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink-strong)
@@ -18,12 +16,6 @@ export const lensStyles = /*css*/ `
   font:inherit;font-size:13px;border:1px solid var(--ms-line);border-radius:8px;padding:7px 10px;
   max-width:100%;background:var(--ms-fill);color:var(--ink-strong);min-height:34px
 }
-.vx-range {display:flex;align-items:center;gap:9px}
-.vx-range>div {width:clamp(128px,18vw,290px);position:relative;height:3px;background:linear-gradient(to right,var(--ms-line) var(--lo),var(--ms-blue) var(--lo) var(--hi),var(--ms-line) var(--hi))}
-.vx-range input[type=range]:is(*,:focus-visible) {position:absolute;inset:-9px 0 auto;appearance:none;width:100%;height:20px;min-height:0;margin:0;padding:0;border:0;background:transparent;pointer-events:none}
-.vx-range input:focus-visible::-webkit-slider-thumb {outline:2px solid var(--ms-blue);outline-offset:2px}
-.vx-range input::-webkit-slider-thumb {appearance:none;border-radius:50%;height:14px;width:14px;cursor:grab;background:var(--ink-strong);pointer-events:auto}
-.vx-range input::-moz-range-thumb {height:14px;width:14px;cursor:grab;pointer-events:auto}
 .vx-modes {gap:4px 17px}
 .vx-modes button,.vx-table button,.vx-icons button,.vx-events button,.vx-shot-list button,.vx-attacks button {
   display:inline-flex;align-items:center;gap:6px;border:0;padding:0;background:none;color:var(--muted);font:inherit;text-align:left
@@ -64,7 +56,6 @@ export const lensStyles = /*css*/ `
 .vx-pairs header .mx-key {display:none}
 .vx-momentum .vx-pairs header .mx-key,.mx-studio:not(.mx-press)>.vx-pairs header .mx-key {display:flex}
 .vx-momentum .vx-pairs h3 {display:none}
-.vx-press .vx-pairs {margin-top:20px}
 .vx-momentum .vx-pairs header {min-height:26px;margin:0}
 .vx-momentum .vx-pairs .mx-key {width:100%;justify-content:space-between}
 .vx-attacks {gap:5px 16px;max-height:80px;overflow:auto;scrollbar-width:thin}
@@ -129,13 +120,10 @@ export const lensStyles = /*css*/ `
   .vx-zone-table {max-height:350px}
   .vx-tools {gap:5px 12px}
   .vx-table :is(td,th) {font-size:11px;padding:10px 3px}
-  .vx-range {width:100%}
-  .vx-range>div {flex:1}
   .vx-transport input {flex-basis:70%;margin-left:0}
   .vx-grid button {font-size:10px;overflow:hidden}
   .vx-inputs {grid-template-columns:repeat(2,minmax(0,1fr))}
   .vx-board {gap:12px}
   .vx-zones .vx-icons {margin-left:auto}
-  .vx-momentum .vx-modes button {font-size:12px}
 }
 `;
