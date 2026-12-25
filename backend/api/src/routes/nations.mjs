@@ -221,7 +221,7 @@ async function nationAnswer(read, path, params) {
          (SELECT to_jsonb(o) FROM own o) AS own,
          coalesce((SELECT jsonb_agg(p.name) FROM api.power_clubs p
            WHERE p.season_id=(SELECT season_id FROM sk) AND p.scope='nations' AND p.rank IS NOT NULL), '[]'::jsonb) AS ranked_names,
-         coalesce((SELECT jsonb_agg(to_jsonb(m) ORDER BY m.match_date DESC NULLS LAST)
+         coalesce((SELECT jsonb_agg(to_jsonb(m) ORDER BY m.match_date DESC NULLS LAST, m.match_id)
            FROM own o CROSS JOIN LATERAL api.nation_matches(o.team_key) m), '[]'::jsonb) AS matches,
          coalesce((SELECT jsonb_agg(to_jsonb(e) - 'ordinality' ORDER BY e.ordinality)
            FROM own o CROSS JOIN LATERAL api.nation_elo(o.team_key) WITH ORDINALITY e), '[]'::jsonb) AS elo,
