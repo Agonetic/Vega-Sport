@@ -108,6 +108,19 @@
   font: 650 32px var(--font-display);
   letter-spacing: -0.02em;
 }
+/* The score written before the page's code (LiveFirst.jsx) takes the dash's place. */
+.scoreboard-score > [data-live-first]:not([hidden]) ~ .scoreboard-upcoming {
+  display: none;
+}
+.scoreboard-score:has(> [data-live-first]) {
+  min-height: 64px;
+}
+.scoreboard-center:has([data-live-first]) {
+  min-width: 206px;
+}
+.match-status > em {
+  font-style: normal;
+}
 .scoreboard-score .scoreboard-upcoming[data-unset] {
   color: var(--muted);
   font-size: 18px;
@@ -854,6 +867,9 @@
   .scoreboard-score strong {
     font-size: 40px;
   }
+  .scoreboard-score:has(> [data-live-first]) {
+    min-height: 40px;
+  }
   .scoreboard-score > span {
     font-size: 20px;
   }
@@ -863,11 +879,17 @@
   .scoreboard-center {
     max-width: 148px;
   }
+  .scoreboard-center:has([data-live-first]) {
+    min-width: 148px;
+  }
   .match-status {
     flex-wrap: wrap;
     justify-content: center;
     text-align: center;
     font-size: var(--text-2xs);
+  }
+  .match-status:has(> [data-live-first]) {
+    min-height: calc(2lh + 6px);
   }
   .match-view-tabs {
     margin: 14px 0 16px;

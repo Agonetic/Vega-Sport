@@ -367,3 +367,125 @@ test("higher-level page recovery cannot multiply a throttle or ignore a longer R
     );
   }
 });
+
+// The connection cuts a read in the visitor's browser (docs/audits/2026-12-25/FAILURE_MODES_LOST_CONNECTION.md).
+const cut = () => {
+  throw new TypeError("Failed to fetch");
+};
+/** A transport with a visitor's patience, a line that answers `line(url, method, n)`, and its waits. */
+function visitor(line, now = Date.now) {
+  const waits = [],
+    sent = [];
+  const transport = createPublicApiTransport({
+    patient: true,
+    random: () => 0.5,
+    now,
+    sleep: async (ms) => waits.push(ms),
+  });
+  const fetcher = async (url, { method = "GET" } = {}) => {
+    sent.push(`${method} ${url}`);
+    return line(url, method, sent.length);
+  };
+  return { transport, fetcher, waits, sent };
+}
+
+test("LC-9 a read that the connection cut is sent again once the line is back", async () => {
+  const v = visitor((url, method, n) => (n < 4 ? cut() : Response.json({ url })));
+  const response = await v.transport.read("/api/a", {}, v.fetcher);
+  assert.deepEqual(await response.json(), { url: "/api/a" });
+  assert.deepEqual(v.sent, ["GET /api/a", "HEAD /api/a", "HEAD /api/a", "HEAD /api/a", "GET /api/a"]);
+  assert.deepEqual(v.waits, [200, 500, 1000]);
+});
+
+test("LC-9 an answer whose end is lost on the way is sent again", async () => {
+  const half = () => new Response(new ReadableStream({ start(stream) { stream.enqueue(new TextEncoder().encode('{"a":')); stream.error(new TypeError("network error")); } }));
+  const v = visitor((url, method, n) => (n === 1 ? half() : Response.json({ a: 1 }, { headers: { etag: '"1"' } })));
+  const response = await v.transport.read("/api/a", {}, v.fetcher);
+  assert.equal(response.headers.get("etag"), '"1"');
+  assert.deepEqual(await response.json(), { a: 1 });
+  assert.equal(v.sent.length, 3);
+});
+
+test("LC-10 one request asks for all the reads that wait, and a line that stays down fails them all", async () => {
+  const v = visitor(cut);
+  const reads = Array.from({ length: 20 }, (_, i) => v.transport.read(`/api/${i}`, {}, v.fetcher));
+  for (const read of await Promise.allSettled(reads)) {
+    assert.match(read.reason.message, /Failed to fetch/);
+    assert.equal(read.reason.final, true);
+  }
+  assert.equal(v.sent.filter((line) => line.startsWith("GET")).length, 20, "no read is sent twice to an API that nobody reaches");
+  assert.equal(v.sent.filter((line) => line.startsWith("HEAD")).length, 5);
+  assert.equal(v.waits.reduce((sum, ms) => sum + ms), 6700);
+  assert.deepEqual(v.transport.pending(), { active: 0, images: 0, queued: 0 });
+});
+
+test("LC-10 a block that reads a second time as soon as the first has failed does not wait a second time", async () => {
+  let clock = 0;
+  const v = visitor(cut, () => clock);
+  const turns = () => v.sent.filter((line) => line.startsWith("HEAD")).length;
+  await assert.rejects(v.transport.read("/api/a", {}, v.fetcher), /Failed to fetch/);
+  assert.equal(turns(), 5);
+  await assert.rejects(v.transport.read("/api/a", {}, v.fetcher), { final: true });
+  assert.equal(turns(), 5);
+  clock = 5000;
+  await assert.rejects(v.transport.read("/api/a", {}, v.fetcher), /Failed to fetch/);
+  assert.equal(turns(), 10);
+});
+
+test("LC-11 an answer is final, whatever it says, and what is not a cut is not sent again", async () => {
+  for (const status of [400, 403, 404, 409, 429, 500, 502, 503, 504]) {
+    const v = visitor(() => new Response(null, { status, headers: { "Retry-After": "60" } }));
+    assert.equal((await v.transport.read("/api/a", {}, v.fetcher)).status, status);
+    assert.equal(v.sent.length, 1, `HTTP ${status}`);
+  }
+  const wrong = visitor(() => { throw new Error("something else"); });
+  await assert.rejects(wrong.transport.read("/api/a", {}, wrong.fetcher), /something else/);
+  assert.equal(wrong.sent.length, 1);
+  const written = visitor(cut);
+  await assert.rejects(written.transport.read("/api/a", { method: "POST" }, written.fetcher), /Failed to fetch/);
+  assert.equal(written.sent.length, 1);
+});
+
+test("LC-11 a read that is cut again and again is sent three times at most", async () => {
+  const v = visitor((url, method) => (method === "HEAD" ? new Response(null) : cut()));
+  await assert.rejects(v.transport.read("/api/a", {}, v.fetcher), /Failed to fetch/);
+  assert.equal(v.sent.filter((line) => line.startsWith("GET")).length, 3);
+});
+
+test("LC-12 a read that its caller gives up while the line is down is not sent again", async () => {
+  const gone = new AbortController();
+  const v = visitor((url, method) => { if (method === "HEAD") { gone.abort(); return new Response(null); } return cut(); });
+  await assert.rejects(v.transport.read("/api/a", { signal: gone.signal }, v.fetcher), { name: "AbortError" });
+  assert.deepEqual(v.sent, ["GET /api/a", "HEAD /api/a"]);
+});
+
+test("LC-13 the browser's word that it is online again ends the wait", async () => {
+  const heard = [],
+    before = globalThis.addEventListener;
+  globalThis.addEventListener = (type, act) => heard.push([type, act]);
+  try {
+    let back = false;
+    const sent = [],
+      transport = createPublicApiTransport({ patient: true, sleep: () => new Promise(() => {}) });
+    const read = transport.read("/api/a", {}, async (url, { method = "GET" } = {}) => {
+      sent.push(method);
+      return back ? new Response("ok") : cut();
+    });
+    await turn();
+    assert.deepEqual(sent, ["GET"]);
+    assert.deepEqual(heard.map(([type]) => type), ["online"]);
+    back = true;
+    heard[0][1]();
+    assert.equal(await (await read).text(), "ok");
+    assert.deepEqual(sent, ["GET", "HEAD", "GET"]);
+  } finally {
+    globalThis.addEventListener = before;
+  }
+});
+
+test("a tool's own second and third tries do not add to a read that has waited for the line", async () => {
+  const { again } = await import("../dashboard/frontend/src/services/again.js");
+  const v = visitor(cut);
+  await assert.rejects(again(() => v.transport.read("/api/a", {}, v.fetcher), { sleep: async () => {} }), /Failed to fetch/);
+  assert.equal(v.sent.filter((line) => line.startsWith("GET")).length, 1);
+});

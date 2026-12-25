@@ -42,8 +42,8 @@ for (const width of [1440, 390, 320]) {
     const click = (node) => (mobile ? node.tap() : node.click());
     const board = page.locator(".rb.nations-board");
     const table = board.locator(".rb-table").first();
-    // The full ranking stays in the server HTML. Only use the current page here.
-    const rows = table.locator("tbody tr:visible");
+    // Only the current page has rows: the other nations are links, in a noscript of the server HTML.
+    const rows = table.locator("tbody tr");
     const pager = board.locator(".rb-pager");
     const profile = board.locator(".rb-profile");
     const ranked = page.getByRole("button", { name: /^Classées/i });

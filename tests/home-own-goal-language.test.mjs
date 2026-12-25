@@ -13,6 +13,7 @@ const { MatchOfTheWeek } = await compile("components/HomeMatchday.jsx", {
   "next/link": { __esModule: true, default: ({ prefetch, ...props }) => React.createElement("a", props) },
   "./Icon.jsx": { __esModule: true, default: () => null },
   "./PhoneFold.jsx": { PhoneFoldToggle: () => null },
+  "./LiveFirst.jsx": {},
   "./UI.jsx": { Media: () => null, Segments: () => null },
   "./NationalFlag.jsx": {},
   "../services/national-flags.js": {},

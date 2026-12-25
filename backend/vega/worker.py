@@ -397,15 +397,21 @@ def elo_due(conn):
 # length of absence would gather the returns a point of the curve needs.
 RETURNS_MIN_APPEARANCES = 100000
 
-# The publication generation (the site's fence and cache key) advances at most this often.
+# The publication generation (the site's fence and cache key) advances at most this often: each advance makes the site
+# and the distribution read again what is validated by it.
 PUBLISH_EVERY = timedelta(minutes=5)
+# Except for matches that have just ended: published once what they changed is in the base (Worker.ended), at least this
+# long after the last publication, whoever made it.
+PUBLISH_ENDED_AFTER = timedelta(minutes=1)
+ENDED_WITHIN = timedelta(hours=6)  # of the kick-off: an older match read late changes nothing people are waiting for
+ENDED_FOR = timedelta(minutes=30)  # past it, a match whose data never all came waits for the rhythm
 
 
-def publish(conn, now, *, force=False):
+def publish(conn, now, *, force=False, every=None):
     """Advance the publication when a resource changed since the last one, at most every
-    PUBLISH_EVERY (or now, with force): the generation is the sum of the resource versions
-    at that moment, so it only grows. Returns the new generation, or None."""
-    args = {"now": now, "force": force, "every": PUBLISH_EVERY}
+    PUBLISH_EVERY (`every`; or now, with force): the generation is the sum of the resource
+    versions at that moment, so it only grows. Returns the new generation, or None."""
+    args = {"now": now, "force": force, "every": PUBLISH_EVERY if every is None else every}
     totals = "(SELECT ops.version_total() AS total) v"
     due = "p.source_version <> v.total AND (%(force)s OR p.published_at <= %(now)s - %(every)s)"
     with conn.transaction():
@@ -475,6 +481,7 @@ class Worker:
         self._last_daily_errors = []  # step names that failed during the current/last daily() pass (OP-01)
         self._last_publish_error = None  # error_code from the last publish() call if it failed (OP-01)
         self._provider_paused_until = None  # process-wide pause after DAILY_QUOTA_EXCEEDED / SUBSCRIPTION_SUSPENDED
+        self._ended = {}  # matches this process saw end and has not published since -> when (ended)
         self._deferred_rollups = deferred_rollups if deferred_rollups is not None else {}  # competition_season_id -> (first_seen, last_seen) monotonic timestamps (PERF-WRK-4)
         # SideProcess when the daily pass and the image copies run in a process of their own.
         self.side_process = None
@@ -1428,6 +1435,8 @@ class Worker:
             if self.calc_enabled and self.calc_process is None and (not worked or tick - last_calc >= calc_every):
                 self.calculate()
                 last_calc = tick
+            if self._ended and self.ended():
+                self.publish()
             if max_jobs is not None and done >= max_jobs:
                 break
             if not worked:
@@ -1449,11 +1458,43 @@ class Worker:
             self.publish(force=True)
         return done
 
+    def ended(self):
+        """The matches that have just ended and need not wait for PUBLISH_EVERY: no read of the match is due any more, and
+        the calculator has taken its two teams (the table, their sums). Those that end together go together: one that is
+        ready waits for the others, PUBLISH_ENDED_AFTER at most. Whatever fails here leaves them to the rhythm."""
+        now = self.clock()
+        self._ended = {match: at for match, at in self._ended.items() if now - at < ENDED_FOR}
+        if not self._ended:
+            return []
+        try:
+            ready = [r[0] for r in self.conn.execute(
+                """SELECT m.id FROM core.matches m
+                   WHERE m.id = ANY(%(matches)s)
+                     AND EXISTS (SELECT 1 FROM ops.publication p WHERE p.published_at <= %(now)s - %(after)s)
+                     AND NOT EXISTS (SELECT 1 FROM ops.fetch_jobs j WHERE j.entity_type = 'match' AND j.entity_id = m.id
+                                     AND j.state IN ('pending', 'leased') AND j.run_after <= %(now)s)
+                     AND NOT EXISTS (SELECT 1 FROM ops.dirty_scopes d WHERE d.competition_season_id = m.competition_season_id
+                                     AND d.team_id IN (m.home_team_id, m.away_team_id))""",
+                {"matches": list(self._ended), "now": now, "after": PUBLISH_ENDED_AFTER},
+            ).fetchall()]
+        except psycopg.Error as error:
+            print(f"ended matches error={error_code(error)}", flush=True)
+            self._ended.clear()
+            return []
+        waited = now - min(self._ended.values()) >= PUBLISH_ENDED_AFTER
+        return ready if waited or len(ready) == len(self._ended) else []
+
     def publish(self, *, force=False):
+        ended = self.ended()
+        for match in ended:
+            # One publication a match at most, however late or in however many pieces the rest of its data comes.
+            self._ended.pop(match, None)
+        if ended and self.calc_enabled:
+            self.match_grades()  # in this publication, not after the next planning round
         started = time.monotonic()
         self._last_publish_error = None
         try:
-            generation = publish(self.conn, self.clock(), force=force)
+            generation = publish(self.conn, self.clock(), force=force, every=PUBLISH_ENDED_AFTER if ended else None)
             if generation is not None:
                 emit_metric("publish", (time.monotonic() - started) * 1000, outcome="ok")
                 print(f"publication generation={generation}", flush=True)
@@ -1767,7 +1808,7 @@ class Worker:
             ack(self.conn, job["id"], job["lease_token"], now=now)
             if job["lane"] == "backfill":
                 return  # history: no watch, no correction (the live planner owns those)
-            planner.after_summary(
+            watch = planner.after_summary(
                 self.conn,
                 mid,
                 kickoff_at=kickoff,
@@ -1775,6 +1816,8 @@ class Worker:
                 now=now,
                 summary_changed=before is not None and bytes(before) != bytes(after),
             )
+        if watch == "final" and kickoff is not None and now - kickoff < ENDED_WITHIN:
+            self._ended[mid] = now
 
     def details(self, job):
         family = job["family"]

@@ -271,6 +271,8 @@ export function favouritesOf(contract) {
  *   it. Nothing is saved when the state is what was last saved or applied. A failed save is retried on the next
  *   change. Nothing here throws to the caller.
  * - leaving(): the page goes away (closed, reloaded, hidden): the save that waits for its delay is sent at once.
+ * - The adapter's optional keep() hears every change at once, and its optional rebase(contract) gives the contract just
+ *   loaded with the changes it kept: written in its place, then saved.
  * - The first-sign-in merge (local data vs the account's) is not here: VI-38's adapter owns it.
  *
  * The adapter's contract (VI-38):
@@ -337,6 +339,10 @@ export function createPreferencesSync({
               return;
             }
             last = JSON.stringify(contract);
+            try {
+              contract = current.rebase?.(contract) ?? contract;
+            } catch {}
+            if (JSON.stringify(contract) !== last) pending = true;
             try {
               write(contract);
             } catch {}
@@ -426,6 +432,7 @@ export function createPreferencesSync({
     },
     changed() {
       if (!adapter || phase === "stopped") return;
+      safely(() => adapter.keep?.());
       if (phase === "idle") ((pending = true), load());
       else if (phase === "loading") pending = true;
       else schedule();

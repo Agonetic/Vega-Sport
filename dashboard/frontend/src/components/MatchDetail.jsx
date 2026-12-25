@@ -2,6 +2,7 @@ import "../match-pills.css";
 import "../competitions-pills.css";
 import { nationalFlagCode } from "../services/national-flags.js";
 import BackLink from "./BackLink.jsx";
+import { LiveFirstPlace, LiveFirstScript } from "./LiveFirst.jsx";
 import MatchNav from "./MatchNav.jsx";
 import MatchPaths from "./MatchPaths.jsx";
 import { sectionStyles } from "./match-section-styles.js";
@@ -36,6 +37,10 @@ import {
 } from "../services/live-client.js";
 import { loadRemoteMatch } from "../services/remote-match.js";
 import {
+  loadMatchHighlights,
+  loadMatchPreview,
+} from "../services/page-code.js";
+import {
   Card,
   Media,
   Grade,
@@ -53,13 +58,13 @@ import { StatRow } from "./StatRows.jsx";
 const MatchContext = lazy(() => import("./MatchContext.jsx"));
 // Before the kick-off (FAILURE_MODES § 81): the scoreboard's strip and the « Avant-match » tab.
 // Both behind their held places until their first reads are in (MatchPreviewHeld.jsx).
-const HeldMatchPreview = lazy(() => import("./MatchPreviewHeld.jsx"));
+const HeldMatchPreview = lazy(loadMatchPreview);
 const HeldPreviewStrip = lazy(() =>
-  import("./MatchPreviewHeld.jsx").then((m) => ({
+  loadMatchPreview().then((m) => ({
     default: m.HeldPreviewStrip,
   })),
 );
-const MatchHighlights = lazy(() => import("./MatchHighlights.jsx"));
+const MatchHighlights = lazy(loadMatchHighlights);
 import MatchFlow, { hasXgLine } from "./MatchFlow.jsx";
 import { MatchAbsences } from "./Absences.jsx";
 import { useMatchWinProbability } from "../services/forecasts.js";
@@ -1307,7 +1312,12 @@ export default function MatchDetail({ match: initialMatch }) {
                 className={`match-status${isFinishedStatus ? " is-finished" : ""}${liveState?.tone === "live" ? " is-live" : ""}${liveState?.tone === "pause" ? " is-pause" : ""}${liveState?.tone === "stale" ? " is-stale" : ""}`}
               >
                 <span />
-                {status}
+                {status ||
+                  (liveProbePending && (
+                    <LiveFirstPlace as="em" id={match.id}>
+                      {t("common.live")}
+                    </LiveFirstPlace>
+                  ))}
                 {/* The date in the status line (§ 63.6): the scoreboard has no line above the teams. */}
                 {(match.timeUtc || match.date) && (
                   <>
@@ -1343,7 +1353,13 @@ export default function MatchDetail({ match: initialMatch }) {
                   (running && live.status === "abandoned" && !liveScore) ? (
                   <span className="scoreboard-upcoming">{time || "—"}</span>
                 ) : liveProbePending ? (
-                  <span className="scoreboard-upcoming">—</span>
+                  <>
+                    <LiveFirstPlace as="strong" id={match.id} side="home" />
+                    <LiveFirstPlace id={match.id}>–</LiveFirstPlace>
+                    <LiveFirstPlace as="strong" id={match.id} side="away" />
+                    <span className="scoreboard-upcoming">—</span>
+                    <LiveFirstScript kickoffs={[kickoffMs]} />
+                  </>
                 ) : (
                   <>
                     <strong>{number(match.home.score)}</strong>

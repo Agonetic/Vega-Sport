@@ -181,67 +181,87 @@ export function minuteShare(profile, minute) {
   return profile[QUARTERS] / EXPECTED_STOPPAGE;
 }
 
-function ctmcPropagate(
-  rateHome,
-  rateAway,
-  startMin,
-  endMin,
-  scoreDiff,
-  redsHome,
-  redsAway,
-  model,
-) {
-  const dMax = CTMC_MAX_DIFF;
-  const size = 2 * dMax + 1;
-  let p = new Array(size).fill(0);
-  const clamped = Math.max(-dMax, Math.min(dMax, Math.trunc(scoreDiff)));
-  p[clamped + dMax] = 1;
-  const homeReds = Math.min(redsHome || 0, MAX_RED);
-  const awayReds = Math.min(redsAway || 0, MAX_RED);
-  const fh = model.down ** homeReds * model.up ** awayReds;
-  const fa = model.down ** awayReds * model.up ** homeReds;
+const CTMC_SIZE = 2 * CTMC_MAX_DIFF + 1;
+const CTMC_END = 90 + Math.max(...STOPPAGE_MIX.map(([stop]) => stop));
+/** 0 behind, 1 level, 2 ahead: the home side's place at a cell of the chain, and its result if the match stops there. */
+const standing = (i) => 1 + Math.sign(i - CTMC_MAX_DIFF);
+
+/**
+ * The chain read backwards, for one state of dismissals: from the last possible whistle down to the minute asked, the
+ * chances [loss, draw, win] of every goal difference. One pass answers every minute and every score; carried forwards,
+ * each of them walked to the end again, once per length of stoppage time.
+ */
+function ctmcTable(rateHome, rateAway, homeReds, awayReds, model) {
+  const goalsHome = rateHome * (model.down ** homeReds * model.up ** awayReds);
+  const goalsAway = rateAway * (model.down ** awayReds * model.up ** homeReds);
   const ahead = Number(model.ahead ?? 1);
   const behind = Number(model.behind ?? 1);
-  const { profile } = model;
-  for (let m = Math.trunc(startMin); m < Math.trunc(endMin); m++) {
-    const ds = minuteShare(profile, m);
-    if (ds <= 0) continue;
-    const dtShare = ds / CTMC_SUBSTEPS;
-    const late = m >= STATE_FROM;
-    for (let s = 0; s < CTMC_SUBSTEPS; s++) {
-      const nxt = new Array(size).fill(0);
-      for (let idx = 0; idx < size; idx++) {
-        const mass = p[idx];
-        if (mass === 0) continue;
-        const d = idx - dMax;
-        let sh = 1,
-          sa = 1;
-        if (late && d > 0) {
-          sh = ahead;
-          sa = behind;
-        } else if (late && d < 0) {
-          sh = behind;
-          sa = ahead;
+  const rows = [];
+  const row = [0, 1, 2].map(() => new Array(CTMC_SIZE).fill(0));
+  let minute = CTMC_END;
+  return (from) => {
+    while (minute > from) {
+      // The share of matches whose stoppage time ends here stop on the score as it stands.
+      const whistle = STOPPAGE_MIX.find(([stop]) => 90 + stop === minute);
+      if (whistle)
+        for (let i = 0; i < CTMC_SIZE; i++) row[standing(i)][i] += whistle[1];
+      minute--;
+      const share =
+        Math.max(0, minuteShare(model.profile, minute)) / CTMC_SUBSTEPS;
+      const factors = minute >= STATE_FROM ? [behind, 1, ahead] : [1, 1, 1];
+      const chance = (goals, factor) =>
+        Math.min(0.45, Math.max(0, goals * factor * share));
+      const up = factors.map((factor) => chance(goalsHome, factor));
+      const down = factors.map((_, at) => chance(goalsAway, factors[2 - at]));
+      for (let s = 0; s < CTMC_SUBSTEPS; s++)
+        for (const cells of row) {
+          let below = cells[0];
+          for (let i = 0; i < CTMC_SIZE; i++) {
+            const now = cells[i],
+              above = cells[Math.min(CTMC_SIZE - 1, i + 1)],
+              at = standing(i);
+            // These brackets keep two equal sides exactly equal, whichever is at home.
+            cells[i] =
+              (1 - (up[at] + down[at])) * now +
+              (up[at] * above + down[at] * below);
+            below = now;
+          }
         }
-        const ph = Math.min(0.45, Math.max(0, rateHome * fh * sh * dtShare));
-        const pa = Math.min(0.45, Math.max(0, rateAway * fa * sa * dtShare));
-        const stay = Math.max(0, 1 - ph - pa);
-        nxt[idx] += mass * stay;
-        nxt[Math.min(size - 1, idx + 1)] += mass * ph;
-        nxt[Math.max(0, idx - 1)] += mass * pa;
-      }
-      p = nxt;
+      rows[minute] = row.map((cells) => cells.slice());
     }
-  }
-  let win = 0,
-    loss = 0;
-  for (let idx = dMax + 1; idx < size; idx++) win += p[idx];
-  const draw = p[dMax];
-  for (let idx = 0; idx < dMax; idx++) loss += p[idx];
-  const total = win + draw + loss;
-  return total > 0
-    ? [win / total, draw / total, loss / total]
-    : [1 / 3, 1 / 3, 1 / 3];
+    return rows[from];
+  };
+}
+
+/**
+ * One match's chances at any minute and state, with what it has worked out kept for the next question: ask it for a
+ * curve or a set of scenarios, and `ctmcOutcome` for a single moment. Nothing outlives the reader.
+ */
+export function ctmcReader(rateHome, rateAway, model) {
+  const tables = new Map();
+  return (minute, scoreHome, scoreAway, redsHome, redsAway, added = 0) => {
+    const diff = Math.trunc(scoreHome) - Math.trunc(scoreAway);
+    const now = Math.max(0, Math.trunc(minute));
+    const from = now >= 90 ? 90 + Math.max(0, Math.trunc(added || 0)) : now;
+    if (!(from < CTMC_END))
+      return diff > 0 ? [1, 0, 0] : diff === 0 ? [0, 1, 0] : [0, 0, 1];
+    const homeReds = Math.min(redsHome || 0, MAX_RED);
+    const awayReds = Math.min(redsAway || 0, MAX_RED);
+    const key = `${homeReds}|${awayReds}`;
+    let table = tables.get(key);
+    if (!table) {
+      table = ctmcTable(rateHome, rateAway, homeReds, awayReds, model);
+      tables.set(key, table);
+    }
+    const cell =
+      Math.max(-CTMC_MAX_DIFF, Math.min(CTMC_MAX_DIFF, diff)) + CTMC_MAX_DIFF;
+    const [loss, draw, win] = table(from).map((cells) => cells[cell]);
+    // Under 1 once part of the possible whistles are past.
+    const total = win + draw + loss;
+    return total > 0
+      ? [win / total, draw / total, loss / total]
+      : [1 / 3, 1 / 3, 1 / 3];
+  };
 }
 
 /** 1-minute CTMC In-Play v3 probabilities matching backend/vega/inplay.py ctmc_outcome (< 1e-9 parity). */
@@ -256,53 +276,8 @@ export function ctmcOutcome(
   model,
   added = 0,
 ) {
-  const diff = Math.trunc(scoreHome) - Math.trunc(scoreAway);
-  const mNow = Math.max(0, Math.trunc(minute));
-  const addNow = Math.max(0, Math.trunc(added || 0));
-  if (mNow >= 90) {
-    const remainingMix = STOPPAGE_MIX.filter(([stop]) => stop > addNow);
-    if (!remainingMix.length)
-      return diff > 0 ? [1, 0, 0] : diff === 0 ? [0, 1, 0] : [0, 0, 1];
-    const wTot = remainingMix.reduce((s, [, w]) => s + w, 0);
-    let hw = 0,
-      dw = 0,
-      aw = 0;
-    for (const [stop, w] of remainingMix) {
-      const [h, d, a] = ctmcPropagate(
-        rateHome,
-        rateAway,
-        90 + addNow,
-        90 + stop,
-        diff,
-        redsHome,
-        redsAway,
-        model,
-      );
-      hw += (w / wTot) * h;
-      dw += (w / wTot) * d;
-      aw += (w / wTot) * a;
-    }
-    return [hw, dw, aw];
-  }
-  let hw = 0,
-    dw = 0,
-    aw = 0;
-  for (const [stop, w] of STOPPAGE_MIX) {
-    const [h, d, a] = ctmcPropagate(
-      rateHome,
-      rateAway,
-      mNow,
-      90 + stop,
-      diff,
-      redsHome,
-      redsAway,
-      model,
-    );
-    hw += w * h;
-    dw += w * d;
-    aw += w * a;
-  }
-  return [hw, dw, aw];
+  const read = ctmcReader(rateHome, rateAway, model);
+  return read(minute, scoreHome, scoreAway, redsHome, redsAway, added);
 }
 
 /** Regulation stoppage can arrive as either minute 93 or minute 90 plus 3. */
@@ -310,7 +285,8 @@ export function regulationMinute(minute, added = 0) {
   return minute === 90 && added > 0 ? 90 + added : minute;
 }
 
-/** One calculation for the chart and the ticker. No forecast once the live clock runs out of model time. */
+/** One calculation for the chart and the ticker. No forecast once the live clock runs out of model time. `read`: the
+ * match's reader, when the caller asks for several minutes. */
 export function minuteOutcome(
   rateHome,
   rateAway,
@@ -320,6 +296,7 @@ export function minuteOutcome(
   rho,
   extra,
   live,
+  read = ctmcReader(rateHome, rateAway, model),
 ) {
   if (extra && (minute > 90 || (live && minute === 90))) {
     const share = extraRemaining(minute);
@@ -328,14 +305,7 @@ export function minuteOutcome(
   if (live && minute >= 90 + ADDED) return null;
   if (model.version === "inplay-v3") {
     const added = minute < 90 ? 0 : live ? minute - 90 : ADDED;
-    return ctmcOutcome(
-      rateHome,
-      rateAway,
-      Math.min(90, minute),
-      ...state,
-      model,
-      added,
-    );
+    return read(Math.min(90, minute), ...state, added);
   }
   return outcome(
     rateHome,
@@ -366,6 +336,7 @@ export function timeline(
   const ordered = [...events].sort((a, b) => time(a) - time(b));
   const state = [0, 0, 0, 0];
   const points = [];
+  const read = ctmcReader(rateHome, rateAway, model);
   let index = 0;
   for (let minute = 0; minute <= last; minute++) {
     while (
@@ -386,6 +357,7 @@ export function timeline(
       rho,
       extra,
       live && (!extra || minute === last),
+      read,
     );
     points.push({ minute, home, draw, away, score: [state[0], state[1]] });
   }

@@ -387,8 +387,20 @@
   font-weight: 500;
 }
 .state.live i {
+  /* Painted last: what a moving halo may cover is otherwise copied in a layer of its own, here the whole card. */
+  z-index: 1;
   background: var(--live, light-dark(#d93025, #ff6b61));
   animation: beat 1.6s ease-in-out infinite;
+}
+/* The halo grows by transform, as on the home (home.css): a growing box-shadow is repainted at every frame. */
+.state.live i::after {
+  content: "";
+  display: block;
+  height: 100%;
+  border-radius: 50%;
+  background: light-dark(#d93025, #ff6b61);
+  opacity: 0;
+  animation: halo 1.6s ease-in-out infinite;
 }
 .state.pause i {
   background: var(--gold);
@@ -405,11 +417,20 @@
   0%,
   100% {
     opacity: 1;
-    box-shadow: 0 0 0 0 light-dark(rgb(217 48 37 / 45%), rgb(255 107 97 / 45%));
   }
   60% {
     opacity: 0.55;
-    box-shadow: 0 0 0 6px transparent;
+  }
+}
+@keyframes halo {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: none;
+  }
+  60% {
+    opacity: 0;
+    transform: scale(2.714);
   }
 }
 
