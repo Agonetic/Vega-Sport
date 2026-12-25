@@ -31,6 +31,7 @@ from .normalize import NormalizedFamily, NormalizationError, normalize_family, n
 from .pilot import DETAILS, safe_code
 from .pitchapi import DbPacer, PitchClient, PitchError
 from .seasons import SPRINTS, provider_edition, vega_edition
+from .startup import Startup
 from .store import CONNECTION, Store, StoreError, connect, connect_local, migrate
 
 DEFAULT_LANES = ("score", "details", "reference")
@@ -482,6 +483,7 @@ class Worker:
         self.calc_enabled = True
         # SideProcess of the Transfermarkt reader (--transfermarkt process), else None.
         self.reader_process = None
+        self.startup = None
         self._events = []
         if client is not None:
             client._on_attempt = self._events.append
@@ -1408,6 +1410,8 @@ class Worker:
                 self.mirror()
                 last_media = tick
             worked = self.step()
+            if self.startup is not None:
+                self.startup.done()  # one whole round: planning, the children, a job
             done += worked
             self.done += worked
             since_plan += worked
@@ -2784,6 +2788,9 @@ def main(argv=None):
     webhook_table = os.environ.get("V2_WEBHOOK_TABLE", "").strip()
     stopping = []
     signal.signal(signal.SIGTERM, lambda *_: stopping.append(True))
+    # The long-running parent alone: its children, and the pass that runs once, are not what the health check looks at.
+    child = args.side_work in ("only", "once", "media") or args.calc_work == "only" or args.transfermarkt == "only"
+    startup = None if child else Startup()
     client = PitchClient(key, interval=args.interval, max_requests=args.max_requests, stop=lambda: bool(stopping)) if key else None
     results, state = Counter(), {"done": 0, "migrate": args.migrate, "pending_rollups": {}}
     started = time.monotonic()
@@ -2924,6 +2931,7 @@ def main(argv=None):
             worker.calc_process = calc
             worker.calc_enabled = args.calc_work != "off"
             worker.reader_process = reader
+            worker.startup = startup
             left = None if args.max_jobs is None else args.max_jobs - state["done"]
             worker.run(max_jobs=left, until_idle=args.until_idle, stop=lambda: bool(stopping))
             if args.report:
