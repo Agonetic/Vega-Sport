@@ -18,7 +18,7 @@ import React, {
 import BackLink from "./BackLink.jsx";
 import NationSkeleton from "./NationSkeleton.jsx";
 import Link from "next/link";
-import { Empty, Media, Pager, Segments } from "./UI.jsx";
+import { Empty, Media, Pager, Segments, Skeleton } from "./UI.jsx";
 import {
   Banner,
   Facts,
@@ -1719,7 +1719,7 @@ export function NationProfile({ id }) {
               <Overview key={history.season} nation={history} onTab={openTab} />
             )}
             {tab === "analysis" && (
-              <Suspense fallback={<NationSkeleton />}>
+              <Suspense fallback={<Skeleton lines={8} />}>
                 <NationAnalysis
                   key={`${value.id}:${history.season}`}
                   nation={history}

@@ -69,6 +69,16 @@ async function fetchRounds(client, competition, season, candidates) {
   return found;
 }
 
+/** Whether a match is worth a live read at that time. */
+const liveAt = (match, at) => {
+  const shaped = {
+    id: match.id,
+    status: match.status,
+    timeUtc: match.time_utc || match.timeUtc || null,
+  };
+  return isLiveWindow(shaped, at) || isProvisionalFallbackWindow(shaped, at);
+};
+
 export default function MatchdaySchedule({
   competition,
   season,
@@ -249,16 +259,7 @@ export default function MatchdaySchedule({
           ) {
             return false;
           }
-          const shaped = {
-            id: m.id,
-            status: m.status,
-            timeUtc: m.time_utc || m.timeUtc || null,
-          };
-          return (
-            m.status === "in_play" ||
-            isLiveWindow(shaped, now) ||
-            isProvisionalFallbackWindow(shaped, now)
-          );
+          return m.status === "in_play" || liveAt(m, now);
         })
         .map((m) => m.id),
     [visibleMatches, now],
@@ -269,6 +270,11 @@ export default function MatchdaySchedule({
       return () => window.clearInterval(id);
     }
     const curNow = Math.max(now, Date.now());
+    // Under way in the list just opened, or since the computer slept: no wake-up is ahead.
+    if (visibleMatches.some((m) => liveAt(m, curNow))) {
+      setNow(curNow);
+      return undefined;
+    }
     let nextWake = Infinity;
     for (const m of visibleMatches) {
       if (m.status !== "not_started") continue;

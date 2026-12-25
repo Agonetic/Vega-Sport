@@ -974,8 +974,25 @@ html:not([data-theme="light"]) .account-switch-thumb {
   color: var(--muted);
   translate: none;
 }
+.home-country-picker {
+  position: relative;
+}
+.home-country-button {
+  white-space: nowrap;
+}
 .account-country .home-country-menu {
+  top: calc(100% + 4px);
   min-width: 240px;
+  max-height: min(360px, 60vh);
+  overflow-y: auto;
+}
+.home-country-menu .home-country-none {
+  margin-top: 6px;
+  color: var(--muted);
+}
+.home-country-menu .home-country-auto {
+  margin-bottom: 6px;
+  color: var(--muted);
 }
 .account-language {
   position: relative;
