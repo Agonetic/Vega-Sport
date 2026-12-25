@@ -34,3 +34,11 @@ export function useStaticQuery(query) {
   const hydrated = useHydrated();
   return staticRender && !hydrated ? staticRender.query || NO_QUERY : query;
 }
+
+/** The time to draw with (`now`, the caller's clock): while a static page hydrates, the time its HTML was made, then
+ * the real one. */
+export function useStaticTime(now) {
+  const staticRender = useStaticRender();
+  const hydrated = useHydrated();
+  return staticRender && !hydrated ? staticRender.renderedAt : now;
+}

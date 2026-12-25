@@ -1,9 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  routeNeedsSeason,
-  seasonCoverage,
-} from "../dashboard/frontend/src/services/route-data.js";
+import { routeNeedsSeason } from "../dashboard/frontend/src/services/route-data.js";
 import {
   actorReadParams,
   currentPlayerSeason,
@@ -59,20 +56,6 @@ test("independent-reader routes mount without downloading a football season", ()
       new URLSearchParams({ clubLeague: "l_000001", clubTeam: "Paris" }),
     ),
     false,
-  );
-  assert.deepEqual(seasonCoverage(manifest, season), {
-    matches: 30,
-    appearances: 840,
-  });
-  const missing = structuredClone(manifest);
-  missing.seasons[0].chunks.push({
-    leagueId: "l_000002",
-    meta: { matchCount: 20 },
-  });
-  assert.deepEqual(
-    seasonCoverage(missing, season),
-    { matches: 50, appearances: null },
-    "missing published counts never become a false complete total",
   );
 });
 

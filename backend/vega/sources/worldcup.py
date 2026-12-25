@@ -346,16 +346,32 @@ def _link(conn):
     return len(source) - len(pairs)
 
 
-def run(conn, get, scope, now, *, pins=None, commit=None):
+def _held(conn, commit):
+    held = conn.execute("SELECT revision FROM core.source_revisions WHERE source = %s", (SOURCE,)).fetchone()
+    return held is not None and held[0] == commit
+
+
+def _fetch(get, pins, commit):
+    return {name: get(RAW.format(commit=commit, name=name), as_text=True) for name in pins}
+
+
+def prepare(conn, get, scope, now, *, pins=None, commit=None):
+    """The files, read with no transaction open; None when the base holds this commit."""
+    if scope != SCOPE:
+        raise ValueError(scope)
+    pins, commit = FILES if pins is None else pins, commit or COMMIT
+    return None if _held(conn, commit) else _fetch(get, pins, commit)
+
+
+def run(conn, get, scope, now, *, pins=None, commit=None, prepared=None):
     """(rows written, men's matches without a pair in the base). The files are read only when the base does not hold
     this commit: a later run pairs what is left to pair and reads nothing."""
     if scope != SCOPE:
         raise ValueError(scope)
     pins, commit = FILES if pins is None else pins, commit or COMMIT
-    held = conn.execute("SELECT revision FROM core.source_revisions WHERE source = %s", (SOURCE,)).fetchone()
     written = 0
-    if not held or held[0] != commit:
-        files = {name: get(RAW.format(commit=commit, name=name), as_text=True) for name in pins}
+    if not _held(conn, commit):
+        files = prepared if prepared is not None else _fetch(get, pins, commit)
         digest = verify(files, pins)
         written = _replace(conn, typed(files))
         conn.execute(

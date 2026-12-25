@@ -83,7 +83,7 @@ export function localizePositionBucket(position, t) {
   return translated && translated !== key ? translated : position;
 }
 
-/** Localized account plan label matching `services/account-messages.js` `planLabel`. */
+/** Localized account plan label. */
 export function localizePlanLabel(level, t) {
   if (!t)
     return level >= 4

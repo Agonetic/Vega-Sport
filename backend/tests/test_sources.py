@@ -8,6 +8,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1389,6 +1390,269 @@ class UefaTest(unittest.TestCase):
             db.execute("DELETE FROM core.source_revisions WHERE source = 'football-data-co-uk'")
             db.execute("DELETE FROM ops.source_runs WHERE source = 'football_data'")
             db.close()
+
+    def slow_base(self, limit="500ms"):
+        """A connection with the limit of production (60 s without a statement inside a transaction), here half a second."""
+        from vega.store import connect_local
+
+        db = connect_local(DSN)
+        self.addCleanup(db.close)
+        db.execute("DELETE FROM ops.source_runs WHERE source IN ('uefa', 'fifa', 'wikimedia', 'open_matchday')")
+        db.execute(f"SET idle_in_transaction_session_timeout = '{limit}'")
+        self.addCleanup(self.db.execute, "DELETE FROM ops.source_runs WHERE source IN ('uefa', 'fifa', 'wikimedia', 'open_matchday')")
+        return db
+
+    def some_adapters(self, **runs):
+        """run_due sees these adapters alone: {source: run, or an adapter}."""
+        from types import SimpleNamespace
+
+        made = {name: run if hasattr(run, "run") else SimpleNamespace(run=run, scopes=lambda now: {"all": timedelta(days=1)}) for name, run in runs.items()}
+        return patch.object(sources, "adapters", lambda: made)
+
+    def test_a_slow_provider_is_never_waited_for_in_a_transaction(self):
+        """P1, P2, P3, P5 (docs/FAILURE_MODES_NIGHTLY_COLLECTION.md): each page takes longer than the limit. An adapter that
+        asks for its pages as it writes must not lose the connection, nor the scopes after it."""
+        import time as clock
+
+        db, states, given = self.slow_base(), [], []
+
+        def slow(url, **how):
+            states.append((url[-3:], db.info.transaction_status))
+            clock.sleep(0.7)
+            if url.endswith("QQ4"):
+                raise SourceError("HTTP_404")
+            return {"code": url[-3:]}
+
+        def pages(conn, get, scope, now):
+            written = 0
+            for page in ("QQ1", "QQ2", "QQ4", "QQ1"):
+                try:
+                    body = get("https://example.test/" + page)
+                except SourceError as error:  # an adapter may do without a page
+                    given.append(error.code)
+                    continue
+                self.assertEqual(body, {"code": page})
+                body["code"] = "changed by the adapter"  # its copy, not the page's
+                written += conn.execute("INSERT INTO core.countries(code) VALUES (%s) ON CONFLICT DO NOTHING", (page,)).rowcount
+            conn.execute("""INSERT INTO ops.resource_versions(resource_kind, resource_id) VALUES ('ranking', 987654)
+                            ON CONFLICT (resource_kind, resource_id) DO UPDATE SET version = ops.resource_versions.version + 1""")
+            return written, 0
+
+        def last(conn, get, scope, now):
+            return conn.execute("INSERT INTO core.countries(code) VALUES ('QQ3')").rowcount, 0
+
+        self.addCleanup(self.db.execute, "DELETE FROM ops.resource_versions WHERE resource_id = 987654")
+        self.addCleanup(self.db.execute, "DELETE FROM core.countries WHERE code LIKE 'QQ%'")
+        with self.some_adapters(uefa=pages, fifa=last):
+            self.assertEqual(sources.run_due(db, slow, NOW), {("uefa", "all"): "ok", ("fifa", "all"): "ok"})
+        self.assertEqual(states, [(page, psycopg.pq.TransactionStatus.IDLE) for page in ("QQ1", "QQ2", "QQ4")])
+        self.assertEqual(set(given), {"HTTP_404"})
+        self.assertEqual(db.execute("SELECT rows_written FROM ops.source_runs WHERE scope = 'all' ORDER BY source::text").fetchall(), [(1,), (2,)])
+        self.assertEqual(db.execute("SELECT version FROM ops.resource_versions WHERE resource_id = 987654").fetchone(), (1,))
+
+    def test_the_readers_with_their_own_client_wait_outside_too(self):
+        """P1, P8: honours (Wikidata and Wikipedia) and the cups (the Node reader, 120 s)."""
+        import time as clock
+
+        db, seen = self.slow_base(), []
+
+        def collect(name, observations):
+            seen.append(db.info.transaction_status)
+            clock.sleep(0.7)
+            return None
+
+        with patch.object(honours, "collect", collect), patch.object(honours, "candidates", lambda *a: [(-1, "Nobody", ()), (-2, "No one", ())]):
+            self.assertEqual(sources.run_due(db, None, NOW, names={"wikimedia"}), {("wikimedia", "players"): "ok"})
+        self.assertEqual(seen, [psycopg.pq.TransactionStatus.IDLE] * 2)
+
+        seen.clear()
+        asked = []
+
+        def bridge(command, kind, query):
+            seen.append(db.info.transaction_status)
+            asked.append(query)
+            clock.sleep(0.7)
+            return None  # the reader printed null
+
+        scope = "open-cups:euro:2024"
+        with patch.object(cups, "bridge", bridge):
+            self.assertEqual(sources.run_due(db, None, NOW + timedelta(days=90), names={"openfootball"}, scopes={scope: timedelta(days=1)}),
+                             {("openfootball", scope): "HTTP_ERROR"})
+        self.assertEqual((seen, asked), ([psycopg.pq.TransactionStatus.IDLE], ["competition=euro&season=2024"]))
+        self.db.execute("DELETE FROM ops.source_runs WHERE source = 'openfootball' AND scope = %s", (scope,))
+
+    def test_an_adapter_that_asks_for_page_after_page_is_stopped(self):
+        """P4: its writes are rolled back, its error is recorded with the address, the next scope runs."""
+        db, asked = self.slow_base(), []
+
+        def endless(conn, get, scope, now):
+            n = 0
+            while True:
+                conn.execute("INSERT INTO core.countries(code) VALUES ('QQ1') ON CONFLICT DO NOTHING")
+                get(f"https://example.test/list?key=secret&page={n}")
+                n += 1
+
+        def get(url, **how):
+            asked.append(url)
+            return {}
+
+        with self.some_adapters(uefa=endless, fifa=lambda *a: (0, 0)):
+            self.assertEqual(sources.run_due(db, get, NOW), {("uefa", "all"): "TOO_MANY_PAGES", ("fifa", "all"): "ok"})
+        self.assertEqual(len(asked), sources.MAX_PAGES)
+        self.assertEqual(len(set(asked)), sources.MAX_PAGES)
+        self.assertEqual(db.execute("SELECT count(*) FROM core.countries WHERE code = 'QQ1'").fetchone(), (0,))
+        said = db.execute("SELECT message FROM ops.parse_failures WHERE error_code = 'TOO_MANY_PAGES'").fetchall()
+        self.assertEqual(len(said), 1)
+        self.assertIn("https://example.test/list", said[0][0])
+        self.assertNotIn("secret", said[0][0])
+        self.db.execute("DELETE FROM ops.parse_failures WHERE error_code = 'TOO_MANY_PAGES'")
+
+    def many(self, scopes, dead, asked):
+        """An adapter of these scopes, each due once a day; those of `dead` have no answer."""
+        from types import SimpleNamespace
+
+        def run(conn, get, scope, now):
+            asked.append(scope)
+            if scope in dead:
+                raise SourceError("TRANSPORT_ERROR")
+            return 0, 0
+
+        return SimpleNamespace(run=run, scopes=lambda now: {scope: timedelta(days=1) for scope in scopes})
+
+    def test_a_provider_that_answers_nothing_does_not_hold_the_pass(self):
+        """P6: three scopes in a row without an answer, and its others wait; they come first the next time."""
+        db, asked, dead = self.slow_base(), [], {"a", "b", "c", "d", "e"}
+        many = self.many("abcdef", dead, asked)
+        with self.some_adapters(uefa=many, fifa=lambda *a: (0, 0)):
+            done = sources.run_due(db, None, NOW)
+            self.assertEqual([done[("uefa", s)] for s in "abcdef"], ["TRANSPORT_ERROR"] * 3 + ["PROVIDER_SILENT"] * 3)
+            self.assertEqual(done[("fifa", "all")], "ok")
+            self.assertEqual(asked, list("abc"))
+            self.assertEqual(db.execute("SELECT scope, status, error_code, last_attempt_at FROM ops.source_runs WHERE source = 'uefa' ORDER BY 1").fetchall(),
+                             [(s, "error", "TRANSPORT_ERROR", NOW) for s in "abc"] + [(s, "error", "PROVIDER_SILENT", None) for s in "def"])
+            asked.clear()
+            dead.difference_update("de")  # three scopes alone are out of order
+            done = sources.run_due(db, None, NOW + timedelta(hours=2))
+            self.assertEqual(asked, list("defabc"))
+            self.assertEqual([done[("uefa", s)] for s in "abcdef"], ["TRANSPORT_ERROR"] * 3 + ["ok"] * 3)
+
+    def test_a_silent_provider_does_not_start_the_daily_task_again_and_again(self):
+        """P9: worker.daily_work_due starts a task for whatever is due: after a pass nothing is, for the hour a failure waits."""
+        db, asked = self.slow_base(), []
+        many = self.many([f"s{n:02}" for n in range(73)], {f"s{n:02}" for n in range(73)}, asked)
+        started = []
+        with self.some_adapters(uefa=many):
+            for minutes in range(0, 240, 5):  # the night window, checked every five minutes
+                now = NOW + timedelta(minutes=minutes)
+                if sources.due(db, now, "uefa", many):
+                    started.append(minutes)
+                    sources.run_due(db, None, now)
+        self.assertEqual(started, [0, 60, 120, 180])
+        self.assertEqual(asked, [f"s{n:02}" for n in range(12)])  # never the same three
+
+    def test_scopes_that_stay_silent_never_keep_the_others_from_their_turn(self):
+        """P10: everything was silent once, six scopes stay so: the three others are read at the third pass at the latest."""
+        db, asked, dead = self.slow_base(), [], set("abcdefghi")
+        many = self.many("abcdefghi", dead, asked)
+        with self.some_adapters(uefa=many):
+            for hour in range(4):
+                sources.run_due(db, None, NOW + timedelta(hours=hour))
+            self.assertEqual(asked, list("abcdefghiabc"))
+            dead.difference_update("ghi")
+            for hour in range(4, 7):
+                sources.run_due(db, None, NOW + timedelta(hours=hour))
+            self.assertEqual(asked[12:], list("defghiabcdef"))
+            self.assertEqual(db.execute("SELECT string_agg(scope, '' ORDER BY scope) FROM ops.source_runs WHERE source = 'uefa' AND status = 'ok'").fetchone(), ("ghi",))
+
+    def test_a_run_made_meanwhile_stands(self):
+        """P11: the collector read a scope of the silent provider while the daily pass was at the others."""
+        db, asked = self.slow_base(), []
+        many = self.many("abcd", set("abc"), asked)
+        whole = many.run
+
+        def run(conn, get, scope, now):
+            if scope == "c":
+                self.db.execute("""INSERT INTO ops.source_runs(source, scope, last_attempt_at, last_success_at, status)
+                                   VALUES ('uefa', 'd', %(at)s, %(at)s, 'ok')""", {"at": NOW + timedelta(minutes=5)})
+            return whole(conn, get, scope, now)
+
+        many.run = run
+        with self.some_adapters(uefa=many):
+            sources.run_due(db, None, NOW)
+        self.assertEqual(db.execute("SELECT status, error_code FROM ops.source_runs WHERE source = 'uefa' AND scope = 'd'").fetchone(), ("ok", None))
+
+    def test_open_matchday_reads_everything_before_it_writes(self):
+        """P1, P7, P12, P13: each file once, with no transaction open; a competition that cannot be read leaves the others; a
+        host that stops answering is not asked fifty times, what was read is written, and the rest comes first an hour later."""
+        from vega.sources import open_matchday
+
+        db = self.slow_base()
+        folders = [f"{country}_CUP_test-cup" for country in ("ALB", "AND", "ARM", "AUT", "AZE", "BEL", "BIH", "BUL", "CRO", "CYP", "CZE", "DEN")]
+        summary = {"season": "2627", "generated_utc": "x", "leagues": [{"folder": f, "league": f, "results": 1, "fixtures": 0, "errors": []} for f in folders]}
+        broken, asked = {}, []
+
+        def get(url, *, as_text=False):
+            self.assertEqual(db.info.transaction_status, psycopg.pq.TransactionStatus.IDLE)
+            asked.append(url)
+            if url.endswith("build_summary.json"):
+                return summary
+            folder = url.split("/")[-2]
+            if folder in broken:
+                raise SourceError(broken[folder])
+            return f"home,away,date,ft_home,ft_away\n{folder} one,{folder} two,2026-10-04,2,1\n"
+
+        def held():
+            return {k.split(":")[1] for k, in db.execute("SELECT cup_key FROM core.competition_seasons WHERE cup_key LIKE 'open-matchday:%%_CUP_test-cup:%%'")}
+
+        def clean():
+            self.db.execute("DELETE FROM core.provider_ids WHERE provider = 'open_matchday'")
+            self.db.execute("DELETE FROM core.matches WHERE source = 'open_matchday'")
+            self.db.execute("DELETE FROM core.competition_seasons WHERE cup_key LIKE 'open-matchday:%%_CUP_test-cup:%%'")
+            self.db.execute("DELETE FROM ops.parse_failures WHERE error_code = 'PARTLY_READ'")
+
+        self.addCleanup(clean)
+        broken[folders[1]] = "HTTP_404"
+        self.assertEqual(sources.run_due(db, get, NOW, names={"open_matchday"}), {("open_matchday", "europe"): "ok"})
+        self.assertEqual(len(asked), 1 + len(folders))
+        self.assertEqual(held(), set(folders) - {folders[1]})
+        self.assertEqual(db.execute("SELECT rows_written, unmatched FROM ops.source_runs WHERE source = 'open_matchday'").fetchone(), (11, 1))
+        clean()
+
+        def night(now):
+            asked.clear()
+            outcome = sources.run_due(db, get, now, names={"open_matchday"}).get(("open_matchday", "europe"))
+            return outcome, [folders.index(url.split("/")[-2]) for url in asked[1:]]
+
+        def status():
+            return db.execute("SELECT status, rows_written, unmatched, last_success_at FROM ops.source_runs WHERE source = 'open_matchday'").fetchone()
+
+        start = NOW + timedelta(days=1)
+        with self.subTest("three in a row without an answer: what was read is written, the rest comes first an hour later"):
+            broken.clear()
+            broken.update(dict.fromkeys(folders[2:5], "TRANSPORT_ERROR"))
+            self.assertEqual(night(start), ("PARTLY_READ", [0, 1, 2, 3, 4]))
+            self.assertEqual(held(), set(folders[:2]))
+            self.assertEqual(status(), ("error", 2, 3, NOW))
+            self.assertEqual(night(start + timedelta(minutes=59)), (None, []))
+            broken.clear()
+            self.assertEqual(night(start + timedelta(hours=1)), ("ok", [5, 6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4]))
+            self.assertEqual(held(), set(folders))
+            self.assertEqual(status(), ("ok", 12, 0, start + timedelta(hours=1)))
+        with self.subTest("the same ones silent every time never keep the others from being read"):
+            clean()
+            start += timedelta(days=1)
+            broken.update(dict.fromkeys(folders[:3] + folders[6:9], "TRANSPORT_ERROR"))
+            self.assertEqual([night(start + timedelta(hours=n)) for n in range(3)],
+                             [("PARTLY_READ", [0, 1, 2]), ("PARTLY_READ", [3, 4, 5, 6, 7, 8]), ("PARTLY_READ", [9, 10, 11, 0, 1, 2])])
+            self.assertEqual(held(), set(folders) - set(broken))
+        with self.subTest("the host does not answer at all"):
+            broken.update(dict.fromkeys(folders, "TRANSPORT_ERROR"))
+            self.assertEqual(night(start + timedelta(hours=3)), ("PARTLY_READ", [3, 4, 5]))
+            self.assertEqual(status()[:3], ("error", 0, 3))
+        with self.subTest("an old place that names nothing any more"):
+            broken.clear()
+            db.execute("UPDATE ops.source_runs SET detail = 'XXX_CUP_gone' WHERE source = 'open_matchday'")
+            self.assertEqual(night(start + timedelta(hours=4)), ("ok", list(range(12))))
 
     def test_player_honours(self):
         from vega.store import Store

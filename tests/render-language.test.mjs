@@ -19,10 +19,16 @@
 //     `setActiveLocale` is read, as before; the reader, which can only work during a render, never throws out.
 //  R4 Where no reader is installed (the browser, before the provider's module loads), the process language.
 //  R5 A part rendered above the language provider reads the process language.
+//  R6 The longer texts (details-registry.js) come from the page's own pack, or from none: never from the pack another
+//     page left in the process. Found on 24 December 2026: once a server had drawn a German player's page, it drew
+//     the German power ranking « Sp · S-U-N » where the browser, given no pack, first draws « J · V-N-D »: React #418
+//     on every load. Pages with and without a pack render at once, and their parts resume later (R2).
+//  R7 The browser keeps the pack a page brought: the page visited next, without a reload, is drawn with it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import React from "../dashboard/node_modules/react/index.js";
 import { renderToReadableStream } from "../dashboard/node_modules/react-dom/server.edge.js";
+import { compile } from "./support/render-component.mjs";
 
 const engine = await import("../dashboard/frontend/src/i18n/engine.js");
 const { formatNumber } = await import("../dashboard/frontend/src/model.js");
@@ -96,5 +102,55 @@ test("R4/R5: no reader, or a part above the provider: the process language", asy
     assert.deepEqual(await lines(h(Figures, {})), ["84,1|1 234|test.word|fr"], "above the provider");
   } finally {
     delete globalThis.__vegaRenderLanguage;
+  }
+});
+
+/** The language provider and the pack's component as the site has them, on a registry of their own. */
+async function details(name) {
+  const registry = await import(`../dashboard/frontend/src/i18n/details-registry.js?${name}`);
+  registry.registerFallbackDetails({ "test.detail": "mot" }, { silent: true });
+  const provider = await compile("i18n/I18nProvider.jsx", {
+    "./config.js": await import("../dashboard/frontend/src/i18n/config.js"),
+    "./engine.js": engine,
+    "./messages-core/fr.js": { __esModule: true, default: FR },
+    "./extra-registry.js": { getCachedExtra: () => null, hasExtraConsumer: () => false, loadExtraMessages: async () => ({}), subscribeExtra: () => () => {} },
+    "./details-registry.js": registry,
+    "../services/local-preferences.js": { applyLanguage: () => {}, readStoredLanguage: () => null },
+    "../services/user-preferences.js": { preferencesChanged: () => {} },
+  });
+  const { default: DetailsSeed } = await compile("components/DetailsSeed.jsx", { "../i18n/details-registry.js": registry, "../i18n/I18nProvider.jsx": provider });
+  function Words({ data }) {
+    if (data) React.use(data);
+    const { lang, td } = provider.useI18n();
+    return h("p", null, `${lang}|${td("test.detail")}`);
+  }
+  const words = (steps) => steps.map((ms, i) => h(React.Suspense, { key: i, fallback: "…" }, h(Words, { data: later(ms) })));
+  const page = (lang, pack, steps = [2, 0, 4]) =>
+    h(provider.I18nProvider, { initialLang: lang, initialMessages: {} }, pack ? h(DetailsSeed, { lang, details: { "test.detail": pack } }, ...words(steps)) : words(steps));
+  return { registry, page };
+}
+
+test("R6: a page on the server draws with its own pack or with none, whatever was drawn before or beside it", async () => {
+  try {
+    const { page } = await details("server");
+    assert.deepEqual(new Set(await lines(page("de", "Wort"))), new Set(["de|Wort"]));
+    assert.deepEqual(new Set(await lines(page("de", null))), new Set(["de|mot"]), "after a page that had one");
+    const [de, none, ru] = await Promise.all([lines(page("de", "Wort", [5, 1, 3])), lines(page("de", null, [0, 6, 2])), lines(page("ru", "слово", [4, 0, 6]))]);
+    assert.deepEqual([new Set(de), new Set(none), new Set(ru)], [new Set(["de|Wort"]), new Set(["de|mot"]), new Set(["ru|слово"])], "side by side");
+  } finally {
+    delete globalThis.__vegaRenderLanguage;
+  }
+});
+
+test("R7: the browser keeps a page's pack for the page visited next", async () => {
+  globalThis.window = globalThis;
+  try {
+    const { registry, page } = await details("browser");
+    assert.deepEqual(new Set(await lines(page("de", "Wort"))), new Set(["de|Wort"]));
+    assert.deepEqual(registry.getCachedDetails("de"), { "test.detail": "Wort" });
+    assert.deepEqual(new Set(await lines(page("de", null))), new Set(["de|Wort"]));
+  } finally {
+    delete globalThis.window;
+    engine.setActiveLocale("fr");
   }
 });

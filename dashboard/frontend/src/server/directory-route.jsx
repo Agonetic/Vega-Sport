@@ -37,7 +37,7 @@ export async function renderDirectoryRoute(kind, Page, params) {
     <Providers
       scoped
       bootstrap={bootstrap}
-      renderedAt={bootstrap?.createdAt ?? Date.now()}
+      renderedAt={bootstrap?.now ?? Date.now()}
       staticQuery={staticQuery}
     >
       {/* With the page's head: the tool that names it (ToolView.jsx) is drawn later. */}

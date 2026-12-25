@@ -1,7 +1,7 @@
 // E2E — a page is served with numbers written in its own language, so the browser draws what the server made.
 // Found in production on 10 December 2026: an English /joueurs or /classement-joueurs was served « 84,1 » (the
 // server formatted in French whatever the page's language) and drawn « 84.1 »: React #418 on 3 loads of 3.
-// Failure modes R1-R5: tests/render-language.test.mjs.
+// Failure modes R1-R6: tests/render-language.test.mjs.
 //
 // Two servers of one production build: `next start` (<base url>) and the same build as Vercel runs it
 // (tests/e2e/support/vercel-mode-server.cjs, <vercel-mode url>). « Vercel's document » = the page loaded from <base url>
@@ -11,7 +11,8 @@
 //  D1 English /joueurs and /classement-joueurs, Vercel's document: the served HTML holds decimals with a point and
 //     none with a comma; no page error on any load.
 //  D2 The same two pages from next start: the same.
-//  D3 English /clubs and /power-ranking, Vercel's document: no page error.
+//  D3 English /clubs and /power-ranking, Vercel's document, from a server that has just drawn an English player's page:
+//     no page error (the longer texts that page came with stay with it: R6).
 //  D4 German /joueurs (decimal comma, thousands with a point) and French /joueurs: no page error; the French page
 //     keeps its comma (nothing changes for French).
 //  X1 No page error in the whole run. Console errors are kept in the evidence, not judged.
@@ -118,8 +119,17 @@ try {
     check("D2", "The same two pages from next start: the same", runs, englishDecimals(runs));
   }
   {
+    const headers = { cookie: "vega.lang=en" };
+    const id = ((await (await fetch(new URL("/joueurs", base), { headers })).text()).match(/\bid=(p_\w+)/) || [])[1];
+    const player = await fetch(`${vercel}/loc/en/joueurs/e/${id}`, { headers: { ...headers, "x-matched-path": "/loc/[lang]/joueurs/e/[id]" } });
+    await player.text();
     const runs = [await run("D3-clubs", "en", "/clubs", true), await run("D3-power", "en", "/power-ranking", true)];
-    check("D3", "English /clubs and /power-ranking, Vercel's document: no page error", runs, noError(runs));
+    check(
+      "D3",
+      "English /clubs and /power-ranking, Vercel's document, after an English player's page from the same server: no page error",
+      { player: { id, status: player.status }, runs },
+      player.status === 200 && noError(runs),
+    );
   }
   {
     const runs = [await run("D4-de", "de", "/joueurs", true), await run("D4-fr", "fr", "/joueurs", true)];

@@ -128,6 +128,7 @@ export function createResourceCache({
     },
     load,
     peek: (key) => entries.get(key)?.snapshot,
+    updatedAt: (key) => entries.get(key)?.updatedAt ?? -Infinity,
     peekSince(key, since) {
       const item = entries.get(key);
       return item?.hasValue && item.updatedAt >= since && fresh(item, maxAge)

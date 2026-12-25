@@ -35,7 +35,10 @@ const LEAGUE_L1 = "l_3FJFUl";
 const LEAGUE_L2 = "l_2b0000";
 const REALTIME_HOST = "live.v2.e2e.invalid";
 
-const NOW_MS = Date.now();
+// The test, its data and the page's clock live five minutes ahead of the server: past four, the site reads the catalogue
+// again, here the test's own.
+const AHEAD_MS = 5 * 60_000;
+const NOW_MS = Date.now() + AHEAD_MS;
 const PARIS_PARTS = Object.fromEntries(
   new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/Paris",
@@ -383,9 +386,11 @@ try {
     const run = { label, viewport: device.viewport, errors: [], requests: [], checks: {} };
     report.runs.push(run);
 
-    await page.addInitScript(() => {
+    await page.addInitScript((ahead) => {
+      const now = Date.now.bind(Date);
+      Date.now = () => now() + ahead;
       localStorage.setItem("vega.consent.v1", JSON.stringify({ measurement: false, at: "2026-12-05T00:00:00Z" }));
-    });
+    }, AHEAD_MS);
     page.on("pageerror", (err) => run.errors.push(err.message));
     page.on("request", (req) => {
       const u = req.url();

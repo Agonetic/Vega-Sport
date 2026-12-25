@@ -9,6 +9,7 @@ import {
   compactGeneration,
   readCompactPages,
 } from "../services/compact-reads.js";
+import { actorReadParams } from "../services/actor-reads.js";
 import { usePlayerPower } from "../services/ballon-dor.js";
 import { awardPlayerSummary } from "../services/award-player-summary.js";
 import { matchGrade10 } from "../services/grades.js";
@@ -24,14 +25,8 @@ function useSeason(f, player, before) {
     async ({ signal }) => {
       const { pages } = await readCompactPages(
         "player",
-        {
-          season,
-          player,
-          leagues: "all",
-          detail: "summary",
-          limit: 100,
-          generation,
-        },
+        // The player's page asks the same: one answer for both, at one address that no publication changes.
+        actorReadParams(f.manifest, "player", { id: player, season }),
         { signal },
       );
       const summary = awardPlayerSummary(

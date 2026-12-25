@@ -30,7 +30,6 @@ Each round:
 
 import argparse
 from datetime import datetime, timedelta, timezone
-import hashlib
 import inspect
 import json
 import math
@@ -49,7 +48,7 @@ from . import handoff
 from .adapters import ADAPTERS, ReplayAdapter
 from .broadcast import AppSyncPublisher
 from .link import link, player, players_by_keys, public_id
-from .model import FAMILIES, GOAL_TYPES, TEAM_STATS, Fixture, LiveError
+from .model import GOAL_TYPES, TEAM_STATS, Fixture, LiveError
 from .pitchapi_adapter import AuthFailedError, PROVISIONAL_FINISH_WAIT, clean_player_name
 from .store import INGESTOR, DynamoStore, LeaseLostError, MatchFenceError, needs_staging, safe_log
 
@@ -79,7 +78,6 @@ PLAYER_POS_TTL = 900.0  # 15 minutes
 PLAYER_NEG_TTL = 120.0  # 2 minutes
 DB_RECONNECT_MAX_SECONDS = 600.0
 
-STATE_FIELDS = ("status", "minute", "minute_added", "period", "home_score", "away_score", "home_red_cards", "away_red_cards")
 EVENT_FIELDS = ("event_type", "minute", "minute_added", "period", "team_id", "player_id", "related_player_id", "player_name", "related_player_name", "is_cancelled")
 PUBLIC_EVENT_FIELDS = ("seq", "revision", "event_type", "minute", "minute_added", "period", "team_id", "player_id", "related_player_id", "player_name", "related_player_name", "is_cancelled")
 PUBLIC_STAT_FIELDS = ("team_id", "revision", *TEAM_STATS)
@@ -964,11 +962,6 @@ class Ingestor:
                     ttl = PLAYER_POS_TTL if val is not None else PLAYER_NEG_TTL
                     self._player_cache[(provider, k)] = (val, now_ts + ttl)
         return {k: self._player_cache[(provider, k)][0] for k in keys if k is not None}
-
-    def _resolve_player(self, key, now=None):
-        if key is None:
-            return None
-        return self._resolve_players_batch([key], now or self.clock()).get(key)
 
     def _explicit_cancellations(self):
         return getattr(self.adapter, "explicit_cancellations", True)

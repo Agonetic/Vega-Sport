@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useFootballData } from "../hooks/FootballContext.jsx";
+import { useDrawnView } from "../hooks/useDrawnView.js";
 import { Card, Pager, AsyncState, Segments, Empty, Skeleton } from "./UI.jsx";
 import { MatchLink } from "./MatchLink.jsx";
 import MatchdaySchedule from "./MatchdaySchedule.jsx";
@@ -121,7 +122,13 @@ export default function CompetitionEdition({
     supported &&
     SIMPLE_LEAGUES.has(competition?.id);
   const asked = initialView === "groups" ? "standings" : initialView;
-  const [view, setViewState] = useState(
+  // The tabs answer the click at once; the view, long to draw, follows (RD-1). All below is of the view drawn.
+  const {
+    chosen,
+    drawn: view,
+    choose,
+    place,
+  } = useDrawnView(
     !supported
       ? "matches"
       : asked === "standings" ||
@@ -136,7 +143,7 @@ export default function CompetitionEdition({
           : "standings",
   );
   const setView = (next) => {
-    setViewState(next);
+    choose(next);
     onView?.(next);
   };
   function pickSeason(value) {
@@ -153,7 +160,7 @@ export default function CompetitionEdition({
     setPage(1);
   }
   const changeView = (next) => {
-    if (next === "matches" && view !== "matches") {
+    if (next === "matches" && chosen !== "matches") {
       setStatus("finished");
       setPage(1);
     }
@@ -284,7 +291,8 @@ export default function CompetitionEdition({
   const noProjection =
     view === "projection" && projectionState.settled && !projection;
   useEffect(() => {
-    if (noProjection) setViewState(worldCup ? "bracket" : "standings");
+    if (noProjection && chosen === view)
+      place(worldCup ? "bracket" : "standings");
   }, [noProjection]);
   // A league with a closed round has the whole Player of the Season race (VI-44); a cup or archived season has no rounds.
   const leagueRounds = useLeagueRounds(
@@ -299,7 +307,7 @@ export default function CompetitionEdition({
   const noRace =
     !archived && view === "players" && !leagueRounds.loading && !hasRace;
   useEffect(() => {
-    if (noRace) setViewState("standings");
+    if (noRace && chosen === view) place("standings");
   }, [noRace]);
   const [standingsSnapshot, setStandingsSnapshot] = useState(null);
   const handleStandings = useCallback(
@@ -369,7 +377,9 @@ export default function CompetitionEdition({
         !bracketStandingsLoading &&
         Boolean(overviewFixtures)));
   useEffect(() => {
-    if (noBracket) setView("standings");
+    if (!noBracket || chosen !== view) return;
+    place("standings");
+    onView?.("standings");
   }, [noBracket]);
   const views = archived
     ? [
@@ -413,7 +423,7 @@ export default function CompetitionEdition({
       onSeason={pickSeason}
       bar={titled.bar}
       views={views}
-      view={view}
+      view={chosen}
       changeView={changeView}
       matches={overviewFixtures?.matches}
     />
@@ -443,7 +453,7 @@ export default function CompetitionEdition({
         )}
         {supported && (
           <Segments
-            value={view}
+            value={chosen}
             onChange={changeView}
             label={t("competitions.viewAria")}
             items={views}
@@ -485,6 +495,11 @@ export default function CompetitionEdition({
                         derived={derived}
                         matches={overviewFixtures?.matches || []}
                         projection={projection}
+                        awaiting={{
+                          next:
+                            !pastSeason && !overviewFixtures && !resource.error,
+                          final: !projectionState.settled,
+                        }}
                         linkClub={linkClub}
                         zones={zones}
                         competition={competition}

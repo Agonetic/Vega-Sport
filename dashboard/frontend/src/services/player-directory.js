@@ -13,20 +13,6 @@ import {
 import { SEASON_METRICS, seasonMetric } from "./season-player.js";
 import { playerSearchAliases } from "./player-aliases.js";
 
-export const DIRECTORY_FIELDS = [
-  ["matches", "Matchs"],
-  ["minutes", "Min. moy."],
-  ["grade", "Note /10"],
-  ["goals", "Buts"],
-  ["assists", "PD"],
-  ["xg", "xG"],
-  ["xa", "xA"],
-  ["chancesCreated", "Occ. créées"],
-  ["defensiveActions", "Défense"],
-  ["saves", "Arrêts"],
-  ["goalsPrevented", "Buts évités"],
-];
-
 /** Contextual criteria define the sample; numeric thresholds never select matches. */
 export function playerDirectoryScope(rows, season, filters, matches) {
   const context = {

@@ -415,12 +415,8 @@ def publish(conn, now, *, force=False):
         if force or not conn.execute("SELECT 1 FROM ops.publication WHERE generation > 0").fetchone():
             conn.execute("SELECT ops.refresh_editions()")
         else:
-            dirty = [
-                r[0]
-                for r in conn.execute(
-                    "DELETE FROM ops.dirty_editions RETURNING competition_season_id"
-                ).fetchall()
-            ]
+            # An edition may hold several marks (264): each is refreshed once.
+            dirty = sorted({r[0] for r in conn.execute("DELETE FROM ops.dirty_editions RETURNING competition_season_id").fetchall()})
             if dirty:
                 conn.execute("SELECT ops.refresh_editions(%s::integer[])", (dirty,))
         row = conn.execute(
@@ -465,6 +461,7 @@ class Worker:
         self._lineups = None  # UTC day of the last look at the line-up model (lineup.refresh)
         self._lineup_seen = {}  # matches whose line-ups gave no forecast: lineup.forecast_matches
         self._probable = None  # when our probable elevens were last computed (probable.refresh, §61)
+        self._home_snapshots = None  # which home is kept ready next, and when (home_snapshots.Keeper)
         self._highlights = None  # when official YouTube highlights were last polled (highlights.refresh)
         self._retry_at = {}  # step of the daily pass that failed -> when it is tried again
         self._persisted_retry_at = {}  # persisted step name -> retry_at loaded from ops.daily_steps (#164)
@@ -537,6 +534,9 @@ class Worker:
                 setattr(self, date_attrs[name], last_on)
             elif name == "probable lineups" and last_at is not None:
                 self._probable = last_at
+            elif name == "match highlights" and last_at is not None:
+                # Polled again at its period, not at every start (each Deploy, each DailyTask).
+                self._highlights = last_at
             if retry_at is not None:
                 self._persisted_retry_at[name] = retry_at
 
@@ -832,6 +832,21 @@ class Worker:
             print(f"calculator error={error_code(error)}", flush=True)
             return 0
 
+    def home_snapshots(self):
+        """The homes everyone opens, kept ready (home_snapshots.py): one scope when it is due. In the calculator's
+        process, which writes agg: the collection never waits for it."""
+        started = time.monotonic()
+        try:
+            if self._home_snapshots is None:
+                from . import home_snapshots
+
+                self._home_snapshots = home_snapshots.keeper()
+            if self._home_snapshots.step(self.calc_conn) == "written":
+                emit_metric("home_snapshots", (time.monotonic() - started) * 1000, outcome="ok")
+        except Exception as error:
+            emit_metric("home_snapshots", (time.monotonic() - started) * 1000, outcome="error")
+            print(f"home snapshots error={getattr(error, 'code', None) or error_code(error)}", flush=True)
+
     def lineup_forecasts(self, *, calc_conn=None):
         """The forecast of the matches about to start, read again with their two confirmed
         line-ups (lineup.forecast_matches). In the collection's own process: a line-up is
@@ -942,6 +957,8 @@ class Worker:
                 if counts and counts.get("incomplete"):
                     # Budget reached: yield to other work (e.g. mirror()) and resume unchecked channels soon.
                     self._highlights = instant - period + timedelta(minutes=2)
+                    # A restart resumes them as soon: the step above kept this pass as a whole one.
+                    self._persist_daily_step("match highlights", success_at=self._highlights)
                 else:
                     self._highlights = instant
                 if counts and (counts.get("channels") or counts.get("written")):
@@ -1359,6 +1376,8 @@ class Worker:
                 if self.side_process is not None:
                     self.side_process.tick()
                 elif self.daily_dispatcher is not None:
+                    # What is ready is published before the half minute the next two can take.
+                    self.publish()
                     self.probable_lineups()
                     self.daily_dispatcher.tick(self)
                 elif self.side_enabled and self.backfill is None:
@@ -2463,6 +2482,8 @@ def calc_loop(worker, *, stop, every=CALC_EVERY, sleep=time.sleep, clock=time.mo
         while not stop():
             if worker.calc_conn.closed:
                 raise psycopg.OperationalError("connection lost")
+            if hasattr(worker, "home_snapshots"):
+                worker.home_snapshots()
             tick = clock()
             if tick - last_calc >= every:
                 try:

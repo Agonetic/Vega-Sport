@@ -9,7 +9,12 @@ import { useMatchContext } from "./MatchContext.jsx";
 import { useUpcomingAbsences } from "./Absences.jsx";
 import { PreviewStripPlaceholder } from "./MatchReserved.jsx";
 import { Skeleton } from "./UI.jsx";
-import { useMatchForecast } from "../services/forecasts.js";
+import {
+  isUpcomingForOdds,
+  useMatchForecast,
+  useMatchOdds,
+  useMatchWinProbability,
+} from "../services/forecasts.js";
 import { useMatchPreviewInsights } from "../services/match-preview-insights.js";
 import { useResourceState } from "../services/resources.js";
 import {
@@ -27,6 +32,9 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
 function usePreviewReads(match) {
   useMatchForecast(match.id);
   useUpcomingAbsences(match);
+  // Nothing waits for these two: their blocks are lower in the preview, or in its own code's next piece.
+  useMatchWinProbability(match.id);
+  useMatchOdds(match.id, isUpcomingForOdds(match));
   return {
     forecast: useResourceState(forecastKey(match.id)),
     context: useMatchContext(match),

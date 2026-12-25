@@ -128,7 +128,12 @@ async function heldPreview(state) {
     "./UI.jsx": {
       Skeleton: ({ label, lines, ...rest }) => e("div", { "data-skeleton": lines, ...rest }, label),
     },
-    "../services/forecasts.js": { useMatchForecast: () => (asked.push("forecast"), null) },
+    "../services/forecasts.js": {
+      useMatchForecast: () => (asked.push("forecast"), null),
+      useMatchWinProbability: () => (asked.push("probability"), null),
+      useMatchOdds: (id, upcoming) => (asked.push(upcoming ? "odds" : "no odds"), null),
+      isUpcomingForOdds: () => true,
+    },
     "../services/match-preview-insights.js": {
       useMatchPreviewInsights: () => (asked.push("insights"), state.insights ?? SETTLED),
     },
@@ -183,7 +188,7 @@ test("the preview waits for its insights, which decide how its style card opens;
 
 test("the preview's reads all leave from the first render, none later for being waited on", async () => {
   const { askedByPreview } = await heldPreview({ forecast: PENDING, context: PENDING, insights: PENDING, open: true });
-  assert.deepEqual([...askedByPreview].sort(), ["absences", "context", "forecast", "insights"]);
+  assert.deepEqual([...askedByPreview].sort(), ["absences", "context", "forecast", "insights", "odds", "probability"]);
 });
 
 async function kpis(state) {

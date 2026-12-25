@@ -116,8 +116,11 @@ test("A9: a merged player never appears", { skip }, async () => {
 test("B1, B2: with every other condition, the player as the same request gives him without a search", { skip }, async () => {
   const { rows: [match] } = await owner.query(`SELECT k.provider_key id FROM core.player_match_stats s JOIN core.provider_ids k ON k.entity_type='match' AND k.entity_id=s.match_id AND k.provider='pitchapi'
     WHERE s.season_id=2025 AND s.player_id=$1 AND s.minutes_played>0 LIMIT 1`, [id.jude]);
+  // docs/audits/2026-12-25/FAILURE_MODES_ENTITY_READS.md, N2: the clubs each of them plays at home for.
+  const clubs = (await owner.query(`SELECT DISTINCT api.public_id('team',a.team_id) id FROM api.player_appearances a
+    WHERE a.season_id=2025 AND a.minutes>0 AND a.team_id=a.home_team_id AND a.player_id=ANY($1::int[]) ORDER BY 1`, [[id.jude, id.saka]])).rows.map((row) => row.id).join();
   let found = 0;
-  for (const more of ["minutes=0", "venue=home", "venue=away&minutes=0", "from=2025-07-01&to=2025-08-10", "result=win&minutes=0", "role=starter&minutes=0", "league=l_wideAA&minutes=0", "leagues=l_wideAA,l_wideBB",
+  for (const more of [`teams=${clubs}&minutes=0`, `venue=home&teams=${clubs}`, `from=2025-07-01&to=2025-12-31&teams=${clubs}&minutes=0`, `leagues=l_wideAA,l_wideBB&venue=home&teams=${clubs}`, "minutes=0", "venue=home", "venue=away&minutes=0", "from=2025-07-01&to=2025-08-10", "result=win&minutes=0", "role=starter&minutes=0", "league=l_wideAA&minutes=0", "leagues=l_wideAA,l_wideBB",
     "league=l_wideBB&venue=home&minutes=0", `match=${match.id}`, "group=D&minutes=0", "venue=home&group=O&minutes=0", "stats=goals:0", "sort=goals&basis=total", "venue=home&sort=goals&basis=total",
     "sort=name&direction=asc", "ranking=score", "venue=home&sort=score"]) {
     // Whole pages: everyone of the selection, then the search in it.
@@ -138,7 +141,7 @@ test("B1, B2: with every other condition, the player as the same request gives h
       found += wanted.length;
     }
   }
-  assert.ok(found >= 20, `${found} found: the conditions must keep the players most of the time`);
+  assert.ok(found >= 36, `${found} found: the conditions must keep the players most of the time`);
   assert.deepEqual((await ask("jude berrin", "minutes=0&detail=profile")).players.map((p) => p.id), [key.jude]);
   assert.equal((await ask("jude berrin", "from=2025-12-01&minutes=0")).total, 0, "no match among those kept");
 });

@@ -7,7 +7,7 @@
  *  - Active season keeps `sourceDigest` and compact `meta` (`matchCount`, `startDate`, `endDate`), and so does the one
  *    after it: from January to June it holds the calendar-year leagues alone (FAILURE_MODES_DEFAULT_SEASON.md, B8).
  *  - `clubCountries` (2,500+ clubs, ~50 KiB) is omitted except for explicit favourites or routes
- *    that need full club country lookups (`/clubs`, `/competitions`).
+ *    that need full club country lookups (`/clubs`, `/competitions`); `_slimClubs` says that it was.
  *  - `compact-catalogue:<season>:<kind>:<generation>` is derived synchronously from `manifest`
  *    with WeakMap referential stability (React 19 `useSyncExternalStore` parity).
  */
@@ -44,7 +44,7 @@ function slimInactiveChunk(chunk) {
 
 /**
  * Returns a lean SSR-serializable projection of `/api/dashboard/manifest`.
- * Tagged with `_slim: true` so `FootballContext` can hydrate the full manifest lazily.
+ * Tagged with `_slim: true`: `slimManifestLacks` says when a page must read the full one.
  */
 export function slimBootstrapManifest(
   manifest,
@@ -92,7 +92,25 @@ export function slimBootstrapManifest(
     ...(clubCountries !== undefined ? { clubCountries } : {}),
     _slim: true,
     _slimSeason: targetSeason,
+    ...(clubCountries !== manifest.clubCountries ? { _slimClubs: true } : {}),
   };
+}
+
+/**
+ * Whether a page needs more than the slim manifest it was given: the details of a season older than those kept, or
+ * countries of clubs (`clubs`: true for all of them, or the ids it reads).
+ */
+export function slimManifestLacks(
+  manifest,
+  { season = "", clubs = false } = {},
+) {
+  if (!manifest?._slim) return false;
+  if (season && manifest._slimSeason && season < manifest._slimSeason)
+    return true;
+  if (!manifest._slimClubs) return false;
+  return Array.isArray(clubs)
+    ? clubs.some((id) => !Object.hasOwn(manifest.clubCountries || {}, id))
+    : Boolean(clubs);
 }
 
 /** Returns the resource key for a compactCatalogueSeed descriptor, or null. */

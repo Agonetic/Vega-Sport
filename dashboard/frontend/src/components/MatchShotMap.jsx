@@ -21,8 +21,6 @@ import {
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { localizePeriodLabel } from "../i18n/details-client.js";
 
-export { SHOT_PERIODS, shotPeriods, shotsOf } from "../services/match-shots.js";
-
 const SIDE_COLOR = { home: "var(--home)", away: "var(--away)" };
 const sideOf = (match, shot) =>
   shot.teamId === match.away.id ? "away" : "home";

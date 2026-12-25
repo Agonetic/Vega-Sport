@@ -13,8 +13,6 @@ import re
 import struct
 import time
 from urllib.parse import urljoin, urlsplit
-import urllib.error
-import urllib.request
 
 import urllib3
 

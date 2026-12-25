@@ -34,41 +34,6 @@
   color: var(--muted);
   font-size: var(--text-sm);
 }
-.headerStats {
-  display: grid;
-  grid-template-columns: repeat(5, auto);
-  gap: 1px;
-  margin: 0;
-  overflow: hidden;
-  border: 0;
-  border-block: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--border);
-}
-.headerStats > div {
-  display: grid;
-  align-content: start;
-  gap: 2px;
-  min-width: 104px;
-  padding: 10px 14px;
-  background: var(--bg);
-}
-.headerStats dt {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.headerStats dd {
-  margin: 0;
-  color: var(--ink-strong);
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-.headerStats small {
-  color: var(--muted-light);
-  font-size: var(--text-xs);
-}
 
 .layout {
   display: grid;
@@ -109,12 +74,6 @@
 }
 .nav a[aria-current="true"] span {
   color: var(--accent);
-}
-.navNote {
-  margin: 12px 10px 0;
-  color: var(--muted-light);
-  font-size: var(--text-xs);
-  line-height: 1.5;
 }
 .content {
   display: grid;
@@ -212,27 +171,8 @@
   font-size: var(--text-xs);
   line-height: 1.4;
 }
-.finishGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-  gap: 16px;
-  align-items: start;
-}
 
 /* ------------------------------------------------------------ compare */
-.compareBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-.compareTeam {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ink-strong);
-  font-weight: 600;
-}
 .compareCell {
   display: inline-flex;
   align-items: baseline;
@@ -246,71 +186,12 @@
   display: grid;
   gap: 10px;
 }
-.duelHead,
-.duelRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px minmax(0, 1fr);
-  align-items: center;
-  gap: 10px;
-  font-size: var(--text-sm);
-}
-.duelHead {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.duelHead > :first-child {
-  text-align: right;
-}
-.duelLabel {
-  color: var(--ink);
-  font-size: var(--text-xs);
-  text-align: center;
-}
-.duelBar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.duelBar[data-side="self"] {
-  flex-direction: row;
-  justify-content: flex-end;
-}
-.duelBar i {
-  display: block;
-  height: 10px;
-  max-width: calc(100% - 34px);
-  border-radius: 0;
-  background: var(--mq-series-1);
-  opacity: 0.55;
-}
-.duelBar[data-side="rival"] i {
-  background: var(--mq-series-2);
-}
-.duelBar[data-best="true"] i {
-  opacity: 1;
-}
-.duelBar b {
-  min-width: 26px;
-  color: var(--ink-strong);
-  font-variant-numeric: tabular-nums;
-}
-.duelBar[data-side="self"] b {
-  order: 2;
-  text-align: left;
-}
-.duelBar[data-side="self"] i {
-  order: 1;
-}
 
 @media (max-width: 1200px) {
   .header {
     grid-template-columns: minmax(0, 1fr);
   }
-  .headerStats {
-    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  }
-  .synthesis,
-  .finishGrid {
+  .synthesis {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -329,9 +210,6 @@
   }
   .nav a {
     flex: none;
-  }
-  .navNote {
-    display: none;
   }
 }
 .bare {

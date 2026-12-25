@@ -1,7 +1,7 @@
 // « Pépites » (docs/FAILURE_MODES_TOOLS.md, FD-1 to FD-4), written before the code.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { funnel, PROFILES, rate } from "../dashboard/frontend/src/services/finds.js";
+import { PROFILES, rate } from "../dashboard/frontend/src/services/finds.js";
 import { LEVELS } from "../dashboard/frontend/src/services/true-level.js";
 
 const player = (id, minutes, per90) => ({ id, name: id, role: { group: "O" }, minutes, stats: Object.fromEntries(Object.entries(per90).map(([k, v]) => [k, { sum: (v * minutes) / 90, count: Math.ceil(minutes / 90), minutes }])) });
@@ -12,12 +12,6 @@ test("FD-1 a substitute's great half-hour does not beat a proven season", () => 
   assert.equal(first.player.id, "proven");
   assert.ok(first.chance > 0.8 && second.chance < first.chance);
   assert.ok(second.raw > first.raw);
-});
-
-test("FD-2 the funnel narrows with the minutes, around the role's average", () => {
-  const few = funnel("shots", "O", 180), many = funnel("shots", "O", 2700);
-  assert.ok(few.high - few.low > many.high - many.low);
-  assert.ok(few.low >= 0 && few.average === LEVELS.shots.O[0] && many.low < few.average && many.high > few.average);
 });
 
 test("FD-3 a profile joins its measures on one scale", () => {

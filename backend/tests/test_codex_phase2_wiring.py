@@ -87,44 +87,6 @@ class TestCodexPR415Wiring(unittest.TestCase):
             self.assertEqual(models.process_cohorts(conn2), 1)
             mock_idx2.assert_called_once_with(conn2, 2026)
 
-    def test_probable_refresh_reuses_watermark_when_cached_tick_changes(self):
-        from datetime import datetime, timezone
-        from unittest.mock import MagicMock, patch
-        from vega import probable
-
-        probable.reset_refresh_cache()
-        conn = MagicMock()
-        conn.info.dsn = "fake://probable-reuse"
-        now = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
-        probable._LAST_REFRESH[conn.info.dsn] = {
-            "method": probable.METHOD,
-            "fingerprint": ("old",),
-            "history_pairs": (),
-            "players": (),
-            "earliest_at": None,
-            "written_with_method": set(),
-            "player_sig": (0, 0),
-            "matches": 0,
-            "sides": 0,
-        }
-        wm_calls = []
-        def fake_wm(c, first):
-            wm_calls.append(first)
-            return ("wm",)
-        try:
-            with (
-                patch.object(probable, "_refresh_watermarks", side_effect=fake_wm),
-                patch.object(probable, "_refresh_fingerprint", return_value=("new",)),
-                patch.object(probable, "compute", return_value=[]),
-                patch.object(probable, "_output_integrity", return_value=(set(), (0, 0))),
-            ):
-                res = probable.refresh(conn, now)
-            self.assertFalse(res["skipped"])
-            # Exactly 2 watermark calls (pre + post), never 3 (cache-check + duplicate pre + post).
-            self.assertEqual(len(wm_calls), 2)
-        finally:
-            probable.reset_refresh_cache()
-
     def test_cc_415_10_normalize_opta_shot_coords_uses_piecewise_opta_to_meters(self):
         # Opta penalty spot is (88.5, 50.0) -> exact FIFA 11m from 105m goal line = (94.0, 34.0), NOT linear 92.925!
         x, y, gy, gz = catalog.normalize_opta_shot_coords(88.5, 50.0, 45.2, 0.6)

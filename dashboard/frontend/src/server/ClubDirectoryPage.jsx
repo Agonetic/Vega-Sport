@@ -68,6 +68,7 @@ const styles = `
  .club-board .rb-nav{justify-content:flex-end;text-align:right;padding-left:68px}
  .club-board .club-chart-loading{min-height:320px}
  .club-board .club-form-loading{min-height:184px}
+ .club-board .skeleton-table{min-height:671px}
 }
 @media(max-width:600px){
  :root .club-directory-toolbar .home-settings-segment .icon:first-child{display:none}
@@ -78,6 +79,7 @@ const styles = `
  .club-board .rb-facts>div+div{padding-left:7px}
  .club-board .club-expected thead th{font-size:10px}
  .club-board .club-recent{padding:5px 0}
+ .club-board .skeleton-table{min-height:675px}
 }
 @media(max-width:365px){
  .club-board .rb-table .rb-name{max-width:29vw}
