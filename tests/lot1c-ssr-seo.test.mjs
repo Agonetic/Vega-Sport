@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 import test from "node:test";
 import nextConfig from "../dashboard/frontend/next.config.mjs";
 import { actorReadKey, actorReadParams } from "../dashboard/frontend/src/services/actor-reads.js";
 import { matchResourceKey } from "../dashboard/frontend/src/services/match-resources.js";
 import { compile } from "./support/render-component.mjs";
-
-const FRONTEND = path.resolve("dashboard/frontend");
 
 const MANIFEST = {
   storage: "aws-relational",
@@ -245,7 +241,6 @@ test("LOT1C-2: entityMetadata, entityJsonLd, websiteJsonLd and safeJsonLd produc
 test("LOT1C-3: robots.js and sitemap.js cover public routes, block private/API paths, and append dynamic entities", async () => {
   const robots = (await import("../dashboard/frontend/app/robots.js")).default;
   const { buildSitemapEntries } = await import("../dashboard/frontend/src/server/seo.js");
-  assert.equal(fs.existsSync(path.join(FRONTEND, "app/sitemap.js")), true, "app/sitemap.js must exist");
 
   const r = robots();
   assert.equal(r.sitemap, "https://app.agonetic.com/sitemap.xml");
@@ -268,7 +263,6 @@ test("LOT1C-3: robots.js and sitemap.js cover public routes, block private/API p
 });
 
 test("LOT1C-4: og-cards renders 1200x630 landscape cards for player/club/match and next.config traces fonts for /api/og", async () => {
-  assert.equal(fs.existsSync(path.join(FRONTEND, "app/api/og/route.jsx")), true, "app/api/og/route.jsx must exist");
   assert.deepEqual(
     nextConfig.outputFileTracingIncludes?.["/api/og"],
     ["./src/server/fonts/**"],

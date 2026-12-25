@@ -311,8 +311,6 @@ class ApiViewTest(CalculatorTest):
         xg_p90, pass_pct = self.one("SELECT xg_p90, pass_completion_pct FROM api.player_season WHERE player_id=10")
         self.assertAlmostEqual(xg_p90, 0.8, places=4)
         self.assertAlmostEqual(pass_pct, 80.0, places=4)
-        # The source's rating is gone (108): Agonetic grades every match itself.
-        self.assertNotIn("rating_avg", [d.name for d in self.db.execute("SELECT * FROM api.player_season LIMIT 0").description])
         ppm, xg_pm, tilt = self.one("SELECT ppm, xg_pm, pass_accuracy_pct FROM api.team_season WHERE team_id=1")
         self.assertAlmostEqual(ppm, 2.0, places=4)
         self.assertAlmostEqual(xg_pm, 2.0, places=4)

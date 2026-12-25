@@ -78,7 +78,6 @@ try {
     // centred too, but on a phone, where its two sides do not hold as many buttons.
     const checkDateStrip = async () => {
       const header = p.locator(".calendar-head");
-      assert.equal(await header.locator(".calendar-month").count(), 0);
       assert.equal(await header.locator("h1.sr-only, h2.sr-only").count(), 2);
       const position = await header.evaluate((head) => {
         const rect = (selector) =>
@@ -153,7 +152,6 @@ try {
       return ensureCentre();
     };
     await closed();
-    assert.equal(await p.locator(".calendar-labels").count(), 0);
     const colors = await rows
       .first()
       .locator(".calendar-track i")

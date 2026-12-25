@@ -1,6 +1,6 @@
 # Failure modes: the search, the directory, a nation, a match to come, a past squad and a table read less
 
-Written before the code (25 December 2026). Tests: `backend/api/test/search-steps.test.mjs`, `directory-search.test.mjs`,
+Written before the code (25 December 2026). Tests: `backend/api/test/search-steps.test.mjs`, `directory-search-season.test.mjs`, `directory-search.test.mjs`,
 `directory-full-names.test.mjs`, `players-parameters.test.mjs`, `entity-reads.test.mjs`, `players-support.test.mjs`, `backend/tests/test_entity_reads.py`, `test_standings_verdict_once.py`.
 
 These reads answer in seconds, or with a 503 at 8 s, when the database has not kept their blocks in memory. Each works out far more
