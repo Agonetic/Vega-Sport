@@ -15,7 +15,12 @@ import { accountsOn, accountSyncOn } from "./account-switch.js";
 import { LEVELS } from "../../../shared/plan-access.js";
 import { signInHref } from "./account-links.js";
 import { authClient } from "./auth-client.js";
-import { clearHint, forgetConversation, hasHint, setHint } from "./account-hint.js";
+import {
+  clearHint,
+  forgetConversation,
+  hasHint,
+  setHint,
+} from "./account-hint.js";
 import {
   failedReturnHref,
   hasVerifier,
