@@ -901,6 +901,7 @@ const detailsFr = {
   "league.columns": "Colonnes",
   "league.expected": "Attendus",
   "league.projected": "Projetés",
+  "league.gapDeducted": "l’écart compte les points gagnés sur le terrain",
   "league.gapHelp": "Points moins points attendus",
   "league.nextWins": "Prochains, % victoire",
   "league.winShare": "% victoire",
@@ -935,7 +936,8 @@ const detailsFr = {
     "Le tableau suit le tirage quand il est fait ; les matchs déjà joués restent tels quels, une prolongation vaut un tiers de match et les tirs au but sont à 50/50.",
   "comp.proj.comingNote":
     "« Adv. à venir » : le niveau moyen des cinq prochains adversaires de championnat, et le rang de ce calendrier (1er pour le plus dur).",
-  "comp.hist.pointsDeducted": "{count} point(s) retiré(s)",
+  "comp.hist.pointsDeducted_one": "{count} point retiré",
+  "comp.hist.pointsDeducted_other": "{count} points retirés",
   "comp.hist.noMatch": "Aucun match.",
   "comp.hist.noScorerArchive":
     "Aucun buteur dans les archives de cette saison.",
@@ -2392,6 +2394,7 @@ const detailsFr = {
   "player.faced.noPlace": " Pas de rang sous {minShots} tirs cadrés subis.",
   "player.phys.title": "Suivi physique",
   "player.phys.sub": "Remplaçant",
+  "player.phys.scope": "{name} · {matches} · {minutes} min{partial}",
   "player.phys.tracked_one": "{count} match suivi",
   "player.phys.tracked_other": "{count} matchs suivis",
   "player.phys.trackedPartial":
@@ -3044,7 +3047,8 @@ const detailsFr = {
   "report.slide.match.3": "Les meilleures notes",
   "report.slide.match.4": "Avant le match",
   "report.slide.match.5": "Le joueur du match",
-  "report.thread.inSixImages": "{subject} en six images.",
+  "report.thread.inImages_one": "{subject} en une image.",
+  "report.thread.inImages_other": "{subject} en {count} images.",
   "report.thread.playerPower":
     "Score Agonetic {score}/100, {rank} du classement.",
   "report.thread.clubPower":
@@ -3121,6 +3125,8 @@ const detailsFr = {
     "Duel très ouvert entre {home} et {away}.",
   "match.preview.caveatMissingStar":
     "Ce pronostic n’intègre pas encore les absents. Absent notable : {names}.",
+  "match.preview.caveatMissingCounted":
+    "Le onze probable compte déjà en partie dans ce pronostic. Absent notable : {names}.",
   "match.preview.sampleMatches": "Basé sur {count} matchs joués cette saison.",
   "match.preview.usefulPrompt": "Utile ?",
   "match.preview.usefulYes": "Marquer comme utile",
@@ -3604,5 +3610,8 @@ const detailsFr = {
   "analysis.preview.findStake":
     "{club}, {goal} : ses chances après une défaite ou une victoire",
   "analysis.preview.without": "Sans {player}",
+  "analysis.preview.replace": "Qui pour remplacer {player} ?",
+  "analysis.preview.changes_one": "Avec {count} changement",
+  "analysis.preview.changes_other": "Avec {count} changements",
 };
 export default detailsFr;

@@ -21,8 +21,12 @@ import {
   searchedEdition,
   SEARCH_LABELS,
 } from "../services/global-search.js";
-import { cachedResource, useResource } from "../services/resources.js";
+import { cachedResource, json, useResource } from "../services/resources.js";
+import { compactCatalogue } from "../services/compact-reads.js";
+import { expandManifest } from "../services/manifest-shape.js";
 import useFavourites from "../hooks/useFavourites.js";
+import { matchPages, NavIcon } from "./SiteNavigation.jsx";
+import { itemHref } from "./navigation.js";
 import { nationName, useNations } from "../services/nations.js";
 import { cupIndex, servesCupWorkerIndex } from "../services/catalog-client.js";
 import {
@@ -87,6 +91,13 @@ function matchNations(list, text, lang, t) {
 const EMPTY_DATA = { appearances: [], matches: [] };
 const EMPTY_COMPETITIONS = [];
 
+/** What the search takes from a page's data, from the manifest alone. */
+function standalone(received) {
+  const manifest = expandManifest(received),
+    season = manifest.defaultSeason;
+  return { manifest, season, allCatalog: compactCatalogue(manifest, season) };
+}
+
 /**
  * Navbar search. The typed text lives only in this component: no URL write
  * and no app-wide render per keystroke. Results follow in a deferred render
@@ -109,7 +120,7 @@ export default function GlobalSearch({
   placeholder,
   ariaLabel,
 }) {
-  const f = useContext(FootballContext),
+  const page = useContext(FootballContext),
     { lang, t } = useI18n(),
     resolvedPlaceholder = placeholder ?? t("search.placeholder"),
     resolvedAriaLabel = ariaLabel ?? t("search.aria"),
@@ -125,6 +136,16 @@ export default function GlobalSearch({
     // Declared last: tests/bounded-reads.test.mjs reads the states above by position.
     [engaged, setEngaged] = useState(false);
   const deferred = useDeferredValue(query);
+  // The offers, the wiki and the legal pages have no data of their own: what the search needs is read once the visitor types.
+  const own = useResource(
+    "manifest",
+    ({ signal } = {}) => json("/api/dashboard/manifest", { signal }),
+    !page && armed && query.trim().length >= 2,
+  );
+  const f = useMemo(
+    () => page || (own.value ? standalone(own.value) : null),
+    [page, own.value],
+  );
   const season = f?.season;
   const remote = hasBoundedSearch(f?.manifest);
   const needle = query.trim();
@@ -142,7 +163,9 @@ export default function GlobalSearch({
   const workerCups = useResource(
     "cup-worker-index",
     () => cupIndex("worker"),
-    searchCompetitions && (!remote || servesCupWorkerIndex(f?.manifest)),
+    searchCompetitions &&
+      Boolean(f) &&
+      (!remote || servesCupWorkerIndex(f.manifest)),
   );
   // Compatibility with a backend deployed before the discovery endpoint. The
   // complete legacy index is requested only after typing, never on hover/focus.
@@ -205,9 +228,15 @@ export default function GlobalSearch({
   const loading =
     open &&
     needle.length >= 2 &&
-    (legacyCups.loading ||
-      (remote ? !ready || remoteResult.loading : legacySearch.loading));
-  const searchError = remote ? currentRemote?.error : legacySearch.error;
+    (f
+      ? legacyCups.loading ||
+        (remote ? !ready || remoteResult.loading : legacySearch.loading)
+      : !own.error);
+  const searchError = !f
+    ? own.error
+    : remote
+      ? currentRemote?.error
+      : legacySearch.error;
   // Defer /api/nations until the visitor actually types >= 2 chars so focusing the search bar
   // does not fire an uncached nations request.
   const nationList = useNations(armed && needle.length >= 2 ? f?.season : null);
@@ -215,14 +244,19 @@ export default function GlobalSearch({
     () => matchNations(nationList.value?.nations, deferred, lang, t),
     [nationList.value, deferred, lang, t],
   );
+  const pages = useMemo(() => matchPages(deferred, t), [deferred, t]);
   const results = useMemo(() => {
     const withNations = (r) => ({
       ...r,
       nations: nationResults,
-      order: (r.order || []).flatMap((kind) =>
-        kind === "clubs" ? ["clubs", "nations"] : [kind],
-      ),
-      total: (r.total || 0) + nationResults.length,
+      pages,
+      order: [
+        ...(r.order || []).flatMap((kind) =>
+          kind === "clubs" ? ["clubs", "nations"] : [kind],
+        ),
+        "pages",
+      ],
+      total: (r.total || 0) + nationResults.length + pages.length,
     });
     if (!remote) return withNations(localResults);
     const players = liftFavouriteResults(
@@ -252,6 +286,7 @@ export default function GlobalSearch({
     localResults,
     currentRemote?.value,
     nationResults,
+    pages,
     deferred,
     favourites,
   ]);
@@ -261,21 +296,23 @@ export default function GlobalSearch({
   );
   const stale = deferred !== query;
   const href = (item) =>
-    f?.href
-      ? f.href(PAGES[item.kind], {
-          id: item.id,
-          q: "",
-          league: "",
-          leagues: "",
-          ranking: "",
-          ...(item.kind === "players" ? { playerView: "" } : {}),
-          ...(item.kind === "competitions"
-            ? { edition: searchedEdition(item, query) }
-            : {}),
-          // A result outside the Top 7 + UEFA scope opens with every competition.
-          ...(f.focus === "europe" && item.outside ? { focus: "all" } : {}),
-        })
-      : `${PAGES[item.kind]}?id=${encodeURIComponent(item.id)}`;
+    item.kind === "pages"
+      ? itemHref(f?.href || ((path) => path), item.item)
+      : f?.href
+        ? f.href(PAGES[item.kind], {
+            id: item.id,
+            q: "",
+            league: "",
+            leagues: "",
+            ranking: "",
+            ...(item.kind === "players" ? { playerView: "" } : {}),
+            ...(item.kind === "competitions"
+              ? { edition: searchedEdition(item, query) }
+              : {}),
+            // A result outside the Top 7 + UEFA scope opens with every competition.
+            ...(f.focus === "europe" && item.outside ? { focus: "all" } : {}),
+          })
+        : `${PAGES[item.kind]}?id=${encodeURIComponent(item.id)}`;
   const allPlayers = () =>
     f?.href
       ? f.href("/joueurs/", {
@@ -487,14 +524,20 @@ export default function GlobalSearch({
                           onPointerMove={() => setActive(index)}
                           onClick={close}
                         >
-                          <Media
-                            name={item.name}
-                            url={item.imageUrl}
-                            initials={kind !== "competitions"}
-                            className={
-                              kind === "players" ? "player-avatar" : "crest"
-                            }
-                          />
+                          {kind === "pages" ? (
+                            <span className="global-search-page">
+                              <NavIcon name={item.icon} />
+                            </span>
+                          ) : (
+                            <Media
+                              name={item.name}
+                              url={item.imageUrl}
+                              initials={kind !== "competitions"}
+                              className={
+                                kind === "players" ? "player-avatar" : "crest"
+                              }
+                            />
+                          )}
                           <span className="global-search-copy">
                             <strong>{item.name}</strong>
                             {meta && <span>{meta}</span>}

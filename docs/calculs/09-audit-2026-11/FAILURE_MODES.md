@@ -6960,3 +6960,25 @@ from one page. A slow or failing API was asked more by every open page.
 | 95-e | The preview without the two clubs' season or meetings | the forecast stays, « Chargement impossible » and « Réessayer » in the place of the tabs, which come back with the read |
 | 95-c | The page shown again, or a block mounted, more than two seconds after the failure | read again, as before |
 | 95-d | A read that holds a value and whose refresh fails | the value stays, as before |
+
+## 96. Figures and hours that did not say what they were (the test of the whole site, 25 Dec 2026)
+
+Found by the site's twenty testers with the code of 25 Dec (`0283652`), each reproduced on the test copy or read on the
+real site.
+
+| # | Situation | Expected |
+|---|---|---|
+| 96-a | The player page, another season chosen, its read slow or failed | every tab stays, the loading mark, then « Chargement impossible · Réessayer »; never the season before under the new year, nor « Aucun match » |
+| 96-b | A club's ground in its header, its last home match played on a neutral ground (a final) | the ground of its last home match in its league |
+| 96-c | « Physique »: the competition's own scope | « Champions League · 12 matchs suivis · 816 min · suivi sur 148 des 151 matchs », not the role of the season |
+| 96-d | A report: an image the read cannot fill (the phases of a player, five images of a coming match) | not drawn, not counted, not downloaded; the numbers and the text follow the count |
+| 96-e | A report's first image: the player's country | not shown: the source's code is not his national team (Cameroon for Mbappé, Ivory Coast for Doué) |
+| 96-f | « Temps forts » and the danger curve, a bar of added time (45+, 90+) | per minute played; the title says « 80′ – 90+6′ », the header keeps the real totals |
+| 96-g | The line-up simulator, nobody replaced yet; one; several | « Qui pour remplacer … ? »; « Sans … »; « Avec 2 changements »; the start is the published forecast |
+| 96-h | A coming match at 00:00 UTC, five or more of its league at that same instant | « Horaire à confirmer »; the reminder is a whole day, without an hour |
+| 96-i | A visitor outside France: the home, the match, the clubs' pages, the reminder | the hour of their own zone; days are still grouped by Paris' day |
+| 96-j | A coming match's « Absents » in « Compositions » | the clubs' current absences that count on the match's day, as in « Avant-match »; the probable line-up's own list only when the clubs were not read |
+| 96-k | A return in 14 weeks, the absences read weeks ago | counted from today, or from the match's day for a match played |
+
+Tests: `tests/page-figures-and-hours.test.mjs`, and the cases changed in `tests/report-data.test.mjs`,
+`tests/audit-finished-summaries.test.mjs` and `tests/club-missing-render.test.mjs`.

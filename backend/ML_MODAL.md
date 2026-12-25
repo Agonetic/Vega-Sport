@@ -51,7 +51,7 @@ Use `sport("forecasts")` for current private home/draw/away probabilities by Spo
 | --- | --- | --- |
 | vega-sport-source.refresh | Hourly at minute 20 | Check the PannaData Opta manifest used by Sport. Download the six allowed files only on change. Verify sizes, digests and generation before replacing the snapshot. |
 | vega-sport.events | Hourly at minute 35 | Match finished Sport fixtures to both teams, competition, date, season and score. Store historical LEM results per event and release digest. |
-| vega-sport.roll | Every 15 minutes | Cross-check post-release results against the Sport calendar, then score the next seven days. Recompute on a source, identity or coverage change. |
+| vega-sport.roll | Every 15 minutes | Cross-check post-release results against the Sport calendar, then score the next seven days. Recompute on a source, identity or verified result change. A finished match the source does not have yet joins pending_history and repeats no model work. |
 | vega-sport.pulse | Every two minutes | During covered fixtures, read Sport live scores and match details and update TacticRL probabilities. |
 
 Coverage includes EPL, Ligue 1, Primeira Liga and UCL. MatchNet uses verified regulation stints after 7 December 2026 and the frozen no-lineup mixture. Clean geometric shot coefficients are refitted on prior half-years of the four competitions. The transfer and injury snapshot retains its release vintage. Check pending_history, gaps and unverified for incomplete coverage. LEM adds the latest five historical xG results per club when available from the same source. These are contextual statistics. Full event streams arrive separately from the live scoreboard.

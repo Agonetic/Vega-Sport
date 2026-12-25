@@ -210,6 +210,24 @@ test("Y1 no adapter: nothing happens", () => {
   assert.equal(h.timers.length, 0);
 });
 
+test("the page left before the delay: the save that waits goes at once", async () => {
+  const h = harness(), saved = [];
+  h.sync.leaving(); // no adapter: nothing
+  h.sync.setAdapter({ load: async () => null, save: async (value) => void saved.push(value) });
+  await tick();
+  h.sync.leaving(); // nothing waits: nothing sent
+  await tick();
+  assert.equal(saved.length, 0);
+  h.set({ country: "FRA" }), h.sync.changed();
+  h.sync.leaving();
+  await tick();
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].country, "FRA");
+  h.fire(); // the delay it replaced says nothing more
+  await tick();
+  assert.equal(saved.length, 1);
+});
+
 test("Y2–Y3 debounced, serialized, last write wins", async () => {
   const h = harness(), saving = [];
   let active = 0, peak = 0;

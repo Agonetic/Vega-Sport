@@ -5,8 +5,8 @@
  * vega/schema_contract.py; a Python drift test compares both lists with this one.
  *
  * Legacy differences: the provider's title and raw display string are not stored
- * (typed tables only), so `label` is null (the site has its own labels) and
- * `homeRaw`/`awayRaw` repeat the numbers; `reliable` is true.
+ * (typed tables only), so there is no `label` (the site has its own labels), `homeRaw`
+ * nor `awayRaw` (they could only repeat the numbers); `reliable` is true.
  */
 export const TEAM_STAT_KEYS = [
   ["BallPossesion", "possession_pct", "integer"],
@@ -53,17 +53,14 @@ export const TEAM_STAT_KEYS = [
   ["physical_metrics_number_of_sprints", "sprints", "integer"],
 ];
 
-/** [{key,label,home,away,homeRaw,awayRaw,format,reliable}] for the keys either side has. */
+/** [{key,home,away,format,reliable}] for the keys either side has. */
 export function teamStats(home, away, keys = TEAM_STAT_KEYS) {
   return keys
     .filter(([, column]) => home?.[column] != null || away?.[column] != null)
     .map(([key, column, format]) => ({
       key,
-      label: null,
       home: home?.[column] ?? null,
       away: away?.[column] ?? null,
-      homeRaw: home?.[column] ?? null,
-      awayRaw: away?.[column] ?? null,
       format,
       reliable: true,
     }));

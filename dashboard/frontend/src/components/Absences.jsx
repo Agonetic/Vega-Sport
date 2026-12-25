@@ -310,7 +310,7 @@ export function AbsentRows({ rows, asOf, past = false }) {
 function MatchSide({ team, state, match, past = false }) {
   const { td } = useI18n();
   // A match played: its side's rows are already those of its day (§ 79); before it, today's that count for it.
-  const view = absenceView(state.value, past ? {} : { match });
+  const view = absenceView(state.value, past ? { past } : { match });
   let body;
   if (state.loading && !state.value) body = <p className={s.empty}>…</p>;
   else if (!view)

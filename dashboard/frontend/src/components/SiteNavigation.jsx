@@ -20,6 +20,7 @@ import {
   Shield,
   Signature,
   Trophy,
+  UserRoundSearch,
   Users,
 } from "lucide-react";
 import {
@@ -31,6 +32,7 @@ import {
   itemHref,
 } from "./navigation.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
+import { normalizeText } from "../services/format.js";
 
 const SECTION_LABEL_KEYS = {
   overview: "nav.home",
@@ -52,6 +54,7 @@ const ITEM_LABEL_KEYS = {
   "power-nations": "nav.nations",
   "player-ranking": "nav.playerRanking",
   finds: "nav.finds",
+  replace: "nav.replace",
   compare: "research.compare",
   transfer: "nav.transfer",
   styles: "nav.styles",
@@ -65,6 +68,32 @@ export function translateNavItem(item, t) {
   return key ? t(key) : item.label;
 }
 
+/** The pages of the menus whose name holds every word typed, for the header's search: the paid tools are found there. */
+export function matchPages(query, t) {
+  const words = (text) =>
+    normalizeText(text)
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter(Boolean);
+  const typed = words(query);
+  if (!typed.length) return [];
+  return SECTIONS.flatMap((section) =>
+    (section.items || [section]).map((item) => ({
+      kind: "pages",
+      id: item.key,
+      item,
+      icon: item.icon || section.icon,
+      name: translateNavItem(item, t),
+      meta: section.items ? translateNavSection(section, t) : "",
+    })),
+  )
+    .filter(({ name }) => {
+      const own = words(name);
+      return typed.every((word) => own.some((w) => w.startsWith(word)));
+    })
+    .slice(0, PAGE_LIMIT);
+}
+const PAGE_LIMIT = 3;
+
 const ICONS = {
   home: House,
   trophy: Trophy,
@@ -76,6 +105,7 @@ const ICONS = {
   medal: Medal,
   calendar: CalendarDays,
   finds: Gem,
+  replace: UserRoundSearch,
   compare: GitCompareArrows,
   transfer: Signature,
   styles: Compass,

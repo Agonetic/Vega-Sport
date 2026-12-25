@@ -1060,8 +1060,8 @@ class Worker:
                     print(f"archive seasons changed={changed}", flush=True)
             if stop():
                 return []
-            # Our probable elevens of the club matches of the next 7 days (probable.py, §61): display only, nothing of the
-            # forecast reads them. Every side in scope is computed again at most every probable.EVERY, before the seasons'
+            # Our probable elevens of the club matches of the next 7 days (probable.py, §61): shown on the match page, and
+            # 65 % of what each is worth against the usual one moves the forecast (forecast.refresh). Every side in scope is computed again at most every probable.EVERY, before the seasons'
             # models, which can take the rest of the hour: the line-ups and the absence reads that came since are in.
             self.probable_lineups(now)
             self.match_highlights(now, stop=stop)
@@ -1326,12 +1326,12 @@ class Worker:
             print(f"webhooks error={error_code(error)}", flush=True)
             return Counter()
 
-    def run(self, *, max_jobs=None, until_idle=False, plan_every=60, calc_every=30, media_every=300, webhook_every=5, idle_sleep=5, stop=None):
+    def run(self, *, max_jobs=None, until_idle=False, plan_every=60, slow_plan_every=900, calc_every=30, media_every=300, webhook_every=5, idle_sleep=5, stop=None):
         stop = stop or (lambda: False)
         done = 0
         if self.backfill is not None:
             self.backfill_references()
-        last_plan = last_calc = last_media = last_webhooks = float("-inf")
+        last_plan = last_slow_plan = last_calc = last_media = last_webhooks = float("-inf")
         since_plan = 0  # jobs done since the last planning round
         while not stop():
             # The steps below report a database error and go on; without a database the
@@ -1347,7 +1347,12 @@ class Worker:
                 plan_started = time.monotonic()
                 try:
                     if self.backfill is None:
-                        planner.plan(self.conn, self.clock())
+                        # A round that fails leaves the slow rules due. A run until idle plans once more to
+                        # take what its jobs found, season calendars and profiles included: every rule, each time.
+                        slow = until_idle or tick - last_slow_plan >= slow_plan_every
+                        planner.plan(self.conn, self.clock(), slow=slow)
+                        if slow:
+                            last_slow_plan = tick
                     else:
                         planner.plan_backfill(self.conn, self.clock(), **self.backfill)
                     emit_metric("planner", (time.monotonic() - plan_started) * 1000, outcome="ok")
@@ -2141,7 +2146,10 @@ def daily_work_due(conn, calc_conn, now, *, check_sources=True, schedule_windows
         if (award_entry[0] if award_entry else None) != today and not blocked("award due"):
             from . import award
 
-            due_awards = award.due(calc_conn)
+            # award.due() reads for seconds, and only tells here whether every year it lists waits for a retry: while no
+            # `award <year>` waits (`award due` is not one), the reason stands whatever it answers, so it is not asked.
+            waiting = any(name.removeprefix("award ").isdigit() and blocked(name) for name in steps)
+            due_awards = award.due(calc_conn) if waiting else []
             if not due_awards or any(not blocked(f"award {season}") for season in due_awards):
                 reasons.append("award due")
 

@@ -353,3 +353,40 @@ class ApiViewTest(CalculatorTest):
             [(3, "sportscore"), (1, "sportscore"), (2, "sportscore")],
         )
         self.db.execute("DELETE FROM core.standings_official")
+
+    def test_the_points_a_league_took_from_a_club(self):
+        """forecast.DEDUCTIONS: read off the official table alone, and only one that can be trusted."""
+        from vega.forecast import DEDUCTIONS
+
+        # Alpha: 2 wins, 6 points, 2 taken; Bravo a draw, 1 point; Charlie a win and a draw, 4 points.
+        table = [(1, 1, 2, 2, 0, 0, 4), (3, 2, 2, 1, 1, 0, 4), (2, 3, 2, 0, 1, 1, 1)]
+
+        def taken(rows, *, group=None, stage=None, source="sportscore"):
+            self.db.execute("DELETE FROM core.standings_official")
+            for team, position, played, won, drawn, lost, points in rows:
+                self.db.execute(
+                    """INSERT INTO core.standings_official(competition_season_id, stage, group_name, team_id, position, played, won, drawn, lost,
+                         points, source, as_of) VALUES (1, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())""",
+                    (stage, group, team, position, played, won, drawn, lost, points, source),
+                )
+            return self.db.execute(DEDUCTIONS, ([1],)).fetchall()
+
+        def but(team, **changes):
+            fields = ("team", "position", "played", "won", "drawn", "lost", "points")
+            return [tuple({**dict(zip(fields, row)), **changes}.values()) if row[0] == team else row for row in table]
+
+        try:
+            self.assertEqual(taken(table), [(1, 1, 2)])
+            self.assertEqual(taken(but(1, points=6)), [])  # nothing taken
+            self.assertEqual(taken(but(1, points=7)), [])  # points given (a shoot-out won): no deduction
+            self.assertEqual(taken(but(3, points=2)), [])  # two clubs of three: another way to count points
+            self.assertEqual(taken(but(1, played=3)), [])  # a row that contradicts itself
+            self.assertEqual(taken(but(1, points=None)), [])
+            self.assertEqual(taken(table[:2]), [])  # one club of two
+            self.assertEqual(taken(but(2, position=2)), [])  # one place, two totals
+            self.assertEqual(taken(but(2, position=5)), [])  # a table short of rows
+            self.assertEqual(taken(table, group="East"), [])
+            self.assertEqual(taken(table, stage="playoffs"), [])
+            self.assertEqual(self.db.execute(DEDUCTIONS, ([],)).fetchall(), [])
+        finally:
+            self.db.execute("DELETE FROM core.standings_official")

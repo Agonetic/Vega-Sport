@@ -197,7 +197,7 @@ function readApi(fixtures, { combinedTooLargePage, forecasts = false } = {}) {
         competitions: [...new Map(shown.map((f) => [f.league.id, f.league])).values()]
           .sort((a, b) => a.id.localeCompare(b.id))
           .map((c) => ({ id: c.id, name: c.name, country: c.country, providerCountry: c.country, imageUrl: null, seasons: [] })),
-        teams: context.map((id) => ({ id, name: NAMES[id], imageUrl: null, country: "FRA", leagueIds: [LEAGUE.id], sampleMatches: 1, seasons: [SEASON] })),
+        teams: context.map((id) => ({ id, name: NAMES[id], imageUrl: null, country: "FRA", seasons: [SEASON] })),
         fixtures: shown.map((f) => ({ ...fixtureRow(f), ...(forecasts && f.status === "not_started" && { forecast: f.forecast }) })),
         matches: shown.filter((f) => f.detailed).map((f) => record(f, { shots: includes.has("shots"), players: includes.has("appearances") })),
         appearances,

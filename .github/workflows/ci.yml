@@ -284,6 +284,10 @@ jobs:
       - name: The image runs its tools
         run: |
           docker run --rm --entrypoint python vega-worker:${{ github.sha }} -c "import vega.worker, vega.archives, vega.migrate, vega.live.ingestor, boto3, botocore.auth"
+          # Nothing is compiled at start: Python finds every .pyc in the image, and uses it (backend/Dockerfile).
+          docker run --rm --entrypoint python vega-worker:${{ github.sha }} -v -c "import vega.worker, vega.live.ingestor" 2> imports.txt
+          grep -q "\.pyc matches /app/vega/worker\.py$" imports.txt
+          if grep -E "^# code object from .*\.py$" imports.txt; then echo "compiled at every start: no .pyc in the image" >&2; exit 1; fi
           docker run --rm --entrypoint node vega-worker:${{ github.sha }} /app/backend/sources/bridge.mjs plans > /dev/null
           docker run --rm --entrypoint node vega-worker:${{ github.sha }} /app/backend/archives/edition.mjs - - > /dev/null
           # Every file a source adapter reads is where it looks for it in the image.

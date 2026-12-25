@@ -1400,16 +1400,18 @@ def refresh_elo(conn):
                  FROM agg.team_elo e
                  ORDER BY e.season_id, e.team_id, e.kickoff_at DESC NULLS LAST, e.match_id DESC)
                INSERT INTO agg.team_power(season_id, team_id, scope, elo, elo_change, matches, rank, last_match_at, run_id,
-                 elo_start, elo_peak, elo_low, wins, draws, losses, result_sum, expected_sum)
+                 elo_start, elo_peak, elo_low, wins, draws, losses, result_sum, expected_sum, women)
                SELECT l.season_id, l.team_id, CASE WHEN n.national THEN 'nations' ELSE 'clubs' END, l.elo_after, l.elo_after - l.start,
-                 l.matches, rank() OVER (PARTITION BY l.season_id, n.national ORDER BY l.elo_after DESC), l.kickoff_at, %s,
-                 l.start, s.peak, s.low, s.wins, s.draws, s.losses, s.result_sum, s.expected_sum
+                 l.matches, rank() OVER (PARTITION BY l.season_id, n.national, w.women ORDER BY l.elo_after DESC), l.kickoff_at, %s,
+                 l.start, s.peak, s.low, s.wins, s.draws, s.losses, s.result_sum, s.expected_sum, w.women
                FROM last l JOIN season s USING (season_id, team_id) JOIN core.teams t ON t.id = l.team_id
                -- A national team of the pass is one, flag or not (a row a pending merge will flag, §55j): the world
                -- ranking below writes its seasons from 2021/22.
                CROSS JOIN LATERAL (SELECT t.is_national IS TRUE OR l.team_id = ANY(%s::int[]) AS national) n
+               -- No match joins the women's clubs' Elo to the men's: they are ranked among themselves (272).
+               CROSS JOIN LATERAL (SELECT NOT n.national AND l.team_id = ANY(%s::int[]) AS women) w
                WHERE NOT n.national OR l.season_id < %s""",
-            (run, sorted(nations), NATION_START_SEASON),
+            (run, sorted(nations), sorted(team for team, league in leagues.items() if league in women), NATION_START_SEASON),
         )
         # The nations' world ranking from 2021/22 (§51).
         with conn.cursor().copy(
