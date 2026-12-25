@@ -5,7 +5,7 @@ Written before the code (25 December 2026). Tests: `backend/api/test/home-cold-r
 
 In the night of 25 December, the home page with every competition answered 503 at 01:38, in 8.1 s at 02:00, 503 at 02:10, in 0.8 s at 02:24, 503 at
 02:28 (UTC). The player directory's "home matches" of 2025/2026 answered 503 twice in a row. The same requests take a few hundred milliseconds once
-their data is in memory: what differs is the number of pages the disk gives, about 0.6 to 0.9 ms each. Three causes, found on a local base of
+their data is in memory: what differs is the number of pages the disk gives, somewhat under a millisecond each. Three causes, found on a local base of
 production's size:
 
 1. The home joins the week's matches to the week's grades as two lists. The planner expects one match, then looks each graded player up by his
