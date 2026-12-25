@@ -3,7 +3,8 @@ name: CI
 # the site's tests and build. Pull requests, branch pushes, and non-forced pushes to main run only the jobs their
 # changed files can break (job « Changed zones », backend/ci/changed_suites.py + backend/ci/main_base.py: a site-only
 # change runs no Python, Panna, Deploy or API suite; a path no rule knows runs everything; main pushes diff against
-# the newest verified-green first-parent main ancestor so dropped/failed runs can never be skipped); workflow_dispatch
+# the newest verified-green first-parent main ancestor so dropped/failed runs can never be skipped, and leave out the
+# suites that the pull request's green run passed on the very same files, backend/ci/tested_tree.py); workflow_dispatch
 # and forced pushes run everything. No secret and no AWS access: deployment is deploy.yml; real-data runs are pilot.yml.
 on:
   # No paths filter: every change is classified by « Changed zones » (a docs/ file a test reads must run it).
@@ -63,7 +64,15 @@ jobs:
           fi
           if [ -n "$base" ] && git diff --name-only --no-renames -z "$base" HEAD > "$files" && [ -s "$files" ]; then
             echo "changed files since $base:"; tr '\0' '\n' < "$files" | sed -n '1,100p'
-            zones=$(python3 backend/ci/changed_suites.py -z < "$files")
+            proved=()
+            if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
+              # The same files as in the pull request's green run: its suites are not run again (tested_tree.py).
+              parent=$(python3 backend/ci/tested_tree.py)
+              if [ -n "$parent" ] && git diff --name-only --no-renames -z "$parent" HEAD > "$files.proved"; then
+                proved=(--proved "$files.proved")
+              fi
+            fi
+            zones=$(python3 backend/ci/changed_suites.py -z "${proved[@]}" < "$files")
           else
             echo "every zone (manual run, forced push, or no verified comparable base)"
             zones=$(python3 backend/ci/changed_suites.py --full)
@@ -307,6 +316,20 @@ jobs:
       # Full history ensures VI-45 ancestor detection catches any pre-rewrite history merge (repo is ~34 MB).
       - uses: actions/checkout@v7
         with: {fetch-depth: 0}
+      # The files this run tests and the commit of main they were merged into. Once the whole run is green, main does not
+      # test the same files again (tested_tree.py, job « Changed zones »).
+      - name: Name of the files under test
+        id: tested
+        if: github.event_name == 'pull_request'
+        run: |
+          python3 backend/ci/tested_tree.py --name > "$RUNNER_TEMP/tested"
+          echo "name=$(cat "$RUNNER_TEMP/tested")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request'
+        with:
+          name: ${{ steps.tested.outputs.name }}
+          path: ${{ runner.temp }}/tested
+          retention-days: 1
       - name: VI-45 repository hygiene (no data dumps or pre-rewrite history)
         run: |
           if git cat-file -e 8398d327ee^{commit} 2>/dev/null && git merge-base --is-ancestor 8398d327ee HEAD; then

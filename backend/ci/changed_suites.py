@@ -12,6 +12,8 @@ and prints GitHub outputs (KEY=value lines) for $GITHUB_OUTPUT:
 
   git diff --name-only --no-renames -z origin/main HEAD | python backend/ci/changed_suites.py -z
   python backend/ci/changed_suites.py --full     # everything (manual run, force-push, unknown change)
+  python backend/ci/changed_suites.py -z --proved <file>    # less the suites that the files listed in <file> need, which
+                                                            # passed on these very files (tested_tree.py, main only)
 
 Pull requests, branch pushes, and non-forced pushes to main (diffed against the newest verified-green main ancestor
 via backend/ci/main_base.py) run only what their changed files can break; workflow_dispatch, forced pushes, and any
@@ -353,6 +355,17 @@ def zones(paths, full=False, root=ROOT):
     return needed
 
 
+# What a proof on the same files replaces. The site, the worker image and the read API package still run on main: they fill the
+# caches that pull requests and the Deploy read, and store the packages that the Deploy ships.
+PROVABLE = frozenset(SUITES) | {"infra"}
+
+
+def proved(paths, root=ROOT):
+    """The zones a green run has already proved on this tree, for the files changed since its base (never for an empty list)."""
+    paths = [p for p in paths if p.strip()]
+    return zones(paths, root=root) & PROVABLE if paths else frozenset()
+
+
 def outputs(needed):
     suites = [s for s in SUITES if s in needed]
     parts = [s if PARTS[s] == 1 else f"{s}-{i}" for s in suites for i in range(1, PARTS[s] + 1)]
@@ -366,5 +379,6 @@ if __name__ == "__main__":
     if "--full" in args:
         print(outputs(zones([], full=True)))
     else:
-        data = sys.stdin.read()
-        print(outputs(zones(data.split("\0") if "-z" in args else data.splitlines())))
+        split = (lambda text: text.split("\0")) if "-z" in args else str.splitlines
+        done = proved(split(Path(args[args.index("--proved") + 1]).read_text())) if "--proved" in args else frozenset()
+        print(outputs(zones(split(sys.stdin.read())) - done))

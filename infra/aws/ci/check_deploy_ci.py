@@ -20,7 +20,8 @@ import sys
 
 WORKFLOW = ".github/workflows/ci.yml"
 # On main, push runs every zone changed since the newest verified-green main ancestor (backend/ci/main_base.py)
-# and workflow_dispatch runs --full; a pull request's run only checks its PR diff and never counts.
+# and workflow_dispatch runs --full; a pull request's run only checks its PR diff and never counts here. main's own run
+# leaves out the suites that the pull request's green run passed on the very same files (backend/ci/tested_tree.py).
 EVENTS = ("push", "workflow_dispatch")
 MAIN = "refs/heads/main"
 SHA = re.compile(r"[0-9a-f]{40}")

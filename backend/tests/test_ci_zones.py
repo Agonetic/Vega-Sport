@@ -23,6 +23,7 @@ Failure modes guarded here (see also docs/audits/2026-12-06/ci-zone-isolation-fa
 
 import ast
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -437,8 +438,10 @@ class ZonesTest(unittest.TestCase):
         self.assertAlmostEqual(got["test_worker"], 3.0, places=1)
 
 
-class MainBaseTest(unittest.TestCase):
-    """FM-CI-7 (GH #461): backend/ci/main_base.py resolves the newest verified-green main ancestor fail-closed."""
+class GreenRunCase(unittest.TestCase):
+    """A checkout of three commits and a fake `gh`, for the scripts that ask GitHub for a green run (`script`)."""
+
+    script, argv = None, ()
 
     @classmethod
     def setUpClass(cls):
@@ -473,7 +476,6 @@ class MainBaseTest(unittest.TestCase):
         return {**base, **changes}
 
     def run_helper(self, answers, **env):
-        script = ROOT / "backend/ci/main_base.py"
         with tempfile.TemporaryDirectory() as scratch:
             log, answer_file = Path(scratch, "calls"), Path(scratch, "answer.json")
             log.touch()
@@ -493,11 +495,17 @@ class MainBaseTest(unittest.TestCase):
                     variables.pop(k, None)
                 else:
                     variables[k] = v
-            done = subprocess.run([sys.executable, str(script)], cwd=self.checkout, env=variables,
+            done = subprocess.run([sys.executable, str(self.script), *self.argv], cwd=self.checkout, env=variables,
                                   capture_output=True, text=True, timeout=60)
             calls = [json.loads(line) for line in log.read_text().splitlines()]
         self.assertNotIn("Traceback", done.stderr)
         return done, calls
+
+
+class MainBaseTest(GreenRunCase):
+    """FM-CI-7 (GH #461): backend/ci/main_base.py resolves the newest verified-green main ancestor fail-closed."""
+
+    script = ROOT / "backend/ci/main_base.py"
 
     def test_mb1_consecutive_green_ancestor_returns_parent_b(self):
         q1 = {"stdout": json.dumps(page(self.ci_run(22, self.sha_head, status="in_progress", conclusion=None),
@@ -558,6 +566,99 @@ class MainBaseTest(unittest.TestCase):
                 done, _ = self.run_helper(ans, **env)
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertEqual(done.stdout.strip(), "")
+
+
+class TestedTreeTest(GreenRunCase):
+    """backend/ci/tested_tree.py: main leaves out the suites its pull request passed on the very same files, and only then.
+
+    What would let untested code through, written first: a run that is red, unfinished, cancelled, old, of a fork, of another
+    workflow or of main; an artifact of other files or of another base; an API error taken for a proof; zones left out that
+    the pull request's run had not run (commits of main dropped by the queue).
+    """
+
+    script = ROOT / "backend/ci/tested_tree.py"
+
+    def git(self, name):
+        return subprocess.run(["git", "rev-parse", name], cwd=self.checkout, check=True, capture_output=True, text=True).stdout.strip()
+
+    def ask(self, artifacts, *found, argv=(), **env):
+        self.argv = argv
+        listed = artifacts if isinstance(artifacts, dict) else {"stdout": json.dumps({"total_count": len(artifacts), "artifacts": artifacts}), "stderr": "", "code": 0}
+        return self.run_helper([listed, *({"stdout": json.dumps(r), "stderr": "", "code": 0} for r in found)], **env)
+
+    def stored(self, number=30, **changes):
+        return {"id": 1, "name": f"tested-{self.sha_b}-{self.git('HEAD^{tree}')}", "expired": False, "workflow_run": {"id": 48000000000 + number}, **changes}
+
+    def run_of(self, number=30, age=timedelta(minutes=9), **changes):
+        created = (datetime.now(timezone.utc) - age).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return self.ci_run(number, "f" * 40, **{"event": "pull_request", "head_branch": "claude/x", "created_at": created, **changes})
+
+    def test_tt1_the_same_files_on_the_same_parent_green_a_moment_ago(self):
+        done, calls = self.ask([self.stored()], self.run_of())
+        self.assertEqual((done.returncode, done.stdout.strip()), (0, self.sha_b), done.stderr)
+        self.assertIn(f"name=tested-{self.sha_b}-{self.git('HEAD^{tree}')}", calls[0])
+        self.assertEqual(calls[1][-1], f"repos/{REPO}/actions/runs/48000000030")
+        # The name that the pull request's run stores is the one main looks for.
+        named, _ = self.ask([], argv=("--name",))
+        self.assertEqual(named.stdout.strip(), self.stored()["name"])
+
+    def test_tt2_anything_else_proves_nothing(self):
+        fork = {"id": 999, "full_name": "fork/Vega-Sport"}
+        for name, change in (
+            ("red", {"conclusion": "failure"}), ("cancelled", {"conclusion": "cancelled"}), ("running", {"status": "in_progress", "conclusion": None}),
+            ("a fork's", {"head_repository": fork}), ("another repository's", {"repository": fork, "head_repository": fork}),
+            ("another workflow", {"path": ".github/workflows/pilot.yml"}), ("main's own", {"event": "push"}),
+            ("a day old", {"age": timedelta(hours=25)}), ("in the future", {"age": timedelta(hours=-2)}),
+            ("no date", {"created_at": None}), ("another run", {"id": 5}),
+        ):
+            with self.subTest(name):
+                done, _ = self.ask([self.stored()], self.run_of(**change))
+                self.assertEqual((done.returncode, done.stdout), (0, ""))
+        for name, artifact in (("expired", {"expired": True}), ("another name", {"name": "tested-x"}), ("no run", {"workflow_run": None})):
+            with self.subTest(name):
+                done, _ = self.ask([self.stored(**artifact)], self.run_of())
+                self.assertEqual((done.returncode, done.stdout), (0, ""))
+        # A red run beside a green one of the same files: one proof is enough.
+        done, _ = self.ask([self.stored(31), self.stored(30)], self.run_of(31, conclusion="failure"), self.run_of(30))
+        self.assertEqual(done.stdout.strip(), self.sha_b)
+
+    def test_tt3_an_api_error_or_a_missing_variable_proves_nothing(self):
+        for name, artifacts, env in (
+            ("none", [], {}), ("gh error", {"stdout": "", "stderr": "HTTP 502", "code": 1}, {}),
+            ("not json", {"stdout": "<html>", "stderr": "", "code": 0}, {}), ("not an object", {"stdout": "[]", "stderr": "", "code": 0}, {}),
+            ("no repository", [self.stored()], {"GITHUB_REPOSITORY": None}), ("no id", [self.stored()], {"GITHUB_REPOSITORY_ID": "x"}),
+        ):
+            with self.subTest(name):
+                done, _ = self.ask(artifacts, self.run_of(), **env)
+                self.assertEqual((done.returncode, done.stdout), (0, ""))
+
+    def test_tt4_only_the_suites_the_pull_request_ran_are_left_out(self):
+        def zones_of(changed, proved):
+            with tempfile.NamedTemporaryFile("w") as listed:
+                listed.write("\0".join(proved))
+                listed.flush()
+                out = subprocess.run([sys.executable, str(ROOT / "backend/ci/changed_suites.py"), "-z", "--proved", listed.name],
+                                     input="\0".join(changed), capture_output=True, text=True, check=True).stdout
+            return dict(line.split("=", 1) for line in out.splitlines())
+        worker, api = "backend/vega/worker.py", "backend/api/src/routes/home.mjs"
+        same = zones_of([worker], [worker])
+        self.assertEqual((same["suites"], same["infra"]), ("[]", "false"))
+        self.assertEqual(same["image"], "true", "main still builds the image whose cache the Deploy reads")
+        self.assertEqual(zones_of([api], [api])["package"], "true", "main still stores the packages that the Deploy ships")
+        # The commit before was never tested on main (dropped by the queue): the suites its files alone need run.
+        self.assertIn('"api"', zones_of([worker, api], [worker])["suites"])
+        self.assertNotIn('"panna"', zones_of([worker, api], [worker])["suites"])
+        # No file proved is no proof, not « everything ».
+        self.assertEqual(zones_of([worker], []), zones_of([worker], ["WORKLOG.md"]))
+        self.assertIn('"python"', zones_of([worker], [])["suites"])
+
+    def test_tt5_ci_yml_asks_on_main_alone_and_names_the_files_in_pull_requests(self):
+        self.assertIn("parent=$(python3 backend/ci/tested_tree.py)", CI)
+        self.assertIn("python3 backend/ci/tested_tree.py --name", CI)
+        asked = CI.index("backend/ci/tested_tree.py)\n")
+        self.assertIn('[ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]', CI[asked - 300:asked])
+        # The proof is looked for after main's own base: without it, main_base.py decides alone.
+        self.assertLess(CI.index("base=$(python3 backend/ci/main_base.py)"), asked)
 
 
 class WorkflowTest(unittest.TestCase):
