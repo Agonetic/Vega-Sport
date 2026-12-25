@@ -45,6 +45,11 @@ import {
 import { FootballDataClient } from "../services/football-client.js";
 import { matchResourceKey } from "../services/match-resources.js";
 import {
+  keepsSeason,
+  linkSeason,
+  pageSeason,
+} from "../services/club-season.js";
+import {
   pagedMatchList,
   seasonVersion,
   selectMatchManifest,
@@ -416,11 +421,12 @@ export function FootballProvider({
   );
   const validSeason = (value) =>
     manifest.value?.seasons.some((s) => s.id === value);
-  const chosen = validSeason(season)
-    ? season
-    : validSeason(pageSeasons[currentPage])
-      ? pageSeasons[currentPage]
-      : manifest.value?.defaultSeason;
+  const openClub = pathname.startsWith("/clubs") ? urlId : null;
+  const chosen = pageSeason(manifest.value, {
+    asked: season,
+    remembered: pageSeasons[currentPage],
+    club: openClub,
+  });
   // OPT-5A: Hydrate the full manifest in the background when SSR seeded a slim projection.
   // Urgent when switching away from the active season or entering /clubs or /competitions;
   // deferred to browser idle otherwise (and suppressed under ?acceptance=1).
@@ -1224,9 +1230,16 @@ export function FootballProvider({
     setComparison([]);
     setPlayer(null);
   }
+  const seasonFor = (page, id) =>
+    linkSeason(manifest.value, {
+      season: chosen,
+      page: seasonPage(page),
+      id,
+      club: openClub,
+    });
   const href = (page, params = {}) => {
     const query = new URLSearchParams({
-      season: chosen || "",
+      season: seasonFor(page, params.id) || "",
       focus,
       ...(urlFilters.query ? { q: urlFilters.query } : {}),
       ...(urlFilters.league !== "all" ? { league: urlFilters.league } : {}),
@@ -1258,7 +1271,9 @@ export function FootballProvider({
   const navigationHref = (page, params = {}) => {
     const destination = seasonPage(page);
     const saved =
-      destination === currentPage ? chosen : pageSeasons[destination];
+      destination === currentPage
+        ? seasonFor(page, params.id)
+        : pageSeasons[destination];
     const enteringPlayers = destination === "/joueurs" && !playerDirectory;
     return href(page, {
       season: validSeason(saved) ? saved : manifest.value?.defaultSeason || "",
@@ -1329,11 +1344,12 @@ export function FootballProvider({
   const defaultSeason = manifest.value?.defaultSeason || "";
   useEffect(() => {
     if (!preferencesReady || !chosen) return;
-    setPageSeasons((previous) =>
-      previous[currentPage] === chosen
-        ? previous
-        : { ...previous, [currentPage]: chosen },
-    );
+    if (keepsSeason(manifest.value, { club: openClub, season: chosen }))
+      setPageSeasons((previous) =>
+        previous[currentPage] === chosen
+          ? previous
+          : { ...previous, [currentPage]: chosen },
+      );
     // Avoid mount replaceState storm when URL omits ?season= and chosen is already the default season.
     if (
       urlSeason !== chosen &&

@@ -84,6 +84,7 @@ import {
   partOf,
   seasonTotal,
 } from "../services/club-supported.js";
+import { clubSeason } from "../services/club-season.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { pluralKey } from "../i18n/engine.js";
 import {
@@ -316,7 +317,9 @@ function useSquadFacts(dossier) {
   const f = useFootball();
   const { td, lang, locale } = useI18n();
   const current =
-    Boolean(dossier.season) && dossier.season === f?.manifest?.defaultSeason;
+    Boolean(dossier.season) &&
+    dossier.season ===
+      clubSeason(f?.manifest, dossier.id, f?.manifest?.defaultSeason);
   const squad = useClubSquad(dossier.id, dossier.season, current).value;
   const ages = useAgeProfile(dossier.id, dossier.season).value;
   const weighted = weightedAge(ages?.minutesByAge);

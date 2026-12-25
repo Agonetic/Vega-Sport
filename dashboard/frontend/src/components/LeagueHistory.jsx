@@ -33,7 +33,7 @@ function Club({ club, className, crestAfter = false }) {
   return club.id ? (
     <Link
       className={className}
-      href={f.href("/clubs/", { id: club.id, season: f.season })}
+      href={f.href("/clubs/", { id: club.id })}
       prefetch={false}
     >
       {body}
