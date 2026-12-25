@@ -500,12 +500,9 @@ const detailsFr = {
   "match.chooseRound": "Choisir une journée",
   "match.uncertainIdentityNote":
     "Certaines rencontres apparaissent plusieurs fois dans les données ; leur fiche et leur horaire restent à confirmer.",
-  "match.searchingRounds": "Recherche des journées en cours…",
   "match.unknownRoundNote":
     "La journée de ces rencontres n’est pas précisée. Elles restent accessibles par date.",
   "match.roundPaginationAria": "Pagination des matchs de la journée",
-  "match.searchingMoreRounds": "Recherche des journées…",
-  "match.searchMoreRounds": "Rechercher d’autres journées",
   "match.lineupMissing": "Composition absente : {team}",
   "match.lineupConfirmed": "Composition confirmée",
   "match.lineupOfficial": "Composition officielle",

@@ -177,19 +177,6 @@ export function defaultMatchday(
   return selected || known[0]?.key || groups[0]?.key || null;
 }
 
-export function nearestUntried(matches, tried, now = Date.now(), limit = 24) {
-  return (matches || [])
-    .filter((match) => match.id && !tried.has(match.id))
-    .map((match, order) => ({
-      match,
-      order,
-      distance: Math.abs((instant(match) ?? Infinity) - now),
-    }))
-    .sort((a, b) => a.distance - b.distance || a.order - b.order)
-    .slice(0, limit)
-    .map(({ match }) => match);
-}
-
 const isPlayed = (match) =>
   match.status === "finished" || match.finished === true;
 const teamKey = (team) => team?.id || team?.name || null;
