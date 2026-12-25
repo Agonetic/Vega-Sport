@@ -48,19 +48,21 @@ EUROPE = set("ALB AND ARM AUT AZE BEL BIH BLR BUL CRO CYP CZE DEN ENG ESP EST FI
              "LTU LUX LVA MDA MKD MLT MNE NED NIR NOR POL POR ROU RUS SCO SMR SRB SUI SVK SVN SWE TUR UEFA UKR WAL".split())
 FOLDER = re.compile(r"^[A-Z0-9_]+_[a-z0-9-]+$")
 # The folders that copy a league PitchAPI holds, with that league's PitchAPI key (reviewed
-# 17 Nov 2026 against core: same country, same division; Ireland's first, forgotten then, 25 Dec). Cups and the leagues PitchAPI does not
+# 17 Nov 2026 against core: same country, same division; Belgium's and Turkey's second, Iceland's, Ireland's and
+# Israel's first, forgotten then, 25 Dec by their results). Cups and the leagues PitchAPI does not
 # hold (English fifth division and below, Wales, Ireland's second and third, Scotland's lower
 # divisions, Poland's second and third, Cyprus, Kazakhstan, Ukraine, Slovenia…) are not here.
 COVERED = {
-    "AUT_1_bundesliga": "l_3zsMpo", "BEL_1_pro-league": "l_2L6d1F", "CRO_1_hnl": "l_2tFk9k", "CZE_1_chance-liga": "l_0F4I4F",
+    "AUT_1_bundesliga": "l_3zsMpo", "BEL_1_pro-league": "l_2L6d1F", "BEL_2_challenger-pro-league": "l_1pQOHK", "CRO_1_hnl": "l_2tFk9k", "CZE_1_chance-liga": "l_0F4I4F",
     "DEN_1_superliga": "l_49Zmno", "ENG_1_premier-league": "l_4WFCIZ", "ENG_2_championship": "l_4DWyTT", "ENG_3_league-one": "l_0ahLw8",
     "ENG_4_league-two": "l_1W6idJ", "ESP_1_la-liga": "l_0ErfuF", "ESP_2_segunda-division": "l_3kyHLd", "FIN_1_veikkausliiga": "l_3Ci5Cg",
     "FRA_1_ligue-1": "l_3FJFUl", "FRA_2_ligue-2": "l_0275VP", "GER_1_bundesliga": "l_1Isor4", "GER_2_2-bundesliga": "l_3hvsne",
     "GER_3_3-liga": "l_47077Y", "GRE_1_super-league": "l_3xwVF2", "IRE_1_premier-division": "l_1eJSA7",
-    "ITA_1_serie-a": "l_0ALvwF", "ITA_2_serie-b": "l_0jy5yE",
+    "ISL_1_besta-deild-karla": "l_1TTHxD", "ISR_1_premier-league": "l_16Sq13", "ITA_1_serie-a": "l_0ALvwF", "ITA_2_serie-b": "l_0jy5yE",
     "NED_1_eredivisie": "l_4H43wr", "NED_2_eerste-divisie": "l_49KZaB", "NOR_1_eliteserien": "l_0uqFK8", "POL_1_ekstraklasa": "l_214sqK",
     "POR_1_primeira-liga": "l_4QexZg", "ROU_1_liga-1": "l_0kSJLz", "RUS_1_premier-liga": "l_2Mh0jT", "SCO_1_premiership": "l_1LMdEO",
     "SUI_1_super-league": "l_4d6Bwl", "SVK_1_nike-liga": "l_4MU9Yh", "SWE_1_allsvenskan": "l_1XsMdH", "TUR_1_super-lig": "l_0S1uaf",
+    "TUR_2_1-lig": "l_1BFfna",
     "UEFA_1_champions-league": "l_0bfbkO", "UEFA_1_europa-league": "l_38d9HA", "UEFA_1_conference-league": "l_2WZ2tt",
 }
 # The folders that copy a league Opta's files bring (vega/panna), with Opta's key of it. Both are read: the league's matches are in
