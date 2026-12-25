@@ -81,7 +81,9 @@ jobs:
     name: Suites (${{ matrix.part }})
     needs: changes
     if: needs.changes.outputs.parts != '[]'
-    runs-on: ubuntu-latest
+    # arm64, like production (the worker on Fargate, the read API on Lambda). Its four vCPUs are four cores: on x64 they
+    # are two, and four lanes slow each other down.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     strategy:
       fail-fast: false
