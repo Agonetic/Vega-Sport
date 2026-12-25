@@ -276,6 +276,10 @@ export default function PlanChoice({ copy, title, drawings }) {
                   {copy.order.resume}
                 </Link>
               )}
+              {/* The locks that showed where the paid blocks are went with the purchase: the table says it. */}
+              <a className={s.button} href="#plan-table">
+                {copy.table}
+              </a>
             </>
           ) : (
             isOpening && (

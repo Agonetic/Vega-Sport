@@ -38,6 +38,7 @@ import {
   ResearchTabs,
 } from "./ResearchUI.jsx";
 import Icon from "./Icon.jsx";
+import { ToolLink } from "./ToolLink.jsx";
 import PlayerHonours, { usePlayerHonours } from "./PlayerHonours.jsx";
 import PlayerOverviewRadar from "./PlayerOverviewRadar.jsx";
 import PlayerProfileFilters, { FilterGroup } from "./PlayerProfileFilters.jsx";
@@ -1071,7 +1072,19 @@ export default function PlayerSeasonProfile({
                   art="orbit"
                 >
                   {comparisonsReady ? (
-                    <Similarity profile={profile} cohorts={cohorts} />
+                    <>
+                      <Similarity profile={profile} cohorts={cohorts} />
+                      <p style={{ margin: "14px 0 0" }}>
+                        <ToolLink
+                          to="/joueurs/"
+                          text="link.replace"
+                          id=""
+                          playerView=""
+                          playersView="replace"
+                          replace={id}
+                        />
+                      </p>
+                    </>
                   ) : (
                     <Skeleton label={td("player.loadingPeers")} lines={2} />
                   )}

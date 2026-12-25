@@ -14,7 +14,7 @@ const items = SECTIONS.flatMap((section) => section.items || []),
 const href = (page) => `${page}?season=2026%2F2027&playersView=finds&clubsView=styles`;
 
 test("PL-1 the tools of the players and clubs pages are in the menus", () => {
-  assert.deepEqual(SECTIONS.find((s) => s.key === "players").items.map((i) => i.key), ["players", "finds", "compare", "transfer", "player-ranking"]);
+  assert.deepEqual(SECTIONS.find((s) => s.key === "players").items.map((i) => i.key), ["players", "finds", "replace", "compare", "transfer", "player-ranking"]);
   assert.deepEqual(SECTIONS.find((s) => s.key === "teams").items.map((i) => i.key), ["clubs", "nations", "styles"]);
   assert.ok(!SECTIONS.some((s) => s.key === "labo"));
   for (const view of ["finds", "compare", "transfer", "replace", "lists"]) assert.equal(playerDirectoryView(view), view);
@@ -26,7 +26,7 @@ test("PL-2 one page is lit, and each link opens its own view", () => {
   assert.deepEqual(lit("/joueurs/", "playersView=finds"), ["finds"]);
   assert.deepEqual(lit("/joueurs/", "playersView=compare&duel=p_217YMB"), ["compare"]);
   assert.deepEqual(lit("/joueurs/", "playersView=transfer&joueur=p_217YMB"), ["transfer"]);
-  assert.deepEqual(lit("/joueurs/", "playersView=replace"), ["players"]);
+  assert.deepEqual(lit("/joueurs/", "playersView=replace"), ["replace"]);
   assert.deepEqual(lit("/clubs/", "clubsView=styles"), ["styles"]);
   assert.deepEqual(lit("/clubs/", "clubsView=opposition"), ["clubs"]);
   assert.deepEqual(lit("/power-ranking/", "tab=nations"), ["power-nations"]);
@@ -34,6 +34,7 @@ test("PL-2 one page is lit, and each link opens its own view", () => {
   const query = (key) => new URL(itemHref(href, item(key)), "https://x.test").searchParams;
   assert.equal(query("finds").get("playersView"), "finds");
   assert.equal(query("compare").get("playersView"), "compare");
+  assert.equal(query("replace").get("playersView"), "replace");
   assert.equal(query("transfer").get("playersView"), "transfer");
   assert.equal(query("players").get("playersView"), null);
   assert.equal(query("clubs").get("clubsView"), null);
