@@ -13,7 +13,8 @@ import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
 import { context, get, skip } from "./context.mjs";
-import { resolveEditions } from "../src/publication.mjs";
+import { PLANNER_SETTINGS } from "../src/db.mjs";
+import { resolveEditions, seasonPlan } from "../src/publication.mjs";
 import { parsePlayerRead, playerReadQuery, playerReadRecord, playerRollupQuery, supportsPlayerRollup } from "../src/routes/players.mjs";
 
 const LEAGUE = "l_3FJFUl",
@@ -52,6 +53,7 @@ const CUP_PLAYERS = [
   [107, "p_aaaab7", "Banc Attente"],
 ];
 
+const nodes = (n) => [n, ...(n.Plans || []).flatMap(nodes)];
 let owner;
 before(async () => {
   if (skip) return;
@@ -270,13 +272,16 @@ test("one match's players are read by the statement on the appearances; a filter
   const reader = { read: async (sql, values, options) => (sent.push([sql.slice(0, 40), options?.plan ?? null]), context.reader.read(sql, values, options)) };
   const { createHandler } = await import("../src/handler.mjs");
   const handle = createHandler({ read: reader.read, clock: () => context.now });
-  const tags = async (query) => {
+  const tags = async (query, leagues = "all") => {
     sent.length = 0;
-    const response = await handle(new Request("https://api.test/api/read/players?season=2025/2026&leagues=all" + query));
+    const response = await handle(new Request(`https://api.test/api/read/players?season=2025/2026&leagues=${leagues}${query}`));
     assert.equal(response.status, 200, query);
     return sent.filter(([sql]) => sql.startsWith("/*vega:v2:players")).map(([sql, plan]) => [/players[:a-z]*/.exec(sql)[0], plan]);
   };
-  assert.deepEqual(await tags(""), [["players:rollup", null]]);
+  // Every competition's season is read in groups of pages (db.mjs, PLANNER_SETTINGS.groupedReads); chosen leagues, as usual.
+  for (const query of ["", "&sort=goals", "&q=elie", "&group=O", "&detail=profile&whole=1"])
+    assert.deepEqual(await tags(query), [["players:rollup", ["groupedReads", "sortMemory"]]], query);
+  assert.deepEqual(await tags("&sort=goals", LEAGUE), [["players:rollup", null]]);
   assert.deepEqual(await tags("&match=m_aaaaa1"), [["players", null]]);
   assert.deepEqual(await tags("&match=m_aaaaa1&venue=home"), [["players", null]]);
   assert.deepEqual(await tags("&venue=home"), [["players:appearances", ["hashJoins"]]]);
@@ -310,6 +315,10 @@ test("a player of two editions: clubs, role, identity and unknown minutes", { sk
   assert.deepEqual([by.p_v0000106.name, by.p_v0000106.matches, by.p_v0000106.minutes, by.p_v0000106.profile.latest], ["Joueur", 0, 0, null]);
   assert.deepEqual([by.p_aaaab7.matches, by.p_aaaab7.minutes, by.p_aaaab7.profile.unknownMinutes], [0, null, 1]);
   assert.equal(by.p_aaaab7.profile.identity.id, "m_aaaab3:p_aaaab7");
+  // The profiles alone: the club of the two rows, and still no latest one for who has not played.
+  const alone = (await get("/api/read/players?season=2025/2026&leagues=all&minutes=0&limit=50&detail=profile")).body.data.players;
+  const { identity, latest } = alone.find((p) => p.id === "p_v0000106").profile;
+  assert.deepEqual([identity, latest], [{ teamId: by.p_v0000106.profile.identity.teamId }, null]);
 });
 
 test("a request that filters appearances reads them", { skip }, () => {
@@ -481,7 +490,6 @@ test("a seasonal score page keeps complete ties without opening every candidate 
   const generate = (offset, whole = false) => playerRollupQuery(
     { ...filters, offset, whole }, params, editions, { includePower: true },
   );
-  const nodes = n => [n, ...(n.Plans || []).flatMap(nodes)];
   await owner.query("BEGIN");
   try {
     // Copy complete typed rows from the fixture, including the hidden support
@@ -543,6 +551,45 @@ test("a seasonal score page keeps complete ties without opening every candidate 
     assert.ok(photoRows < 200, `read ${photoRows} assets for a page of 23`);
     await owner.query("RESET ROLE; DELETE FROM agg.player_level WHERE season_id=2025; SET LOCAL ROLE vega_read");
     await parity(23); // Seasons with only legacy power scores.
+  } finally {
+    await owner.query("ROLLBACK");
+  }
+});
+
+// Production's planner settings (infra/aws/database.yaml) price a page read alone as one read in a row: a season's 5,000 pages
+// were taken from the disk one by one, 7 s when none was in memory. Priced four times more, they are read in groups.
+test("a season over every competition is read in groups of pages, without temporary files", { skip }, async () => {
+  await owner.query("BEGIN");
+  try {
+    // Two seasons of 9,000 players, stored in another order than their index's, as the calculator leaves them.
+    await owner.query(`
+      INSERT INTO core.seasons(id,label) VALUES (2024,'2024/2025') ON CONFLICT DO NOTHING;
+      INSERT INTO core.competition_seasons(id,competition_id,season_id,native_label,is_current) VALUES (9902,9001,2024,'2024/2025',false);
+      INSERT INTO core.players(id,name) SELECT i,'Player '||i FROM generate_series(700001,709000) i;
+      INSERT INTO agg.player_list_editions
+        SELECT b.* FROM agg.player_list_editions r CROSS JOIN generate_series(700001,709000) i CROSS JOIN (VALUES (1,2025),(9902,2024)) e(id,season)
+        CROSS JOIN LATERAL jsonb_populate_record(r,jsonb_build_object('player_id',i,'competition_season_id',e.id,'season_id',e.season)) b
+        WHERE r.competition_season_id=1 AND r.player_id=101 ORDER BY md5(i::text),e.id;
+      ANALYZE core.players, agg.player_list_editions;
+      SET LOCAL ROLE vega_read;
+      SET LOCAL random_page_cost=1.1;
+      SET LOCAL effective_io_concurrency=200`);
+    for (const query of ["&sort=goals", "&ranking=assists", "&ranking=clinical&basis=total"]) {
+      const params = new URLSearchParams(`season=2025/2026&leagues=all${query}`), filters = parsePlayerRead(params);
+      const editions = await resolveEditions((sql, values) => owner.query(sql, values).then(({ rows }) => rows), filters.scope);
+      const { sql, values } = playerRollupQuery(filters, params, editions);
+      await owner.query("SAVEPOINT planned");
+      for (const name of seasonPlan(filters.scope).plan) await owner.query(`SET LOCAL ${PLANNER_SETTINGS[name]}`);
+      const plan = (await owner.query(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${sql}`, values)).rows[0]["QUERY PLAN"][0].Plan;
+      await owner.query("ROLLBACK TO planned");
+      const whole = nodes(plan).filter((n) => n["Relation Name"] === "player_list_editions" && n["Actual Rows"] * n["Actual Loops"] >= 9000);
+      assert.ok(whole.length, `${query}: the season's rows are read`);
+      for (const node of whole) assert.match(node["Node Type"], /^(Bitmap Heap|Seq|Index Only) Scan$/, `${query}: ${node["Index Name"]}`);
+      assert.equal(plan["Temp Written Blocks"], 0, query);
+      // 9,000 players here, 50,000 in production: the largest sort has to fit as many times.
+      const largest = Math.max(...nodes(plan).map((n) => n["Sort Space Used"] ?? 0)), allowed = 1024 * /^work_mem = '(\d+)MB'$/.exec(PLANNER_SETTINGS.sortMemory)[1];
+      assert.ok(largest > 0 && largest * 5.5 <= allowed, `${query}: a sort of ${largest} kB here, for ${allowed} allowed`);
+    }
   } finally {
     await owner.query("ROLLBACK");
   }

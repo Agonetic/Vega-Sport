@@ -182,3 +182,32 @@ Recheck `/api/rankings/leagues` after the worker's next daily pass (NB I 12 club
 - Linear: not consulted (the user's rule for this folder).
 - Shipping: on the user's go (« Envoie et fusionne », 25 Dec: a pull request, green checks, then the merge; no deployment). Brought to main `028365270b` first; the migration moved from 260 to 262, main had taken 260 and 261.
 - Next action: the user creates the free account and stores the key in SSM after the merge; the deployment waits for the user's own go. After the first night, read `ops.source_runs.unmatched` and whether the goals' prices came.
+
+# Forecast coefficients, cup clubs and season projections (25 December 2026, `claude/season-projections`)
+
+## Goal
+Better forecasts and projections from the model already in service (user, 25 Dec: « Ok continuons d'améliore tu as carte blanche »). No page of the site changes, only its figures.
+
+## What was wrong
+- National cups flattened the forecast's slopes (0.70 / 0.60 for 0.93 on the leagues): clubs known by a cup alone entered at 1500.
+- The attack and defence ratings bring clubs of two leagues together: they are tied by a few matches only.
+- Projections took the uncertainty twice too large and dropped the form after fourteen days. They ignored the points a league takes off too: #676 corrected it the same day, and its rule stays alone.
+
+## What changes
+- Coefficients and form weights read the leagues alone; a club with no league, country or cup key enters at its first competition's level.
+- Those ratings weigh a quarter, not a half, in a cup match between two leagues.
+- Projections have 45 Elo points of uncertainty (90 before) and 0.45 of the form.
+- Migration 274 names four cups the base called leagues.
+
+## Checks
+- FAILURE_MODES.md sections 97 to 99, each piece undone in turn.
+- An independent review of the whole change found three small defects, each corrected with its test: the line-ups' factor was fitted again a day late (the worker looks again after the forecasts), a cup with no kind kept the leagues' weight (« FA Trophy »), a new base would have held the Dutch and the Portuguese cups twice.
+- The night replayed on a local base with the site's own facts (138,282 matches): the old code gives the site back, the new one takes the same time and memory.
+- All cups since July 2025: log loss 1.0371 -> 0.9634 (10,284 matches); leagues 1.0149 -> 1.0124.
+
+## Next
+- `forecast-v4` keeps its name, but it is the reference of MatchNet's private comparisons (`forecast_blend`, kickoffs from 24 December 2026; the ledger's from 1 January 2027). It moves at the first Deploy: hardly in their three leagues, clearly in the Champions League, back on 19 January. Hugo is to be told; best deployed before then.
+- The past-odds trial has no price yet: it starts on the new reference if the Deploy comes first.
+- The slopes jump on the first night, so the line-ups' factor and the in-play factors are fitted again that night, and the model of « S'il signe là » the next day.
+- AWS: no new task or table, three short reads more in a pass; the calculator's night takes the same time and memory.
+- Linear: not consulted (the user's rule for this folder).

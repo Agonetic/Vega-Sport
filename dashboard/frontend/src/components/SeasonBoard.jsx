@@ -7,7 +7,7 @@ import React, {
   useState,
 } from "react";
 import { useI18n } from "../i18n/I18nProvider.jsx";
-import { formatOrdinal } from "../i18n/engine.js";
+import { formatOrdinal, pluralKey } from "../i18n/engine.js";
 import { localizeResultLetter } from "../i18n/details-client.js";
 import {
   boardHash,
@@ -242,6 +242,7 @@ export default function SeasonBoard({
           {derived && (
             <p className="sb-note">{t("competitions.derivedDisclaimer")}</p>
           )}
+          <Deducted rows={rows} />
         </TipArea>
         {club && (
           <SeasonPanel
@@ -263,6 +264,23 @@ export default function SeasonBoard({
         </p>
       )}
     </section>
+  );
+}
+
+/** The clubs whose official total is short of their results, under the table that shows it. */
+function Deducted({ rows }) {
+  const { td } = useI18n();
+  const short = rows.filter((r) => r.deducted > 0);
+  if (!short.length) return null;
+  const clubs = short.map(
+    (r) =>
+      `${clubLabel(r.name)} (${td(pluralKey("comp.hist.pointsDeducted", r.deducted), { count: r.deducted })})`,
+  );
+  return (
+    <p className="sb-note">
+      * {clubs.join(", ")}
+      {short.some((r) => r.gap != null) && ` · ${td("league.gapDeducted")}`}
+    </p>
   );
 }
 
@@ -560,14 +578,17 @@ function Table({
                   </>
                 )}
                 <td className="sb-num sb-pts">
-                  <span className="sb-points">{r.points}</span>
+                  <span className="sb-points">
+                    {r.points}
+                    {r.deducted > 0 && <sup aria-hidden="true">*</sup>}
+                  </span>
                 </td>
                 {hasXpts && (
                   <>
                     <td className="sb-num sb-xp sb-soft">{fmt(r.xpts)}</td>
                     <td
                       className="sb-duel"
-                      data-tip={`${name}\n${r.points} ${td("chart.points.points").toLowerCase()} · ${fmt(r.xpts)} xPts`}
+                      data-tip={`${name}\n${r.earned} ${td("chart.points.points").toLowerCase()} · ${fmt(r.xpts)} xPts`}
                     >
                       <div className="sb-plot" aria-hidden="true">
                         {axis.ticks.map((tick) => (
@@ -578,17 +599,17 @@ function Table({
                             <em
                               className={tone(r.gap)}
                               style={{
-                                left: axis.at(Math.min(r.points, r.xpts)) + "%",
+                                left: axis.at(Math.min(r.earned, r.xpts)) + "%",
                                 width:
                                   Math.abs(
-                                    axis.at(r.points) - axis.at(r.xpts),
+                                    axis.at(r.earned) - axis.at(r.xpts),
                                   ) + "%",
                               }}
                             />
                             <s style={{ left: axis.at(r.xpts) + "%" }} />
                           </>
                         )}
-                        <b style={{ left: axis.at(r.points) + "%" }} />
+                        <b style={{ left: axis.at(r.earned) + "%" }} />
                       </div>
                     </td>
                     <td className="sb-num sb-gap">

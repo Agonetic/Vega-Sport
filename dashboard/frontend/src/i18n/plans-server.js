@@ -72,6 +72,43 @@ export const PLAN_TABLE = {
   },
 };
 
+/** Where each paid block is: the tabs that lead to it, by the names the site gives them (« Joueurs › Remplaçant »). */
+const MATCH = "chart.form.match",
+  PLAYER = "home.colPlayer",
+  CLUB = "home.club",
+  ANALYSES = "match.tab.analysis",
+  PREVIEW = "match.tab.preview";
+export const PLAN_PLACES = {
+  network: [MATCH, ANALYSES],
+  threat: [MATCH, ANALYSES],
+  pressing: [MATCH, ANALYSES],
+  sequences: [MATCH, ANALYSES],
+  momentum: [MATCH, ANALYSES],
+  impact: [MATCH, ANALYSES],
+  filters: [MATCH, ANALYSES],
+  gamePlan: [MATCH, PREVIEW, "match.mx.teamStyle"],
+  absence: [MATCH, PREVIEW, "analysis.tab"],
+  costs: [MATCH, PREVIEW, "analysis.tab"],
+  csv: [MATCH, ANALYSES, "match.review.chances"],
+  actions: [PLAYER, "player.tab.advanced"],
+  partners: [PLAYER, "player.tab.advanced"],
+  halves: [PLAYER, "player.tab.stats", "player.x.paneContext"],
+  faced: [PLAYER, "player.tab.stats", "player.x.paneMaps"],
+  physical: [PLAYER, "player.tab.physical"],
+  models: ["nav.players", "research.compare", "player.cmp.models"],
+  follow: [PLAYER, "player.tab.games"],
+  alike: [PLAYER, "player.tab.similar"],
+  replacements: ["nav.players", "players.replacementTab"],
+  swap: [PLAYER, "analysis.tab"],
+  transfer: ["nav.players", "nav.transfer"],
+  circuits: [CLUB, "club.tab.style"],
+  changes: [CLUB, "club.tab.matches"],
+  ages: [CLUB, "club.tab.squad"],
+  clubsAlike: [CLUB, "club.tab.similar"],
+  gains: [CLUB, "analysis.tab"],
+  signing: [CLUB, "analysis.tab", "analysis.signing.tab"],
+};
+
 const COPY = {
   fr: {
     title: "Offres",

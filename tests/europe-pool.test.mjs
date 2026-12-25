@@ -133,6 +133,30 @@ test("a club's level is its Elo, for pool clubs and the others", async () => {
   assert.equal(scout.levelPeerClubs(pool, "t_unknwn"), null);
 });
 
+test("a women's club is compared among the women's clubs, never with the pool's", async () => {
+  const scout = loadClubScout([]);
+  const { summarizeEuropeMatches, buildEuropePoolFromSummary } = await import("../dashboard/shared/europe-pool.js");
+  const women = ["t_women1", "t_women2", "t_women3"];
+  const head = { ...POOL, women, levels: { ...POOL.levels, t_women1: 1790, t_women2: 1510, t_women3: 1700 } };
+  for (const pool of [
+    scout.buildEuropeLevels(head),
+    scout.buildEuropePool({ ...head, matches: MATCHES }),
+    buildEuropePoolFromSummary(summarizeEuropeMatches({ ...head, matches: MATCHES })),
+  ]) {
+    assert.deepEqual(women.map((id) => scout.isWomensClub(pool, id)), [true, true, true]);
+    const peers = scout.levelPeerClubs(pool, "t_women1");
+    assert.deepEqual([[...peers.ids], peers.clubs.map((c) => c.strength)], [["t_women1", "t_women3", "t_women2"], [1700, 1510]]);
+    // The men's clubs, in the pool or not, never meet them either.
+    assert.equal(scout.isWomensClub(pool, "t_aaaaa1"), false);
+    assert.ok(![...scout.levelPeerClubs(pool, "t_outsid").ids].some((id) => women.includes(id)));
+    // An opponent's level is still read, for a player's matches against her opponents.
+    assert.equal(scout.clubStrength({ id: "t_women2" }, pool), 1510);
+  }
+  // An API that does not say it yet: as before.
+  assert.equal(scout.isWomensClub(scout.buildEuropeLevels(POOL), "t_women1"), false);
+  assert.equal(scout.isWomensClub(undefined, "t_women1"), false);
+});
+
 test("a player's comparable-level clubs come from the pool's clubs and levels, without a match", async () => {
   const scout = loadClubScout([]);
   const full = scout.buildEuropePool({ ...POOL, matches: MATCHES });

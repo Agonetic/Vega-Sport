@@ -1,13 +1,14 @@
 """Static PostgreSQL 18 / RDS anti-slop guardrails (ci.yml, zero DB required).
 
 Enforces the rules documented in `backend/AGENTS.md`:
-  Migrations (M1..M5) — on new numbered SQL files above baseline:
+  Migrations (M1..M6) — on new numbered SQL files above baseline:
     M1  DDL migrations must declare a positive bounded `SET [LOCAL] lock_timeout` (1ms..10s) before the first DDL.
     M2  `-- vega:online` migrations must not run blocking DDL on pre-existing tables/indexes/triggers.
     M3  `SECURITY DEFINER` functions must pin a safe `SET search_path` (`pg_catalog` / `pg_catalog, pg_temp` / `''`),
         revoke `PUBLIC`, and grant `EXECUTE` to an application role (triggers exempt; live PG 18 catalog also checked).
     M4  `CREATE [OR REPLACE] VIEW api.*` must not contain `AS MATERIALIZED` (blocks partition pruning).
     M5  Keep core and ml_shadow private from vega_read and PUBLIC. Among ML roles, only the evaluator may read odds or outcomes.
+    M6  A new core or ops table that grants vega_collect less than its default rights must revoke them first.
 
   Worker / Calculator / Models / Store SQL (W1..W6):
     W1  `calculator.py` / `preview_insights.py` must not join unscoped cross-season `agg.*` views
@@ -39,7 +40,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# Numbered migrations enforced by M1..M5 (older deployed files are immutable history).
+# Numbered migrations enforced by M1..M6 (older deployed files are immutable history).
 MIGRATION_BASELINES: tuple[tuple[str, int], ...] = (
     ("backend/sql", 225),
     ("backend/account/sql", 5),
@@ -532,7 +533,7 @@ def _find_top_level_keyword(sql_text: str, keyword: str) -> int | None:
 
 
 # ---------------------------------------------------------------------------
-# Layer 1: New SQL migrations (M1..M5)
+# Layer 1: New SQL migrations (M1..M6)
 # ---------------------------------------------------------------------------
 
 
@@ -1076,16 +1077,98 @@ def _check_migration_text(path_label: str, raw_sql: str, grants: _SelectGrants) 
     return violations
 
 
+# What 017_roles.sql gives vega_collect by default on every new table of core and ops.
+COLLECTOR_DEFAULT = frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"})
+
+
+@dataclass
+class _CollectorRights:
+    """On one table: the rights vega_collect holds, those its GRANTs name, those a file grants then takes back, on the
+    whole table; and the file that spoke of it (None: nothing but the default, which is then what is meant)."""
+    held: set[str]
+    named: set[str]
+    undone: set[str]
+    source: str | None = None
+
+
+def _table_rights(privileges: str) -> tuple[set[str], set[str]]:
+    """Of the rights in COLLECTOR_DEFAULT, those named for the whole table and those named at all (some columns)."""
+    whole, named = set(), set()
+    for privilege in _split_top_level_commas(privileges):
+        word = privilege.split()[0].upper()
+        rights = COLLECTOR_DEFAULT if word == "ALL" else COLLECTOR_DEFAULT & {word}
+        named |= rights
+        if "(" not in privilege:
+            whole |= rights
+    return whole, named
+
+
+def _replay_collector_rights(raw_sql: str, path_label: str, tables: dict[str, _CollectorRights]) -> None:
+    """Replay, in order, what a migration does to vega_collect's rights on the tables of core and ops it creates or names."""
+    for stmt in split_sql_statements(strip_sql_comments(raw_sql)):
+        if made := re.match(rf"^CREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?({PG_QUAL_NAME})", stmt, re.I):
+            if (table := _norm_name(made[1])).startswith(("core.", "ops.")):
+                tables.setdefault(table, _CollectorRights(set(COLLECTOR_DEFAULT), set(), set()))
+            continue
+        if gone := re.match(r"^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?(.+?)(?:\s+(?:CASCADE|RESTRICT))?$", stmt, re.I | re.S):
+            for table in _split_top_level_commas(gone[1]):
+                tables.pop(_norm_name(table), None)
+            continue
+        in_block = re.match(r"^DO\b", stmt, re.I)
+        for acl in _block_acls(stmt) if in_block else (stmt,):
+            words = re.match(r"^(GRANT|REVOKE)\s+(.+?)\s+ON\s+(.+?)\s+(?:TO|FROM)\s+(.+)$", " ".join(_ACL_TOKEN.findall(acl)), re.I)
+            if not words or "vega_collect" not in _parse_roles(words[4]):
+                continue
+            whole, named = _table_rights(words[2])
+            bulk = re.match(r"^ALL\s+TABLES\s+IN\s+SCHEMA\s+(.+)$", words[3], re.I)
+            if bulk:
+                schemas = {_norm_ident(schema) for schema in _split_top_level_commas(bulk[1])}
+                targets = [table for table in tables if table.partition(".")[0] in schemas]
+            else:
+                targets = [_norm_name(re.sub(r"^TABLE\s+", "", table, flags=re.I)) for table in _split_top_level_commas(words[3])]
+            for table in filter(None, map(tables.get, targets)):
+                if words[1].upper() == "GRANT":
+                    table.held |= whole
+                    if named and not bulk:
+                        table.named |= whole
+                        table.undone -= named
+                        table.source = path_label
+                elif not in_block:  # A block may branch: what it takes back is not proven.
+                    if table.source == path_label:
+                        table.undone |= whole & table.named
+                    table.held -= whole
+                    table.named -= whole
+
+
+def _collector_violations(tables: dict[str, _CollectorRights]) -> Iterator[Violation]:
+    for table, rights in sorted(tables.items()):
+        if rights.source is None:
+            continue
+        if rights.undone:
+            yield Violation("M6", rights.source, f"`{table}`: a REVOKE takes {', '.join(sorted(rights.undone))} back from `vega_collect` after the GRANT that gives it. Write the REVOKE first.")
+        # Every table may be read: only what the GRANT leaves out of the writes counts.
+        if excess := rights.held - rights.named - {"SELECT"}:
+            names = ", ".join(sorted(excess))
+            yield Violation(
+                "M6", rights.source,
+                f"`{table}`: the GRANT to `vega_collect` names less than the default rights it already has there (017_roles.sql): {names} "
+                f"stays on the whole table. Add `REVOKE {names} ON {table} FROM vega_collect;` before the GRANT.",
+            )
+
+
 def _check_migration_series(migrations: Iterable[tuple[str, str]]) -> list[Violation]:
     grants: _SelectGrants = {}
+    collector: dict[str, _CollectorRights] = {}
     violations: list[Violation] = []
     for path_label, raw_sql in migrations:
         violations.extend(_check_migration_text(path_label, raw_sql, grants))
+        _replay_collector_rights(raw_sql, path_label, collector)
     for (role, table), sources in sorted(grants.items()):
         violations.append(Violation(
             "M5", sources.get(None) or min(sources.values()),
             f"`{role}` retains SELECT on `{table}` in violation of ZERO-ODDS / evaluator isolation.",
         ))
+    violations.extend(_collector_violations(collector))
     return violations
 
 

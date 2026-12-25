@@ -263,7 +263,7 @@ Manifest (each route module holds its paths' declarations, beside its code):
 - `support`: `/api/player-honours`, `/api/club-facts`, `/api/coach-portrait`, `/api/stadium`;
 - `profile`: `/api/players/{id}` and its `partners`, `similar`, `return`, `halves`, `actions`, `faced`, `injuries`,
   `physical`, `style`; `/api/teams/{id}` and its `similar`, `substitutions`, `age-profile`, `passing`, `squad`,
-  `absences`; `/api/competitions`, `/api/player-market-values`, `/api/players/facts-coverage`;
+  `absences`; `/api/competitions`, `/api/player-market-values`;
 - `nations` (`/api/nations`, `/api/nations/{id}`), `worldcup` (`/api/worldcup/matches`, `/api/worldcup/matches/{key}`),
   `archive-details` (`/api/archives/details`), `player-form` (`/api/player-form`), `match-display`
   (`/api/matches/{id}/players/display`).
@@ -1516,7 +1516,8 @@ Saint-Germain 2026/2027 (`t_41iFW3`) read the club's history four times, `/api/r
 with its details) and the second with the 333 appearances; each family's first page held the 25 furthest matches to come,
 with no match record and no appearance. Read in the code (`3149041d`): the dossier (`loadDossier`, `club-scout.js`) reads
 the two families side by side, and each of their pages works out the same fixtures, match records, context teams (each
-one's leagues and counts) and competitions (`actorQuery`, `actors.mjs`); only the shot lists and the appearances differ.
+one's leagues and counts, until 25 Dec 2026: nothing read them) and competitions (`actorQuery`, `actors.mjs`); only the
+shot lists and the appearances differ.
 The route takes both families in one request (`include` is a comma-separated set): asked `include=shots,appearances`
 with 50 a page that day, it answered the 42 fixtures in one page of 910,804 bytes, with the same fixture ids and statuses,
 the same 16 match ids and the 333 appearances.

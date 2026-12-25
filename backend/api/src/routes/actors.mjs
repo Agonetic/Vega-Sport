@@ -11,8 +11,9 @@
  *
  * Differences with the legacy read, by construction: `metrics` is empty (the
  * partition metric catalogue has no counterpart here; the site has its own labels);
- * a team's `sampleMatches` counts its collected matches of the scope; the match and
- * appearance records are those of match-record.mjs and performance.mjs.
+ * a team has no `leagueIds` nor `sampleMatches` (nothing reads them here; those of
+ * /api/seasons/partition are read); the match and appearance records are those of
+ * match-record.mjs and performance.mjs.
  *
  * Added here: a club's match to come carries `forecast`, as /api/fixtures gives it, and null
  * without one (FAILURE_MODES_OPTIMISATIONS.md GH139): a fixture without the field is an
@@ -180,26 +181,7 @@ export function actorQuery(kind, scope, actor, includes, pagination, generation,
     actor_matches AS MATERIALIZED (${candidates}),
     page AS MATERIALIZED (SELECT * FROM actor_matches ORDER BY day DESC NULLS LAST,id DESC LIMIT ${limit} OFFSET ${offset}),
     f AS MATERIALIZED (SELECT x.* FROM api.fixtures x WHERE ${paged("x")}),
-    context_teams AS MATERIALIZED (SELECT id FROM (SELECT home_internal_id AS id FROM f UNION SELECT away_internal_id FROM f${kind === "club" ? ` UNION SELECT ${actorId}` : ""}) ct WHERE id IS NOT NULL),
-    context_team_matches AS MATERIALIZED (
-      SELECT x.home_internal_id AS team_id,x.season_id,x.match_id,x.competition_season_id
-      FROM api.home_match_dates x
-      WHERE ${inScope("x")} AND x.home_internal_id=ANY(ARRAY(SELECT id FROM context_teams))
-      UNION ALL
-      SELECT x.away_internal_id AS team_id,x.season_id,x.match_id,x.competition_season_id
-      FROM api.home_match_dates x
-      WHERE ${inScope("x")} AND x.away_internal_id=ANY(ARRAY(SELECT id FROM context_teams))
-        AND x.home_internal_id IS DISTINCT FROM x.away_internal_id
-    ),
-    context_team_stats AS (
-      SELECT m.team_id,
-        array_agg(DISTINCT e.league_id ORDER BY e.league_id) AS league_ids,
-        count(*) FILTER(WHERE d.detail_collected)::int AS sample_matches
-      FROM context_team_matches m
-      JOIN api.edition_keys e ON e.competition_season_id=m.competition_season_id
-      LEFT JOIN api.match_detail_state d ON d.season_id=m.season_id AND d.match_id=m.match_id AND ${pin("d")}
-      GROUP BY m.team_id
-    )${appearancesCte}
+    context_teams AS MATERIALIZED (SELECT id FROM (SELECT home_internal_id AS id FROM f UNION SELECT away_internal_id FROM f${kind === "club" ? ` UNION SELECT ${actorId}` : ""}) ct WHERE id IS NOT NULL)${appearancesCte}
     SELECT publication.*,${forecastKey}(SELECT count(*)::int FROM actor_matches) AS total,
       (SELECT coalesce(json_agg(row_to_json(f) ORDER BY f.day DESC NULLS LAST,f.id DESC),'[]'::json) FROM ${fixtures}) fixtures,
       (SELECT coalesce(json_agg(r ORDER BY r.day DESC NULLS LAST,r.id DESC),'[]'::json) FROM (
@@ -218,11 +200,8 @@ export function actorQuery(kind, scope, actor, includes, pagination, generation,
           : ""
       }
       (SELECT coalesce(json_agg(r ORDER BY r.id),'[]'::json) FROM (
-         SELECT k.public_id AS id,k.name,k.image_url,k.country,
-           ts.league_ids,
-           coalesce(ts.sample_matches,0) AS sample_matches
+         SELECT k.public_id AS id,k.name,k.image_url,k.country
          FROM api.team_keys k
-         LEFT JOIN context_team_stats ts ON ts.team_id=k.team_id
          WHERE k.team_id IN (SELECT id FROM context_teams)) r) teams,
       (SELECT coalesce(json_agg(c ORDER BY c.id),'[]'::json) FROM api.competitions c WHERE c.id IN (SELECT league_id FROM f)) competitions
     FROM publication`;
@@ -234,6 +213,8 @@ export function actorQuery(kind, scope, actor, includes, pagination, generation,
 // club-3: the matches to come's forecasts (GH139): a read cached before has none to show.
 // club-4: squad player season Score Agonetic map (`playerScores`, GH #441) on club reads with appearances.
 // club-5: the goals of a match without a shot, on club reads with shots.
+// A field taken away that nothing reads (teams[].leagueIds and sampleMatches, December 2026) keeps the version: an older
+// copy with it is still right, and a new version would refuse (409) the next pages of a list being read during a Deploy.
 const SHAPE = { league: "league-2", club: "club-5", player: "player-2" };
 
 /**
@@ -376,8 +357,7 @@ export function createActorRoute(read, { clock = Date.now } = {}) {
         id: c.id, name: c.name, country: c.country, providerCountry: c.country, imageUrl: c.image_url, seasons: c.seasons || [],
       })),
       teams: (snapshot.teams || []).map((t) => ({
-        id: t.id, name: t.name, imageUrl: t.image_url, country: t.country ?? null, leagueIds: t.league_ids || [],
-        sampleMatches: t.sample_matches, seasons: [scope.season],
+        id: t.id, name: t.name, imageUrl: t.image_url, country: t.country ?? null, seasons: [scope.season],
       })),
       fixtures: (snapshot.fixtures || []).map(kind === "club" ? clubFixture : fixture),
       matches,

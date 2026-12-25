@@ -1739,7 +1739,7 @@ try {
       "Créer un compte",
       "Se connecter",
       "Renvoyer le code",
-      "en six images",
+      "en 6 images",
       "La saison en chiffres",
       "Profil par phase de jeu",
       "Valeur marchande",

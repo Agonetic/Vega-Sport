@@ -161,24 +161,31 @@ export function writeMail(kind, sub, { site, contact, terms = [], next = null, l
 }
 
 /** `send(to, mail, key)`: true once Resend took it; the key makes a second identical request count once. */
-export function createMailer({ apiKey, from, fetch = globalThis.fetch, timeoutMs = 4000 }) {
+export function createMailer({ apiKey, from, fetch = globalThis.fetch, timeoutMs = 4000, pauseMs = 500 }) {
   const contact = /([^\s<>]+@[^\s<>]+)>?$/.exec(from ?? "")?.[1];
   if (!apiKey || !contact) throw new Error("a Resend key and a sender are required");
   return {
     /** The sender's address: people answer it. */
     contact,
     async send(to, mail, key) {
-      const status = await withTimeout(timeoutMs, async (signal) => {
-        const response = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json", "idempotency-key": key },
-          body: JSON.stringify({ from, to: [to], ...mail }),
-          redirect: "error",
-          signal,
-        });
-        await response.arrayBuffer().catch(() => {});
-        return response.status;
-      }).catch(() => 0);
+      const ask = () =>
+        withTimeout(timeoutMs, async (signal) => {
+          const response = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json", "idempotency-key": key },
+            body: JSON.stringify({ from, to: [to], ...mail }),
+            redirect: "error",
+            signal,
+          });
+          await response.arrayBuffer().catch(() => {});
+          return response.status;
+        }).catch(() => 0);
+      let status = await ask();
+      // 409: this very mail is leaving, for the events of one purchase come together. Asked again, Resend gives its answer.
+      for (let tries = 4; status === 409 && tries > 0; tries -= 1) {
+        await new Promise((resolve) => setTimeout(resolve, pauseMs));
+        status = await ask();
+      }
       return status >= 200 && status < 300;
     },
   };

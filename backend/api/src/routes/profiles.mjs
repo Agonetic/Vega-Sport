@@ -501,7 +501,6 @@ export function profileSpec(path, params) {
       "api.player_profile_axes", "api.player_team_fit", "api.team_style_centiles", "api.team_identities"]);
   if (SIMILAR.test(path)) return profile(PEOPLE);
   if (path === "/api/player-market-values") return profile(["api.player_market_values", ID]);
-  if (path === "/api/players/facts-coverage") return profile(["api.player_fact_coverage"]);
   if (PLAYER.test(path)) return profile(["api.player_profiles", ID]);
   if (TEAM.test(path)) return profile(["api.team_profiles", ID]);
   if (path === "/api/competitions") return profile(["api.competitions"]);
@@ -1200,11 +1199,6 @@ async function profileAnswer(read, path, params, now = Date.now) {
         history: rows.map((r) => put(put({ date: r.date, valueEur: r.valueEur }, "club", namedClub(r.club_id, r.club_name, r.club_image_url)),
           "absentSince", r.absent_since)),
       });
-    }
-    if (path === "/api/players/facts-coverage") {
-      validateParams(params, []);
-      const [coverage] = await read("SELECT * FROM api.player_fact_coverage");
-      return (coverage);
     }
     const player = path.match(PLAYER), team = path.match(TEAM);
     if (player || team) {

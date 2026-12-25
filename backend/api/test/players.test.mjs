@@ -2,7 +2,7 @@
 // test/seed.py; expected values are recomputed by hand from that seed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { get, skip } from "./context.mjs";
+import { context, get, skip } from "./context.mjs";
 
 const players = "/api/read/players?season=2025/2026&leagues=all";
 const ids = (body) => body.data.players.map((p) => p.id);
@@ -180,7 +180,7 @@ test("snapshot expiry remains dated and separate from the confirmed contract", {
     ["2027-06-30", "Former Club", "2026-07-06"],
   );
   assert.equal(data.contract_team, "Olympique Été");
-  const { data: coverage } = (await get("/api/players/facts-coverage")).body;
+  const [coverage] = await context.reader.read("SELECT * FROM api.player_fact_coverage");
   assert.equal(coverage.snapshot_matches, 1);
   assert.equal(coverage.observed_expiries, 1);
   assert.equal(coverage.confirmed_expiries, 2);

@@ -29,7 +29,13 @@ export function Hint({ text, label }) {
     const hide = () => setBox(null);
     window.addEventListener("scroll", hide, { passive: true, capture: true });
     window.addEventListener("resize", hide);
+    // A finger has no way out of the « i »: a touch elsewhere closes it (Safari leaves the focus where it was).
+    const outside = (event) => {
+      if (!ref.current?.contains(event.target)) hide();
+    };
+    document.addEventListener("pointerdown", outside);
     return () => {
+      document.removeEventListener("pointerdown", outside);
       window.removeEventListener("scroll", hide, { capture: true });
       window.removeEventListener("resize", hide);
     };
@@ -46,9 +52,13 @@ export function Hint({ text, label }) {
         tabIndex={0}
         aria-label={label ? `${label} : ${text}` : text}
         aria-describedby={box ? id : undefined}
-        onMouseEnter={show}
-        onMouseLeave={hide}
-        onFocus={show}
+        // Only a mouse hovers and only a keyboard's focus opens: a finger's tap brings both before its click, which
+        // then closed the bubble it had just opened.
+        onPointerEnter={(event) => event.pointerType === "mouse" && show()}
+        onPointerLeave={(event) => event.pointerType === "mouse" && hide()}
+        onFocus={(event) =>
+          event.currentTarget.matches(":focus-visible") && show()
+        }
         onBlur={hide}
         onClick={(event) => {
           // A heading that folds its card, or a row that opens a page, keeps its own click.

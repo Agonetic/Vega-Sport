@@ -1,3 +1,5 @@
+import { minutesPlayed } from "./match-lens.js";
+
 // Where a match's danger was made, by whom and when, from the actions match-lens.js reads.
 // Threat: how much a pass raises the chance of scoring soon. Failure modes:
 // tests/analysis-pages.test.mjs.
@@ -15,7 +17,10 @@ export const threatMoves = (actions, side, { setPieces = false } = {}) =>
   );
 export const threatTotal = (moves) => moves.reduce((t, e) => t + e.xt, 0);
 
-/** The match cut into windows of `width` minutes: [{from, to, home, away}]. */
+/**
+ * The match cut into windows of `width` minutes: [{from, to, home, away}]. The window that ends a half also holds its
+ * added time: it is brought back to its width, or every match would show a peak at 45 and 90.
+ */
 export function threatBins(lens, { width = 3, setPieces = false } = {}) {
   const count = Math.ceil(lens.length / width);
   const bins = Array.from({ length: count }, (_, i) => ({
@@ -26,6 +31,11 @@ export function threatBins(lens, { width = 3, setPieces = false } = {}) {
   }));
   for (const e of threatMoves(lens.actions, null, { setPieces }))
     bins[round(e.minute / width, count)][e.side] += e.xt;
+  for (const b of bins) {
+    const share = (b.to - b.from) / minutesPlayed(lens, b.from, b.to);
+    b.home *= share;
+    b.away *= share;
+  }
   return bins;
 }
 
