@@ -482,6 +482,24 @@ test("disabled resources do not subscribe and visibility/focus still refresh sta
   });
 });
 
+test("a read that failed while the browser was offline is asked again with the connection, and one that came is not", async () => {
+  await withHook(async (f) => {
+    let asked = 0;
+    const loader = async () => {
+      asked += 1;
+      if (asked === 1) throw Error("offline");
+      return { version: asked };
+    };
+    await f.render({ resourceKey: "O", loader });
+    assert.equal(f.value.error, "offline");
+    f.advance(3000);
+    await f.act(() => f.view.emit("online"));
+    assert.deepEqual([asked, f.value.value?.version, f.value.error], [2, 2, undefined]);
+    await f.act(() => f.view.emit("online"));
+    assert.equal(asked, 2);
+  });
+});
+
 test("a failed read is not asked again by the block its end mounts (§ 95)", () =>
   withHook(async ({ useResource, mount, act, advance, view }) => {
     let asked = 0,
