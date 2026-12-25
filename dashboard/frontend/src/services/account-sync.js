@@ -50,12 +50,17 @@ export function createAccountApi({
     if (method !== "GET") headers["content-type"] = "application/json";
     if (ifMatch !== undefined && ifMatch !== null)
       headers["if-match"] = String(ifMatch);
+    const content = body === undefined ? undefined : JSON.stringify(body);
     let response;
     try {
       response = await fetchImpl(`${base}${path}`, {
         method,
         headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: content,
+        // A save sent while the page is being left still arrives; browsers take up to 64 KB for it.
+        ...(method === "PUT" && content.length < 20000
+          ? { keepalive: true }
+          : {}),
         cache: "no-store",
         credentials: "same-origin",
       });

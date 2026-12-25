@@ -270,6 +270,7 @@ export function favouritesOf(contract) {
  * - Saves are debounced (`delay`), never concurrent, of the latest state; a change during a save saves again after
  *   it. Nothing is saved when the state is what was last saved or applied. A failed save is retried on the next
  *   change. Nothing here throws to the caller.
+ * - leaving(): the page goes away (closed, reloaded, hidden): the save that waits for its delay is sent at once.
  * - The first-sign-in merge (local data vs the account's) is not here: VI-38's adapter owns it.
  *
  * The adapter's contract (VI-38):
@@ -429,6 +430,12 @@ export function createPreferencesSync({
       else if (phase === "loading") pending = true;
       else schedule();
     },
+    /** The page is being left: a save that waits goes now. */
+    leaving() {
+      if (timer === null) return;
+      cancel();
+      flush();
+    },
   };
 }
 
@@ -444,6 +451,13 @@ let bridge = null,
 const site = createPreferencesSync({
   read: () => (bridge ? bridge.read() : null),
   write: (contract) => (bridge ? bridge.write(contract) : (waiting = contract)),
+});
+
+// A favourite chosen in the second before the page is closed was lost: the account's older list replaced it at the next
+// visit. A phone may end a hidden page without another word, hence both events.
+globalThis.window?.addEventListener?.("pagehide", () => site.leaving());
+globalThis.document?.addEventListener?.("visibilitychange", () => {
+  if (document.visibilityState === "hidden") site.leaving();
 });
 
 /**

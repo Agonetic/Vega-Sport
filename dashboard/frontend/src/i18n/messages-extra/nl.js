@@ -84,11 +84,10 @@ export default {
   "follow.drawShort": "G",
   "follow.lossShort": "V",
   "onboarding.pillar1Title": "Wedstrijden & kansen",
-  "onboarding.pillar1Text":
-    "xG per schot, opstellingen, passnetwerken en prognoses voor 77+ competities.",
+  "onboarding.pillar1Text": "xG per schot, opstellingen en prognoses.",
   "onboarding.pillar2Title": "Spelers & Agonetic Score",
   "onboarding.pillar2Text":
-    "Percentielen per rol, Ballon d’Or-race, vergelijkingen en vergelijkbare profielen.",
+    "Percentielen per rol, Ballon d’Or-race en vergelijkingen.",
   "onboarding.pillar3Title": "Afgestemd op jouw favorieten",
   "onboarding.pillar3Text":
     "Jouw clubs, spelers en competities verschijnen overal automatisch bovenaan, gesynchroniseerd met je account.",

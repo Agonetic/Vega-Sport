@@ -3,7 +3,12 @@ import { usePathname, useSearchParams } from "next/navigation";
 import React, { Suspense, useEffect, useState } from "react";
 import { publicPathname, routeEntitySegment } from "../services/route-data.js";
 import { pageIdentity } from "../services/back-navigation.js";
-import { isRootPage, subscribeTab, visit } from "../services/tab-memory.js";
+import {
+  isRootPage,
+  isTabPlace,
+  subscribeTab,
+  visit,
+} from "../services/tab-memory.js";
 import { currentSection } from "../components/navigation.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { useEntityRoute } from "./useEntityRoute.js";
@@ -139,7 +144,16 @@ export function usePhoneTab() {
     });
     const entryKey = historyEntryKey(url, back);
     setActive(
-      visit({ lang, url, section, root, traversed: back, external, entryKey }),
+      visit({
+        lang,
+        url,
+        section,
+        root,
+        traversed: back,
+        external,
+        kept: isTabPlace(path, section),
+        entryKey,
+      }),
     );
     setVisitInfo((prev) => ({
       count: prev.count + 1,
@@ -147,7 +161,7 @@ export function usePhoneTab() {
       entryKey,
       traversed: back,
     }));
-  }, [lang, internal, search, section, root]);
+  }, [lang, internal, search, section, root, path]);
   const watcher = (
     <Suspense fallback={null}>
       <SearchWatcher onChange={setSearch} />

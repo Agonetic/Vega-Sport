@@ -21,7 +21,9 @@ import {
   searchedEdition,
   SEARCH_LABELS,
 } from "../services/global-search.js";
-import { cachedResource, useResource } from "../services/resources.js";
+import { cachedResource, json, useResource } from "../services/resources.js";
+import { compactCatalogue } from "../services/compact-reads.js";
+import { expandManifest } from "../services/manifest-shape.js";
 import useFavourites from "../hooks/useFavourites.js";
 import { nationName, useNations } from "../services/nations.js";
 import { cupIndex, servesCupWorkerIndex } from "../services/catalog-client.js";
@@ -87,6 +89,13 @@ function matchNations(list, text, lang, t) {
 const EMPTY_DATA = { appearances: [], matches: [] };
 const EMPTY_COMPETITIONS = [];
 
+/** What the search takes from a page's data, from the manifest alone. */
+function standalone(received) {
+  const manifest = expandManifest(received),
+    season = manifest.defaultSeason;
+  return { manifest, season, allCatalog: compactCatalogue(manifest, season) };
+}
+
 /**
  * Navbar search. The typed text lives only in this component: no URL write
  * and no app-wide render per keystroke. Results follow in a deferred render
@@ -109,7 +118,7 @@ export default function GlobalSearch({
   placeholder,
   ariaLabel,
 }) {
-  const f = useContext(FootballContext),
+  const page = useContext(FootballContext),
     { lang, t } = useI18n(),
     resolvedPlaceholder = placeholder ?? t("search.placeholder"),
     resolvedAriaLabel = ariaLabel ?? t("search.aria"),
@@ -125,6 +134,16 @@ export default function GlobalSearch({
     // Declared last: tests/bounded-reads.test.mjs reads the states above by position.
     [engaged, setEngaged] = useState(false);
   const deferred = useDeferredValue(query);
+  // The offers, the wiki and the legal pages have no data of their own: what the search needs is read once the visitor types.
+  const own = useResource(
+    "manifest",
+    ({ signal } = {}) => json("/api/dashboard/manifest", { signal }),
+    !page && armed && query.trim().length >= 2,
+  );
+  const f = useMemo(
+    () => page || (own.value ? standalone(own.value) : null),
+    [page, own.value],
+  );
   const season = f?.season;
   const remote = hasBoundedSearch(f?.manifest);
   const needle = query.trim();
@@ -142,7 +161,9 @@ export default function GlobalSearch({
   const workerCups = useResource(
     "cup-worker-index",
     () => cupIndex("worker"),
-    searchCompetitions && (!remote || servesCupWorkerIndex(f?.manifest)),
+    searchCompetitions &&
+      Boolean(f) &&
+      (!remote || servesCupWorkerIndex(f.manifest)),
   );
   // Compatibility with a backend deployed before the discovery endpoint. The
   // complete legacy index is requested only after typing, never on hover/focus.
@@ -205,9 +226,15 @@ export default function GlobalSearch({
   const loading =
     open &&
     needle.length >= 2 &&
-    (legacyCups.loading ||
-      (remote ? !ready || remoteResult.loading : legacySearch.loading));
-  const searchError = remote ? currentRemote?.error : legacySearch.error;
+    (f
+      ? legacyCups.loading ||
+        (remote ? !ready || remoteResult.loading : legacySearch.loading)
+      : !own.error);
+  const searchError = !f
+    ? own.error
+    : remote
+      ? currentRemote?.error
+      : legacySearch.error;
   // Defer /api/nations until the visitor actually types >= 2 chars so focusing the search bar
   // does not fire an uncached nations request.
   const nationList = useNations(armed && needle.length >= 2 ? f?.season : null);
