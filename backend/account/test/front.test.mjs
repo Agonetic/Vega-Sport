@@ -298,13 +298,15 @@ test("GET /account/billing returns billing snapshot with portalAvailable behind 
   };
   const { handler, auth, calls } = setup({ answer: () => ({ ok: true, value: billingRow }) });
   assert.equal(plain(await handler(event("GET", "/account/billing", { headers: { Origin: SITE } }))).statusCode, 401);
-  assert.equal(plain(await handler(event("POST", "/account/billing", { headers: auth() }))).statusCode, 405);
+  assert.equal(plain(await handler(event("PUT", "/account/billing", { headers: auth() }))).statusCode, 405);
   assert.equal(calls.length, 0);
   const out = plain(await handler(event("GET", "/account/billing", { headers: auth({ sub: "acc-bill" }) })));
   assert.equal(out.statusCode, 200);
   assert.equal(out.headers["cache-control"], "no-store");
   assert.deepEqual(json(out), { ...billingRow, portalAvailable: false, checkoutAvailable: false });
   assert.deepEqual(calls, [{ command: "getBilling", accountId: "acc-bill" }]);
+  // Without a payment provider there is nobody to ask again: the same snapshot.
+  assert.deepEqual(json(plain(await handler(event("POST", "/account/billing", { headers: auth({ sub: "acc-bill" }) })))), json(out));
 });
 
 test("H13: a failing store is 503 STORE_UNAVAILABLE without detail; a code fault is 500", async () => {

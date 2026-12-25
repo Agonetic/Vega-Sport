@@ -52,9 +52,9 @@ export default {
   "account.tab.follow": "Gevolgd",
   "account.display": "Weergave",
   "account.plan": "Abonnement",
+  "account.open": "Openen",
   "account.data": "Gegevens",
   "account.editName": "Naam wijzigen",
-  "account.read": "Lezen",
   "account.download": "Downloaden",
   "account.fantasy.linkAction": "Koppelen",
   "follow.add": "Toevoegen",
@@ -166,7 +166,7 @@ export default {
     "Je Vega-gegevens zijn verwijderd, maar de inlogidentiteit kon niet worden gewist. Probeer opnieuw.",
   "account.del.alreadyErased": "Dit account is al verwijderd.",
   "account.del.unreachable":
-    "De accountserver reageert niet. Er is niets verwijderd; probeer het opnieuw.",
+    "De accountserver antwoordde niet op tijd. De verwijdering is misschien gelukt: laad de pagina opnieuw om dit te controleren.",
   "account.del.failed":
     "Verwijderen mislukt. Er is niets verwijderd; probeer het opnieuw.",
   "signin.emailConfirmed": "E-mailadres bevestigd. Log in.",
@@ -179,6 +179,7 @@ export default {
   "signin.createAccountAction": "Account aanmaken",
   "signin.resendCode": "Code opnieuw verzenden",
   "signin.resendCodeWait": "Code opnieuw verzenden ({seconds} s)",
+  "signin.noCode": "Geen code? Dit adres heeft misschien al een account.",
   "signin.back": "Terug",
   "account.tabsAria": "Accountsecties",
   "account.tab.fantasy": "Fantasy",
@@ -201,7 +202,9 @@ export default {
   "account.danger.description":
     "Verwijdert je account en alle opgeslagen voorkeuren en favorieten definitief. Deze actie kan niet ongedaan worden gemaakt.",
   "account.danger.activeSubscriptionCopy":
-    "Er is een actief abonnement. Zeg dit eerst op via Facturering & abonnement voordat je je account verwijdert.",
+    "Er loopt een abonnement. Zeg het eerst op via ‘Mijn abonnement beheren’, bij Abonnement.",
+  "account.danger.endingSubscriptionCopy":
+    "Je abonnement is opgezegd maar loopt nog tot {date}. Verwijder je het account nu, dan stopt het zonder terugbetaling en verdwijnen je voorkeuren en favorieten. Dit kan niet ongedaan worden gemaakt.",
   "account.security.passwordTitle": "Wachtwoord",
   "account.security.oauthOnlyNote":
     "Je logt in met Google; er is geen Vega-wachtwoord ingesteld.",
@@ -222,13 +225,29 @@ export default {
   "account.billing.termsLink": "Verkoopvoorwaarden",
   "account.billing.renewsOn": "Wordt verlengd op {date}.",
   "account.billing.planDesc.free":
-    "Volledige toegang tot de site met gesynchroniseerde clubs, spelers en competities.",
+    "Wedstrijden, spelers, clubs en ranglijsten. De diepgaande analyses zitten in Plus en Pro.",
   "account.billing.planDesc.plus":
-    "Uitgebreide scoutingtools, diepere analysefilters en verbeterde opvolging.",
+    "Alles van Gratis, met passes, pressing, fysieke gegevens en vergelijkbare profielen.",
   "account.billing.planDesc.pro":
-    "Elke competitie op volledige analytische diepte, plus geavanceerde tools.",
+    "Alles van Plus, met wedstrijdplan, simulaties, scouting en CSV-export.",
   "account.billing.planDesc.founder":
-    "Volledige oprichterstoegang tot alle Vega Sport-analyses en toekomstige functies.",
+    "Oprichterstoegang: alle analyses van de site.",
+  "account.billing.banner.trialing.title": "Gratis proefperiode",
+  "account.billing.banner.trialing.copyWithDate":
+    "Eerste betaling op {date}, tenzij je eerder opzegt.",
+  "account.billing.banner.trialing.copy":
+    "De eerste betaling volgt aan het einde van de proefperiode.",
+  "account.billing.banner.canceling.title": "Abonnement opgezegd",
+  "account.billing.banner.canceling.copyWithDate":
+    "Je houdt toegang tot {date}, daarna wordt er niets meer afgeschreven.",
+  "account.billing.banner.canceling.copy":
+    "Je houdt toegang tot het einde van de betaalde periode.",
+  "account.billing.banner.past_due.title": "Betaling geweigerd",
+  "account.billing.banner.past_due.copy":
+    "Werk je kaart bij via ‘Mijn abonnement beheren’ om je abonnement te houden.",
+  "account.billing.banner.past_due.copyWithDate":
+    "Werk je kaart bij via ‘Mijn abonnement beheren’ om je abonnement te houden.",
+  "account.billing.ended": "Je abonnement is geëindigd op {date}.",
   "account.billing.status.free": "Gratis",
   "account.billing.status.active": "Actief",
   "account.billing.status.trialing": "Proefperiode",
@@ -252,22 +271,6 @@ export default {
     "Push staat aan maar is uitgeschakeld op dit apparaat. Zet push hierboven aan of schakel e-mail in.",
   "account.ai.comingSoon": "Binnenkort",
   "account.ai.connectAction": "Koppelen",
-  "account.ai.toolsTitle": "Tools per abonnement",
-  "account.ai.colTool": "Tool",
-  "account.ai.included": "Inbegrepen",
-  "account.ai.notIncluded": "Niet inbegrepen",
-  "account.ai.tool.playerStats": "Spelerstatistieken",
-  "account.ai.tool.clubStats": "Clubstatistieken",
-  "account.ai.tool.matchSummary": "Wedstrijdsamenvatting",
-  "account.ai.tool.leagueTable": "Stand",
-  "account.ai.tool.leaderboard": "Ranglijsten",
-  "account.ai.tool.findPlayers": "Spelers zoeken",
-  "account.ai.tool.comparePlayers": "Twee spelers vergelijken",
-  "account.ai.tool.fixtureRun": "Programma & voorspellingen",
-  "account.ai.tool.playingStyle": "Speelstijl van een team",
-  "account.ai.tool.formTrends": "Vormtrends",
-  "account.ai.tool.fantasySquad": "Fantasy-selectiebeoordeling",
-  "account.ai.tool.teamVulnerabilities": "Zwakke plekken van een team",
   "account.fantasy.syncedSummary":
     "Selectie gesynchroniseerd ({matched}/{total} spelers gekoppeld).",
   "account.fantasy.squadSavedSummary":
@@ -475,7 +478,6 @@ export default {
   "fantasyClub.rival.captainMatchup": "Aanvoerdersduel",
   "fantasyClub.rival.sameCaptain": "Zelfde aanvoerder",
   "fantasyClub.rival.xptsEdge": "xPts-voorsprong",
-  "fantasyClub.rival.gapPts": "Verschil: {gap} pt",
   "fantasyClub.rival.noDiffs": "Geen differentials",
   "fantasyClub.rival.clickHint":
     "Klik op een rivaal om zijn XI met de jouwe te vergelijken.",
@@ -508,17 +510,13 @@ export default {
     "Geen komende wedstrijden gevonden voor dit seizoen.",
   "fantasyClub.planner.availDoubt": "Twijfel {pct}%",
   "fantasyClub.planner.availOut": "Niet inzetbaar",
-  "fantasyClub.planner.differentialTag": "Differential",
   "fantasyClub.upgrade.action": "Upgrade",
   "fantasyClub.upgrade.title": "Transferupgrades voor {name}",
-  "fantasyClub.upgrade.subtitle":
-    "Zelfde positie en competitie, gerangschikt op verwachte xPts en Vega Elo-schema.",
   "fantasyClub.upgrade.loading": "Beste vervangers zoeken…",
   "fantasyClub.upgrade.empty":
     "Nog geen vervangers gevonden voor deze positie.",
   "fantasyClub.upgrade.outgoing": "Uitgaande speler",
   "fantasyClub.upgrade.valueCol": "Waarde",
-  "fantasyClub.upgrade.deltaCol": "xPts-winst",
   "fantasyClub.live.title": "Live speelronde · SR{gw}",
   "fantasyClub.live.statusLive": "Live",
   "fantasyClub.live.statusFinal": "Laatste ronde",
@@ -530,8 +528,5 @@ export default {
   "fantasyClub.live.kpiLeft": "Nog te spelen",
   "fantasyClub.live.kpiBench": "Bank",
   "fantasyClub.live.kpiCaptain": "Aanvoerder",
-  "fantasyClub.live.colMatch": "Wedstrijd",
-  "fantasyClub.live.colEvents": "Acties",
-  "fantasyClub.live.colPts": "Pt",
   "fantasyClub.live.refresh": "Live verversen",
 };

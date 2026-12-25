@@ -27,6 +27,7 @@ import {
 } from "../services/research-storage.js";
 import { Empty, Grade, Media, Skeleton } from "./UI.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
+import { pluralKey } from "../i18n/engine.js";
 import { localizePositionBucket } from "../i18n/domain.js";
 import {
   formatLocalizedNumber,
@@ -165,11 +166,11 @@ function ReferenceSearch({ season, onPick }) {
   );
 }
 
-function Delta({ value, unit = "", better }) {
+function Delta({ value, unit = "", better, even = 0.5 }) {
   const { locale } = useI18n();
   if (!Number.isFinite(value)) return null;
   const tone =
-    Math.abs(value) < 0.5
+    Math.abs(value) < even
       ? s.flat
       : (better === "lower" ? value < 0 : value > 0)
         ? s.good
@@ -664,7 +665,12 @@ function Comparison({ reference, candidate, season, inline = false }) {
           {reference.age != null && candidate.age != null && (
             <Delta
               value={candidate.age - reference.age}
-              unit={td("player.repl.yearUnit")}
+              unit={td(
+                pluralKey(
+                  "player.repl.yearUnit",
+                  Math.abs(candidate.age - reference.age),
+                ),
+              )}
               better="lower"
             />
           )}
@@ -682,9 +688,15 @@ function Comparison({ reference, candidate, season, inline = false }) {
         </div>
         <div>
           <dt>{td("player.cmp.gradeShort")}</dt>
-          <dd>{candidate.grade == null ? "—" : candidate.grade}</dd>
+          <dd>
+            <Grade value={candidate.grade} scale={10} />
+          </dd>
           {reference.grade != null && candidate.grade != null && (
-            <Delta value={candidate.grade - reference.grade} better="higher" />
+            <Delta
+              value={(candidate.grade - reference.grade) / 10}
+              better="higher"
+              even={0.05}
+            />
           )}
         </div>
       </dl>

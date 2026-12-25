@@ -6,11 +6,14 @@
  *   user    { id, email, name } while signed in; kept in memory only, never in a URL, a log or storage
  *   level   the account's level (POST /account/session), null until known; levelFailed: that read failed
  *   sync    { state, reason? }: unavailable | idle | syncing | synced | failed | stopped
+ *   purchase  after a payment (awaitPlan): null | "waiting" | "slow" | "open" | "signed-out"
  *
  * The preferences adapter (account-sync.js) is set once the person is signed in, sync is on and AccountSync.jsx
  * gives the browser's contract (both stores loaded); it is removed when the session ends.
  */
 import { accountsOn, accountSyncOn } from "./account-switch.js";
+import { LEVELS } from "../../../shared/plan-access.js";
+import { signInHref } from "./account-links.js";
 import { authClient } from "./auth-client.js";
 import { clearHint, setHint } from "./account-hint.js";
 import {
@@ -23,7 +26,7 @@ import {
   createAccountApi,
   forgetMerged,
 } from "./account-sync.js";
-import { providePass } from "./plan-access.js";
+import { paywallMode, providePass } from "./plan-access.js";
 import { clearPreferences, setPreferencesSync } from "./user-preferences.js";
 
 const initial = () => ({
@@ -34,6 +37,7 @@ const initial = () => ({
   levelFailed: false,
   isOnboarded: null,
   sync: { state: accountSyncOn() ? "idle" : "unavailable" },
+  purchase: null,
 });
 let state = initial();
 const SERVER_STATE = initial();
@@ -99,10 +103,12 @@ function attach() {
  * for this account, 10 minutes. Returns { pass, level, until } or null; never throws.
  */
 let held = null,
-  asking = null;
+  asking = null,
+  askedAt = 0;
 function readLevel(api = current?.api ?? createAccountApi()) {
   const accountId = state.user?.id;
   if (asking?.accountId === accountId) return asking.answer;
+  askedAt = Date.now();
   const read = { accountId };
   read.answer = api.session().then(
     (answer) => {
@@ -149,18 +155,92 @@ providePass({ pass: accountPass });
 export const refreshLevel = () => accountPass(true);
 
 /**
- * Leaves for the payment page (`order`: { plan, interval, locale, terms }) or the customer portal (null). Returns { ok: false, code }
- * when there is no page to go to: PAYMENTS_UNAVAILABLE until payments are open.
+ * A plan bought in another tab opens here once this tab is looked at again, as does one bought from this very page when
+ * the browser's back button brings it back as it was. A Pro has nothing left to open and is not asked again.
  */
-export async function openPayment(order) {
+const LOOK_MS = 30_000;
+function lookAgain(wait) {
+  if (!paywallMode() || state.status !== "signed-in") return;
+  if (state.level >= LEVELS.pro || Date.now() - askedAt < wait) return;
+  refreshLevel();
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") lookAgain(LOOK_MS);
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) lookAgain(0);
+  });
+}
+
+/**
+ * Back from a payment: Stripe tells the account a second or two later. The level is read until the plan opens, also
+ * when the person walks to another page meanwhile, and `purchase` says where it stands. One run at a time.
+ */
+let opening = null;
+export function awaitPlan({ tries = 20, everyMs = 2000 } = {}) {
+  opening ??= (async () => {
+    set({ purchase: "waiting" });
+    for (let i = 0; i < tries; i++) {
+      const { status } = await refreshSession();
+      // Its news is late: Stripe is asked, once in a while.
+      if (i % 5 === 4) await fetchAccountBilling(true);
+      if (status === "signed-out") return "signed-out";
+      if (status === "signed-in" && (await refreshLevel())?.level > LEVELS.free)
+        return "open";
+      await new Promise((next) => setTimeout(next, everyMs));
+    }
+    return "slow";
+  })().then((purchase) => {
+    opening = null;
+    set({ purchase });
+    return purchase;
+  });
+  return opening;
+}
+
+/* This tab left for the customer portal: its return, which only names /compte, is read there (AccountParts.jsx). */
+const PORTAL_KEY = "vega.portal";
+export function backFromPortal() {
+  try {
+    const went = sessionStorage.getItem(PORTAL_KEY) !== null;
+    sessionStorage.removeItem(PORTAL_KEY);
+    return went;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Leaves for the payment page (`order`: { plan, interval, locale, terms }) or the customer portal (null), there on the
+ * page of a `change` ({ plan, interval }) when one is given. Returns { ok: false, code } when there is no page to go
+ * to: PAYMENTS_UNAVAILABLE until payments are open, TRIAL_USED when free days were announced (`hasTrial`) and Stripe
+ * would charge today. `back`: where the person comes back once signed in again, when the session has ended meanwhile
+ * (another tab, another device).
+ */
+export async function openPayment(order, back, { change, hasTrial } = {}) {
   if (!accountSyncOn()) return { ok: false, code: "PAYMENTS_UNAVAILABLE" };
   try {
     const api = current?.api ?? createAccountApi();
-    const { url } = await (order ? api.checkout(order) : api.portal());
+    const page = await (order ? api.checkout(order) : api.portal(change));
+    if (hasTrial && page.hasTrial === false)
+      return { ok: false, code: "TRIAL_USED" };
+    const { url } = page;
     if (new URL(url).protocol !== "https:") throw new Error("not https");
+    if (!order)
+      try {
+        sessionStorage.setItem(PORTAL_KEY, "");
+      } catch {}
     window.location.assign(url);
     return { ok: true };
   } catch (error) {
+    if (
+      error?.status === 401 &&
+      (await refreshSession({ force: true })).status === "signed-out"
+    ) {
+      window.location.assign(signInHref(back));
+      return { ok: true };
+    }
     return { ok: false, code: error?.code ?? "PAYMENTS_FAILED" };
   }
 }
@@ -318,11 +398,11 @@ export async function signOut({ force = false } = {}) {
 export const exportAccount = () =>
   (current?.api ?? createAccountApi()).exportData();
 
-/** Reads the account's live billing & grant status (GET /api/account/billing), or null when unavailable. */
-export async function fetchAccountBilling() {
+/** Reads the account's live billing & grant status (/api/account/billing; `fresh`: from Stripe), or null when it could not be read. */
+export async function fetchAccountBilling(fresh) {
   if (!accountSyncOn() || state.status !== "signed-in") return null;
   try {
-    return await (current?.api ?? createAccountApi()).getBilling();
+    return await (current?.api ?? createAccountApi()).getBilling(fresh);
   } catch {
     return null;
   }

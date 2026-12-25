@@ -52,9 +52,9 @@ export default {
   "account.tab.follow": "Избранное",
   "account.display": "Вид",
   "account.plan": "Тариф",
+  "account.open": "Открыть",
   "account.data": "Данные",
   "account.editName": "Изменить имя",
-  "account.read": "Читать",
   "account.download": "Скачать",
   "account.fantasy.linkAction": "Привязать",
   "follow.add": "Добавить",
@@ -162,7 +162,7 @@ export default {
     "Данные Vega удалены, но учётную запись входа удалить не удалось. Попробуйте снова.",
   "account.del.alreadyErased": "Этот аккаунт уже удалён.",
   "account.del.unreachable":
-    "Сервер аккаунтов не отвечает. Данные не удалены; попробуйте снова.",
+    "Сервер аккаунтов не ответил вовремя. Возможно, аккаунт уже удалён: обновите страницу, чтобы проверить.",
   "account.del.failed":
     "Не удалось удалить аккаунт. Данные не удалены; попробуйте снова.",
   "signin.emailConfirmed": "Адрес подтверждён. Войдите в аккаунт.",
@@ -175,6 +175,8 @@ export default {
   "signin.createAccountAction": "Создать аккаунт",
   "signin.resendCode": "Отправить код снова",
   "signin.resendCodeWait": "Отправить код снова ({seconds} с)",
+  "signin.noCode":
+    "Код не пришёл? Возможно, для этого адреса уже есть аккаунт.",
   "signin.back": "Назад",
   "account.tabsAria": "Разделы аккаунта",
   "account.tab.fantasy": "Фэнтези",
@@ -197,7 +199,9 @@ export default {
   "account.danger.description":
     "Навсегда удаляет аккаунт и все сохранённые настройки и избранное. Это действие необратимо.",
   "account.danger.activeSubscriptionCopy":
-    "У вас есть активная подписка. Сначала отмените её в разделе «Подписка и оплата».",
+    "У вас действует подписка. Сначала отмените её через «Управлять подпиской» в разделе «Тариф».",
+  "account.danger.endingSubscriptionCopy":
+    "Подписка отменена, но действует до даты: {date}. Удаление аккаунта завершит её сейчас, без возврата денег, и сотрёт настройки и избранное. Это действие необратимо.",
   "account.security.passwordTitle": "Пароль",
   "account.security.oauthOnlyNote":
     "Вы входите через Google; отдельный пароль Vega не задан.",
@@ -218,13 +222,28 @@ export default {
   "account.billing.termsLink": "Условия продажи",
   "account.billing.renewsOn": "Продление: {date}.",
   "account.billing.planDesc.free":
-    "Полный доступ к сайту с синхронизацией клубов, игроков и турниров.",
+    "Матчи, игроки, клубы и рейтинги. Глубокая аналитика — в Plus и Pro.",
   "account.billing.planDesc.plus":
-    "Расширенные инструменты скаутинга, глубокие фильтры и отслеживание.",
+    "Всё из бесплатного тарифа, а также передачи, прессинг, физические данные и похожие профили.",
   "account.billing.planDesc.pro":
-    "Все лиги с максимальной глубиной аналитики и расширенными инструментами.",
-  "account.billing.planDesc.founder":
-    "Полный доступ основателя ко всей аналитике и будущим функциям Vega Sport.",
+    "Всё из Plus, а также план на игру, симуляции, подбор игроков и экспорт CSV.",
+  "account.billing.planDesc.founder": "Доступ основателя: вся аналитика сайта.",
+  "account.billing.banner.trialing.title": "Бесплатный пробный период",
+  "account.billing.banner.trialing.copyWithDate":
+    "Первый платёж: {date}, если не отменить подписку раньше.",
+  "account.billing.banner.trialing.copy":
+    "Первый платёж спишется в конце пробного периода.",
+  "account.billing.banner.canceling.title": "Подписка отменена",
+  "account.billing.banner.canceling.copyWithDate":
+    "Доступ сохранится до даты: {date}. После неё списаний не будет.",
+  "account.billing.banner.canceling.copy":
+    "Доступ сохранится до конца оплаченного периода.",
+  "account.billing.banner.past_due.title": "Платёж отклонён",
+  "account.billing.banner.past_due.copy":
+    "Обновите карту через «Управлять подпиской», чтобы сохранить тариф.",
+  "account.billing.banner.past_due.copyWithDate":
+    "Обновите карту через «Управлять подпиской», чтобы сохранить тариф.",
+  "account.billing.ended": "Подписка закончилась {date}.",
   "account.billing.status.free": "Бесплатный",
   "account.billing.status.active": "Активна",
   "account.billing.status.trialing": "Пробный период",
@@ -248,22 +267,6 @@ export default {
     "Push включён, но отключён на этом устройстве. Включите push выше или активируйте почту.",
   "account.ai.comingSoon": "Скоро",
   "account.ai.connectAction": "Подключить",
-  "account.ai.toolsTitle": "Инструменты по тарифам",
-  "account.ai.colTool": "Инструмент",
-  "account.ai.included": "Включено",
-  "account.ai.notIncluded": "Не включено",
-  "account.ai.tool.playerStats": "Статистика игрока",
-  "account.ai.tool.clubStats": "Статистика клуба",
-  "account.ai.tool.matchSummary": "Сводка матча",
-  "account.ai.tool.leagueTable": "Турнирная таблица",
-  "account.ai.tool.leaderboard": "Лидерборды",
-  "account.ai.tool.findPlayers": "Поиск игроков",
-  "account.ai.tool.comparePlayers": "Сравнение двух игроков",
-  "account.ai.tool.fixtureRun": "Календарь и прогнозы",
-  "account.ai.tool.playingStyle": "Стиль игры команды",
-  "account.ai.tool.formTrends": "Тренды формы",
-  "account.ai.tool.fantasySquad": "Разбор фэнтези-состава",
-  "account.ai.tool.teamVulnerabilities": "Уязвимости команды",
   "account.fantasy.syncedSummary":
     "Состав синхронизирован ({matched}/{total} игроков сопоставлено).",
   "account.fantasy.squadSavedSummary":
@@ -469,7 +472,6 @@ export default {
   "fantasyClub.rival.captainMatchup": "Дуэль капитанов",
   "fantasyClub.rival.sameCaptain": "Одинаковый капитан",
   "fantasyClub.rival.xptsEdge": "Преимущество xPts",
-  "fantasyClub.rival.gapPts": "Разрыв: {gap} очк.",
   "fantasyClub.rival.noDiffs": "Нет дифференциалов",
   "fantasyClub.rival.clickHint":
     "Нажмите на соперника, чтобы сравнить его стартовый состав с вашим.",
@@ -502,17 +504,13 @@ export default {
     "Предстоящие матчи на этот сезон не найдены.",
   "fantasyClub.planner.availDoubt": "Под вопросом {pct}%",
   "fantasyClub.planner.availOut": "Вне игры",
-  "fantasyClub.planner.differentialTag": "Дифференциал",
   "fantasyClub.upgrade.action": "Заменить",
   "fantasyClub.upgrade.title": "Варианты усиления вместо {name}",
-  "fantasyClub.upgrade.subtitle":
-    "Та же позиция и лига, сортировка по ожидаемым xPts и календарю Эло Vega.",
   "fantasyClub.upgrade.loading": "Поиск лучших альтернатив…",
   "fantasyClub.upgrade.empty":
     "Подходящих замен на эту позицию пока не найдено.",
   "fantasyClub.upgrade.outgoing": "Уходящий игрок",
   "fantasyClub.upgrade.valueCol": "Ценность",
-  "fantasyClub.upgrade.deltaCol": "Прирост xPts",
   "fantasyClub.live.title": "Лайв тура · Т{gw}",
   "fantasyClub.live.statusLive": "В эфире",
   "fantasyClub.live.statusFinal": "Последний тур",
@@ -524,8 +522,5 @@ export default {
   "fantasyClub.live.kpiLeft": "Осталось",
   "fantasyClub.live.kpiBench": "Скамейка",
   "fantasyClub.live.kpiCaptain": "Капитан",
-  "fantasyClub.live.colMatch": "Матч",
-  "fantasyClub.live.colEvents": "События",
-  "fantasyClub.live.colPts": "Очк.",
   "fantasyClub.live.refresh": "Обновить лайв",
 };

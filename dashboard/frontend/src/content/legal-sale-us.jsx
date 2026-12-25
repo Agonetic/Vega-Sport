@@ -307,7 +307,7 @@ export const saleUs = {
               ), when we change your plan to your disadvantage, or where the law
               requires.
             </li>
-            <li>Deleting your account also cancels your subscription.</li>
+            <li>To delete your account, cancel your subscription first.</li>
           </ul>
         </>
       ),

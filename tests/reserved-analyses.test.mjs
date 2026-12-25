@@ -29,6 +29,11 @@ const ZONES = {
     { side: "away", zone: "outside", shots: 0, goals: 0, mean: null, xg: 0 },
     { side: "away", zone: "left", shots: 2, goals: 0, mean: null, xg: null },
   ],
+  comma: true,
+  words: {
+    team: "Équipe", area: "Zone", count: "Tirs", mean: "Moy.", goals: "Buts", home: "Nice", away: '=Le "PSG"',
+    six: "Six mètres", central: "Axe", edge: "Axe en retrait", left: "Gauche", right: "Droite", outside: "Hors surface",
+  },
 };
 const QUESTIONS = { "match-plan": PLAN, "similar-profiles": SIMILAR, "shot-zones-file": ZONES };
 const post = (body, headers = {}) =>
@@ -123,14 +128,17 @@ test("R8 the CSV is Pro, holds the figures asked and nothing else, and the brows
   assert.equal(FEATURES.exports.level, 3);
   assert.equal((await ask("shot-zones-file", 2)).status, 403);
   const { body } = await ask("shot-zones-file", 3);
+  // A French spreadsheet opens it in columns, with figures it can add up, the clubs' and the zones' names, no formula.
   assert.deepEqual(body.data.split("\r\n"), [
-    "side,zone,shots,prior_mean,goals,vega_xg",
-    "home,six,3,1.5,1,0.42",
-    "away,outside,0,,0,0",
-    "away,left,2,,0,",
+    '\uFEFF"Équipe";"Zone";"Tirs";"Moy.";"Buts";xG',
+    '"Nice";"Six mètres";3;1,5;1;0,42',
+    '"Le ""PSG""";"Hors surface";0;;0;0',
+    '"Le ""PSG""";"Gauche";2;;0;',
   ]);
+  const english = await ask("shot-zones-file", 3, { body: { ...ZONES, comma: false } });
+  assert.equal(english.body.data.split("\r\n")[1], '"Nice","Six mètres",3,1.5,1,0.42');
   const [row] = ZONES.rows;
-  for (const wrong of [{}, { rows: Array(13).fill(row) }, ...[{ side: "=1" }, { zone: "=1+1" }, { shots: -1 }, { goals: "1" }, { xg: "x" }].map((bad) => ({ rows: [{ ...row, ...bad }] }))])
+  for (const wrong of [{}, { rows: Array(13).fill(row) }, ...[{ side: "=1" }, { zone: "=1+1" }, { shots: -1 }, { goals: "1" }, { xg: "x" }].map((bad) => ({ ...ZONES, rows: [{ ...row, ...bad }] })), { rows: ZONES.rows }, { ...ZONES, words: { ...ZONES.words, six: 6 } }])
     assert.equal((await ask("shot-zones-file", 3, { body: wrong })).status, 400, JSON.stringify(wrong));
   const files = fs.readdirSync(SRC, { recursive: true }).filter((f) => /\.jsx?$/.test(f));
   assert.deepEqual(files.filter((f) => /text\/csv/.test(fs.readFileSync(path.join(SRC, f), "utf8"))), [path.join("components", "PlanGate.jsx")]);

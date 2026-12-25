@@ -1186,21 +1186,9 @@ export function Statistics({ dossier, base = dossier }) {
 /* ------------------------------------------------------------ style */
 
 function DetailPending({ state, lines = 4 }) {
-  const { t, td } = useI18n();
+  const { td } = useI18n();
   if (state?.status === "error") {
-    return (
-      <ClubLoading state={state} compact>
-        {state.retry && (
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={state.retry}
-          >
-            {t("errors.retry")}
-          </button>
-        )}
-      </ClubLoading>
-    );
+    return <ClubLoading state={state} compact />;
   }
   return <Skeleton label={td("club.loading.club")} lines={lines} />;
 }
@@ -1325,6 +1313,7 @@ export function Style({ dossier, detailState }) {
         feature="clubDepth"
         title={td("club.passing.title")}
         art="network"
+        says="circuits"
       >
         <ClubPassingTriangle id={dossier.id} season={dossier.season} />
       </PlanGate>
@@ -1382,7 +1371,11 @@ export function Matches({ dossier, detailState }) {
           )}
         </Card>
       </div>
-      <PlanGate feature="clubDepth" title={td("club.subs.title")}>
+      <PlanGate
+        feature="clubDepth"
+        title={td("club.subs.title")}
+        says="changes"
+      >
         <ClubSubstitutions id={dossier.id} season={dossier.season} />
       </PlanGate>
       <Card
@@ -1613,7 +1606,7 @@ export function Squad({ dossier, detailState }) {
             </span>
           </div>
         </Card>
-        <PlanGate feature="clubDepth" title={td("club.age.title")}>
+        <PlanGate feature="clubDepth" title={td("club.age.title")} says="ages">
           <SquadAgeProfile id={dossier.id} season={dossier.season} />
         </PlanGate>
       </div>

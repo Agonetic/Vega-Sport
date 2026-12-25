@@ -92,7 +92,7 @@ test("E2: the function and gate.mjs take the same decision on every request", ()
     "/", "/api/read/home", "/api/players/p_4NUmpH", "/api/players/p_4NUmpH/style", "/api/matches/m_2FVfvL/territory",
     ...rules.map(example),
     ...rules.map(example).flatMap((path) => [`${path}/`, path.toUpperCase(), path.replace("/api", "//api"), path.replace("a", "%61"), `${path}x`, `${path}/x`]),
-    "/api/players/similar", "/api/./players/p/similar", "/api/x/../players/p/similar", "/api/%2e%2e/x", "/api/players%2fp/similar", "/api/players%5cp", "/api/a%00", "/api/%zz", "/api/a\\b", "/api/a?b", "/api/a#b",
+    "/api/players/similar", "/api/./players/p/similar", "/api/x/../players/p/similar", "/api/%2e%2e/x", "/api/players%2fp/similar", "/api/players%5cp", "/api/a%00", "/api/players/p_4NUmpH/similar%20", "/api/%zz", "/api/a\\b", "/api/a?b", "/api/a#b",
   ];
   const queries = [[], ["season"], ["limit"], ["season", "maxAge"], ["MAXVALUE"], ["%6cimit"], ["%zz"], ["limits"]];
   let compared = 0;

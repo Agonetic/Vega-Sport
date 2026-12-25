@@ -295,8 +295,12 @@ data (`backend/account/src/access-rules.mjs`). `VEGA_PAYWALL` says what the site
 | P7 | The plan ends while the page is open. | The refusal locks the block; nothing is asked in a loop. |
 | P8 | The preview opens the paid blocks in production. | Refused there. The server and the browser draw the same first page. |
 | P9 | The site and the gate disagree on a block's plan. | Same grid, checked. |
+| P10 | A paid block that fails, or has nothing, leaves a hole: the subscriber thinks the plan is not open. | `Missing` (`UI.jsx`): nothing while it loads, « Chargement impossible » with « Réessayer » when the read failed, « Aucune donnée disponible. » when there is none (404). |
+| P11 | A lock sells a block the player cannot have (too few minutes). | `none` on `PlanGate`: the block says there is none, no price. |
+| P12 | The accounts are out of reach when the CSV is asked. | The button says so and reads the plan again on the next click; a refusal (401, 403) reads it again too. |
 | O1, O3 | The table under the plans promises a feature that does not exist, or a language lacks one. | The ticks are read from the grid, the rows name every feature of it and nothing else in each language, and each feature is locked somewhere on the site. |
 | O5 | A row cannot be found on the site, or free and paid rows are mixed up. | A row that stands for one block bears that block's own title in the 8 languages; on each page the rows go from Free to Pro. |
+| O6 | A lock names a block without saying what it holds, or in other words than `/offres`. | Each lock carries the sentence of its row (`says`, `lock.*` of the tools packs), checked in the 8 languages; a visitor also reads the free days before the price. |
 | O2 | A price is missing, or the year costs more than twelve months. | Checked for each paid plan. |
 | O4 | The page's texts in 8 languages weigh on every visitor. | They stay on the server. |
 
@@ -323,6 +327,7 @@ What is refused, and by whom. A lock drawn by the site protects nothing, so each
 | R6 | The calculation is shipped to the browser again. | Checked: no file outside `src/server` holds it. |
 | R7 | The similar profiles change with the move. | Same order, same rules as before. |
 | R8 | A CSV is made without the plan, or by the browser. | 401 or 403 and no file; checked: only `ExportButton` saves a CSV, and it asks the server. |
+| R9 | A spreadsheet shows the CSV in one column, garbled, or runs a name as a formula. | UTF-8 mark; « ; » and a decimal comma where the language writes one; quotes doubled, leading `=+-@` dropped. |
 
 Two limits, by nature. The export refuses the file, not the table on screen, which stays free. And public facts stay public (shots, minutes, birth dates): someone may work something out of them,
 without our result or our method.
@@ -331,10 +336,25 @@ without our result or our method.
 
 « Passer à Plus » opens the order (`PlanOrder.jsx`) before Stripe's page. It says what the law asks to be said next to
 the button: the price with taxes and its period, the date of the first payment after a trial (offered only to somebody
-who never subscribed), the renewal, how to cancel, the 14 days, the reminders, and the terms of the visitor's region
-(`content/legal-regions.js`). The button says that it commits to pay. A subscriber changes plan in Stripe's portal, which gives its own price.
+who never subscribed: if Stripe knows the address already, the order says that the payment is today and waits for a new click), the renewal, how to cancel, the 14 days, the reminders, and the terms of the visitor's region
+(`content/legal-regions.js`). The button says that it commits to pay. A subscriber changes plan in Stripe's portal, open on
+the plan and the period chosen, which gives its own price.
 
-Back from the payment (`/offres?paiement=ok`), the page waits for the account's level, up to about 25 seconds.
+Back from the payment (`/offres?paiement=ok`), `awaitPlan` (`services/account-state.js`) reads the account's level until the plan opens,
+about 40 seconds, on whatever page the person walks to meanwhile. Nothing is sold until then, and the address keeps `paiement=ok`, so a
+reload waits again. Once open, the page gives the date of the first payment and the way back to the page whose lock led here.
+
+« Mon compte » reads the subscription apart from the level: while it is read, or when it could not be, no plan and no date is shown,
+and « Réessayer » reads it again. After the portal it is read again at Stripe until its word is in. The part « Offre » gives the price
+paid and the change to come; a past subscriber finds the invoices there, and one whose payments all failed, the card to change.
+
+| # | What can go wrong (`tests/purchase-path.test.mjs`) | Expected outcome |
+| --- | --- | --- |
+| A1 | A state of the subscription shows the name of its key, because a language lacks its text. | Every state the view can give is read in the 8 languages. |
+| A2 | The plan and the period chosen signed out are lost while the account is made. | Both are in the address the sign-in comes back to, tab included. |
+| A3 | The browser refuses its storage. | The way back is not offered; nothing else changes. |
+| A1b | A date that is no longer true: a renewal whose news is late, a subscription stopped before its term. | No date is given; the plan open is the one the server says. |
+| P8b | A deletion or a payment page takes Stripe longer than the relay waits, and « failed » is said of what goes on. | 25 seconds for what asks Stripe, 8 for the rest (`tests/account-proxy.test.mjs`). |
 
 `/retractation` is the online withdrawal the EU asks for since 19 June 2026. It exists whatever `VEGA_PAYWALL` says, without
 signing in, and is linked from the footer, « Mon compte », the confirmation e-mail and the terms.
@@ -343,14 +363,16 @@ The statement is the form: one sentence (`letter` in `i18n/subscription-server.j
 | # | What can go wrong | Expected outcome |
 | --- | --- | --- |
 | L1 | A person withdraws, signed in. | Stopped and refunded at once; a receipt by e-mail with the time; the team is told. |
-| L2 | Somebody types another person's address. | Nothing is stopped: without that account's session, the team checks and does it. |
-| L3 | The accounts or Stripe do not answer. | The statement still counts: it goes to the team. |
-| L4 | Too late, or no subscription. | Said as it is. |
+| L2 | Somebody types another person's address. | Nothing of that person is stopped: without that account's session, the team checks and does it. The team reads the address of the session as the account API gives it, never as the page claims. |
+| L3 | The accounts or Stripe do not answer. | The statement still counts: it goes to the team, told to look in Stripe first, for it may be done already. |
+| L4 | Too late, or no subscription. | Said as it is; no subscription, before the click already. |
+| L4b | Sent twice, or during the free days. | « Already stopped », and « nothing was charged » in place of a refund. |
 | L5 | Neither done nor told to anyone. | An error: to be sent again. |
-| L6 | The form is used to send messages to others. | The receipt carries a name (letters only) and addresses, nothing else; 5 per address (IP) in 10 minutes. |
+| L6 | The form is used to send messages to others. | The receipt carries a name (no link, no telephone number) and addresses, nothing else; 5 per address (IP) in 10 minutes. |
 | L7 | A language lacks a text. | Checked for the 8. |
 | L8 | The terms' page changes shape, and the confirmation e-mail no longer finds their text. | Its marks are checked. |
 | L9 | The form is sent with something missing, or the receipt goes to a mistyped address. | Nothing leaves: each missing blank turns red in its place. The receipt follows the subscription's address until another one is typed (E2E `tests/e2e/accounts-redesign.e2e.mjs`). |
+| L10 | The receipt cannot be sent. | The page says so, with the time of the statement, to be kept. |
 
 The e-mails of the site (withdrawal) use the variables of the feedback form (`RESEND_API_KEY`, `FEEDBACK_TO_EMAILS`,
 `FEEDBACK_FROM_EMAIL`); those of a subscription are sent by the account API.

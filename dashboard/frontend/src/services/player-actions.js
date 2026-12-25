@@ -3,7 +3,7 @@
  * of the source that value his actions rather than count them, per 90 minutes of his
  * league, and his place among the players of his role in that league.
  */
-import { useResource, json } from "./resources.js";
+import { useSeasonRead } from "./season-read.js";
 
 // The source's names are kept: they are the measures' usual ones.
 export const ACTION_LABELS = {
@@ -56,27 +56,6 @@ export function actionRows(answer) {
   };
 }
 
-/** A player's action values of a season: null without any, undefined while they load. */
-export function usePlayerActions(season, id) {
-  const enabled = Boolean(
-    /^\d{4}\/\d{4}$/.test(season || "") &&
-    /^p_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id || ""),
-  );
-  const resource = useResource(
-    `player-actions:${season || "none"}:${id || "none"}`,
-    () =>
-      json(
-        `/api/players/${encodeURIComponent(id)}/actions?` +
-          new URLSearchParams({ season }),
-      )
-        .then((body) => body.data || null)
-        .catch((error) =>
-          /\bHTTP 404\b/.test(error?.message || "")
-            ? null
-            : Promise.reject(error),
-        ),
-    enabled,
-  );
-  if (!enabled || resource.error) return null;
-  return resource.value;
-}
+/** A player's action values of a season: services/season-read.js. */
+export const usePlayerActions = (season, id) =>
+  useSeasonRead("players", "actions", season, id);

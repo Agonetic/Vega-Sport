@@ -402,6 +402,16 @@ a.signin-submit:hover {
 .signin-steps button:disabled {
   color: var(--muted);
 }
+.signin-known {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.signin-known button {
+  color: var(--ink-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .signin-footer {
   display: flex;
   flex-wrap: wrap;
@@ -1965,8 +1975,7 @@ html[data-theme="light"] .account-mark-claude {
   letter-spacing: -0.02em;
 }
 .settings-row,
-.settings-alert,
-.settings-tools summary {
+.settings-alert {
   min-height: 60px;
   padding: 9px 0;
   border-top: 1px solid var(--rule);
@@ -2040,49 +2049,13 @@ html[data-theme="light"] .account-mark-claude {
   color: var(--muted);
   font-size: 12px;
 }
-.settings-tools summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--ink-strong);
-  font-weight: 500;
-  list-style: none;
-  cursor: pointer;
-}
-.settings-tools summary::-webkit-details-marker {
-  display: none;
-}
-.settings-tools[open] summary svg {
-  rotate: 180deg;
-}
-.settings-tools table {
-  width: 100%;
-  margin-bottom: 12px;
-  font-size: 13px;
-}
-.settings-tools :is(th, td) {
-  height: 34px;
-  padding: 0;
-  color: var(--ink);
-  font-weight: 400;
-  text-align: center;
-}
-.settings-tools th:first-child {
-  text-align: left;
-}
-.settings-tools thead th {
-  color: var(--muted);
-}
-.settings-tools th[data-mine] {
-  color: var(--ink-strong);
-  font-weight: 600;
-}
-.settings-tools td svg {
-  display: inline;
-  color: var(--account-ok);
-}
-
 @media (max-width: 1080px) {
+  .settings-plan {
+    flex-wrap: wrap;
+  }
+  .settings-plan .settings-text {
+    flex: 1 1 100%;
+  }
   .follow-two {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2261,9 +2234,6 @@ html[data-theme="light"] .account-mark-claude {
   .account {
     --acc-pad: 14px;
     --acc-gap: 24px;
-  }
-  .topbar .account-entry-in[data-current] .account-entry-monogram {
-    color: var(--ink-strong);
   }
   .account-tile {
     width: 36px;

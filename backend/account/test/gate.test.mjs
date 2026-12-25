@@ -73,7 +73,7 @@ test("G9: no spelling of a reserved path is treated as public", () => {
     const decision = ask(path);
     assert.ok(decision.action === "respond" && [400, 401].includes(decision.status), `${path} -> ${JSON.stringify(decision)}`);
   }
-  for (const path of ["/api/%2e%2e/plus", "/api/plus%2fx", "/api/plus%5cx", "/api/plus%00", "/api/%zz", "api/plus", "/api/plus\\x", "/api/plus?x"]) {
+  for (const path of ["/api/%2e%2e/plus", "/api/plus%2fx", "/api/plus%5cx", "/api/plus%00", "/api/plus%20", "/api/plus/x%20", "/api/%zz", "api/plus", "/api/plus\\x", "/api/plus?x"]) {
     const decision = ask(path);
     assert.equal(decision.status, 400, path);
     assert.equal(body(decision).error.code, "INVALID_PATH");

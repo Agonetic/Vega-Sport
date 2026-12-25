@@ -11,7 +11,7 @@ import {
   neighbourRows,
   usePlayerNeighbours,
 } from "../services/player-neighbours.js";
-import { Empty, Segments, Skeleton } from "./UI.jsx";
+import { Missing, Segments, Skeleton } from "./UI.jsx";
 import SelectPill from "./SelectPill.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { localizeRoleProfile } from "../i18n/details-client.js";
@@ -20,12 +20,12 @@ import scout from "./PlayerScout.module.css";
 
 export default function PlayerSimilarity({ profile, cohorts }) {
   const f = useFootballData();
-  const { t, td, lang, locale } = useI18n();
-  const fr = lang === "fr";
+  const { t, td, locale } = useI18n();
   const [choice, choose] = useState(null);
   const [mode, setMode] = useState("all");
   const [picked, setPicked] = useState("");
-  const answer = usePlayerNeighbours(f.season, profile.id);
+  const read = usePlayerNeighbours(f.season, profile.id);
+  const answer = read.value;
   const roles = useMemo(
     () => roleAssessments(profile, cohorts).filter((r) => r.value != null),
     [profile, cohorts],
@@ -63,10 +63,10 @@ export default function PlayerSimilarity({ profile, cohorts }) {
     };
   });
   if (!all.length)
-    return answer === undefined || local.loading ? (
+    return read.loading || local.loading ? (
       <Skeleton label={td("player.loadingPeers")} lines={6} />
     ) : (
-      <Empty>{td("player.sim.empty")}</Empty>
+      <Missing read={read}>{td("player.sim.empty")}</Missing>
     );
   const both = all.filter((r) => r.both);
   const narrowed = mode === "both" && both.length > 0;
@@ -74,8 +74,8 @@ export default function PlayerSimilarity({ profile, cohorts }) {
   const active = rows.find((r) => r.id === choice) || rows[0];
   const fmt = (v, n = 0) =>
     Number.isFinite(v) ? formatLocalizedNumber(v, n, locale) : "—";
-  const posCol = role ? (fr ? "Rôle" : "Role") : fr ? "Au poste" : "Position";
-  const globalCol = fr ? "Global" : "Overall";
+  const posCol = role ? td("player.x.role") : td("player.x.atPosition");
+  const globalCol = td("player.x.overall");
   return (
     <div className="ps-cols ps-peers">
       <style>{`
@@ -103,7 +103,7 @@ export default function PlayerSimilarity({ profile, cohorts }) {
             label={td("player.overview.vegaByRole")}
             value={role?.id || ""}
             options={[
-              { value: "", label: fr ? "Profil complet" : "Full profile" },
+              { value: "", label: td("player.x.fullProfile") },
               ...roles.map((r) => ({
                 value: r.id,
                 label: localizeRoleProfile(r.id, td, r.label),
@@ -123,8 +123,8 @@ export default function PlayerSimilarity({ profile, cohorts }) {
               }}
               label={td("player.tab.similar")}
               items={[
-                ["all", fr ? "Tous" : "All"],
-                ["both", (fr ? "En commun" : "In both") + " · " + both.length],
+                ["all", td("player.x.all")],
+                ["both", td("player.x.both") + " · " + both.length],
               ]}
             />
           )}
@@ -169,11 +169,7 @@ export default function PlayerSimilarity({ profile, cohorts }) {
           </table>
         </div>
         {both.length > 0 && (
-          <p className={scout.note}>
-            {fr
-              ? "En commun · parmi les huit premiers des deux recherches."
-              : "In both · top eight in both searches."}
-          </p>
+          <p className={scout.note}>{td("player.x.bothHelp")}</p>
         )}
       </section>
       <PlayerNeighbours

@@ -44,7 +44,8 @@ export function normalisePath(path) {
   } catch {
     return null;
   }
-  if (/[\u0000-\u001f\u007f\\?#]/.test(decoded)) return null;
+  // A space too: the origin's URL parser drops one at the end, and would serve the read next to the one judged here.
+  if (/[\u0000-\u0020\u007f\\?#]/.test(decoded)) return null;
   const segments = decoded.toLowerCase().split("/").filter(Boolean);
   // The origin refuses dot segments (infra/aws/transport.mjs); resolving them here would
   // let the gate and the origin disagree on which read is asked.

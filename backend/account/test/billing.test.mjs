@@ -53,7 +53,7 @@ test("B2: an order is a plan and an interval by name, nothing else", async () =>
     const out = await call("POST", "/account/checkout", { ...order, plan, interval });
     assert.deepEqual([out.status, out.body], [200, { url: URLS.checkout }]);
   }
-  assert.deepEqual(asked.map(([, input]) => input), ["plus", "pro"].flatMap((plan) => ["month", "year"].map((interval) => ({ accountId: "acc-pay", ...order, plan, interval }))));
+  assert.deepEqual(asked.map(([, input]) => input), ["plus", "pro"].flatMap((plan) => ["month", "year"].map((interval) => ({ accountId: "acc-pay", email: "person@example.com", ...order, plan, interval }))));
   asked.length = 0;
   for (const bad of [{}, { plan: "plus", interval: "month" }, { ...order, locale: "xx" }, { ...order, terms: "https://elsewhere" }, { ...order, price: "price_1" }, { ...order, plan: "founder" }, { ...order, interval: "day" }, { ...order, plan: ["plus"] }, [], null, "plus"])
     assert.equal((await call("POST", "/account/checkout", bad)).body.error.code, "INVALID_REQUEST", JSON.stringify(bad));
@@ -74,7 +74,9 @@ test("B4: the portal opens for a customer only", async () => {
   assert.deepEqual([(await none.call("POST", "/account/portal")).body.error.code, none.asked], ["NO_CUSTOMER", []]);
   const customer = setup({ held: { hasStripeCustomer: true } });
   assert.deepEqual((await customer.call("POST", "/account/portal")).body, { url: URLS.portal });
-  assert.deepEqual(customer.asked, [["portal", { accountId: "acc-pay" }]]);
+  const change = { plan: "pro", interval: "year" };
+  await customer.call("POST", "/account/portal", change);
+  assert.deepEqual(customer.asked, [["portal", { accountId: "acc-pay" }], ["portal", { accountId: "acc-pay", order: change }]]);
 });
 
 test("B5: a provider that fails or answers another kind of address is 502, its error kept", async () => {

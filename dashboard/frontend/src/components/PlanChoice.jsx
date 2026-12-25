@@ -4,21 +4,28 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PRICES, LEVELS, TRIAL_DAYS } from "../../../shared/plan-access.js";
+import { saleTermsPath, saleTermsRegion } from "../content/legal-regions.js";
 import { useLevel } from "../hooks/useAccess.js";
+import { useAccount } from "../hooks/useAccount.js";
+import { useAfterReturn } from "../hooks/useAfterReturn.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import PlanOrder from "./PlanOrder.jsx";
-import { signInHref } from "../services/account-links.js";
+import { safeNext, signInHref } from "../services/account-links.js";
 import {
+  awaitPlan,
+  fetchAccountBilling,
   openPayment,
   refreshLevel,
   refreshSession,
 } from "../services/account-state.js";
-import { PLANS_PATH } from "../services/plan-access.js";
+import { lockedPage, PLANS_PATH } from "../services/plan-access.js";
+import { fetchVisitorCountry } from "../services/visitor-country.js";
 import s from "../views/PlansPage.module.css";
 
 const INTERVALS = ["month", "year"];
+/** In Russian a date ends with its own full stop. */
 const fill = (text, values) =>
-  text.replace(/\{(\w+)\}/g, (_, key) => values[key]);
+  text.replace(/\{(\w+)\}/g, (_, key) => values[key]).replace("г..", "г.");
 /** What a year costs less than twelve months, in whole percent, the smaller of the two plans. */
 const SAVED = Math.min(
   ...Object.values(PRICES).map(({ month, year }) =>
@@ -26,42 +33,60 @@ const SAVED = Math.min(
   ),
 );
 
+const PAID = `${PLANS_PATH}?paiement=ok`;
+/** The address says the plan and the period: a reload, a link followed or a sign-in comes back to them. */
+function remember(plan, interval) {
+  const url = new URL(window.location.href);
+  url.searchParams.set("offre", plan);
+  url.searchParams.set("periode", interval);
+  window.history.replaceState(null, "", url.pathname + url.search);
+}
+
 /** `title` and `drawings` ({ plan: svg }) are drawn by the server: they cost the browser no code. */
 export default function PlanChoice({ copy, title, drawings }) {
   const { t, lang, locale } = useI18n();
   const level = useLevel();
+  const { status, purchase } = useAccount();
   const [interval, setInterval] = useState("month");
   // The plan the visitor came for (?offre=), read after the first render: the page is static.
   const [asked, setAsked] = useState("plus");
   const [state, setState] = useState(null);
-  // The plan whose order is being read, and what became of a payment just made: "waiting", "slow".
+  // The plan whose order is being read, and the page whose lock led here, once the plan is open.
   const [ordering, setOrdering] = useState(null);
-  const [paid, setPaid] = useState(null);
+  const [from, setFrom] = useState(null);
+  const [terms, setTerms] = useState(saleTermsPath());
+  // What the account has at Stripe: undefined while it is read, null when it could not be.
+  const [billing, setBilling] = useState();
+  useAfterReturn(() => setState(null));
   useEffect(() => {
     // Outside the data providers nobody else reads the level.
     refreshSession().then(({ status, level }) => {
       if (status === "signed-in" && level === null) refreshLevel();
     });
+    fetchVisitorCountry().then((country) =>
+      setTerms(saleTermsPath(saleTermsRegion(country))),
+    );
     const params = new URLSearchParams(window.location.search);
     if (params.get("offre") in PRICES) setAsked(params.get("offre"));
     if (params.get("periode") === "year") setInterval("year");
     if (params.get("paiement") !== "ok") return;
-    window.history.replaceState(null, "", PLANS_PATH);
-    setPaid("waiting");
-    // The plan opens when Stripe tells the account, a second or two after the payment.
+    // The address keeps « paid » until the plan is open: a reload meanwhile must not sell it a second time.
+    awaitPlan().then((purchase) => {
+      if (purchase !== "open" || window.location.pathname !== PLANS_PATH)
+        return;
+      window.history.replaceState(null, "", PLANS_PATH);
+      setFrom(lockedPage());
+    });
+  }, []);
+  const isSignedIn = status === "signed-in";
+  useEffect(() => {
+    if (!isSignedIn || !Number.isInteger(level)) return undefined;
     let isHere = true;
-    (async () => {
-      for (let i = 0; isHere && i < 12; i++) {
-        const { status } = await refreshSession();
-        if (status === "signed-in" && (await refreshLevel())?.level > 1) return;
-        await new Promise((next) => setTimeout(next, 2000));
-      }
-      if (isHere) setPaid("slow");
-    })();
+    fetchAccountBilling().then((answer) => isHere && setBilling(answer));
     return () => {
       isHere = false;
     };
-  }, []);
+  }, [isSignedIn, level]);
   const euros = (cents) =>
     new Intl.NumberFormat(locale, {
       style: "currency",
@@ -70,12 +95,30 @@ export default function PlanChoice({ copy, title, drawings }) {
     }).format(cents / 100);
   const name = (plan) => t(`account.plan.${plan}`);
 
-  async function pay(plan, order) {
-    setState({ plan, busy: true });
-    let { ok, code } = await openPayment(order);
+  const isPaid = Number.isInteger(level) && level > LEVELS.free;
+  // Paid, not open yet: nothing is sold meanwhile.
+  const isOpening = !isPaid && (purchase === "waiting" || purchase === "slow");
+  // A plan given by hand has no subscription: nothing to manage, and a higher plan is bought like a first one.
+  const isGiven = billing?.hasActiveSubscription === false;
+  const firstPayment =
+    billing?.subscription?.status === "trialing" &&
+    billing.subscription.currentPeriodEnd;
+
+  /** `isChange`: a subscriber chose this plan, against the button that opens their own subscription. */
+  async function pay(plan, order, { hasTrial, isChange } = {}) {
+    setState((was) => ({ ...was, plan, busy: true, message: null }));
+    const back = `${PLANS_PATH}?offre=${plan}&periode=${interval}`;
+    const change = { plan, interval };
+    let { ok, code } = await openPayment(order, back, {
+      hasTrial,
+      ...(isChange && { change }),
+    });
     // A subscriber changes plan in the customer portal: a second checkout would be a second subscription.
-    if (code === "ALREADY_SUBSCRIBED") ({ ok, code } = await openPayment(null));
-    if (!ok)
+    if (code === "ALREADY_SUBSCRIBED")
+      ({ ok, code } = await openPayment(null, back, { change }));
+    if (code === "TRIAL_USED")
+      setState({ plan, isTrialUsed: true, message: copy.order.trialUsed });
+    else if (!ok)
       setState({
         plan,
         message:
@@ -90,20 +133,16 @@ export default function PlanChoice({ copy, title, drawings }) {
   function action(plan) {
     const own = LEVELS[plan];
     const main = plan === asked ? s.main : "";
-    if (level === null) return <span className={s.waiting} />;
-    if (level === "error")
-      return plan === "free" ? null : (
-        <button type="button" className={s.button} onClick={refreshLevel}>
-          {t("errors.retry")}
-        </button>
-      );
+    // The accounts did not answer: said once, above.
+    if (level === "error") return null;
+    if (level === null || isOpening) return <span className={s.waiting} />;
     if (level === 0) {
       if (plan === "free")
         return (
           <Link
             prefetch={false}
             className={s.button}
-            href={signInHref(PLANS_PATH)}
+            href={signInHref(PLANS_PATH, { create: true })}
           >
             {copy.start}
           </Link>
@@ -112,7 +151,9 @@ export default function PlanChoice({ copy, title, drawings }) {
         <Link
           prefetch={false}
           className={`${s.button} ${main}`}
-          href={signInHref(`${PLANS_PATH}?offre=${plan}&periode=${interval}`)}
+          href={signInHref(`${PLANS_PATH}?offre=${plan}&periode=${interval}`, {
+            create: true,
+          })}
         >
           {fill(copy.choose, { plan: name(plan) })}
         </Link>
@@ -120,7 +161,7 @@ export default function PlanChoice({ copy, title, drawings }) {
     }
     const busy = state?.plan === plan && state.busy;
     if (level === own)
-      return plan === "free" ? (
+      return plan === "free" || isGiven ? (
         <span className={s.own}>{copy.current}</span>
       ) : (
         <button
@@ -139,8 +180,11 @@ export default function PlanChoice({ copy, title, drawings }) {
         className={`${s.button} ${main}`}
         disabled={busy}
         onClick={() => {
+          setAsked(plan);
+          remember(plan, interval);
           // A subscriber's change of plan is priced and confirmed in the customer portal.
-          if (level > LEVELS.free) return pay(plan, null);
+          if (level > LEVELS.free && !isGiven)
+            return pay(plan, null, { isChange: true });
           setState(null);
           setOrdering(plan);
         }}
@@ -161,23 +205,64 @@ export default function PlanChoice({ copy, title, drawings }) {
               type="button"
               data-interval={key}
               aria-pressed={interval === key}
-              onClick={() => setInterval(key)}
+              onClick={() => {
+                setInterval(key);
+                remember(asked, key);
+              }}
             >
               {copy[key]}
               {key === "year" && <small>−{SAVED} %</small>}
             </button>
           ))}
         </div>
-        {paid && (
-          <p className={s.paid} role="status">
-            {level > LEVELS.free && level !== "error"
-              ? fill(copy.order.opened, {
-                  plan: name(level >= LEVELS.pro ? "pro" : "plus"),
-                })
-              : paid === "slow"
-                ? copy.order.slow
-                : copy.order.thanks}
+        {level === "error" ? (
+          <p className={s.paid} role="alert">
+            {t("account.plan.failed")}{" "}
+            <button type="button" className={s.button} onClick={refreshLevel}>
+              {t("errors.retry")}
+            </button>
           </p>
+        ) : purchase === "signed-out" && level === 0 ? (
+          <p className={s.paid} role="status">
+            {copy.order.signIn}{" "}
+            <Link prefetch={false} className={s.button} href={signInHref(PAID)}>
+              {t("account.signIn")}
+            </Link>
+          </p>
+        ) : purchase === "open" && isPaid ? (
+          <p className={s.paid} role="status">
+            {fill(copy.order.opened, {
+              plan: name(level >= LEVELS.pro ? "pro" : "plus"),
+            })}{" "}
+            {firstPayment &&
+              fill(copy.order.first, {
+                date: new Intl.DateTimeFormat(locale, {
+                  day: "numeric",
+                  month: "long",
+                  timeZone: "Europe/Paris",
+                }).format(new Date(firstPayment)),
+              })}
+            {from && (
+              <Link prefetch={false} className={s.button} href={safeNext(from)}>
+                {copy.order.resume}
+              </Link>
+            )}
+          </p>
+        ) : (
+          isOpening && (
+            <p className={s.paid} role="status">
+              {copy.order[purchase === "slow" ? "slow" : "thanks"]}
+              {purchase === "slow" && (
+                <button
+                  type="button"
+                  className={s.button}
+                  onClick={() => awaitPlan()}
+                >
+                  {t("errors.retry")}
+                </button>
+              )}
+            </p>
+          )
         )}
       </header>
       {Object.keys(LEVELS).map((plan) => (
@@ -201,10 +286,17 @@ export default function PlanChoice({ copy, title, drawings }) {
             {action(plan)}
             {state?.plan === plan && state.message && !ordering ? (
               <p role="status">{state.message}</p>
+            ) : firstPayment && isPaid && LEVELS[plan] > level ? (
+              <p>{copy.order.endsTrial}</p>
             ) : (
               plan === "plus" &&
               TRIAL_DAYS > 0 &&
-              (level === 0 || level === LEVELS.free) && (
+              !isOpening &&
+              // Once ever: whoever had a subscription, even ended, pays from the first day.
+              (level === 0 ||
+                (level === LEVELS.free &&
+                  billing &&
+                  !billing.subscription)) && (
                 <p>{fill(copy.trial, { days: TRIAL_DAYS })}</p>
               )
             )}
@@ -213,7 +305,7 @@ export default function PlanChoice({ copy, title, drawings }) {
       ))}
       <p className={s.terms}>
         {copy.terms}{" "}
-        <Link prefetch={false} href="/conditions-generales-de-vente">
+        <Link prefetch={false} href={terms}>
           {copy.termsLink}
         </Link>
       </p>
@@ -228,7 +320,10 @@ export default function PlanChoice({ copy, title, drawings }) {
           euros={euros}
           busy={state?.busy}
           message={state?.message}
-          onPay={(order) => pay(ordering, { ...order, locale: lang })}
+          isTrialUsed={state?.isTrialUsed}
+          onPay={(order, hasTrial) =>
+            pay(ordering, { ...order, locale: lang }, { hasTrial })
+          }
           onClose={() => setOrdering(null)}
         />
       )}

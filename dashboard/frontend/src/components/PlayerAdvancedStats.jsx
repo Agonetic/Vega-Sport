@@ -105,7 +105,7 @@ function Panel({ title, text, children, body = true }) {
 
 function MatchLeaders({ metric, rows }) {
   const f = useFootballData();
-  const { lang, locale } = useI18n();
+  const { td, locale } = useI18n();
   const value = (row) =>
     metric.key === "passAccuracy"
       ? row.passesAttempted > 0 && Number.isFinite(row.passesAccurate)
@@ -162,7 +162,7 @@ function MatchLeaders({ metric, rows }) {
           />
         ))}
       </div>
-      {lang === "fr" ? "Meilleurs totaux" : "Top totals"}
+      {td("player.x.topTotals")}
       {top.map((row) => (
         <Link
           key={row.matchId}
@@ -193,9 +193,8 @@ function MatchLeaders({ metric, rows }) {
 }
 
 function Synthesis({ profile, cohorts, sections, metrics }) {
-  const { td, lang, locale } = useI18n();
+  const { td, locale } = useI18n();
   const [roleId, setRoleId] = useState(null);
-  const fr = lang === "fr";
   const roles = roleAssessments(profile, cohorts).filter(
     (role) => role.value != null,
   );
@@ -204,10 +203,7 @@ function Synthesis({ profile, cohorts, sections, metrics }) {
   const context = {
     creation: [td("player.cmp.xaPer100"), rates.xaPer100],
     dribbling: [td("player.cmp.dribblesPer100"), rates.dribblesPer100],
-    finishing: [
-      fr ? "xG des bilans / tir" : "Player xG / shot",
-      rates.xgPerShot,
-    ],
+    finishing: [td("player.x.ownXgShot"), rates.xgPerShot],
   }[active?.id];
   const series = [
     {
@@ -218,7 +214,7 @@ function Synthesis({ profile, cohorts, sections, metrics }) {
       color: "var(--mq-series-1)",
     },
     {
-      name: fr ? "Repère 50 / 100" : "Reference 50 / 100",
+      name: td("player.x.mark50"),
       values: Object.fromEntries(roles.map((role) => [role.id, 50])),
       dashed: true,
     },
@@ -237,11 +233,7 @@ function Synthesis({ profile, cohorts, sections, metrics }) {
       <div className={s.cols2 + " ps-role-analysis"}>
         <Panel
           title={td("player.adv.footprint")}
-          text={
-            fr
-              ? "Moyenne des centiles à poids égal"
-              : "Equally weighted percentiles"
-          }
+          text={td("player.x.equalWeights")}
         >
           {roles.length ? (
             <>
@@ -330,7 +322,7 @@ function Synthesis({ profile, cohorts, sections, metrics }) {
           {context?.[1] && (
             <div className={s.panelBody}>
               <p className={s.note}>
-                {fr ? "Hors indice" : "Outside the score"} · {context[0]}
+                {td("player.x.outside")} · {context[0]}
               </p>
               <strong>
                 {formatLocalizedNumber(

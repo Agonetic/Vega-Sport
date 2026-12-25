@@ -81,6 +81,8 @@ function SignInSteps({ params }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(0);
+  // Neon does not say that an address already has an account, and sends it no code: said once one was asked for.
+  const [isCreated, setCreated] = useState(false);
   // V4: the club chosen while creating an account, followed only once the account is asked for.
   const [club, setClub] = useState(null);
   const research = useResearch();
@@ -201,6 +203,7 @@ function SignInSteps({ params }) {
     if (signUp && needsConfirmation(done)) {
       // R1: Neon sent the code with the sign-up.
       change("confirm", { keepPassword: true });
+      setCreated(true);
       setWait(RESEND_WAIT_SECONDS);
       return undefined;
     }
@@ -524,6 +527,18 @@ function SignInSteps({ params }) {
                 : t("signin.resendCode")}
             </button>
           )}
+        </p>
+      )}
+      {mode === "confirm" && isCreated && (
+        <p className="signin-known">
+          {t("signin.noCode")}{" "}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => change("sign-in")}
+          >
+            {t("signin.signInAction")}
+          </button>
         </p>
       )}
     </SignInFrame>

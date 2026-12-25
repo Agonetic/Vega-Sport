@@ -370,14 +370,13 @@ function SituationTable({ attempts, situation, onChange }) {
 }
 
 function XgComparison({ games, matchId, onMatch }) {
-  const { td, lang, locale } = useI18n();
-  const fr = lang === "fr";
+  const { td, locale } = useI18n();
   const high = Math.max(0.01, ...games.flatMap((g) => [g.mapXg, g.xg]));
   const date = (g) => formatShortIsoDate(g.date, locale);
   const desc = (g) =>
     [
       date(g),
-      g.shots + " " + (fr ? "tirs" : "shots"),
+      g.shots + " " + td("player.x.shots").toLowerCase(),
       formatLocalizedNumber(g.xg, 3, locale),
       formatLocalizedNumber(g.mapXg, 3, locale),
     ].join(" · ");
@@ -385,11 +384,9 @@ function XgComparison({ games, matchId, onMatch }) {
   return (
     <>
       <div style={{ display: "flex", justifyContent: "space-between" }}>
-        <span style={{ color: "var(--ps-blue)" }}>
-          {fr ? "Bilan du joueur" : "Player totals"}
-        </span>
+        <span style={{ color: "var(--ps-blue)" }}>{td("player.x.totals")}</span>
         <span style={{ color: "var(--ps-gold)" }}>
-          {fr ? "Carte des tirs" : "Shot map"}
+          {td("player.x.shotMap")}
         </span>
       </div>
       <div className="ps-shot-plot">
@@ -426,18 +423,14 @@ function XgComparison({ games, matchId, onMatch }) {
 }
 
 function ShotTrend({ batches, period, onChange }) {
-  const { t, td, locale, lang } = useI18n();
+  const { t, td, locale } = useI18n();
   const date = (g) => formatDayMonthIso(g.date, locale);
   const columns = { gridTemplateColumns: "minmax(0,1fr) 21% 20% 20%" };
   return (
     <>
-      <b>
-        {lang === "fr"
-          ? "Hors penalty · matchs avec tirs"
-          : "Non-penalty · games with shots"}
-      </b>
+      <b>{td("player.x.noPenalty")}</b>
       <div className="ps-shot-line" style={columns}>
-        <span>{lang === "fr" ? "Période" : "Period"}</span>
+        <span>{td("player.x.period")}</span>
         <span>{t("metrics.shots")}/90</span>
         <span>{td("match.live.xgPerShot")}</span>
         <span>xG/90</span>
@@ -460,8 +453,7 @@ function ShotTrend({ batches, period, onChange }) {
             <span>
               {date(batch[0])} – {date(batch.at(-1))}
               <br />
-              {batch.length} {lang === "fr" ? "matchs" : "games"} · {minutes}{" "}
-              min
+              {batch.length} {td("player.x.games")} · {minutes} min
             </span>
             <span>
               {formatLocalizedNumber(
@@ -491,8 +483,7 @@ export default function SeasonShots({
   title,
   legacyPitchApi = false,
 }) {
-  const { t, td, lang, locale } = useI18n();
-  const fr = lang === "fr";
+  const { t, td, locale } = useI18n();
   const heading = title || td("player.shots.defaultTitle");
   const shots = useMemo(
     () =>
@@ -618,7 +609,7 @@ export default function SeasonShots({
             <dd>{formatLocalizedNumber(goals, 0, locale)}</dd>
           </div>
           <div>
-            <dt>{fr ? "xG carte" : "Map xG"}</dt>
+            <dt>{td("player.x.mapXg")}</dt>
             <dd>{formatLocalizedNumber(totalXg, 2, locale)}</dd>
             {knownXg.length < xgEligible.length && (
               <small>
@@ -698,10 +689,8 @@ export default function SeasonShots({
               value={compare ? "gap" : trend ? "trend" : "situations"}
               items={[
                 ["situations", "Situations"],
-                ["gap", fr ? "Écart xG" : "xG gap"],
-                ...(timed.length >= 4
-                  ? [["trend", fr ? "Évolution" : "Trend"]]
-                  : []),
+                ["gap", td("player.x.xgGap")],
+                ...(timed.length >= 4 ? [["trend", td("player.x.trend")]] : []),
               ]}
               onChange={(v) => {
                 setMode(v);
@@ -743,15 +732,15 @@ export default function SeasonShots({
           )}
           {!trend && !!rows.length && (
             <div className="ps-shot-compare">
-              {fr ? "À nombre de tirs égal" : "Equal shot counts"} ·{" "}
-              {games.length}/{rows.length} {fr ? "matchs" : "games"}
+              {td("player.x.equalShots")} · {games.length}/{rows.length}{" "}
+              {td("player.x.games")}
               {games.length > 0 && (
                 <>
                   <br />
-                  {fr ? "Bilan joueur" : "Player totals"}{" "}
+                  {td("player.x.totals")}{" "}
                   {formatLocalizedNumber(rowXg, 2, locale)} xG ·{" "}
-                  {fr ? "Carte" : "Map"}{" "}
-                  {formatLocalizedNumber(mapXg, 2, locale)} xG
+                  {td("player.x.map")} {formatLocalizedNumber(mapXg, 2, locale)}{" "}
+                  xG
                   {Math.abs(mapXg - rowXg) >= 0.005 && (
                     <strong>
                       {" "}

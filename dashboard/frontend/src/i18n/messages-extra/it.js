@@ -52,9 +52,9 @@ export default {
   "account.tab.follow": "Seguiti",
   "account.display": "Aspetto",
   "account.plan": "Piano",
+  "account.open": "Apri",
   "account.data": "Dati",
   "account.editName": "Modifica il nome",
-  "account.read": "Leggi",
   "account.download": "Scarica",
   "account.fantasy.linkAction": "Collega",
   "follow.add": "Aggiungi",
@@ -164,7 +164,7 @@ export default {
     "I tuoi dati Vega sono stati eliminati, ma non è stato possibile rimuovere le credenziali. Riprova.",
   "account.del.alreadyErased": "Questo account è già stato eliminato.",
   "account.del.unreachable":
-    "Il server degli account non risponde. Non è stato cancellato nulla; riprova.",
+    "Il server degli account non ha risposto in tempo. L’eliminazione potrebbe essere riuscita: ricarica la pagina per verificare.",
   "account.del.failed":
     "Eliminazione non riuscita. Non è stato cancellato nulla; riprova.",
   "signin.emailConfirmed": "Indirizzo confermato. Accedi.",
@@ -177,6 +177,8 @@ export default {
   "signin.createAccountAction": "Crea un account",
   "signin.resendCode": "Invia di nuovo il codice",
   "signin.resendCodeWait": "Invia di nuovo il codice ({seconds} s)",
+  "signin.noCode":
+    "Nessun codice? Questo indirizzo potrebbe avere già un account.",
   "signin.back": "Indietro",
   "account.tabsAria": "Sezioni dell'account",
   "account.tab.fantasy": "Fantasy",
@@ -198,7 +200,9 @@ export default {
   "account.danger.description":
     "Rimuove definitivamente il tuo account insieme a preferenze e preferiti salvati. Questa azione non è reversibile.",
   "account.danger.activeSubscriptionCopy":
-    "Esiste un abbonamento attivo. Disdicilo prima dalla scheda Fatturazione prima di eliminare l'account.",
+    "C’è un abbonamento in corso. Disdicilo prima da «Gestisci l’abbonamento», nella sezione Piano.",
+  "account.danger.endingSubscriptionCopy":
+    "Il tuo abbonamento è disdetto ma resta aperto fino al {date}. Eliminare l’account adesso lo chiude, senza rimborso, e cancella preferenze e preferiti. Questa azione è irreversibile.",
   "account.security.passwordTitle": "Password",
   "account.security.oauthOnlyNote":
     "Accedi tramite Google; su questo account non è impostata una password Vega.",
@@ -219,13 +223,29 @@ export default {
   "account.billing.termsLink": "Condizioni di vendita",
   "account.billing.renewsOn": "Si rinnova il {date}.",
   "account.billing.planDesc.free":
-    "Accesso completo al sito con club, giocatori e competizioni sincronizzati.",
+    "Partite, giocatori, club e classifiche. Le analisi approfondite sono in Plus e Pro.",
   "account.billing.planDesc.plus":
-    "Strumenti di scouting estesi, filtri più avanzati e monitoraggio potenziato.",
+    "Tutto Gratuito, con passaggi, pressing, dati fisici e profili simili.",
   "account.billing.planDesc.pro":
-    "Ogni lega coperta alla massima profondità analitica, più strumenti avanzati.",
+    "Tutto Plus, con piano di gioco, simulazioni, mercato ed esportazione CSV.",
   "account.billing.planDesc.founder":
-    "Accesso completo fondatore a tutte le analisi e future funzioni di Vega Sport.",
+    "Accesso fondatore: tutte le analisi del sito.",
+  "account.billing.banner.trialing.title": "Prova gratuita",
+  "account.billing.banner.trialing.copyWithDate":
+    "Primo pagamento il {date}, a meno che tu non disdica prima.",
+  "account.billing.banner.trialing.copy":
+    "Il primo pagamento avviene alla fine della prova.",
+  "account.billing.banner.canceling.title": "Abbonamento disdetto",
+  "account.billing.banner.canceling.copyWithDate":
+    "Mantieni l’accesso fino al {date}, poi non ci saranno altri addebiti.",
+  "account.billing.banner.canceling.copy":
+    "Mantieni l’accesso fino alla fine del periodo pagato.",
+  "account.billing.banner.past_due.title": "Pagamento rifiutato",
+  "account.billing.banner.past_due.copy":
+    "Aggiorna la carta da «Gestisci l’abbonamento» per mantenere il tuo piano.",
+  "account.billing.banner.past_due.copyWithDate":
+    "Aggiorna la carta da «Gestisci l’abbonamento» per mantenere il tuo piano.",
+  "account.billing.ended": "Il tuo abbonamento è terminato il {date}.",
   "account.billing.status.free": "Gratuito",
   "account.billing.status.active": "Attivo",
   "account.billing.status.trialing": "Prova",
@@ -249,22 +269,6 @@ export default {
     "Il push è attivo ma spento su questo dispositivo. Attiva il push qui sopra o abilita l'e-mail.",
   "account.ai.comingSoon": "Prossimamente",
   "account.ai.connectAction": "Connetti",
-  "account.ai.toolsTitle": "Strumenti per piano",
-  "account.ai.colTool": "Strumento",
-  "account.ai.included": "Incluso",
-  "account.ai.notIncluded": "Non incluso",
-  "account.ai.tool.playerStats": "Statistiche giocatore",
-  "account.ai.tool.clubStats": "Statistiche club",
-  "account.ai.tool.matchSummary": "Riepilogo partita",
-  "account.ai.tool.leagueTable": "Classifica",
-  "account.ai.tool.leaderboard": "Classifiche",
-  "account.ai.tool.findPlayers": "Trova giocatori",
-  "account.ai.tool.comparePlayers": "Confronta due giocatori",
-  "account.ai.tool.fixtureRun": "Calendario e previsioni",
-  "account.ai.tool.playingStyle": "Stile di gioco della squadra",
-  "account.ai.tool.formTrends": "Andamento forma",
-  "account.ai.tool.fantasySquad": "Analisi rosa Fantasy",
-  "account.ai.tool.teamVulnerabilities": "Punti deboli della squadra",
   "account.fantasy.syncedSummary":
     "Rosa sincronizzata ({matched}/{total} giocatori associati).",
   "account.fantasy.squadSavedSummary":
@@ -474,7 +478,6 @@ export default {
   "fantasyClub.rival.captainMatchup": "Sfida capitano",
   "fantasyClub.rival.sameCaptain": "Stesso capitano",
   "fantasyClub.rival.xptsEdge": "Vantaggio xPts",
-  "fantasyClub.rival.gapPts": "Distacco: {gap} pt",
   "fantasyClub.rival.noDiffs": "Nessun differenziale",
   "fantasyClub.rival.clickHint":
     "Clicca un avversario per confrontare il suo XI con il tuo.",
@@ -507,16 +510,12 @@ export default {
     "Nessuna prossima partita trovata per questa stagione.",
   "fantasyClub.planner.availDoubt": "In dubbio {pct}%",
   "fantasyClub.planner.availOut": "Indisponibile",
-  "fantasyClub.planner.differentialTag": "Differenziale",
   "fantasyClub.upgrade.action": "Migliora",
   "fantasyClub.upgrade.title": "Sostituti per {name}",
-  "fantasyClub.upgrade.subtitle":
-    "Stesso ruolo e lega, ordinati per xPts attesi e calendario Elo Vega.",
   "fantasyClub.upgrade.loading": "Ricerca migliori alternative…",
   "fantasyClub.upgrade.empty": "Nessuna alternativa trovata per questo ruolo.",
   "fantasyClub.upgrade.outgoing": "Giocatore in uscita",
   "fantasyClub.upgrade.valueCol": "Valore",
-  "fantasyClub.upgrade.deltaCol": "Guadagno xPts",
   "fantasyClub.live.title": "Punti live · G{gw}",
   "fantasyClub.live.statusLive": "In diretta",
   "fantasyClub.live.statusFinal": "Ultima giornata",
@@ -528,8 +527,5 @@ export default {
   "fantasyClub.live.kpiLeft": "Da giocare",
   "fantasyClub.live.kpiBench": "Panchina",
   "fantasyClub.live.kpiCaptain": "Capitano",
-  "fantasyClub.live.colMatch": "Partita",
-  "fantasyClub.live.colEvents": "Eventi",
-  "fantasyClub.live.colPts": "Pt",
   "fantasyClub.live.refresh": "Aggiorna live",
 };

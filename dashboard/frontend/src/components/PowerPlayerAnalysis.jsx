@@ -60,7 +60,7 @@ export function RoleAxes({ position }) {
 // Outfield axes do not apply to keepers. Report only the shots actually covered by xGOT.
 export function KeeperShots({ season, id }) {
   const { t, td } = useI18n();
-  const data = usePlayerFaced(season, id);
+  const data = usePlayerFaced(season, id).value;
   if (!data?.shots || !Number.isFinite(data.xgot)) return null;
   return (
     <section className="rb-keeper">

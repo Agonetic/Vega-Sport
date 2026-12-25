@@ -495,8 +495,6 @@ async function run([engine, width, height, lang = "fr"]) {
         () =>
           document.querySelectorAll("#securite .settings-icon").length === 1,
       );
-      await tap(".settings-tools summary");
-      await $(".settings-tools table").waitFor();
       const [file] = await Promise.all([
         page.waitForEvent("download"),
         tap("#donnees .account-action button >> nth=0"),

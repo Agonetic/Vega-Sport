@@ -19,6 +19,7 @@ export const CLOCK_SKEW = 60;
 export const MAX_TOKEN_LENGTH = 8192;
 const SEGMENT = /^[A-Za-z0-9_-]+$/;
 const ACCOUNT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const EMAIL = /^[^\s@<>]{1,64}@[^\s@<>]{1,190}$/;
 const now = () => Math.floor(Date.now() / 1000);
 
 /** The JSON object of a base64url segment, or null. */
@@ -83,7 +84,8 @@ async function usableKeys(doc) {
 /**
  * A verifier of Neon sessions. `authUrl`: the branch's auth URL (https, no query or fragment).
  * `fetchJwks(url)`: gives the key set's JSON (tests inject theirs; by default `jwksFetcher()`).
- * `verify(token)` gives `{ ok: true, accountId, expiresAt }` or `{ ok: false, reason }`, reason one
+ * `verify(token)` gives `{ ok: true, accountId, email, expiresAt }` (`email`: the one the person
+ * signs in with, null when Neon says it is not theirs yet) or `{ ok: false, reason }`, reason one
  * of missing, format, header, key, signature, claims, expired, not-yet, unavailable.
  */
 export function createSessionVerifier({ authUrl, fetchJwks = jwksFetcher(), clock = now }) {
@@ -166,10 +168,10 @@ export function createSessionVerifier({ authUrl, fetchJwks = jwksFetcher(), cloc
       if (error instanceof errors.JWTInvalid) return fail("claims");
       return fail("format");
     }
-    const { sub, exp, iat } = payload;
+    const { sub, exp, iat, email, emailVerified } = payload;
     if (typeof sub !== "string" || !ACCOUNT_ID.test(sub) || !Number.isInteger(exp) || !Number.isInteger(iat)) return fail("claims");
     if (iat > at + CLOCK_SKEW) return fail("not-yet");
-    return { ok: true, accountId: sub, expiresAt: exp };
+    return { ok: true, accountId: sub, email: typeof email === "string" && EMAIL.test(email) && emailVerified !== false ? email.toLowerCase() : null, expiresAt: exp };
   }
 
   return { verify, origin, jwksUrl };

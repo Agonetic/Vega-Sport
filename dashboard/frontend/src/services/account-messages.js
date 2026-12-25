@@ -100,7 +100,7 @@ export function deletionMessage(error) {
       return "Ce compte a déjà été supprimé.";
     default:
       return error?.status === 0 || error?.code === "ACCOUNT_UNREACHABLE"
-        ? "Le serveur des comptes ne répond pas. Rien n'a été effacé ; réessayez."
+        ? "Le serveur des comptes n’a pas répondu à temps. La suppression a peut-être abouti : rechargez la page pour le vérifier."
         : "La suppression a échoué. Rien n'a été effacé ; réessayez.";
   }
 }

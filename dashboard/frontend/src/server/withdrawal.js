@@ -20,11 +20,17 @@ import {
 } from "./feedback.js";
 
 const EMAIL = /^[^\s@<>",;:/]{1,64}@[^\s@<>",;:/]+\.[^\s@<>",;:/]{2,}$/;
-// A name and nothing else: the receipt goes to an address nobody has verified, and must carry no message of the sender's.
-const NAME = /^[\p{L}\p{M}][\p{L}\p{M} '’-]{1,79}$/u;
+// A name and nothing else: the receipt goes to an address nobody has verified, and must carry no message of the sender's,
+// nor a telephone number.
+const NAME =
+  /^(?!(?:.*\p{N}){5})[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} '’.,_()&-]{0,79}$/u;
+/** « site.com » typed as a name is no link in the receipt: mail applications make one out of a bare domain. */
+const unlinked = (name) => name.replace(/\.(?=\S)/g, ".\u2060");
 /** The account API talks to Stripe several times over: longer than the relay's own patience. */
 const STOP_TIMEOUT = 25_000;
 const OUTCOMES = new Set(["done", "late", "none"]);
+/** The day before the month, as the whole site writes a date. */
+const LOCALES = { en: "en-GB", pt: "pt-BR" };
 const STATUS = {
   INVALID_REQUEST: 400,
   BODY_TOO_LARGE: 413,
@@ -38,7 +44,8 @@ const HEADERS = {
 };
 const answer = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: HEADERS });
-const refuse = (code) => answer({ ok: false, error: { code } }, STATUS[code]);
+const refuse = (code, fields) =>
+  answer({ ok: false, error: { code, fields } }, STATUS[code]);
 
 // Its own count: a rush of feedback must not shut the one door the law asks to keep open.
 const attempts = new Map();
@@ -64,15 +71,19 @@ function read(body) {
     isOwn: body?.own === true,
     lang: normalizeLanguage(body?.lang) || DEFAULT_LANGUAGE,
   };
-  return NAME.test(statement.name) &&
-    [statement.account, statement.receipt].every(
-      (email) => email.length <= 254 && EMAIL.test(email),
-    )
-    ? statement
-    : null;
+  const isEmail = (text) => text.length <= 254 && EMAIL.test(text);
+  const wrong = [
+    !NAME.test(statement.name) && "name",
+    !isEmail(statement.account) && "account",
+    !isEmail(statement.receipt) && "receipt",
+  ].filter(Boolean);
+  return { ...statement, wrong };
 }
 
-/** Stops the subscription of the signed-in account: { outcome, refunded, currency }, or "manual" when it could not. */
+/**
+ * Stops the subscription of the signed-in account: { outcome, refunded, paid, currency, again, email }, or "manual"
+ * when it could not (`isUnsure`: nobody knows whether it did).
+ */
 async function stop(request, account) {
   try {
     const response = await handleAccountRequest(
@@ -92,10 +103,20 @@ async function stop(request, account) {
       status: response.status,
       code: result?.error?.code,
     });
+    return { outcome: "manual", isUnsure: response.status >= 500 };
   } catch (error) {
     console.error("[withdrawal] left to a person", { name: error?.name });
+    return { outcome: "manual", isUnsure: true };
   }
-  return { outcome: "manual" };
+}
+
+/** What the team reads of the sender: only what the account's server said, never what the page claims. */
+function identity({ outcome, email }, subscriber) {
+  if (outcome === "manual")
+    return "non vérifié, s'assurer de l'identité avant d'arrêter l'abonnement";
+  return !email || email === subscriber
+    ? "oui"
+    : `oui, mais avec l'adresse ${email}`;
 }
 
 /** `account`: the options of handleAccountRequest. */
@@ -119,32 +140,39 @@ export async function handleWithdrawal(
     return refuse("INVALID_REQUEST");
   }
   const statement = read(body);
-  if (!statement || body.website) return refuse("INVALID_REQUEST");
+  if (statement.wrong.length || body?.website)
+    return refuse("INVALID_REQUEST", statement.wrong);
   const at = new Date(now());
   if (isTooMany(clientIp(request), at.getTime())) return refuse("RATE_LIMITED");
 
-  const { name, account: subscriber, receipt, lang } = statement;
-  const {
-    outcome,
-    refunded = 0,
-    currency = "eur",
-  } = statement.isOwn ? await stop(request, account) : { outcome: "manual" };
+  const { account: subscriber, receipt, lang } = statement;
+  const name = unlinked(statement.name);
+  const result = statement.isOwn
+    ? await stop(request, account)
+    : { outcome: "manual" };
+  const { outcome, refunded = 0, paid, currency = "eur", again } = result;
 
   const copy = withdrawalCopy(lang);
+  const locale = LOCALES[lang] ?? lang;
   const amount =
     refunded > 0
-      ? new Intl.NumberFormat(lang, {
+      ? new Intl.NumberFormat(locale, {
           style: "currency",
           currency: currency.toUpperCase(),
         }).format(refunded / 100)
       : null;
-  const date = new Intl.DateTimeFormat(lang, {
+  const date = new Intl.DateTimeFormat(locale, {
     dateStyle: "long",
     timeStyle: "long",
     timeZone: "Europe/Paris",
   }).format(at);
   const next = {
-    done: [copy.done, amount && copy.refunded.replace("{amount}", amount)]
+    done: [
+      again ? copy.again : copy.done,
+      amount
+        ? copy.refunded.replace("{amount}", amount)
+        : paid === 0 && copy.free,
+    ]
       .filter(Boolean)
       .join(" "),
     late: copy.late,
@@ -178,8 +206,13 @@ export async function handleWithdrawal(
               `Nom : ${name}`,
               `E-mail de l'abonnement : ${subscriber}`,
               `Accusé de réception envoyé à : ${receipt}`,
-              `Compte connecté : ${statement.isOwn ? "oui" : "non, vérifier l'identité avant d'arrêter l'abonnement"}`,
-              `Résultat : ${outcome}${amount ? `, ${amount} remboursés` : ""}`,
+              `Compte connecté : ${identity(result, subscriber)}`,
+              `Résultat : ${outcome}${again ? " (déjà faite avant)" : ""}${amount ? `, ${amount} remboursés` : ""}`,
+              ...(result.isUnsure
+                ? [
+                    "L'arrêt automatique n'a pas été confirmé : regarder d'abord dans Stripe si l'abonnement est déjà arrêté et remboursé.",
+                  ]
+                : []),
               ...(outcome === "done"
                 ? []
                 : [
@@ -222,7 +255,7 @@ export async function handleWithdrawal(
     received:
       sender.status === "fulfilled"
         ? copy.received.replace("{at}", date).replace("{email}", receipt)
-        : null,
+        : copy.noReceipt.replace("{at}", date),
     next,
   });
 }

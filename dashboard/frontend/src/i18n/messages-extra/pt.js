@@ -52,9 +52,9 @@ export default {
   "account.tab.follow": "Seguindo",
   "account.display": "Aparência",
   "account.plan": "Plano",
+  "account.open": "Abrir",
   "account.data": "Dados",
   "account.editName": "Alterar o nome",
-  "account.read": "Ler",
   "account.download": "Baixar",
   "account.fantasy.linkAction": "Vincular",
   "follow.add": "Adicionar",
@@ -162,7 +162,7 @@ export default {
     "Seus dados Vega foram apagados, mas não foi possível remover o login. Tente novamente.",
   "account.del.alreadyErased": "Esta conta já foi excluída.",
   "account.del.unreachable":
-    "O servidor de contas não está respondendo. Nada foi apagado; tente novamente.",
+    "O servidor de contas não respondeu a tempo. A exclusão pode ter sido concluída: recarregue a página para verificar.",
   "account.del.failed": "A exclusão falhou. Nada foi apagado; tente novamente.",
   "signin.emailConfirmed": "E-mail confirmado. Faça login.",
   "signin.passwordUpdated": "Senha alterada. Faça login.",
@@ -174,6 +174,8 @@ export default {
   "signin.createAccountAction": "Criar conta",
   "signin.resendCode": "Reenviar código",
   "signin.resendCodeWait": "Reenviar código ({seconds} s)",
+  "signin.noCode":
+    "Não recebeu o código? Este endereço talvez já tenha uma conta.",
   "signin.back": "Voltar",
   "account.tabsAria": "Seções da conta",
   "account.tab.fantasy": "Fantasy",
@@ -196,7 +198,9 @@ export default {
   "account.danger.description":
     "Remove permanentemente sua conta, preferências e favoritos salvos. Essa ação não pode ser desfeita.",
   "account.danger.activeSubscriptionCopy":
-    "Existe uma assinatura ativa. Cancele-a primeiro em Faturamento e assinatura antes de excluir sua conta.",
+    "Há uma assinatura ativa. Cancele-a primeiro em “Gerenciar minha assinatura”, na parte Plano.",
+  "account.danger.endingSubscriptionCopy":
+    "A sua assinatura está cancelada, mas continua aberta até {date}. Excluir a conta agora termina a assinatura, sem reembolso, e apaga as suas preferências e favoritos. Esta ação não pode ser desfeita.",
   "account.security.passwordTitle": "Senha",
   "account.security.oauthOnlyNote":
     "Você entra com o Google; não há uma senha Vega definida nesta conta.",
@@ -218,13 +222,29 @@ export default {
   "account.billing.termsLink": "Condições de venda",
   "account.billing.renewsOn": "Renova em {date}.",
   "account.billing.planDesc.free":
-    "Acesso completo ao site com clubes, jogadores e competições sincronizados.",
+    "Jogos, jogadores, clubes e classificações. As análises aprofundadas estão no Plus e no Pro.",
   "account.billing.planDesc.plus":
-    "Ferramentas ampliadas de scouting, filtros mais profundos e acompanhamento avançado.",
+    "Tudo do Gratuito, com passes, pressão, acompanhamento físico e perfis semelhantes.",
   "account.billing.planDesc.pro":
-    "Todas as ligas cobertas em profundidade total e ferramentas avançadas.",
+    "Tudo do Plus, com plano de jogo, simulações, recrutamento e exportação CSV.",
   "account.billing.planDesc.founder":
-    "Acesso completo de fundador a todas as análises e futuros recursos do Vega Sport.",
+    "Acesso de fundador: todas as análises do site.",
+  "account.billing.banner.trialing.title": "Teste grátis",
+  "account.billing.banner.trialing.copyWithDate":
+    "Primeiro pagamento em {date}, exceto se cancelar antes.",
+  "account.billing.banner.trialing.copy":
+    "O primeiro pagamento é feito no fim do teste.",
+  "account.billing.banner.canceling.title": "Assinatura cancelada",
+  "account.billing.banner.canceling.copyWithDate":
+    "Mantém o acesso até {date}; depois disso, nada mais será cobrado.",
+  "account.billing.banner.canceling.copy":
+    "Mantém o acesso até ao fim do período pago.",
+  "account.billing.banner.past_due.title": "Pagamento recusado",
+  "account.billing.banner.past_due.copy":
+    "Atualize o cartão em “Gerenciar minha assinatura” para manter seu plano.",
+  "account.billing.banner.past_due.copyWithDate":
+    "Atualize o cartão em “Gerenciar minha assinatura” para manter seu plano.",
+  "account.billing.ended": "A sua assinatura terminou em {date}.",
   "account.billing.status.free": "Grátis",
   "account.billing.status.active": "Ativa",
   "account.billing.status.trialing": "Teste",
@@ -248,22 +268,6 @@ export default {
     "O push está ativado, mas desligado neste dispositivo. Ative o push acima ou habilite o e-mail.",
   "account.ai.comingSoon": "Em breve",
   "account.ai.connectAction": "Conectar",
-  "account.ai.toolsTitle": "Ferramentas por plano",
-  "account.ai.colTool": "Ferramenta",
-  "account.ai.included": "Incluído",
-  "account.ai.notIncluded": "Não incluído",
-  "account.ai.tool.playerStats": "Estatísticas do jogador",
-  "account.ai.tool.clubStats": "Estatísticas do clube",
-  "account.ai.tool.matchSummary": "Resumo da partida",
-  "account.ai.tool.leagueTable": "Tabela da liga",
-  "account.ai.tool.leaderboard": "Rankings",
-  "account.ai.tool.findPlayers": "Buscar jogadores",
-  "account.ai.tool.comparePlayers": "Comparar dois jogadores",
-  "account.ai.tool.fixtureRun": "Sequência de jogos e previsões",
-  "account.ai.tool.playingStyle": "Estilo de jogo da equipe",
-  "account.ai.tool.formTrends": "Tendências de forma",
-  "account.ai.tool.fantasySquad": "Análise do elenco Fantasy",
-  "account.ai.tool.teamVulnerabilities": "Vulnerabilidades da equipe",
   "account.fantasy.syncedSummary":
     "Elenco sincronizado ({matched}/{total} jogadores associados).",
   "account.fantasy.squadSavedSummary":
@@ -470,7 +474,6 @@ export default {
   "fantasyClub.rival.captainMatchup": "Duelo de capitão",
   "fantasyClub.rival.sameCaptain": "Mesmo capitão",
   "fantasyClub.rival.xptsEdge": "Vantagem xPts",
-  "fantasyClub.rival.gapPts": "Diferença: {gap} pts",
   "fantasyClub.rival.noDiffs": "Sem diferenciais",
   "fantasyClub.rival.clickHint":
     "Clique em qualquer rival para comparar o XI dele com o seu.",
@@ -504,17 +507,13 @@ export default {
     "Nenhum próximo jogo encontrado nesta temporada.",
   "fantasyClub.planner.availDoubt": "Dúvida {pct}%",
   "fantasyClub.planner.availOut": "Desfalque",
-  "fantasyClub.planner.differentialTag": "Diferencial",
   "fantasyClub.upgrade.action": "Melhorar",
   "fantasyClub.upgrade.title": "Opções de troca para {name}",
-  "fantasyClub.upgrade.subtitle":
-    "Mesma posição e liga, ordenados por xPts esperados e tabela Elo Vega.",
   "fantasyClub.upgrade.loading": "Buscando melhores alternativas…",
   "fantasyClub.upgrade.empty":
     "Nenhuma alternativa encontrada para esta posição.",
   "fantasyClub.upgrade.outgoing": "Jogador de saída",
   "fantasyClub.upgrade.valueCol": "Valor",
-  "fantasyClub.upgrade.deltaCol": "Ganho xPts",
   "fantasyClub.live.title": "Pontos ao vivo · R{gw}",
   "fantasyClub.live.statusLive": "Ao vivo",
   "fantasyClub.live.statusFinal": "Última rodada",
@@ -526,8 +525,5 @@ export default {
   "fantasyClub.live.kpiLeft": "A jogar",
   "fantasyClub.live.kpiBench": "Banco",
   "fantasyClub.live.kpiCaptain": "Capitão",
-  "fantasyClub.live.colMatch": "Jogo",
-  "fantasyClub.live.colEvents": "Eventos",
-  "fantasyClub.live.colPts": "Pts",
   "fantasyClub.live.refresh": "Atualizar ao vivo",
 };

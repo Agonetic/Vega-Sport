@@ -616,6 +616,7 @@ function PlayerLevel({
       {team && position && (
         <PlanGate
           feature="simulator"
+          says="swap"
           title={td("analysis.player.swap", {
             club: clubLabel(team.name),
             player: name,

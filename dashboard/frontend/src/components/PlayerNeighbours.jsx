@@ -19,8 +19,7 @@ export default function PlayerNeighbours({
   globalCol,
 }) {
   const f = useFootballData();
-  const { t, td, lang, locale } = useI18n();
-  const fr = lang === "fr";
+  const { t, td, locale } = useI18n();
   const { who, local, raw, club } = active;
   const name = localizePositionBucket(
     who.role?.label || raw?.position || "",
@@ -75,8 +74,7 @@ export default function PlayerNeighbours({
                 name,
                 who.leagues?.join(", "),
                 Number.isFinite(raw?.score)
-                  ? (fr ? "Indice de saison " : "Season index ") +
-                    fmt(raw.score)
+                  ? td("player.x.seasonIndex") + fmt(raw.score)
                   : null,
               ]
                 .filter(Boolean)
@@ -100,7 +98,7 @@ export default function PlayerNeighbours({
               </span>
             </div>
             <div className={scout.tags}>
-              {fr ? "Plus proches" : "Closest"} ·{" "}
+              {td("player.x.closest")} ·{" "}
               {closest.map((key) => (
                 <span key={key}>{metric(key)}</span>
               ))}
@@ -124,15 +122,11 @@ export default function PlayerNeighbours({
               </tbody>
             </table>
             <small>
-              {fr ? "Écart principal" : "Largest gap"} · {metric(gap)}
+              {td("player.x.gap")} · {metric(gap)}
             </small>
           </>
         ) : (
-          <small>
-            {fr
-              ? "Profil global uniquement · comparaison au poste indisponible"
-              : "Overall match only · position comparison unavailable"}
-          </small>
+          <small>{td("player.x.globalOnly")}</small>
         )}
         <div className={scout.note}>
           {answer?.similar?.length > 0 && (
