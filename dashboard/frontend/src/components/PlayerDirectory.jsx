@@ -1,5 +1,12 @@
 "use client";
-import React, { lazy, Suspense, useState, useMemo, useRef } from "react";
+import React, {
+  lazy,
+  Suspense,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useStaticQuery } from "../hooks/useStaticRender.js";
@@ -7,6 +14,7 @@ import { useFootball } from "../hooks/FootballContext.jsx";
 import useCompactRead from "../hooks/useCompactRead.js";
 import { useResearch } from "../hooks/ResearchContext.jsx";
 import useFantasySquads from "../hooks/useFantasySquads.js";
+import useVisibleIntent from "../hooks/useVisibleIntent.js";
 import { FantasyBadges } from "./FantasyBadge.jsx";
 import PageFeedback from "./PageFeedback.jsx";
 import {
@@ -373,8 +381,19 @@ function Report({ row, sort, mode, summaryRows, detail, back }) {
     ...cohortGroupParams(f.manifest, group),
     leagues: id,
   };
+  // On a phone the report is below the list: the players it is compared with are read as it comes near (SL-4), then for
+  // each player chosen.
+  const compared = !!(id && group && f.compactMode);
+  const [nearRef, near] = useVisibleIntent("player-report", compared);
+  const reportRef = useCallback(
+    (element) => {
+      detail.current = element;
+      nearRef(element);
+    },
+    [detail, nearRef],
+  );
   const cohort = useCompactRead("players", query, {
-    enabled: !!(id && group && f.compactMode),
+    enabled: compared && near,
     allPages: true,
     parallelPages: true,
     refreshManifest: f.refreshManifest,
@@ -397,7 +416,7 @@ function Report({ row, sort, mode, summaryRows, detail, back }) {
   const value = sort.key === "name" ? "" : stat(sort.key, row[sort.key], mode);
   const peerLabel = t(`directory.peers.${group || "default"}`);
   return (
-    <aside tabIndex={-1} ref={detail} className="pd-report" data-id={p.id}>
+    <aside tabIndex={-1} ref={reportRef} className="pd-report" data-id={p.id}>
       <Group title={t("directory.report")}>
         {value && (
           <span>
