@@ -2,6 +2,7 @@ import "../../../../../../src/match-analysis.css";
 import Page from "../../../../../../src/views/OverviewPage.jsx";
 import Providers from "../../../../../providers.jsx";
 import { prepareHomeBootstrap } from "../../../../../../src/server/home-bootstrap.js";
+import { homeBootstrapGuardScript } from "../../../../../../src/services/home-bootstrap-preferences.js";
 import { safeJsonLd, websiteJsonLd } from "../../../../../../src/server/seo.js";
 import {
   DEFAULT_LANGUAGE,
@@ -62,6 +63,12 @@ export default async function HomeStaticPage({ params }) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: safeJsonLd(websiteJsonLd(resolved?.lang)),
+        }}
+      />
+      <script
+        id="vega-home-scope"
+        dangerouslySetInnerHTML={{
+          __html: homeBootstrapGuardScript(bootstrap),
         }}
       />
       <Providers home bootstrap={bootstrap}>

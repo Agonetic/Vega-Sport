@@ -27,6 +27,10 @@ import {
   staleLiveFantasyTargets,
   writeFantasySquads,
 } from "../services/fantasy-squads.js";
+import {
+  mirrorHomeState,
+  readBrowserHomeState,
+} from "../services/home-bootstrap-preferences.js";
 
 export default function PreferencesSync() {
   const f = useFootballData();
@@ -129,6 +133,12 @@ export default function PreferencesSync() {
 
   useEffect(() => {
     if (ready) preferencesChanged();
+  }, [ready, f?.preferences, research?.data]);
+
+  // The home's cookie follows a choice made on any page (a star, the account's lists), not only on the home: else the
+  // next home comes back made for the old choice, and stays masked until the page has started.
+  useEffect(() => {
+    if (ready) mirrorHomeState(readBrowserHomeState());
   }, [ready, f?.preferences, research?.data]);
 
   return null;
