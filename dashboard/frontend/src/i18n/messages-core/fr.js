@@ -153,6 +153,7 @@ export default {
   "home.shotResult": "Résultat",
   "home.shotScore": "Score",
   "home.shotOwn": "Contre son camp",
+  "home.ownGoalAbbr": "(csc)",
   "home.shotOff": "Non cadré",
   "home.shotBlocked": "Contré",
   "home.shotSaved": "Arrêté",

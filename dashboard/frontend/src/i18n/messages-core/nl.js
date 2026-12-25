@@ -152,6 +152,7 @@ export default {
   "home.shotResult": "Resultaat",
   "home.shotScore": "Stand",
   "home.shotOwn": "Eigen doelpunt",
+  "home.ownGoalAbbr": "(e.d.)",
   "home.shotOff": "Naast",
   "home.shotBlocked": "Geblokkeerd",
   "home.shotSaved": "Gered",

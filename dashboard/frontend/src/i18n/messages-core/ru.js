@@ -151,6 +151,7 @@ export default {
   "home.shotResult": "Исход",
   "home.shotScore": "Счёт",
   "home.shotOwn": "Автогол",
+  "home.ownGoalAbbr": "(аг)",
   "home.shotOff": "Мимо",
   "home.shotBlocked": "Заблокирован",
   "home.shotSaved": "Сейв",

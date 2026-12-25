@@ -153,6 +153,7 @@ export default {
   "home.shotResult": "Esito",
   "home.shotScore": "Punteggio",
   "home.shotOwn": "Autogol",
+  "home.ownGoalAbbr": "(aut.)",
   "home.shotOff": "Fuori",
   "home.shotBlocked": "Respinto",
   "home.shotSaved": "Parato",

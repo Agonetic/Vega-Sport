@@ -151,6 +151,7 @@ export default {
   "home.shotResult": "Outcome",
   "home.shotScore": "Score",
   "home.shotOwn": "Own goal",
+  "home.ownGoalAbbr": "(OG)",
   "home.shotOff": "Off target",
   "home.shotBlocked": "Blocked",
   "home.shotSaved": "Saved",

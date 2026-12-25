@@ -153,6 +153,7 @@ export default {
   "home.shotResult": "Resultado",
   "home.shotScore": "Marcador",
   "home.shotOwn": "Autogol",
+  "home.ownGoalAbbr": "(p.p.)",
   "home.shotOff": "Fuera",
   "home.shotBlocked": "Bloqueado",
   "home.shotSaved": "Parado",

@@ -151,6 +151,7 @@ export default {
   "home.shotResult": "Ergebnis",
   "home.shotScore": "Spielstand",
   "home.shotOwn": "Eigentor",
+  "home.ownGoalAbbr": "(ET)",
   "home.shotOff": "Daneben",
   "home.shotBlocked": "Geblockt",
   "home.shotSaved": "Gehalten",
