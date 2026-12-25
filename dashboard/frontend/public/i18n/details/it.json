@@ -191,6 +191,7 @@
   "chart.sit.setPiece": "Palla inattiva",
   "chart.sit.throwIn": "Rimessa laterale",
   "chart.situationLabel": "Situazione",
+  "chart.situationsTab": "Situazioni",
   "chart.unknownPlayer": "Giocatore sconosciuto",
   "chart.xgAxis": "xG cumulati · tiri",
   "chart.xgCaption": "xG cumulati dei tiri registrati, esclusi autogol{differs}.",
