@@ -24,7 +24,7 @@ from vega import calculator, models, planner, scope
 from vega.jobs import DETAIL_FAMILIES, claim, enqueue, enqueue_or_revive
 from vega.pitchapi import PitchClient
 from vega.store import Store, StoreError, connect_local
-from vega.worker import (HEALTHY_AFTER, PUBLISH_EVERY, RECOMPUTE_AFTER, RECOMPUTE_PAST_AFTER, RECONNECT_FOR, RETRY_DAILY_AFTER, SideProcess, Worker, connect,
+from vega.worker import (ENDED_FOR, HEALTHY_AFTER, PUBLISH_ENDED_AFTER, PUBLISH_EVERY, RECOMPUTE_AFTER, RECOMPUTE_PAST_AFTER, RECONNECT_FOR, RETRY_DAILY_AFTER, SideProcess, Worker, connect,
                             due_seasons, error_code, keep_running, main, prefer_as_oom_victim, publish, report, side_loop)
 from template_base import fresh
 
@@ -375,6 +375,181 @@ class WorkerTest(unittest.TestCase):
         self.assertEqual(generation(), start + 3)
         self.assertEqual(publish(self.db, self.now + PUBLISH_EVERY), start + 4)
         self.assertEqual(generation(), start + 4)
+
+    def match_day(self, minutes, matches, pieces=()):
+        """The worker's loop for `minutes` of a clock of its own, published at its start, something else changing all the
+        time: the publications as (second, matches final and in the tables, player grades asked for since the last).
+        matches: {key: the second its last whistle blows}; pieces: (second, family) from which that detail answers."""
+        from vega import arrival_grades, worker as worker_mod
+
+        start, clock, seen, graded = self.now, [0.0], [], []
+        kickoff = start - timedelta(minutes=104)
+        pairs = {key: (dict(HOME, id=f"t_h{n:05d}"), dict(AWAY, id=f"t_w{n:05d}")) for n, key in enumerate(matches)}
+        for key in matches:
+            self.api.routes.update(details(key))
+        late = {f"/matches/{key}/{family}": second for key in matches for second, family in pieces}
+
+        def answer(request, timeout):
+            clock[0] += 0.5
+            path = urlparse(request.full_url).path.removeprefix("/v1")
+            for key, (home, away) in pairs.items():
+                over = clock[0] >= matches[key]
+                self.api.routes["/matches/" + key] = match(key, kickoff, "finished" if over else "in_play", (1, 0), home=home, away=away)
+                for family in ("lineups", "stats"):
+                    self.api.routes[f"/matches/{key}/{family}"].update(home_team=home, away_team=away)
+                self.api.routes[f"/matches/{key}/players"][0]["team_id"] = home["id"]
+            self.calendar(*(self.api.routes["/matches/" + key] for key in matches), day=kickoff.date())
+            if clock[0] < late.get(path, 0):
+                return 503, {}, json.dumps({"error": {"code": "INTERNAL_SERVER_ERROR"}}).encode()
+            return self.api(request, timeout)
+
+        def published(conn, now, **how):
+            generation = publish(conn, now, **how)
+            if generation is not None and not how.get("force"):  # the end of a run publishes whatever the clock
+                ready = conn.execute("""SELECT count(*) FROM core.matches m WHERE m.status = 'finished' AND NOT EXISTS (
+                    SELECT 1 FROM ops.dirty_scopes d WHERE d.team_id IN (m.home_team_id, m.away_team_id))""").fetchone()[0]
+                seen.append((round(clock[0]), ready, len(graded)))
+                graded.clear()
+            return generation
+
+        def sleep(seconds):
+            clock[0] += seconds
+            self.db.execute("""INSERT INTO ops.resource_versions(resource_kind, resource_id, version) VALUES ('team', 990, 1)
+                               ON CONFLICT (resource_kind, resource_id) DO UPDATE SET version = ops.resource_versions.version + 1""")
+
+        self.db.execute("UPDATE ops.publication SET published_at = %s", (start,))
+        client = PitchClient("pk_test_synthetic", interval=0, retries=0, transport=answer, sleep=lambda _: None)
+        self.worker = Worker(Store(self.db), client, clock=lambda: start + timedelta(seconds=clock[0]), cohort_delay=0)
+        self.worker.side_enabled = False
+        with contextlib.ExitStack() as patched, contextlib.redirect_stdout(io.StringIO()):
+            for target, name, value in (
+                (worker_mod, "time", types.SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep, time=time.time)),
+                (worker_mod, "publish", published),
+                (arrival_grades, "refresh", lambda conn, now: (graded.append(now), {"matches": 0, "players": 0})[1]),
+            ):
+                patched.enter_context(unittest.mock.patch.object(target, name, value))
+            self.worker.run(stop=lambda: clock[0] >= 60 * minutes)
+        return seen
+
+    def test_a_match_that_has_just_ended_does_not_wait_for_the_rhythm(self):
+        # The last whistle at 1:10, the publication before it at 0:00: the result, the table and the player grades are
+        # published with the match's data, not at 5:00. Everything else keeps its five minutes, counted from there.
+        every = PUBLISH_EVERY.total_seconds()
+        (first, ready, graded), *others = self.match_day(12, {"m_aaaaaa": 70})[:3]
+        self.assertTrue(PUBLISH_ENDED_AFTER.total_seconds() <= first < 70 + 150, first)  # the score is asked every 2 minutes
+        self.assertEqual(ready, 1)
+        self.assertGreater(graded, 0)
+        before = first
+        for second, _, _ in others:
+            self.assertGreaterEqual(second - before, every)
+            before = second
+
+    def test_matches_ending_together_share_their_publications(self):
+        # Eight matches in the same minute: never two publications in a minute, all of them out before the rhythm's turn.
+        seen = self.match_day(9, {f"m_{n}aaaaa": 70 for n in range(8)})
+        seconds = [0, *(second for second, _, _ in seen)]
+        self.assertGreaterEqual(min(b - a for a, b in zip(seconds, seconds[1:])), PUBLISH_ENDED_AFTER.total_seconds())
+        self.assertLess(next(second for second, ready, _ in seen if ready == 8), PUBLISH_EVERY.total_seconds())
+
+    def test_data_that_comes_in_pieces_publishes_no_more_than_once_for_its_match(self):
+        # The details answer one after the other for twenty minutes: the result and the table at once, the rest on the rhythm.
+        pieces = [(120 + 100 * n, family) for n, family in enumerate(("players", "stats", "shots", "events", "momentum", "players/halves",
+                                                                     "advanced", "advanced/players", "advanced/network", "heatmaps", "h2h", "lineups"))]
+        seen = [second for second, _, _ in self.match_day(30, {"m_aaaaaa": 70}, pieces)]
+        self.assertLess(seen[0], PUBLISH_EVERY.total_seconds())
+        self.assertGreaterEqual(min(b - a for a, b in zip(seen, seen[1:])), PUBLISH_EVERY.total_seconds())
+
+    def test_a_just_ended_match_is_published_once_its_data_is_in_the_base(self):
+        x, now = self.db.execute, self.now
+        x("INSERT INTO core.competitions(id,name) VALUES (900,'League')")
+        with self.db.transaction():
+            season = Store(self.db).season("2025/2026")
+        x("INSERT INTO core.competition_seasons(id,competition_id,season_id,native_label) VALUES (900,900,%s,'x')", (season,))
+        x("INSERT INTO core.teams(id,name) VALUES (900,'A'),(901,'B'),(902,'C')")
+        x("""INSERT INTO core.matches(id,competition_season_id,season_id,source,status,home_team_id,away_team_id,home_score,away_score,match_date,kickoff_at)
+             VALUES (900,900,%s,'pitchapi','finished',900,901,1,0,%s,%s)""", (season, now.date(), now - timedelta(hours=2)))
+        x("DELETE FROM ops.dirty_scopes")
+        published = lambda ago: x("UPDATE ops.publication SET published_at = %s", (now - ago,))
+
+        def ended():
+            self.worker._ended = {900: now}
+            return self.worker.ended()
+
+        published(PUBLISH_ENDED_AFTER)
+        self.assertEqual(ended(), [900])
+        # A minute after the last publication, whoever made it; one dated later than this clock is waited for too.
+        for ago in (PUBLISH_ENDED_AFTER - timedelta(seconds=1), -timedelta(seconds=30)):
+            published(ago)
+            self.assertEqual(ended(), [])
+        published(PUBLISH_ENDED_AFTER)
+        # The calculator has its teams still to take; another club's are not waited for.
+        x("INSERT INTO ops.dirty_scopes(scope_kind,competition_season_id,team_id) VALUES ('team_season',900,901)")
+        self.assertEqual(ended(), [])
+        x("UPDATE ops.dirty_scopes SET team_id = 902")
+        self.assertEqual(ended(), [900])
+        # A read of the match still due; one to come later (a refusal tried again, the correction at +24 h) is not waited for.
+        enqueue(self.db, "details", "player_stats", entity_type="match", entity_id=900, run_after=now)
+        self.assertEqual(ended(), [])
+        x("UPDATE ops.fetch_jobs SET run_after = %s", (now + timedelta(seconds=30),))
+        self.assertEqual(ended(), [900])
+        # Past ENDED_FOR it waits for the rhythm like the rest.
+        self.worker._ended = {900: now - ENDED_FOR}
+        self.assertEqual((self.worker.ended(), self.worker._ended), ([], {}))
+        # A refused look leaves the matches to the rhythm and the loop goes on.
+        self.worker._ended = {900: now}
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), unittest.mock.patch.object(self.worker, "conn", types.SimpleNamespace(
+                execute=unittest.mock.Mock(side_effect=psycopg.errors.QueryCanceled("a name")))):
+            self.assertEqual((self.worker.ended(), self.worker._ended), ([], {}))
+        self.assertEqual(out.getvalue(), "ended matches error=DATABASE_57014\n")
+
+    def test_two_workers_publish_a_match_that_has_just_ended_once(self):
+        # During a Deploy the old task and the new one run together: whoever publishes, the other waits its minute.
+        x, now = self.db.execute, self.now
+        other = connect_local(DSN)
+        self.addCleanup(other.close)
+        pair = [self.worker, Worker(Store(other), self.worker.client, clock=lambda: self.now, cohort_delay=0)]
+        x("UPDATE ops.publication SET published_at = %s", (now - PUBLISH_ENDED_AFTER,))
+        x("INSERT INTO ops.resource_versions(resource_kind, resource_id, version) VALUES ('team', 990, 3)")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            for worker in pair:
+                worker.calc_enabled = False
+                worker.ended = lambda: [900]
+            threads = [threading.Thread(target=worker.publish) for worker in pair]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(30)
+            x("UPDATE ops.resource_versions SET version = version + 1 WHERE resource_id = 990")
+            for worker in pair:
+                worker.publish()
+        self.assertEqual(out.getvalue().count("publication generation="), 1, out.getvalue())
+
+    def test_only_a_match_that_ends_now_is_published_ahead_of_the_rhythm(self):
+        # A match stopped before its end, one called off, one of the day before read late, a correction a day later: none
+        # is waited for on the site.
+        kick, other = self.now - timedelta(hours=2), lambda key: {"id": key, "name": key}
+        rows = [match(key, kickoff, status, (2, 0), home=home, away=away) for key, kickoff, status, home, away in (
+            ("m_aaaaaa", kick, "finished", HOME, AWAY), ("m_bbbbbb", kick, "suspended", other("t_eeeeee"), other("t_ffffff")),
+            ("m_cccccc", kick, "canceled", other("t_cccccc"), other("t_dddddd")),
+            ("m_dddddd", self.now - timedelta(hours=20), "finished", other("t_gggggg"), other("t_hhhhhh")))]
+        for row in rows:
+            self.api.routes["/matches/" + row["id"]] = row
+            self.calendar(*(r for r in rows if r["date"] == row["date"]), day=datetime.fromisoformat(row["date"]).date())
+        self.at(self.now)
+        self.drain()
+        for row in rows:
+            enqueue_or_revive(self.db, "score", "summary", entity_type="match", entity_id=self.mid(row["id"]), run_after=self.now)
+        self.worker.lanes = ("score",)
+        self.drain()
+        self.assertEqual([self.watch(row["id"])[0] for row in rows], ["final", "waiting_final", "stopped", "final"])
+        self.assertEqual(list(self.worker._ended), [self.mid("m_aaaaaa")])
+        self.worker._ended.clear()
+        self.api.routes["/matches/m_aaaaaa"] = match("m_aaaaaa", kick, "finished", (2, 1))
+        self.at(self.now + timedelta(hours=24, minutes=1))
+        self.drain()
+        self.assertEqual((self.watch("m_aaaaaa")[0], self.worker._ended), ("corrected", {}))
 
     def test_daily_models_follow_a_backfilled_season(self):
         x = self.db.execute
