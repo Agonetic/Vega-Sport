@@ -1394,8 +1394,8 @@ function awardCollectiveScaleC(version) {
 /** Bounded 0..100 sub-scores matching backend/vega/award.py (0.60 * I* + 0.30 * C* + 0.10 * F*).
  *  Prefers the persisted api.award_race columns (205_score_v10_and_award_v2.sql) when present,
  *  falling back cleanly to the bounded z_* formulas using run-level (individual_center_z,
- *  individual_scale_z, collective_scale_c, fair_play_scale_z) from run_settings/settings (02 §2.F, §5 #6). */
-export function awardCriteriaScores(r = {}, settings = null) {
+ *  individual_scale_z, collective_scale_c, fair_play_scale_z) from run_settings (02 §2.F, §5 #6). */
+export function awardCriteriaScores(r = {}) {
   const finiteNum = (v, { positive = false } = {}) => {
     if (v == null || v === "") return null;
     const n = Number(v);
@@ -1403,11 +1403,7 @@ export function awardCriteriaScores(r = {}, settings = null) {
     if (positive && n <= 0) return null;
     return n;
   };
-  const meta = settings && typeof settings === "object"
-    ? settings
-    : (r.run_settings && typeof r.run_settings === "object"
-      ? r.run_settings
-      : (r.settings && typeof r.settings === "object" ? r.settings : null));
+  const meta = r.run_settings;
   const centerZ = finiteNum(meta?.individual_center_z) ?? AWARD_INDIVIDUAL_CENTER_Z;
   const scaleZ = finiteNum(meta?.individual_scale_z, { positive: true }) ?? AWARD_INDIVIDUAL_SCALE_Z;
   const fpScaleZ = finiteNum(meta?.fair_play_scale_z, { positive: true }) ?? AWARD_FAIR_PLAY_SCALE_Z;
@@ -1452,20 +1448,13 @@ export function awardCriteriaScores(r = {}, settings = null) {
     hasPersisted && typeof r.fair_play_covered === "boolean"
       ? r.fair_play_covered
       : r.fair_play_covered === true || (fpMin != null && Number.isFinite(fpMin) && fpMin > 0);
-  const fpMode = meta?.fair_play_mode === "asymmetric_v3" ? "asymmetric_v3" : "symmetric_v3";
   let fairPlayScore = persistedFairPlay;
   if (fairPlayScore === null) {
     const zF = r.z_fair_play == null ? null : Number(r.z_fair_play);
     if ((hasPersisted && r.fair_play_covered === false) || (fpMin != null && Number.isFinite(fpMin) && !fairPlayCovered)) {
       fairPlayScore = 50;
     } else if (zF != null && Number.isFinite(zF)) {
-      if (fpMode === "asymmetric_v3") {
-        fairPlayScore = zF >= 0
-          ? round(100 * (0.5 + 0.08 * Math.tanh(zF / 3.6)), 1)
-          : round(100 / (1 + Math.exp(-clamp(zF / fpScaleZ, -30, 30))), 1);
-      } else {
-        fairPlayScore = round(100 / (1 + Math.exp(-clamp(zF / fpScaleZ, -30, 30))), 1);
-      }
+      fairPlayScore = round(100 / (1 + Math.exp(-clamp(zF / fpScaleZ, -30, 30))), 1);
     }
   }
 
