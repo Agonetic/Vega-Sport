@@ -16,6 +16,7 @@ Run checks from the Agonetic-Sport root. The static checker accepts additional s
 - **`SECURITY DEFINER` hygiene (`M3`)**: Every `SECURITY DEFINER` function MUST declare `SET search_path = pg_catalog` AND include `REVOKE ALL ON FUNCTION ... FROM PUBLIC;` + explicit `GRANT EXECUTE ... TO <role>;`.
 - **No optimization fences in `api.*` views (`M4`)**: Never put `WITH ... AS MATERIALIZED` inside `CREATE [OR REPLACE] VIEW api.*` over partitioned `core.*` tables — PostgreSQL cannot push caller `season_id` predicates past a materialized CTE (see `222_perf_and_role_fixes.sql` / `api.keeper_shot_totals`).
 - **Split-role boundary (`M5`)**: Never `GRANT SELECT ON core.* TO vega_read`. Public Read API reads go strictly through `api.*` views or `SECURITY DEFINER` functions with `SET search_path = pg_catalog`. Any non-`IMMUTABLE` helper function invoked by an `api.*` view that reads `core.*`/`agg.*`/`ops.*` MUST be `SECURITY DEFINER` with `EXECUTE` granted to `vega_read` (verified automatically by `test_db_guardrails.py`).
+- **The collector's rights (`M6`)**: `017_roles.sql` gives `vega_collect` read and write on every new table of `core` and `ops`. A migration that means less MUST write `REVOKE ALL ON <table> FROM vega_collect;` before its `GRANT`: the `GRANT` alone takes nothing back.
 
 ---
 

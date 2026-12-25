@@ -162,7 +162,7 @@ ODDS_CASES = (
 
 
 class StaticDbGuardrailsTest(unittest.TestCase):
-    """Offline tests covering M1..M5, W1..W6, and A1..A3 against live repo + synthetic regressions."""
+    """Offline tests covering M1..M6, W1..W6, and A1..A3 against live repo + synthetic regressions."""
 
     def test_01_live_repository_passes_all_static_guardrails(self):
         violations = db_guardrails.run_all(ROOT)
@@ -417,6 +417,26 @@ const sql = `
             violations = db_guardrails.check_migrations(root)
             self.assertEqual([(v.rule, v.path) for v in violations], [("M5", "backend/sql/242_reopen.sql")])
             self.assertIn(ODDS, violations[0].message)
+
+    def test_m6_a_narrow_grant_to_the_collector_needs_a_revoke(self):
+        # 017's default privileges hand every new table of core and ops to the collector: the GRANT alone narrows nothing.
+        table = "SET LOCAL lock_timeout = '3s'; CREATE TABLE ops.proofs (id integer);"
+        narrow = "GRANT SELECT, INSERT ON ops.proofs TO vega_collect;"
+        for sql in (narrow, "REVOKE ALL ON ops.proofs FROM PUBLIC;" + narrow, "GRANT INSERT (id) ON TABLE ops.proofs TO vega_collect, vega_calc;",
+                    'GRANT UPDATE (id) ON "ops"."proofs" TO "vega_collect";'):
+            with self.subTest(sql=sql):
+                violations = db_guardrails.check_migration_text("backend/sql/300_proofs.sql", table + sql)
+                self.assertEqual([v.rule for v in violations], ["M6"], violations)
+                self.assertIn("ops.proofs", violations[0].message)
+        for sql in ("REVOKE ALL ON ops.proofs FROM PUBLIC, vega_collect;" + narrow, "REVOKE UPDATE, DELETE ON ops.proofs FROM vega_collect;" + narrow,
+                    "GRANT SELECT, INSERT, UPDATE, DELETE ON ops.proofs TO vega_collect;", "GRANT ALL ON ops.proofs TO vega_collect;",
+                    "GRANT SELECT ON ops.proofs TO vega_calc;", "GRANT SELECT ON ops.older TO vega_collect;"):
+            with self.subTest(sql=sql):
+                self.assertEqual(db_guardrails.check_migration_text("backend/sql/300_proofs.sql", table + sql), [])
+        # A later migration may take them back; the schemas without that default are not concerned.
+        self.assertEqual(db_guardrails._check_migration_series([
+            ("300.sql", table + narrow), ("301.sql", "REVOKE UPDATE, DELETE ON ops.proofs FROM vega_collect;")]), [])
+        self.assertEqual(db_guardrails.check_migration_text("300.sql", (table + narrow).replace("ops.", "agg.")), [])
 
     def test_12_m5_tracks_shadow_bulk_and_individual_grants_without_exempting_public(self):
         for role in ZERO_ODDS_ROLES:
