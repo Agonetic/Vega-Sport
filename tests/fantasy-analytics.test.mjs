@@ -346,3 +346,12 @@ test("the market tells two namesakes apart by their club, Nott'm Forest included
   assert.equal(found("E. Anderson", "Nottingham Forest"), "Elliot Anderson");
   assert.equal(found("M. Anderson", "Fulham"), "Mikael Anderson");
 });
+
+test("the market tells two namesakes apart between the two Manchester clubs", () => {
+  const found = inMarket([
+    { name: "Bernardo Mota Veiga de Carvalho e Silva", webName: "Silva", clubName: "Man City" },
+    { name: "Thiago Silva", webName: "Silva", clubName: "Man Utd" },
+  ]);
+  assert.equal(found("B. Silva", "Manchester City FC"), "Bernardo Mota Veiga de Carvalho e Silva");
+  assert.equal(found("T. Silva", "Manchester United FC"), "Thiago Silva");
+});
