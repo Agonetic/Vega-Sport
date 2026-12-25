@@ -73,6 +73,16 @@ CREATE TABLE agg.match_action_sums_due (
   PRIMARY KEY (season_id, match_id),
   FOREIGN KEY (season_id, match_id) REFERENCES agg.opta_pass_links(season_id, match_id) ON UPDATE CASCADE ON DELETE CASCADE
 );
+-- A match a reviewed plan removed is never named again (141, by statement since 189): the key above leads to core.matches
+-- through the links, and a deletion locks the tables these triggers are on.
+CREATE TRIGGER archive_removed_match_id_ins AFTER INSERT ON agg.match_action_sums
+  REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION ops.reject_removed_archive_match_stmt();
+CREATE TRIGGER archive_removed_match_id_upd AFTER UPDATE ON agg.match_action_sums
+  REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION ops.reject_removed_archive_match_stmt();
+CREATE TRIGGER archive_removed_match_id_ins AFTER INSERT ON agg.match_action_sums_due
+  REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION ops.reject_removed_archive_match_stmt();
+CREATE TRIGGER archive_removed_match_id_upd AFTER UPDATE ON agg.match_action_sums_due
+  REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION ops.reject_removed_archive_match_stmt();
 -- The foreign key above holds the writers of the links until the end: no match is filled without its counts meanwhile.
 INSERT INTO agg.match_action_sums_due(season_id, match_id) SELECT season_id, match_id FROM agg.opta_pass_links WHERE teams IS NOT NULL;
 
