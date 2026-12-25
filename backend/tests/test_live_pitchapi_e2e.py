@@ -863,18 +863,23 @@ class PitchApiLivePureContractTest(unittest.TestCase):
             "git_dir": "", "target": "abc", "waf_mode": "", "deploy_grants": "3",
             "live_provider": "", "live_exposure": "", "live_poll_interval": "",
             "live_max_rpm": "", "live_daily_budget": "", "live_quota_reserve": "",
-            "deployed_live_provider": "", "deployed_live_exposure": "off", "deployed_live_poll_interval": "10",
-            "deployed_live_max_rpm": "50", "deployed_live_daily_budget": "4000", "deployed_live_quota_reserve": "3000",
         }
+
+        def decide(deployed, **wanted):
+            """The component and its reason, with the digest of the live settings in service."""
+            in_service = deploy_components.live_digest(type("Args", (), {**base_args, **deployed})())
+            return deploy_components.decide(type("Args", (), {**base_args, "deployed_live_sha": in_service, **wanted})())
+
+        changed = ("all", "live configuration changed; requires a full Deploy")
         # 1. Enabling pitchapi (deployed='' -> desired='pitchapi') routes to 'all'.
-        comp_on, reason_on = deploy_components.decide(type("Args", (), {**base_args, "live_provider": "pitchapi"})())
-        self.assertEqual(comp_on, "all", reason_on)
+        self.assertEqual(decide({}, live_provider="pitchapi"), changed)
         # 2. Clearing pitchapi kill-switch (deployed='pitchapi' -> desired='') routes to 'all'!
-        comp_off, reason_off = deploy_components.decide(type("Args", (), {**base_args, "live_provider": "", "deployed_live_provider": "pitchapi"})())
-        self.assertEqual(comp_off, "all", reason_off)
+        self.assertEqual(decide({"live_provider": "pitchapi"}), changed)
         # 3. Clearing exposure (deployed='public' -> desired='off' or '') routes to 'all'!
-        comp_shadow, reason_shadow = deploy_components.decide(type("Args", (), {**base_args, "live_provider": "pitchapi", "deployed_live_provider": "pitchapi", "live_exposure": "", "deployed_live_exposure": "public"})())
-        self.assertEqual(comp_shadow, "all", reason_shadow)
+        self.assertEqual(decide({"live_provider": "pitchapi", "live_exposure": "public"}, live_provider="pitchapi"), changed)
+        # 4. The same settings, a default written out or left empty, are no change.
+        self.assertNotEqual(decide({"live_exposure": "off", "live_poll_interval": "10", "live_max_rpm": "50",
+                                    "live_daily_budget": "4000", "live_quota_reserve": "3000"}), changed)
 
     def test_R2_P0_default_connect_factory_startup_reconnect_query_canceled_and_shadow_appsync(self):
         import psycopg

@@ -197,7 +197,7 @@
 "test_deploy_flow.DeployFlowTest.test_VI135_j_alerts_only_deploy_preserves_stack_state_and_guards": 6.5,
 "test_deploy_flow.DeployFlowTest.test_VI135_k_auto_component_selection_and_safe_fallback": 35.4,
 "test_deploy_flow.Wave2DeployPackageAndSsmTest.test_C7_5_auto_component_selection_includes_waf_probes": 3.3,
-"test_deploy_flow.Wave2DeployPackageAndSsmTest.test_DEP_W2_1_ssm_versions_boto3_get_parameter_only_and_fallback": 1.0,
+"test_deploy_flow.Wave2DeployPackageAndSsmTest.test_DEP_W2_1_ssm_versions_get_parameter_only": 1.0,
 "test_deploy_flow.Wave2DeployPackageAndSsmTest.test_GH203_package_api_verify_valid_offline_tamper_mismatch_and_traversal": 1.3,
 "test_deploy_grants": 0.7,
 "test_deploy_migrations": 10.0,
