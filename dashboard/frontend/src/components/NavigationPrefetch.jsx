@@ -9,10 +9,16 @@ import {
   prefetchNavigationIntent,
   routePrefetchTarget,
 } from "../services/navigation-prefetch.js";
-import { readOpenedMatchCode } from "../services/page-code.js";
+import {
+  readMatchCodeAhead,
+  readOpenedMatchCode,
+} from "../services/page-code.js";
+import { publicPathname } from "../services/route-data.js";
 
 const MAX_PREFETCHED_ROUTES = 96;
 const HOVER_DELAY_MS = 100;
+const SCROLL_QUIET_MS = 250;
+const LISTS_MATCHES = new Set(["/", "/matchs"]);
 
 const linkOf = (event) => {
   if (
@@ -40,8 +46,10 @@ export default function NavigationPrefetch() {
   const routerRef = useRef(router);
   footballRef.current = football;
   routerRef.current = router;
-  // An opened match's code is asked for with its data, not after it.
+  // A match's code: with its data once its link is opened, and ahead of it for a visitor who scrolls through
+  // the matches. Someone who only reads the first screen, saves data or is on a slow network downloads nothing.
   useEffect(() => {
+    let quiet;
     const onClick = (event) => {
       const link = linkOf(event);
       if (!link || !matchIntent(link.href, location.href, footballRef.current))
@@ -50,8 +58,31 @@ export default function NavigationPrefetch() {
       // After the router's own request, which draws the page's skeleton.
       setTimeout(() => readOpenedMatchCode(tab));
     };
+    const readAhead = () => {
+      const { saveData, effectiveType } = navigator.connection || {};
+      if (saveData || /[23]g$/.test(effectiveType || "")) return;
+      window.removeEventListener("scroll", onScroll);
+      (window.requestIdleCallback || setTimeout)(() => readMatchCodeAhead());
+    };
+    // A finger on the page may be opening another one: that page's files come first.
+    const hold = () => clearTimeout(quiet);
+    const onScroll = () => {
+      hold();
+      if (
+        document.readyState === "complete" &&
+        LISTS_MATCHES.has(publicPathname(location.pathname))
+      )
+        quiet = setTimeout(readAhead, SCROLL_QUIET_MS);
+    };
+    document.addEventListener("pointerdown", hold, true);
     document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      hold();
+      document.removeEventListener("pointerdown", hold, true);
+      document.removeEventListener("click", onClick, true);
+      window.removeEventListener("scroll", onScroll);
+    };
   }, []);
   useEffect(() => {
     const connection = navigator.connection;

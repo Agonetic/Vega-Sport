@@ -1,5 +1,6 @@
-// The first match a visitor opens waited for the match page's code, asked for in stages after the tap: it is asked
-// for at once. A finger that lands on a link to scroll no longer downloads that link's page.
+// The first match a visitor opens waited for the match page's code, asked for in stages after the tap.
+// NavigationPrefetch reads it ahead for a visitor who scrolls through the matches, asks for it at once when a
+// match is opened, and a finger that lands on a link to scroll no longer downloads that link's page.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -118,7 +119,55 @@ test("an opened match asks for its code right after the router's own request", a
   assert.equal(asked.code.length, 2);
 });
 
-test("the match page's code has one loader, so a tap and the page share their files", async () => {
+test("scrolling through the matches reads a match page's code once, when the scroll rests", async (t) => {
+  const { asked, fire, wait, page } = await mount(t, { readyState: "interactive" });
+  wait(60_000);
+  assert.deepEqual(asked.code, [], "a visitor who never scrolls downloads nothing");
+  fire("scroll");
+  wait(2000);
+  assert.deepEqual(asked.code, [], "never before the page has loaded");
+  page.readyState = "complete";
+  for (let i = 0; i < 10; i++) {
+    fire("scroll");
+    wait(200);
+  }
+  assert.deepEqual(asked.code, [], "never while the page is moving");
+  fire("pointerdown", link("/joueurs?id=p_Ab12Cd"), { pointerType: "touch" });
+  wait(2000);
+  assert.deepEqual(asked.code, [], "never in front of the page a finger is opening");
+  fire("scroll");
+  wait(500);
+  assert.deepEqual(asked.code, ["ahead"]);
+  fire("scroll");
+  wait(2000);
+  assert.deepEqual(asked.code, ["ahead"]);
+});
+
+test("nothing is read ahead away from the matches, on a slow network or when data is saved", async (t) => {
+  for (const options of [
+    { address: "https://vega.example/joueurs" },
+    { connection: { saveData: true, effectiveType: "4g" } },
+    { connection: { effectiveType: "3g" } },
+    { connection: { effectiveType: "slow-2g" } },
+  ])
+    await t.test(JSON.stringify(options), async (t) => {
+      const { asked, fire, wait } = await mount(t, options);
+      fire("scroll");
+      wait(5000);
+      assert.deepEqual(asked.code, []);
+    });
+});
+
+test("Safari has neither navigator.connection nor requestIdleCallback: the calendar still reads ahead", async (t) => {
+  const { asked, fire, wait, listeners, undo } = await mount(t, { address: "https://vega.example/matchs", idle: false });
+  fire("scroll");
+  wait(251);
+  assert.deepEqual(asked.code, ["ahead"]);
+  for (const stop of undo.splice(0)) stop?.();
+  assert.deepEqual(Object.values(listeners).map((set) => set.size).filter(Boolean), []);
+});
+
+test("the match page's code has one loader, so the read ahead and the page share their files", async () => {
   const folder = path.join(root, "dashboard/frontend/src");
   const found = [];
   for (const file of await fs.readdir(folder, { recursive: true })) {
