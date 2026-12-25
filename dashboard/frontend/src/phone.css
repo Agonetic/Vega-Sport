@@ -171,11 +171,6 @@
     margin-bottom: 0;
   }
 
-  /* Home: a ranking shows its first five rows; the link under it has the rest. */
-  .home-dumbbells > li:nth-child(n + 6),
-  .home-scorers-list > li:nth-child(n + 6) {
-    display: none;
-  }
   /* Competitions: each match list shows its first three; « Voir tout » has
      the rest. */
   .competition-highlights-card
