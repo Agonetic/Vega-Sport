@@ -533,6 +533,7 @@ STATE=off STATE_ETAG= STATE_PHASE=idle STATE_OWNER= STATE_BEFORE_WORKER= STATE_B
 STATE_CHANGED=false STATE_UNSAFE=false STATE_TOOK_OVER= STATE_TOOK_OVER_AGE= STATE_HOLDER= STATE_HOLDER_PHASE= STATE_HOLDER_AGE= STATE_ABANDONED=
 STATE_MIGRATE_TOKEN= STATE_MIGRATE_PHASE= STATE_MIGRATE_ARN= STATE_MIGRATE_TASKDEF= STATE_MIGRATE_COMMAND= STATE_MIGRATE_SG= STATE_MIGRATE_ASKED= STATE_MIGRATE_SEEN=
 STATE_DEPLOYED_ALL= STATE_DEPLOYED_API= STATE_DEPLOYED_WORKER= STATE_DEPLOYED_ALERTS= STATE_DEPLOYED_SQL_SHA= STATE_DEPLOYED_LOGINS_SHA=
+STATE_CHECKS_COMMIT= STATE_CHECKS_PASSED=true
 TAKEOVER_PROOF= HOLDER_WHY=
 # Another run is known dead (FAILURE_MODES_OPTIMISATIONS.md GH157.3), never for its age and never on a word alone: a
 # GitHub run once GitHub says its attempt completed (a hosted runner's job is over, its machine gone); a workstation's run
@@ -965,6 +966,10 @@ on_exit_partial() {
 if [ "$COMPONENTS" = all ]; then trap on_exit EXIT; else trap on_exit_partial EXIT; fi
 trap 'exit 130' INT TERM HUP
 take_state
+# The read API in service is the one an earlier run published and whose checks (steps 11b, 11c, 12) have not passed:
+# deployed.* says what is in service, checks whether it passed (FAILURE_MODES_CI_AND_DEPLOY_STATE.md, A and B).
+API_UNCHECKED=false
+if [ "$STATE_CHECKS_PASSED" = false ] && [ -n "$STATE_CHECKS_COMMIT" ] && [ "$STATE_CHECKS_COMMIT" = "$STATE_DEPLOYED_API" ]; then API_UNCHECKED=true; fi
 live_param() {
   local query
   case "$1" in
@@ -1001,6 +1006,7 @@ if [ "$COMPONENTS" = auto ]; then
   else
     auto_flags=()
     inherited && auto_flags=(--inherited)
+    [ "$API_UNCHECKED" = false ] || auto_flags+=(--api-unchecked)
     auto_out=$(python3 infra/aws/deploy_components.py decide \
       --git-dir "${VEGA_V2_DEPLOY_GIT_DIR:-}" --target "$TAG" \
       --deployed-all "$STATE_DEPLOYED_ALL" --deployed-api "$STATE_DEPLOYED_API" \
@@ -1062,6 +1068,10 @@ if [ "$COMPONENTS" != all ]; then
       exit 1
     fi
   fi
+fi
+# These two check nothing of the read API: a run that ends well says nothing of it.
+if [ "$API_UNCHECKED" = true ] && { [ "$COMPONENTS" = worker ] || [ "$COMPONENTS" = alerts ]; }; then
+  echo "${GITHUB_ACTIONS:+::warning::}deploy: the checks of the read API in service ($STATE_CHECKS_COMMIT) have not passed, and a $COMPONENTS-only run does not run them: run the Deploy with components auto or api"
 fi
 worker_param() {
   call cloudformation describe-stacks --stack-name vega-v2-worker --query "Stacks[0].Parameters[?ParameterKey=='$1'].ParameterValue" --output text ||
@@ -1433,6 +1443,7 @@ if [[ $CUR_DIGEST =~ ^[a-f0-9]{64}$ ]] && worker_has_param TaskImageTag \
   can_online_template=true
 fi
 if [ "$FRESH" = false ] && [ "$STATE_PHASE" != stopped ] && [ "$STATE_UNSAFE" = false ] && [ "$STATE_CHANGED" = false ] \
+   && [ "$API_UNCHECKED" = false ] \
    && [[ $CUR_DIGEST =~ ^[a-f0-9]{64}$ ]] \
    && [[ $PRIOR_SQL_SHA =~ ^[a-f0-9]{64}$ ]] && [ "$CAND_SQL_SHA" = "$PRIOR_SQL_SHA" ] \
    && [[ $PRIOR_LOGINS_SHA =~ ^[a-f0-9]{64}$ ]] && [ "$LOGINS_SHA" = "$PRIOR_LOGINS_SHA" ] \
@@ -2437,6 +2448,8 @@ fi
 # The deployment as served (FAILURE_MODES_OPTIMISATIONS.md, GH202 / GH257 / GH220.3 / DEP-W2-3): run all three
 # read-only verification probes (11b verify-deploy, 11c smoke-public-reads, 12 smoke-favourites) concurrently,
 # replay their logs in deterministic 11b -> 11c -> 12 order, and report all failures before exiting without "done".
+# Once 11b has seen the release and the services in service, the state records them as deployed, their checks not passed:
+# what is in service stays known whatever 11c and 12 say, and only the three together mark the checks as passed.
 # Tracked in BG_PIDS/BG_TMPDIR so stop_bg_jobs() drains them before lock release on SIGTERM/SIGHUP.
 release=${key#releases/v2-api/}; release=${release%.zip}
 services_arg=
@@ -2469,6 +2482,20 @@ BG_PIDS+=("$pid_11c")
 pid_12=$!
 BG_PIDS+=("$pid_12")
 rc_11b=0; wait "$pid_11b" || rc_11b=$?
+BG_PIDS=("$pid_11c" "$pid_12")
+if [ "$rc_11b" = 0 ]; then
+  published=(deployed.api="$TAG")
+  if [ "$COMPONENTS" != api ]; then
+    sql_sha=$(python3 infra/aws/deploy_components.py sql-digest)
+    live_sha=$(python3 infra/aws/deploy_components.py live-digest \
+      --live-provider "${LIVE_PROVIDER:-}" --live-exposure "${LIVE_EXPOSURE:-}" \
+      --live-poll-interval "${LIVE_POLL_INTERVAL:-}" --live-max-rpm "${LIVE_MAX_RPM:-}" \
+      --live-daily-budget "${LIVE_DAILY_BUDGET:-}" --live-quota-reserve "${LIVE_QUOTA_RESERVE:-}" \
+      --live-stream "${LIVE_STREAM:-}")
+    published+=(deployed.all="$TAG" deployed.worker="$TAG" deployed.alerts="$TAG" deployed.sql_sha="$sql_sha" deployed.logins_sha="$LOGINS_SHA" deployed.live_sha="$live_sha")
+  fi
+  set_state "${published[@]}" checks.commit="$TAG" checks.passed=false
+fi
 rc_11c=0; wait "$pid_11c" || rc_11c=$?
 rc_12=0; wait "$pid_12" || rc_12=$?
 BG_PIDS=()
@@ -2490,17 +2517,13 @@ BG_TMPDIR=
 failed_checks=
 [ "$rc_11b" != 0 ] && failed_checks=11b
 [ "$rc_11c" != 0 ] && failed_checks="${failed_checks:+$failed_checks and }11c"
-[ -z "$failed_checks" ] || echo "deploy: FAILED the checks of step $failed_checks above: everything is deployed; the run ends without done" >&2
-if [ -n "$failed_checks" ] || [ "$rc_12" != 0 ]; then exit 1; fi
-if [ "$COMPONENTS" = api ]; then
-  release_state --done deployed.api="$TAG"
-else
-  sql_sha=$(python3 infra/aws/deploy_components.py sql-digest)
-  live_sha=$(python3 infra/aws/deploy_components.py live-digest \
-    --live-provider "${LIVE_PROVIDER:-}" --live-exposure "${LIVE_EXPOSURE:-}" \
-    --live-poll-interval "${LIVE_POLL_INTERVAL:-}" --live-max-rpm "${LIVE_MAX_RPM:-}" \
-    --live-daily-budget "${LIVE_DAILY_BUDGET:-}" --live-quota-reserve "${LIVE_QUOTA_RESERVE:-}" \
-    --live-stream "${LIVE_STREAM:-}")
-  release_state --done deployed.all="$TAG" deployed.api="$TAG" deployed.worker="$TAG" deployed.alerts="$TAG" deployed.sql_sha="$sql_sha" deployed.logins_sha="$LOGINS_SHA" deployed.live_sha="$live_sha"
+[ "$rc_12" != 0 ] && failed_checks="${failed_checks:+$failed_checks and }12"
+if [ "$rc_11b" != 0 ]; then
+  echo "deploy: FAILED the checks of step $failed_checks above: the stacks are updated, but the release or the services were not seen in service: nothing is recorded as deployed; the run ends without done" >&2
+  exit 1
+elif [ -n "$failed_checks" ]; then
+  echo "deploy: FAILED the checks of step $failed_checks above: $TAG is deployed and recorded, its checks have not passed; the run ends without done. The next Deploy with components auto or api runs them again" >&2
+  exit 1
 fi
+release_state --done checks.passed=true
 echo "done"
