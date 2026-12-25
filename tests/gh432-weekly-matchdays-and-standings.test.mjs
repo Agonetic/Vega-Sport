@@ -61,6 +61,21 @@ test("GH432-6: withWeeklyMatchdays partitions round-less MLS fixtures by Tuesday
   assert.equal(defaultMatchday(weekly, "finished"), "week:2026-02-24");
 });
 
+test("a matchday's line gives its days in Paris and its state (§ 83)", () => {
+  const td = makeTd(frDetails);
+  const at = (kickoff, status = "finished") => ({ date: kickoff.slice(0, 10), time_utc: kickoff, status });
+  const line = (...matches) => localizeMatchdaySummary({ matches }, td, "fr-FR");
+  assert.equal(line(at("2026-11-20T19:45:00Z"), at("2026-11-22T19:45:00Z")), "20 nov. – 22 nov. · 2 matchs joués");
+  assert.equal(
+    line(at("2026-11-30T19:45:00Z"), at("2026-12-01T19:45:00Z", "not_started")),
+    `30 nov. – 1 déc. · ${td("match.playedOf", { played: 1, total: 2 })}`,
+  );
+  assert.equal(line(at("2026-11-28T19:45:00Z", "not_started")), "28 nov. · 1 match à venir");
+  // A kick-off at 23:30 UTC is the next day in Paris.
+  assert.equal(line(at("2026-11-28T23:30:00Z", "not_started"), at("2026-11-29T15:00:00Z", "not_started")), "29 nov. · 2 matchs à venir");
+  assert.equal(line(), "");
+});
+
 test("GH432-6: withWeeklyMatchdays leaves leagues with named rounds untouched and keeps undated matches in unknown", () => {
   // Mixed league (named + unnamed): must NOT replace unknown with weeks
   const mixed = matchdayGroups(

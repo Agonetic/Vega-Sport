@@ -172,10 +172,6 @@ export function orderedFeatured(catalog, ids = FEATURED_LEAGUE_IDS) {
 
 // Keep the grouped catalogue and league pyramids, with the same country A-Z
 // order used by competition selectors.
-const frenchOrder = new Intl.Collator("fr", {
-  sensitivity: "base",
-  numeric: true,
-});
 const LEAGUE_ORDER = {
   INT: ["World Cup"],
   UEFA: ["Champions League", "Europa League", "Conference League"],
@@ -217,7 +213,7 @@ export function isTopFlight(competition, catalog = []) {
     return false;
   const pyramid = LEAGUE_ORDER[country];
   if (pyramid)
-    return frenchOrder.compare(pyramid[0], competition.name || "") === 0;
+    return countryOrder.compare(pyramid[0], competition.name || "") === 0;
   const leagues = catalog.filter(
     (item) =>
       competitionCountry(item) === country && !item.source && !item.cupWorker,
@@ -242,23 +238,23 @@ export function competitionGroups(catalog, limit = Infinity) {
   }
   const ordered = [...groups.values()].sort(
     (a, b) =>
-      frenchOrder.compare(a.label, b.label) ||
-      frenchOrder.compare(a.key, b.key),
+      countryOrder.compare(a.label, b.label) ||
+      countryOrder.compare(a.key, b.key),
   );
   let remaining = Math.max(0, limit);
   return ordered.flatMap((group) => {
     const priorities = LEAGUE_ORDER[group.country] || [];
     function rank(competition) {
       const index = priorities.findIndex(
-        (name) => frenchOrder.compare(name, competition.name || "") === 0,
+        (name) => countryOrder.compare(name, competition.name || "") === 0,
       );
       return index < 0 ? Number.MAX_SAFE_INTEGER : index;
     }
     group.competitions.sort(
       (a, b) =>
         rank(a) - rank(b) ||
-        frenchOrder.compare(a.name || "", b.name || "") ||
-        frenchOrder.compare(a.id || "", b.id || ""),
+        countryOrder.compare(a.name || "", b.name || "") ||
+        countryOrder.compare(a.id || "", b.id || ""),
     );
     const visible = group.competitions.slice(0, remaining);
     remaining -= visible.length;
