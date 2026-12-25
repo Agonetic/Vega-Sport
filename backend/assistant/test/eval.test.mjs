@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { faultsOf, holds, languageOf, linksOf, numbersOf, pagesOf } from "../eval/check.mjs";
 import { club, QUESTIONS } from "../eval/questions.mjs";
-import { costOf, estimateOf, main, PRICES, report } from "../eval/run.mjs";
+import { costOf, estimateOf, main, newerThan, PRICES, report } from "../eval/run.mjs";
 import { questionOf } from "../src/agent/handler.mjs";
 import { TOOLS } from "../src/tools/index.mjs";
 import { startModel } from "./support-model.mjs";
@@ -89,6 +89,22 @@ test("nothing is asked without a key, an address and a yes", async () => {
   assert.match(said[1], /--yes/);
   assert.equal((await say(["--models", "claude-unknown"], {}))[0], 1);
   assert.equal((await say(["--only", "nothing"], {}))[0], 1);
+});
+
+test("a newer model of the same family stops the series: only the latest are compared", async (t) => {
+  const served = [
+    { type: "model", id: "claude-opus-5-7", created_at: "2027-02-01T00:00:00Z" },
+    { type: "model", id: "claude-opus-5-6", created_at: "2026-12-01T00:00:00Z" },
+    { type: "model", id: "claude-opus-5-5", created_at: "2026-09-01T00:00:00Z" },
+    { type: "model", id: "claude-fable-6", created_at: "2027-03-01T00:00:00Z" },
+  ];
+  const model = await startModel(() => ({ content: [{ type: "text", text: "ok" }] }), { models: served });
+  t.after(model.close);
+  const lines = [];
+  const code = await main(["--yes", "--models", "claude-opus-5-6"], { env: { VEGA_ANTHROPIC_API_KEY: "sk-ant-test-0123456789", VEGA_READ_ORIGIN: "http://127.0.0.1:1" }, anthropic: { baseURL: model.url }, print: (line) => lines.push(line) });
+  assert.deepEqual([code, model.requests.length], [1, 0]);
+  assert.match(lines.at(-1), /^Newer than what is compared: claude-opus-5-7\./);
+  assert.deepEqual(newerThan(["claude-opus-5-6"], served.slice(1)), []);
 });
 
 test("a series: the models one after the other, the table and every answer kept", async (t) => {

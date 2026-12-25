@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import Anthropic from "@anthropic-ai/sdk";
-import { answerQuestion, echoOf, subjectOf } from "../src/agent/loop.mjs";
+import { answerQuestion, subjectOf } from "../src/agent/loop.mjs";
 import { LANGS, RULES, systemOf, TOOL_DEFINITIONS } from "../src/agent/prompt.mjs";
 import { TOOLS } from "../src/tools/index.mjs";
 import { SUPPORTED_LANGUAGES } from "../../../dashboard/frontend/src/i18n/config.js";
@@ -66,16 +66,9 @@ test("the request: the kept prefix first, what changes after it, no refused para
   assert.deepEqual(body.tools.map((t) => t.name), Object.keys(TOOLS));
   assert.ok(body.tools.every((t) => t.eager_input_streaming === true && t.input_schema.type === "object"));
   assert.deepEqual(body.output_config, { effort: "low" });
-  assert.equal(body.fallbacks, "default");
-  assert.match(headers[0]["anthropic-beta"], /server-side-fallback-2026-07-01/);
+  assert.deepEqual([body.fallbacks, headers[0]["anthropic-beta"]], [undefined, undefined], "no older model answers instead (L11)");
   for (const key of ["temperature", "top_p", "top_k", "thinking", "tool_choice", "metadata"]) assert.equal(body[key], undefined, key);
   assert.doesNotMatch(RULES, /20\d\d/, "a date in the rules would lose the kept prefix every day");
-});
-
-test("Haiku has no fallback model: the parameter is left out (L1)", async () => {
-  const { requests, headers } = await play([say("ok")], { model: "claude-haiku-5-5" });
-  assert.equal(requests[0].fallbacks, undefined);
-  assert.equal(headers[0]["anthropic-beta"], undefined);
 });
 
 test("a tool is read, its result goes back, the conversation only grows (L2)", async () => {
@@ -186,26 +179,6 @@ test("a refusal: what was said is withdrawn, no tool of it runs (L10)", async ()
   const { outcome, events, ran, requests } = await play([{ content: [text("Voici"), search("a")], stop_reason: "refusal", stop_details: { type: "refusal", category: "cyber" } }]);
   assert.deepEqual([outcome.stop, outcome.reason, outcome.hasText], ["refused", "cyber", false]);
   assert.deepEqual([resets(events), ran.length, requests.length], [1, 0, 1]);
-});
-
-test("another model takes over midway: its answer goes on, what the first left is not sent back (L11)", async () => {
-  const fallback = { type: "fallback", from: { model: "claude-opus-5-6" }, to: { model: "claude-opus-5-5" } };
-  const attempts = [
-    { type: "message", model: "claude-opus-5-6", input_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 100, output_tokens: 5 },
-    { type: "fallback_message", model: "claude-opus-5-5", input_tokens: 20, cache_creation_input_tokens: 7, cache_read_input_tokens: 0, output_tokens: 50 },
-  ];
-  const { outcome, requests, ran } = await play([
-    { content: [{ type: "thinking", signature: "first" }, text("Je lis"), search("lost"), fallback, { type: "thinking", signature: "second" }, search("kept")], stop_reason: "tool_use", model: "claude-opus-5-5", usage: { iterations: attempts } },
-    say("ok", { model: "claude-opus-5-5", usage: { input_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 1 } }),
-  ]);
-  assert.equal(ran.length, 1);
-  const [, assistant, results] = requests[1].messages;
-  assert.deepEqual(assistant.content.map((b) => b.signature ?? b.id ?? b.type), ["text", "fallback", "second", "kept"]);
-  assert.deepEqual(results.content.map((b) => b.tool_use_id), ["kept"]);
-  assert.deepEqual(outcome.usage, { input: 30, written: 7, cached: 100, output: 56 }, "every attempt is billed, so every attempt is counted");
-  assert.deepEqual(outcome.models, ["claude-opus-5-5"]);
-  const plain = [{ type: "thinking" }, text("a"), search("x")];
-  assert.deepEqual(echoOf(plain), plain);
 });
 
 test("a schema not met, an empty answer, an unknown stop: once more, then no answer (L12)", async () => {

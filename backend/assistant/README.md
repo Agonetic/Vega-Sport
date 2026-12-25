@@ -59,7 +59,7 @@ or two names, a bet. Any `X-Vega-Session` is one account of `LOCAL_LEVEL` (2). W
 
 ## Choosing the model
 
-`eval/run.mjs` puts fifty questions, eleven of them traps, to Opus, Sonnet and Haiku: what passes, the cost, the wait. It
+`eval/run.mjs` puts fifty questions, eleven of them traps, to the latest Opus, Sonnet and Haiku: what passes, the cost, the wait. It
 says its price first and asks for `--yes`. The facts are read from Agonetic at that moment, by the same tools.
 
 ## The MCP server's request

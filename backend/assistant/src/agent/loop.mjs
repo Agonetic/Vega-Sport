@@ -19,7 +19,6 @@ export const LIMITS = Object.freeze({
   /** Turns sent again after a broken one, in the whole question. */
   retries: 1,
 });
-const FALLBACK = { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" };
 const LAST_WORD = "Tu as fait tes six lectures. Réponds maintenant avec ce que tu as lu, et dis ce qui manque.";
 const ID = /^[a-z]_[A-Za-z0-9]{6,8}$/;
 
@@ -39,23 +38,11 @@ function learn(names, value) {
   for (const inner of Object.values(value)) learn(names, inner);
 }
 
-/**
- * A finished turn as it goes back to the API: unchanged, but for what a model that declined midway left before the
- * switch, which the next one cannot read. The `fallback` block itself keeps its place.
- */
-export function echoOf(content) {
-  const last = content.findLastIndex((block) => block.type === "fallback");
-  return content.filter((block, i) => i >= last || block.type === "text" || block.type === "fallback");
-}
-
-/** What the attempts of one response cost: each is billed, `usage` alone only tells the last. */
 function add(total, usage) {
-  for (const part of usage?.iterations?.length ? usage.iterations : [usage ?? {}]) {
-    total.input += part.input_tokens ?? 0;
-    total.written += part.cache_creation_input_tokens ?? 0;
-    total.cached += part.cache_read_input_tokens ?? 0;
-    total.output += part.output_tokens ?? 0;
-  }
+  total.input += usage?.input_tokens ?? 0;
+  total.written += usage?.cache_creation_input_tokens ?? 0;
+  total.cached += usage?.cache_read_input_tokens ?? 0;
+  total.output += usage?.output_tokens ?? 0;
 }
 const known = (object) => Object.fromEntries(Object.entries(object ?? {}).filter(([, value]) => value !== null && value !== undefined));
 
@@ -116,8 +103,6 @@ export async function answerQuestion({ client, model, effort, system, messages, 
         messages: conversation,
         // The question's own turns: each one reads what the one before wrote.
         cache_control: { type: "ephemeral" },
-        // Haiku has no model to fall back to.
-        ...(!model.startsWith("claude-haiku") && FALLBACK),
       },
       { signal: over },
     );
@@ -184,7 +169,7 @@ export async function answerQuestion({ client, model, effort, system, messages, 
     turns += 1;
     models.add(message.model);
     const reason = message.stop_reason;
-    const asked = echoOf(message.content).filter((block) => block.type === "tool_use");
+    const asked = message.content.filter((block) => block.type === "tool_use");
 
     if (reason === "tool_use" && asked.length && mayRead) {
       // Words before a call are not the answer.
@@ -197,7 +182,7 @@ export async function answerQuestion({ client, model, effort, system, messages, 
         if (why) return why;
         throw error;
       }
-      conversation.push({ role: "assistant", content: echoOf(message.content) });
+      conversation.push({ role: "assistant", content: message.content });
       if (isToldToEnd) mayRead = false;
       if (calls >= limits.calls && !isToldToEnd) {
         isToldToEnd = true;
@@ -207,7 +192,7 @@ export async function answerQuestion({ client, model, effort, system, messages, 
       continue;
     }
     if ((reason === "end_turn" || reason === "stop_sequence") && hasText) return end("end");
-    // The whole chain of models declined: what was said before is not to be kept.
+    // Declined. No older model is asked instead, on purpose: what was said before is not to be kept.
     if (reason === "refusal") {
       withdraw();
       return end("refused", { reason: message.stop_details?.category ?? undefined });
@@ -215,7 +200,7 @@ export async function answerQuestion({ client, model, effort, system, messages, 
     // Only tools run by the API pause a turn, and none is declared: resumed as documented all the same, three times.
     if (reason === "pause_turn" && pauses < 3) {
       pauses += 1;
-      conversation.push({ role: "assistant", content: echoOf(message.content) });
+      conversation.push({ role: "assistant", content: message.content });
       continue;
     }
     if (reason === "max_tokens" || reason === "model_context_window_exceeded") {

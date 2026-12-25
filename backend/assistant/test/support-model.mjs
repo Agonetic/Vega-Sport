@@ -12,7 +12,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const pieces = (text, size) => text.match(new RegExp(`[\\s\\S]{1,${size}}`, "gu")) ?? [];
 
 function* eventsOf({ content = [], stop_reason = "end_turn", usage = {}, model, stop_details = null, error }, asked) {
-  const { output_tokens = 120, iterations, ...input } = { input_tokens: 40, cache_read_input_tokens: 3000, cache_creation_input_tokens: 300, ...usage };
+  const { output_tokens = 120, ...input } = { input_tokens: 40, cache_read_input_tokens: 3000, cache_creation_input_tokens: 300, ...usage };
   yield { type: "message_start", message: { id: "msg_test", type: "message", role: "assistant", model: model ?? asked.model, content: [], stop_reason: null, stop_sequence: null, usage: { ...input, output_tokens: 1 } } };
   yield { type: "ping" };
   for (const [index, block] of content.entries()) {
@@ -33,16 +33,17 @@ function* eventsOf({ content = [], stop_reason = "end_turn", usage = {}, model, 
     yield { type: "error", error: { type: error, message: error } };
     return;
   }
-  yield { type: "message_delta", delta: { stop_reason, stop_sequence: null, stop_details }, usage: { output_tokens, ...(iterations && { iterations }) } };
+  yield { type: "message_delta", delta: { stop_reason, stop_sequence: null, stop_details }, usage: { output_tokens } };
   yield { type: "message_stop" };
 }
 
-/** Starts the server: { url, requests, close }. `requests`: the bodies and headers received, in order. */
-export async function startModel(reply, { delayMs = 0, port = 0 } = {}) {
+/** Starts the server: { url, requests, close }. `requests`: the bodies and headers received, in order. `models`: the list of the models it serves. */
+export async function startModel(reply, { delayMs = 0, port = 0, models = [] } = {}) {
   const requests = [];
   const server = createServer(async (request, response) => {
     const parts = [];
     for await (const chunk of request) parts.push(chunk);
+    if (request.method === "GET") return response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: models, has_more: false, first_id: null, last_id: null }));
     const body = JSON.parse(Buffer.concat(parts).toString("utf8"));
     const index = requests.push({ body, headers: request.headers }) - 1;
     const turn = await reply(body, index);

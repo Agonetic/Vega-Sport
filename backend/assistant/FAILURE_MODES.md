@@ -44,7 +44,7 @@ does. What the model says, no test holds: `eval/` measures it.
 
 | # | What can go wrong | Expected outcome |
 |---|---|---|
-| L1 | A date or a plan in the rules loses the kept prefix, and every question pays the tools in full. A parameter the model refuses. | The rules and the tools never change; what does comes after them. No sampling, no forced call, no thinking switched off; the fallback model is left out for Haiku, which has none. |
+| L1 | A date or a plan in the rules loses the kept prefix, and every question pays the tools in full. A parameter the model refuses. | The rules and the tools never change; what does comes after them. No sampling, no forced call, no thinking switched off. |
 | L2 | The conversation is edited between two turns: the API refuses the thinking that follows. | It only grows, and each turn goes back as it came. |
 | L3 | Several tools asked together, answered apart. | Read together, answered in one message. |
 | L4 | A question reads without end. | Six calls. The next ones are refused, the model is told to answer, and then cannot read any more. |
@@ -54,7 +54,7 @@ does. What the model says, no test holds: `eval/` measures it.
 | L8 | A result of a size nobody expected. | Refused whole past 24,000 characters: a cut table would be read as a full one. |
 | L9 | The answer is cut by its length. | Shown, with `stop: length`. Cut before its first word, the turn is sent once more with twice the room. |
 | L10 | The service declines, sometimes after a few words. | They are taken back, no tool of that turn runs, `stop: refused`. |
-| L11 | Another model takes over midway. | Its answer goes on from the words shown. What the first one left unread is not sent back, and both are counted. |
+| L11 | The model declines, and the API hands the question to an older one. | Never: the latest models alone (the owner's choice, 25 December 2026), so no `fallbacks` is sent. The reader is told it cannot answer (L10). |
 | L12 | An empty answer, a schema not met, a pause, a stop this code does not know. | Sent once more, a pause resumed three times at most; then `ASSISTANT_NO_ANSWER`. |
 | L13 | The API refuses. | Our fault (key, credit, request): `ASSISTANT_UNAVAILABLE`, no retry offered. Its load: `ASSISTANT_BUSY`, after the SDK's own two retries. |
 | L14 | The stream breaks midway. | The text is taken back and the turn sent once more. One such retry in a question, whatever the cause. |

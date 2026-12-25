@@ -30,6 +30,13 @@ export const PRICES = {
 /** The tokens of an ordinary question, three turns and three reads: a guess, until a series has been paid. */
 const GUESS = { input: 300, written: 6000, cached: 14_000, output: 1000 };
 const AT_ONCE = 3;
+const familyOf = (id) => /^claude-([a-z]+)-/.exec(id)?.[1];
+
+/** Those of `served` (the API's list of models) that came out after ours of the same family: only the latest are compared. */
+export function newerThan(ours, served) {
+  const bornOn = (id) => Date.parse(served.find((m) => m.id === id)?.created_at ?? 0);
+  return served.filter((m) => ours.some((id) => familyOf(id) === familyOf(m.id) && Date.parse(m.created_at) > bornOn(id))).map((m) => m.id);
+}
 
 export const costOf = (usage, price) => Object.keys(price).reduce((sum, kind) => sum + (usage[kind] * price[kind]) / 1e6, 0);
 export const estimateOf = (models, count) => models.map((model) => ({ model, dollars: count * costOf(GUESS, PRICES[model]) }));
@@ -128,6 +135,10 @@ export async function main(argv, { env = process.env, print = console.log, anthr
   const effort = option("--effort") ?? DEFAULT_EFFORT;
   const today = new Date().toISOString().slice(0, 10);
   const client = clientOf(env.VEGA_ANTHROPIC_API_KEY, anthropic);
+  const served = [];
+  for await (const one of client.models.list()) served.push(one);
+  const newer = newerThan(models, served);
+  if (newer.length) return print(`Newer than what is compared: ${newer.join(", ")}. Put their price in PRICES in place of the older one's. Nothing was asked.`), 1;
   const api = createLocalApi(env.VEGA_READ_ORIGIN, { env, ...(ask_ && { fetch: ask_ }) });
   const runs = {};
   for (const model of models) {
