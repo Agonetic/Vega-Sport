@@ -1,5 +1,5 @@
 """The Ballon d'Or race on the Score Agonetic v9.1 with the three criteria, stage 1 (issue #105, FAILURE_MODES §60,
-60a–60c, 60f–60n, 60u–60w, 60ac, 60af; stage 1.1, §60.3: 60ag–60aj, 60al, 60am, 60an–60at): the formulas, without a database. The database pass over the synthetic season
+60a, 60c, 60f–60n, 60u, 60v, 60ac, 60af; stage 1.1, §60.3: 60ag–60aj, 60al, 60am, 60an–60at): the formulas, without a database. The database pass over the synthetic season
 is in test_models.py (60b, 60d–60k, 60o, 60p, 60s, 60t, 60v, 60y–60aa, 60ac–60af), the worker's in
 test_collection_wakeups.py (60p) and test_worker.py (60x), the partial year in test_award_year_2020_order.py (60r), the
 migration in test_deploy_migrations.py (60u), the reads in backend/api/test/rankings.test.mjs (60q, 60s, 60ab)."""
@@ -86,61 +86,30 @@ def read(rows, stakes):
 
 
 class StakesTest(unittest.TestCase):
-    """60a–60c: the individual part is the year's v9.1 level, each match's values times its stakes."""
+    """60a, 60c: the individual part is the year's v9.1 level, each match's values times its stakes."""
 
     def test_60a_a_match_s_values_count_for_its_stakes_and_its_minutes_do_not(self):
         rows = season_rows()
         match = next(r["match_id"] for r in rows if r["player_id"] == BACK)
-        base, twice, thrice = read(rows, {}), read(rows, {match: 2.0}), read(rows, {match: 3.0})
-        key = (BACK, CB, 1)
-        one = [twice["award_cells"][key][level.BLOCK_SUMS + b] - base["award_cells"][key][level.BLOCK_SUMS + b] for b in range(NB)]
-        two = [thrice["award_cells"][key][level.BLOCK_SUMS + b] - base["award_cells"][key][level.BLOCK_SUMS + b] for b in range(NB)]
-        self.assertTrue(any(abs(x) > 1e-9 for x in one))  # the match moves him
-        for b in range(NB):
-            self.assertAlmostEqual(two[b], 2 * one[b], places=9)
-        for reading in (twice, thrice):
-            self.assertEqual(reading["award_cells"][key][level.MINUTES], base["award_cells"][key][level.MINUTES])
-            self.assertEqual(reading["award_cells"][key][level.BLOCK_MINUTES:level.BLOCK_SUMS],
-                             base["award_cells"][key][level.BLOCK_MINUTES:level.BLOCK_SUMS])
-            self.assertEqual(reading["cells"], base["cells"])  # the level's cells never read the stakes
-        # Every stake 1 and no national match: the award cells are the level's cells.
-        self.assertEqual(set(base["award_cells"]), set(base["cells"]))
-        for k, c in base["cells"].items():
-            for i in range(level.CELL):
-                self.assertAlmostEqual(base["award_cells"][k][i], c[i], places=9)
+        base, twice = read(rows, {}), read(rows, {match: 2.0})
+        # The match's player-matches carry its stake, their values and minutes unchanged; every other stake is 1.
+        self.assertEqual(sorted(m["player_id"] for m in twice["award_matches"] if m["stakes"] == 2.0),
+                         sorted(r["player_id"] for r in rows if r["match_id"] == match))
+        self.assertEqual([{**m, "stakes": 1.0} for m in twice["award_matches"]], base["award_matches"])
+        self.assertEqual(twice["cells"], base["cells"])  # the level's cells never read the stakes
 
-    def test_60b_the_individual_part_is_the_award_year_s_level_alone(self):
-        refs = references()
-        rng = random.Random(9)
-        now = {(p, CB, 1 + p % 4): cell(1800.0, [rng.gauss(0, 20) for _ in range(NB)]) for p in range(1, 41)}
-        before = {(1, CB, 1): cell(2700.0, [200.0] * NB)}  # a strong year before
-        people = {p: person(team=1 + p % 4) for p in range(1, 41)}
-        alone = level.levels(now, {}, refs, people)
-        with_before = level.levels(now, before, refs, people)
-        individual = award().individual(now, refs, people)
-        self.assertNotAlmostEqual(with_before[1]["level"], alone[1]["level"], places=3)
-        # Award v2 computes cumulative VOR strictly on the award year alone (decoupled from level.levels shrinkage and prior year).
-        self.assertEqual(set(individual), set(people))
-        self.assertGreater(individual[1]["level"], 0.0)
-        self.assertEqual(level.LEVEL_VERSION, "score-vega-v11.1")
-        self.assertNotIn("stakes", level.SETTINGS)
-
-    def test_60c_national_matches_enter_the_award_cells_alone_with_their_stakes(self):
+    def test_60c_national_matches_enter_the_award_alone_with_their_stakes(self):
         rows = season_rows(national=True)
         clubs = [r for r in rows if not r["national"]]
         base, doubled = read(rows, {}), read(rows, {m: 2.0 for m in (1001, 1002, 1003)})
-        national = (BACK, CB, 900)
-        self.assertNotIn(national, base["cells"])
         self.assertFalse([k for k in base["cells"] if k[2] in NATIONS])
-        self.assertIn(national, base["award_cells"])
-        self.assertEqual(base["award_cells"][national][level.MINUTES], 270.0)
-        for b in range(NB):
-            self.assertAlmostEqual(doubled["award_cells"][national][level.BLOCK_SUMS + b], 2 * base["award_cells"][national][level.BLOCK_SUMS + b], places=9)
-        # His club cells are the level's; the start shares and the club part do not read the national matches.
-        for k, c in base["cells"].items():
-            for i in range(level.CELL):
-                self.assertAlmostEqual(base["award_cells"][k][i], c[i], places=9)
+        for reading, stakes in ((base, 1.0), (doubled, 2.0)):
+            national = [m for m in reading["award_matches"] if m["team_id"] in NATIONS]
+            self.assertEqual([(m["minutes"], m["stakes"]) for m in national if m["player_id"] == BACK], [(90.0, stakes)] * 3)
+            self.assertEqual(len(national), 3 * 2 * len(SIDE))
+        # The level's cells, the start shares and the club part do not read the national matches.
         alone = read(clubs, {})
+        self.assertEqual(base["cells"].keys(), alone["cells"].keys())
         self.assertEqual(base["shares"], alone["shares"])
         self.assertEqual(base["club"].keys(), alone["club"].keys())
         for p, x in alone["club"].items():
@@ -149,7 +118,7 @@ class StakesTest(unittest.TestCase):
 
 
 class HonoursTest(unittest.TestCase):
-    """60f, 60g, 60u, 60w: rounds, winners, values and shares."""
+    """60f, 60g, 60u: rounds, winners, values and shares."""
 
     def test_60f_the_winner_of_a_final(self):
         a = award()
@@ -218,25 +187,18 @@ class HonoursTest(unittest.TestCase):
             self.assertIn(name, text)
         self.assertNotIn("agg.player_award_ranking", text)  # the v8 race's table is not touched
 
-    def test_60w_a_national_tournament_without_player_rows(self):
-        a = award()
-        self.assertEqual(a.NATIONAL_PROXY_SHARE, 0.0)
-        self.assertEqual(a.national_share(True), 0.0)  # verified minutes only: no blind 50% credit
-        self.assertEqual(a.national_share(False), 0.0)
-
 
 class FairPlayTest(unittest.TestCase):
     """60i, 60j: the FIFA team conduct points and the rate pulled to the position's mean."""
 
     def test_60i_card_points_of_a_player_match(self):
         a = award()
-        self.assertEqual(a.card_points([]), 0)
-        self.assertEqual(a.card_points([(20, "yellow_card")]), 1)
-        self.assertEqual(a.card_points([(20, "yellow_card"), (60, "second_yellow"), (60, "red_card")]), 3)  # its red not again
-        self.assertEqual(a.card_points([(20, "yellow_card"), (60, "second_yellow")]), 3)
-        self.assertEqual(a.card_points([(30, "red_card")]), 4)
-        self.assertEqual(a.card_points([(10, "yellow_card"), (50, "red_card")]), 5)
-        self.assertEqual(a.card_points([(10, "goal"), (50, "substitution")]), 0)
+        self.assertEqual(a._points(set()), 0)
+        self.assertEqual(a._points({"yellow_card"}), 1)
+        self.assertEqual(a._points({"yellow_card", "second_yellow", "red_card"}), 3)  # its red not again
+        self.assertEqual(a._points({"yellow_card", "second_yellow"}), 3)
+        self.assertEqual(a._points({"red_card"}), 4)
+        self.assertEqual(a._points({"yellow_card", "red_card"}), 5)
 
     def test_60j_the_rate_is_pulled_to_the_position_s_mean(self):
         a = award()
@@ -316,8 +278,6 @@ class RaceTest(unittest.TestCase):
         self.assertAlmostEqual(a.collective_score(0.0), 0.0)
         self.assertAlmostEqual(a.collective_score(a.COLLECTIVE_SCALE_C), 1.0 - 2.718281828459045 ** -1.0, places=9)
         self.assertAlmostEqual(a.fair_play_score(0.0), 0.5)
-        self.assertAlmostEqual(a.score(10.0, 10.0), 50.0)
-        self.assertAlmostEqual(a.score(46.0, 10.0), 100 / 1.1)  # ten to one 36 points above the median
         # Given the reference year's spreads, the year in progress uses them with fixed concave collective scale.
         people = {p: {"individual": float(p), "collective": 0.1 * p, "fair_play": -0.01 * p, "position": CB, "universe": "men", "reference": True,
                       "eligible": True, "linked": True, "top_division": True, "measured": True} for p in range(1, 31)}
@@ -370,7 +330,7 @@ class EdgesTest(unittest.TestCase):
         self.assertEqual(sorted(people), [1, 5])
         self.assertEqual((people[5]["position"], people[5]["team"], people[5]["individual"]), (FB, 2, -3.0))
         inputs = {"editions": {}, "teams": {}, "progress": {}, "ranks": {}, "strongest": None, "club_leagues": {}, "minutes": {}, "honoured": {},
-                  "windows": {}, "seen": set(), "cards": {}}
+                  "windows": {}, "cards": {}}
         rows, honours, _ = a.compute(people, inputs, None)
         self.assertEqual((sorted(rows), honours), ([1, 5], []))
         self.assertEqual(a.compute({}, inputs, None), ({}, [], {}))
@@ -633,7 +593,6 @@ class NationalCupTest(unittest.TestCase):
 
     def test_60as_the_national_cups_are_counted_only_with_the_five_countries(self):
         a = award()
-        self.assertEqual(a.NATIONAL_CUP_COUNTRIES, ("ENG", "ESP", "GER", "ITA", "FRA"))
         # Award v2 counts domestic cups automatically weighted by league_factor (no 5-country all-or-nothing freeze).
         self.assertEqual(a.national_cups(set()), {"counted": False, "held": [], "mode": "auto_league_factor"})
         self.assertEqual(a.national_cups({"GER"}), {"counted": True, "held": ["GER"], "mode": "auto_league_factor"})

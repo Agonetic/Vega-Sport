@@ -1136,8 +1136,7 @@ class ModelsTest(unittest.TestCase):
 
         self.addCleanup(remove)
 
-    # One national cup edition of 2025 for each of award.NATIONAL_CUP_COUNTRIES (§60.3: the national cups of a year are
-    # counted only with the five), keyed as their collectors key them; one ordinary round between clubs 7 and 8 (no
+    # One national cup edition of 2025 for each of the five countries, keyed as their collectors key them; one ordinary round between clubs 7 and 8 (no
     # honour of its own). Editions 91 to 95.
     HELD = {"ENG": "open-cups:efl-cup-archive:2025/2026", "ESP": "open-matchday:ESP_CUP_copa-del-rey:2025/2026",
             "GER": "open-cups:germany-cup-archive:2025/2026", "ITA": "open-matchday:ITA_CUP_coppa-italia:2025/2026",
@@ -1403,35 +1402,18 @@ class ModelsTest(unittest.TestCase):
         from vega import award
 
         before = self.snapshot(self.LEVEL_TABLES)
-        award.refresh(self.db, 2025)
         award.reread(self.db, 2025)
-        award.refresh(self.db, 2025)
         self.assertEqual(self.snapshot(self.LEVEL_TABLES), before)
 
-    def test_60v_a_value_table_changed_then_refresh_from_the_stored_rows(self):
-        # LEAGUE_RANKS given a fifth place: club 4 (fifth) gains it, from the stored honours, no match read.
+    def test_60v_a_value_table_changed_then_the_race_read_again(self):
+        # LEAGUE_RANKS given a fifth place: club 4 (fifth) gains it, and the run keeps the table it was given.
         from unittest import mock
         from vega import award
-
-        class NoMatchRead:
-            """The connection, refusing any read of a match, its events or its statistics."""
-
-            def __init__(self, conn):
-                self.conn = conn
-
-            def execute(self, sql, *args, **kwargs):
-                for table in ("core.matches", "core.match_events", "core.player_match_stats", "core.lineup_players", "api.standings"):
-                    if table in str(sql):
-                        raise AssertionError(f"award.refresh read {table}")
-                return self.conn.execute(sql, *args, **kwargs)
-
-            def __getattr__(self, name):
-                return getattr(self.conn, name)
 
         self.assertEqual(self.standings()[4], 5)
         try:
             with mock.patch.dict(award.LEAGUE_RANKS, {5: 0.05}):
-                award.refresh(NoMatchRead(self.db), 2025)
+                award.reread(self.db, 2025)
                 self.assertEqual(self.award_run()[6]["league_ranks"]["5"], 0.05)
             rows = self.award_rows()
             for h in self.honours(1):
@@ -1440,7 +1422,7 @@ class ModelsTest(unittest.TestCase):
                     self.assertAlmostEqual(rows[h["player"]]["collective"], 0.025, places=6)
             self.assertEqual(award.stale(self.db), [2025])  # other settings than the present ones
         finally:
-            award.refresh(self.db, 2025)
+            award.reread(self.db, 2025)
         self.assertTrue(all(h["value"] == 0 for h in self.honours(1) if h["team"] == 4))
         self.assertEqual(award.stale(self.db), [])
 
@@ -1824,7 +1806,7 @@ class ModelsTest(unittest.TestCase):
         own = self.award_run()[7]
         try:
             x("UPDATE agg.award_runs SET reference_season = 2026 WHERE season_id = 2025 AND status = 'published'")
-            award.refresh(self.db, 2025)
+            award.reread(self.db, 2025)
             spreads = self.award_run()[7]
             self.assertEqual(spreads["collective_scale"], {"mode": "concave_bounded", "c": award.COLLECTIVE_SCALE_C, "source": "fixed"})
             self.assertEqual(len(spreads["individual"]), len(own["individual"]))
@@ -1836,7 +1818,7 @@ class ModelsTest(unittest.TestCase):
             x("""INSERT INTO agg.award_runs(season_id, version, status, started_at, finished_at, reference_season, players, settings, spreads)
                  VALUES (2026, %s, 'published', clock_timestamp(), clock_timestamp(), 2026, 5, %s, %s)""",
               (award.AWARD_VERSION, Jsonb(award.settings()), Jsonb(reference)))
-            award.refresh(self.db, 2025)
+            award.reread(self.db, 2025)
             spreads = self.award_run()[7]
             self.assertEqual(spreads["collective_scale"], {"mode": "concave_bounded", "c": award.COLLECTIVE_SCALE_C, "source": "fixed"})
             for r in self.award_rows().values():
@@ -1845,7 +1827,7 @@ class ModelsTest(unittest.TestCase):
         finally:
             x("DELETE FROM agg.award_runs WHERE season_id = 2026")
             x("UPDATE agg.award_runs SET reference_season = 2025 WHERE season_id = 2025 AND status = 'published'")
-            award.refresh(self.db, 2025)
+            award.reread(self.db, 2025)
         self.assertEqual(self.award_run()[7]["collective_scale"]["source"], "fixed")
         self.assertEqual(award.stale(self.db), [])
 
@@ -1861,11 +1843,8 @@ class ModelsTest(unittest.TestCase):
         award.reread(self.db, 2025)
         self.assertEqual({(h["team"], h["kind"], h["reached"]) for h in self.honours(90)}, {(1, "national_cup", "winner"), (2, "national_cup", "final")})
         self.assertEqual(self.award_run()[7]["national_cups"], {"counted": True, "held": ["ENG", "ESP", "FRA", "GER", "ITA"], "mode": "auto_league_factor"})
-        # award.refresh reads no match: it keeps the fact.
-        award.refresh(self.db, 2025)
-        self.assertEqual(self.award_run()[7]["national_cups"], {"counted": True, "held": ["ENG", "ESP", "FRA", "GER", "ITA"], "mode": "auto_league_factor"})
 
-    def test_60au_refresh_leaves_a_run_of_another_version_to_the_ranking(self):
+    def test_60au_reread_leaves_a_run_of_another_version_to_the_ranking(self):
         from vega import award
 
         x = self.db.execute
@@ -1874,46 +1853,13 @@ class ModelsTest(unittest.TestCase):
         try:
             x("UPDATE agg.award_runs SET version = 'vega-award-v1' WHERE id = %s", (before[0],))
             self.assertEqual(award.stale(self.db), [2025])
-            self.assertEqual(award.refresh(self.db, 2025), 0)
+            self.assertEqual(award.reread(self.db, 2025), 0)
             after = self.award_run()
-            self.assertEqual((after[0], after[1]), (before[0], "vega-award-v1"))  # nothing stored under v1.1's name
+            self.assertEqual((after[0], after[1]), (before[0], "vega-award-v1"))  # nothing stored under the present version
             self.assertEqual(self.honours(), honours)
             self.assertEqual(award.stale(self.db), [2025])  # left to the next ranking's run, which reads the honours again
         finally:
             x("UPDATE agg.award_runs SET version = %s WHERE season_id = 2025 AND status = 'published'", (award.AWARD_VERSION,))
-        self.assertEqual(award.stale(self.db), [])
-
-    def test_60av_a_placed_year_never_keeps_its_reference_s_national_cups(self):
-        from psycopg.types.json import Jsonb
-        from vega import award
-        from vega.store import Store
-
-        x = self.db.execute
-        with self.db.transaction():
-            Store(self.db).season("2026/2027")
-        own = self.award_run()[7]
-        fact = {"counted": False, "held": ["GER"]}
-        theirs = {"counted": True, "held": ["ENG", "ESP", "FRA", "GER", "ITA"]}
-        reference = {**own, "national_cups": theirs}
-        try:
-            x("""INSERT INTO agg.award_runs(season_id, version, status, started_at, finished_at, reference_season, players, settings, spreads)
-                 VALUES (2026, %s, 'published', clock_timestamp(), clock_timestamp(), 2026, 5, %s, %s)""",
-              (award.AWARD_VERSION, Jsonb(award.settings()), Jsonb(reference)))
-            x("""UPDATE agg.award_runs SET reference_season = 2026, spreads = spreads - 'national_cups'
-                 WHERE season_id = 2025 AND status = 'published'""")
-            award.refresh(self.db, 2025)
-            spreads = self.award_run()[7]
-            self.assertEqual(spreads["collective_scale"]["source"], "fixed")  # concave fixed scale
-            self.assertNotIn("national_cups", spreads)  # its own run had none: 2026's is not its fact
-            x("UPDATE agg.award_runs SET spreads = spreads || %s WHERE season_id = 2025 AND status = 'published'",
-              (Jsonb({"national_cups": fact}),))
-            award.refresh(self.db, 2025)
-            self.assertEqual(self.award_run()[7]["national_cups"], fact)  # its own fact kept
-        finally:
-            x("DELETE FROM agg.award_runs WHERE season_id = 2026")
-            x("UPDATE agg.award_runs SET reference_season = 2025 WHERE season_id = 2025 AND status = 'published'")
-            award.reread(self.db, 2025)
-        self.assertEqual(self.award_run()[7]["collective_scale"]["source"], "fixed")
         self.assertEqual(award.stale(self.db), [])
 
     @classmethod

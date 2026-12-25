@@ -73,18 +73,8 @@ class Lot3BallonDorV3Test(unittest.TestCase):
 
     def test_l3_3_stakes_weighted_share_rank_secured_and_zero_minutes_subsidy_j_p(self):
         # Stakes-weighted share rewards KO starter over group-stage-only player
-        ko_starter = [
-            {"minutes": 0.0, "duration": 90.0, "stake": 1.0}] * 4 + [
-            {"minutes": 90.0, "duration": 90.0, "stake": 1.65},
-            {"minutes": 90.0, "duration": 90.0, "stake": 2.00},
-            {"minutes": 90.0, "duration": 90.0, "stake": 2.50},
-        ]
-        group_only = [
-            {"minutes": 90.0, "duration": 90.0, "stake": 1.0}] * 4 + [
-            {"minutes": 0.0, "duration": 90.0, "stake": 1.65},
-            {"minutes": 0.0, "duration": 90.0, "stake": 2.00},
-            {"minutes": 0.0, "duration": 90.0, "stake": 2.50},
-        ]
+        ko_starter = [(0.0, 90.0, 1.0)] * 4 + [(90.0, 90.0, 1.65), (90.0, 90.0, 2.00), (90.0, 90.0, 2.50)]
+        group_only = [(90.0, 90.0, 1.0)] * 4 + [(0.0, 90.0, 1.65), (0.0, 90.0, 2.00), (0.0, 90.0, 2.50)]
         sh_ko = award.stakes_weighted_share(ko_starter)
         sh_gr = award.stakes_weighted_share(group_only)
         self.assertGreater(sh_ko, 0.58)

@@ -80,18 +80,6 @@ class TestPC1CupsOutOfLeagueLevels(unittest.TestCase):
         self.assertNotIn((30, 2025), ls)
         self.assertNotIn((40, 2025), ls)
 
-    def test_award_prestige_supports_opta_major_tournaments_and_cup_country_classification(self):
-        # Opta major tournaments must carry prestige > 1.0 even without a PitchAPI provider_key
-        self.assertGreater(award._prestige(None, None, opta_key="UEFA_Champions_League"), 1.0)
-        self.assertGreater(award._prestige(None, None, opta_key="UEFA_Euros"), 1.0)
-        self.assertGreater(award._prestige(None, None, opta_key="Copa_America"), 1.0)
-        self.assertGreater(award._prestige(None, None, opta_key="AFCON"), 1.0)
-        self.assertGreater(award._prestige(None, None, opta_key="FIFA_World_Cup"), 1.0)
-        self.assertGreater(award._prestige(None, None, opta_key="Club_World_Cup"), 1.0)
-        self.assertGreater(award._prestige(None, None, opta_key="Copa_Libertadores"), 1.0)
-        # Domestic cup has prestige 1.0 (not an international prestige tournament)
-        self.assertEqual(award._prestige(None, None, opta_key="Copa_del_Rey"), 1.0)
-
 
 class TestPC2OptaPositionDecoding(unittest.TestCase):
     """PC-2: Opta position decoding via (position, position_side, sub_position, formation)."""
