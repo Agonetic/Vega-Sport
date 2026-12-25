@@ -114,6 +114,11 @@ class TestedTreeTest(unittest.TestCase):
         self.world["artifacts"].setdefault(name, []).append(
             {"id": run["id"] * 10, "name": name, "expired": expired, "workflow_run": {"id": run["id"]}})
 
+    def recorded(self):
+        """The pull request's run, as GitHub answers it."""
+        (run,) = self.world["run"].values()
+        return run
+
     def squash(self):
         """The pull request merged as the repository does it: one commit on main, the files of the branch."""
         self.git("switch", "-q", "main")
@@ -159,11 +164,11 @@ class TestedTreeTest(unittest.TestCase):
         self.assertSuitesRun(self.play("push"))
 
     def test_TT3_a_run_that_is_not_green_proves_nothing(self):
+        self.pull_request()
+        self.squash()
         for status, conclusion in (("completed", "failure"), ("completed", "cancelled"), ("in_progress", None)):
             with self.subTest(conclusion or status):
-                self.setUp()
-                self.pull_request(status=status, conclusion=conclusion)
-                self.squash()
+                self.recorded().update(status=status, conclusion=conclusion)
                 self.assertSuitesRun(self.play("push"))
 
     def test_TT3b_a_newer_red_run_on_the_same_tree_wins(self):
@@ -181,33 +186,32 @@ class TestedTreeTest(unittest.TestCase):
 
     def test_TT5_a_proof_from_elsewhere(self):
         fork = {"id": 999, "full_name": "fork/Vega-Sport"}
-        for name, changes in (("fork", {"head_repository": fork}), ("workflow", {"path": ".github/workflows/pilot.yml"}),
-                              ("event", {"event": "workflow_dispatch"})):
-            with self.subTest(name):
-                self.setUp()
-                self.pull_request(**changes)
-                self.squash()
+        name = self.pull_request()["tested"]
+        self.squash()
+        green = dict(self.recorded())
+        for label, changes in (("fork", {"head_repository": fork}), ("workflow", {"path": ".github/workflows/pilot.yml"}),
+                               ("event", {"event": "workflow_dispatch"})):
+            with self.subTest(label):
+                self.recorded().update({**green, **changes})
                 self.assertSuitesRun(self.play("push"))
         with self.subTest("expired"):
-            self.setUp()
-            name = self.pull_request()["tested"]
+            self.recorded().update(green)
             self.world["artifacts"][name][0]["expired"] = True
-            self.squash()
             self.assertSuitesRun(self.play("push"))
+        # The control: the same answers, green and not expired, do start nothing.
+        self.world["artifacts"][name][0]["expired"] = False
+        self.assertEqual(self.play("push")["parts"], "[]")
 
     def test_TT6_an_api_that_fails_or_answers_something_else(self):
+        name = self.pull_request()["tested"]
+        self.squash()
         for broken in ("/actions/artifacts", "/actions/runs/"):
             with self.subTest(broken):
-                self.setUp()
-                self.pull_request()
-                self.squash()
                 self.world["broken"] = [broken]
                 self.assertSuitesRun(self.play("push"))
+        self.world["broken"] = []
         for odd in ([None], [{"name": "x"}], "text"):
             with self.subTest(odd=odd):
-                self.setUp()
-                name = self.pull_request()["tested"]
-                self.squash()
                 self.world["artifacts"][name] = odd
                 self.assertSuitesRun(self.play("push"))
 
