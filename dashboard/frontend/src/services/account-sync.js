@@ -329,11 +329,14 @@ export function createAccountAdapter({
     save: (contract) =>
       serial(async () => {
         status("syncing");
+        const known = revision;
         try {
           const out = await saveOnce(contract);
           status("synced");
           return out;
         } catch (error) {
+          // With the revision read for a merge that was not written, the next save would replace the other device's.
+          revision = known;
           if (loaded) keep({ sent: undefined });
           return failed(error);
         }

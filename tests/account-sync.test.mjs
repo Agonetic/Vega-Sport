@@ -258,6 +258,24 @@ test("A6 the conflicts go on: at most 3 rounds, then a failed save", async () =>
   assert.equal(statuses.at(-1).state, "failed");
 });
 
+test("A6 the merge's write fails: the next save meets the conflict again, and the other device's change stays", async () => {
+  const server = fakeServer(withClubs("t_a1"));
+  const { adapter } = adapterFor(server, { local: withClubs("t_a1") });
+  await adapter.load();
+  server.document = withClubs("t_a1", "t_b2"); // another device
+  server.revision = 2;
+  const put = server.api.putPreferences;
+  let puts = 0;
+  server.api.putPreferences = (body, ifMatch) => {
+    if (++puts === 2) throw unreachable(); // the connection drops between the 409 and the merge's write
+    return put(body, ifMatch);
+  };
+  await assert.rejects(adapter.save(withClubs("t_a1", "t_l1")));
+  const answer = await adapter.save(withClubs("t_a1", "t_l1", "t_l2"));
+  assert.deepEqual(clubsOf(server.document).sort(), ["t_a1", "t_b2", "t_l1", "t_l2"]);
+  assert.deepEqual(answer, server.document);
+});
+
 test("A7 one request at a time, each with the revision the previous one left", async () => {
   const server = fakeServer();
   const { adapter } = adapterFor(server, { local: contract() });
