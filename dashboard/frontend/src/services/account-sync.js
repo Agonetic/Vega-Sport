@@ -8,12 +8,16 @@
  *         and later loads return the account's contract as it is.
  * save()  PUT with If-Match; on 409 the three-way merge against the last contract loaded or saved, written with the
  *         new revision and returned (the seam re-applies it). One request at a time.
+ * keep()  a change of this browser stays in its storage until the account holds it (UNSENT_KEY); rebase() puts back,
+ *         on the contract just loaded, what an earlier visit or this page changed and never got through.
  * Errors carry the API's code and message only: never a token, an address or an account id.
  */
 import { mergeFirstSignIn, mergeThreeWay } from "./account-merge.js";
 import { validateContract } from "./user-preferences.js";
 
 export const MERGED_KEY = "vega.account.merged.v1";
+/** { id, base, revision, mine, sent? }: the account as last known, this browser's contract, a save not answered yet. */
+export const UNSENT_KEY = "vega.account.unsent.v1";
 const ROUNDS = 3;
 
 /** A refusal or failure of /api/account: `status` (0 when unreachable), `code`, `message`, `retry`, `revision`. */
@@ -124,6 +128,29 @@ export function forgetMerged(storage, accountId) {
     storage,
     markers(storage).filter((id) => id !== accountId),
   );
+  writeUnsent(storage, null);
+}
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function readUnsent(storage, accountId) {
+  try {
+    const kept = JSON.parse(storage?.getItem(UNSENT_KEY) || "null");
+    if (kept?.id !== accountId) return null;
+    for (const key of ["base", "mine", "sent"])
+      if (kept[key] || key !== "sent") kept[key] = validateContract(kept[key]);
+    return kept;
+  } catch {
+    return null;
+  }
+}
+function writeUnsent(storage, kept) {
+  try {
+    if (kept) return storage?.setItem(UNSENT_KEY, JSON.stringify(kept));
+  } catch {}
+  // Also when it could not be written: an older one would bring back what was undone since.
+  try {
+    storage?.removeItem(UNSENT_KEY);
+  } catch {}
 }
 
 const browserStorage = () => {
@@ -157,12 +184,14 @@ const FINAL = new Set([
 
 /**
  * `api`: createAccountApi(); `readLocal()`: the browser's contract (toContract of the stores), null while they are
- * not loaded; `onStatus({ state, reason? })`: syncing | synced | failed | stopped; `onSessionLost()`: a 401.
+ * not loaded; `opened`: the same when the page opened, if a change may have come since; `onStatus({ state, reason? })`:
+ * syncing | synced | failed | stopped; `onSessionLost()`: a 401.
  */
 export function createAccountAdapter({
   api,
   accountId,
   readLocal,
+  opened = readLocal(),
   storage = browserStorage(),
   onStatus = () => {},
   onSessionLost = () => {},
@@ -171,6 +200,16 @@ export function createAccountAdapter({
     revision = null,
     loaded = false,
     queue = Promise.resolve();
+  let left = readUnsent(storage, accountId), // by an earlier page
+    unsent = left ?? { base: opened };
+  const keep = (patch) => {
+    unsent = { ...unsent, ...patch };
+    // Not merged: the first sign-in unites everything, and after a sign-out nothing of the account stays here.
+    const waits =
+      hasMerged(storage, accountId) &&
+      (unsent.sent || !same(unsent.mine, unsent.base));
+    writeUnsent(storage, waits ? { id: accountId, ...unsent } : null);
+  };
   const status = (state, reason) => {
     try {
       onStatus(reason === undefined ? { state } : { state, reason });
@@ -210,12 +249,14 @@ export function createAccountAdapter({
     const local = readLocal();
     if (!local)
       throw new Error("Préférences du navigateur pas encore chargées.");
+    opened ??= local;
     for (let round = 0; ; round++) {
       const held = await api.getPreferences();
       const remote = held?.contract ?? null;
       revision = Number.isSafeInteger(held?.revision) ? held.revision : null;
       if (remote === null) {
         const mine = validateContract(local);
+        ((left = null), (opened = local));
         await put(mine);
         markMerged(storage, accountId);
         return mine;
@@ -226,6 +267,7 @@ export function createAccountAdapter({
         base = theirs;
         return theirs;
       }
+      ((left = null), (opened = local));
       const { contract: merged, error } = mergeFirstSignIn(theirs, local);
       if (error) report(error);
       if (JSON.stringify(merged) === JSON.stringify(theirs)) {
@@ -247,9 +289,15 @@ export function createAccountAdapter({
   async function saveOnce(contract) {
     if (!loaded) throw new Error("Synchronisation pas encore chargée.");
     let sending = contract;
+    keep({ sent: contract, mine: contract });
     for (let round = 0; ; round++) {
       try {
         await put(sending, revision);
+        const mine =
+          sending === contract
+            ? unsent.mine
+            : mergeThreeWay(contract, unsent.mine, sending);
+        keep({ base, revision, mine, sent: undefined });
         return sending === contract ? undefined : sending;
       } catch (failure) {
         if (!stale(failure) || round >= ROUNDS) throw failure;
@@ -286,10 +334,38 @@ export function createAccountAdapter({
           status("synced");
           return out;
         } catch (error) {
+          if (loaded) keep({ sent: undefined });
           return failed(error);
         }
       }),
     report,
+    /** The browser's contract changed: kept until it is saved. */
+    keep() {
+      const local = readLocal();
+      if (local)
+        keep({
+          mine:
+            loaded || !left ? local : mergeThreeWay(opened, local, left.mine),
+        });
+    },
+    /** The contract just loaded, with this browser's changes that the account never received. */
+    rebase(theirs) {
+      const local = readLocal();
+      if (!local) return theirs;
+      let from = opened,
+        mine = local;
+      const arrived = left?.sent && same(left.sent, theirs);
+      // A save the page did not see answered, and other writes since: it may have arrived and been undone elsewhere,
+      // so the account's contract stands. One write since that is not ours: ours was refused.
+      if (left && (!left.sent || arrived || revision <= left.revision + 1)) {
+        from = arrived ? theirs : left.base;
+        mine = mergeThreeWay(opened, local, left.mine);
+      }
+      left = null;
+      const out = same(mine, from) ? theirs : mergeThreeWay(from, mine, theirs);
+      keep({ base: theirs, revision, mine: out, sent: undefined });
+      return out;
+    },
     /** The sign-out's last save: { ok, error }, never a throw. */
     async flush(contract) {
       try {

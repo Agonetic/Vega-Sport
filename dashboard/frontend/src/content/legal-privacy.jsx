@@ -588,6 +588,12 @@ export const privacy = {
                 "Jusqu'à la déconnexion",
               ],
               [
+                <code>vega.account.unsent.v1</code>,
+                "Stockage local",
+                "Vos derniers changements, pas encore enregistrés sur votre compte",
+                "Jusqu'à leur enregistrement ou la déconnexion",
+              ],
+              [
                 <>
                   <code>vega.preselect.v1</code>,{" "}
                   <code>statarena:page-seasons:v1</code>,{" "}
