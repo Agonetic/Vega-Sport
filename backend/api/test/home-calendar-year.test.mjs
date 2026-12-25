@@ -287,6 +287,37 @@ test("HR-A1 HR-A2 each rewritten list keeps the rows of the text it replaced, ov
   for (const [name, n] of Object.entries(seen)) assert.ok(n > 0, `${name}: no row in any of these homes, nothing was compared`);
 });
 
+test("HR-C8 the homes kept ready across the two seasons' window, 1 July and the season's opening are the live ones", { skip }, async () => {
+  let now = 0;
+  const handle = createHandler({ read: context.reader.read, clock: () => now, opsKey: "k", versions: { strict: true } });
+  const ask = async (path, headers = {}) => {
+    const response = await handle(new Request("https://api.test" + path, { headers }));
+    return { text: await response.text(), etag: response.headers.get("etag"), source: response.headers.get("x-vega-home") };
+  };
+  const seasons = new Set();
+  let before = null;
+  try {
+    for (const instant of ["2025-12-19T12:00Z", "2025-12-20T12:00Z", "2026-02-11T12:00Z", "2026-06-30T21:59Z", "2026-06-30T22:01Z", "2026-07-31T12:00Z", "2026-08-01T12:00Z", "2026-08-15T19:00Z"]) {
+      now = Date.parse(instant);
+      const { defaultSeason } = JSON.parse((await ask("/api/dashboard/manifest")).text),
+        path = `/api/read/home?season=${defaultSeason}&leagues=all`;
+      seasons.add(defaultSeason);
+      const live = await ask(path);
+      // The home kept the time before is another day's: never served for this one.
+      assert.equal(live.source, null, instant);
+      const kept = JSON.parse((await ask("/api/ops/home-snapshots/0", { "x-vega-ops-key": "k" })).text);
+      await owner.query("INSERT INTO agg.home_snapshots VALUES ($1,$2,$3,$4,$4,$5) ON CONFLICT (scope_key,form) DO UPDATE SET version=$3,read_at=$4,validated_at=$4,body=$5", [kept.key, kept.form, kept.version, kept.at, kept.body]);
+      const served = await ask(path);
+      assert.deepEqual([served.source, served.etag, served.text], ["kept", live.etag, live.text], instant);
+      assert.notEqual(served.etag, before);
+      before = served.etag;
+    }
+    assert.deepEqual([...seasons], ["2025/2026", "2026/2027"]);
+  } finally {
+    await owner.query("TRUNCATE agg.home_snapshots");
+  }
+});
+
 const local = (country) => `/api/read/home-local?season=2025/2026&country=${country}`;
 test("C1 the visitor's country: its 2026 matches, each competition once, and the table of the season in progress", { skip }, async () => {
   const brazil = (await on(FEBRUARY)(local("BRA"))).data;

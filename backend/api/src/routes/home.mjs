@@ -26,10 +26,13 @@
  *   `detailCollected: false` until the details arrive;
  * - Champions League rounds come from the matches' rounds (legacy: the matchdays
  *   catalogue);
- * - no projection table nor process cache: the read is computed per request and cached
- *   by CloudFront (doc "Accueil": no table of its own);
+ * - no process cache: the read is computed per request and cached by CloudFront. The four homes everyone opens are also
+ *   kept ready, one row each (agg.home_snapshots, home-snapshots.mjs): the first table of its own the home has. Every
+ *   other home, and one whose row is not current, is read live;
  * - appearance and match records are those of performance.mjs and match-record.mjs.
  */
+import { createHash } from "node:crypto";
+import { REPRESENTATION } from "../data-versions.mjs";
 import { reject, validateParams } from "../http.mjs";
 import { EUROPE_FOCUS, EUROPE_FOCUS_IDS } from "../../../../dashboard/shared/competition-scope.js";
 import { sprintOf } from "../../../../dashboard/shared/sprint-seasons.js";
@@ -66,6 +69,18 @@ export const UPCOMING_OFFERED = 12;
 // The common read: fresh for 120–300 s (dynamic from next_change), then served stale for 5 minutes while CloudFront
 // computes it again, and for 30 minutes if that fails (avoiding multi-hour/24h stale standings on matchdays).
 export const HOME_STALE = { revalidate: 300, error: 1800 };
+// The homes kept ready (docs/audits/2026-12-25/FAILURE_MODES_HOME_READ.md, B and C). How long a home may be served once its
+// version has changed: 0, never. The setting of api.yaml, in milliseconds, 30 minutes at most; a choice of the site's owner.
+export const HOME_SNAPSHOT_GRACE_MS = Math.min(Math.max(Number(process.env.HOME_SNAPSHOT_GRACE_MS) || 0, 0), HOME_STALE.error * 1000);
+// What the version does not count (a player's name, an image, a season grade computed again) waits an hour at most: the body
+// is read again (home-snapshots.mjs). Past two hours nobody renews it any more, and the home is read live.
+export const HOME_SNAPSHOT_RENEW_MS = 3_600_000;
+const HOME_SNAPSHOT_MAX_AGE_MS = 7_200_000;
+// An answer served because the live read failed: asked again soon.
+const LATE_TTL = 30;
+/** Which kept home an answer is, for the logs and the check of a Deploy: `kept`, current; `late`, the live read failed. */
+export const HOME_KEPT_HEADER = "x-vega-home";
+export const HOME_MAX_BYTES = 1024 * 1024;
 // Keep the latest played week of the season when the current week has no result yet (no 14-day blanking).
 const LATEST_WEEK_LOOKBACK_DAYS = 3650;
 // Agonetic grade >= 70 (GRADE_HIGH, top ~7% of full matches: 100 / (1 + 10^(-z/4)) >= 70).
@@ -1020,7 +1035,7 @@ export function twoSeasons(rows, ahead) {
  * `pinned`: the read names a publication; the same statement gives the current one's generation, compared before the
  * home is planned (backend/AGENTS.md A3: two statements at most on a cold miss, so no statement of its own).
  */
-async function homeVersion(read, filters, now, { pinned = false } = {}) {
+export async function homeVersion(read, filters, now, { pinned = false, snapshot = false } = {}) {
   const instant = "$3::timestamptz";
   const parisDay = parisToday(instant);
   const ahead = seasonAhead(filters.scope, now, filters);
@@ -1063,11 +1078,16 @@ async function homeVersion(read, filters, now, { pinned = false } = {}) {
     }
   )`;
   const params = [hasBoundSeason ? cached.seasonId : filters.scope.season, ahead ? ahead.leagueIds : filters.scope.leagueIds, new Date(now).toISOString()];
+  if (ahead) params.push(ahead.before, ahead.seasonId, ahead.season);
+  // The scope's kept home, without its body: in this statement, so that a cold home stays two statements.
+  const held = snapshot
+    ? `,(SELECT json_build_object('version',h.version,'read',h.read_at,'at',h.validated_at) FROM api.home_snapshots h WHERE h.scope_key=${bindValue(params, homeScopeKey(filters))} AND h.form=${bindValue(params, REPRESENTATION)}) AS kept`
+    : "";
   const { version, row } = await editionsVersion(
     read,
     [`home-v4:${filters.archive ? 1 : 0}`, filters.scope.season],
     ahead ? `${editionSource} UNION ALL ${aheadSource}` : editionSource,
-    ahead ? [...params, ahead.before, ahead.seasonId, ahead.season] : params,
+    params,
     now,
     {
       extra,
@@ -1075,21 +1095,63 @@ async function homeVersion(read, filters, now, { pinned = false } = {}) {
         ahead
           ? `coalesce(json_agg(json_build_array(e.season_id,e.league_id,e.id,coalesce(p.finished_count,0)>0) ORDER BY e.id),'[]'::json) AS seasons`
           : `${seasonId} AS season_id, coalesce(array_agg(DISTINCT e.id ORDER BY e.id), '{}') AS ids`
-      }${pinned ? `,(${GENERATION_SQL}) AS generation` : ""}`,
+      }${pinned ? `,(${GENERATION_SQL}) AS generation` : ""}${held}`,
     },
   );
-  const generation = row?.generation ?? null;
-  if (ahead) return { version, editions: twoSeasons(row?.seasons || [], ahead), generation };
+  const generation = row?.generation ?? null,
+    kept = row?.kept ?? null;
+  if (ahead) return { version, editions: twoSeasons(row?.seasons || [], ahead), generation, kept };
   const editions = { seasonId: row?.season_id ?? null, ids: (row?.ids || []).map(Number) };
   rememberEditions(read, filters.scope, editions, { now: () => now });
-  return { version, editions, generation };
+  return { version, editions, generation, kept };
 }
 
-export function createHomeReadRoute(read, clock = Date.now) {
+/** The key of a home's scope: the season, the competitions (sorted, parseReadScope; null, all) and the archive flag. */
+export const homeScopeKey = ({ scope, archive }) =>
+  createHash("sha256").update(JSON.stringify([scope.season, scope.leagueIds, Boolean(archive)])).digest("hex");
+
+/** The home read live: its publication's columns and its data, before the envelope. */
+export async function composeHome(read, filters, params, now, editions) {
+  const { sql, values } = homeReadQuery(filters, params, now, editions);
+  const [snapshot] = await read(sql, values);
+  checkReadGeneration(params, snapshot?.generation);
+  const raw = homeReadRecord(snapshot);
+  if (raw.period) raw.period = { ...raw.period, asOf: now };
+  return { snapshot, data: presentHome(raw) };
+}
+
+/** The scope's kept home: its version and what composeHome gave. Null without one, and when it cannot be read: a kept home
+ * saves a live read, it never costs an answer. */
+async function keptHome(read, filters) {
+  try {
+    const [row] = await read("SELECT h.version,h.body FROM api.home_snapshots h WHERE h.scope_key=$1 AND h.form=$2", [homeScopeKey(filters), REPRESENTATION]);
+    if (!row) return null;
+    const { meta, data } = JSON.parse(row.body);
+    return { version: row.version, snapshot: meta, data };
+  } catch (error) {
+    console.error("kept home unreadable", error.code || error.name);
+    return null;
+  }
+}
+
+export function createHomeReadRoute(read, clock = Date.now, { graceMs = HOME_SNAPSHOT_GRACE_MS } = {}) {
   // Process-local singleflight coalescing (GH #394 SP-4): coalesces concurrent cold misses
   // within a long-lived Node handler (SSR/dev/container); on single-concurrency AWS Lambda,
   // CloudFront origin shielding and stale-while-revalidate protect RDS across sandboxes.
   const inFlight = new Map();
+  const live = (params, filters, now, editions, version) => {
+    const flightKey = `${version}|${filters.scope.season}|${filters.scope.leagueIds === null ? "*" : filters.scope.leagueIds.join(",")}|${filters.archive ? 1 : 0}`;
+    let pending = inFlight.get(flightKey);
+    if (!pending) {
+      pending = composeHome(read, filters, params, now, editions).finally(() => inFlight.delete(flightKey));
+      inFlight.set(flightKey, pending);
+    }
+    return pending;
+  };
+  const marked = (response, source) => {
+    if (source) response.headers.set(HOME_KEPT_HEADER, source);
+    return response;
+  };
   return async (req, path, params) => {
     if (path !== "/api/read/home") return null;
     if (!["GET", "HEAD"].includes(req.method)) reject(405, "Méthode non autorisée.");
@@ -1100,51 +1162,67 @@ export function createHomeReadRoute(read, clock = Date.now) {
     // Both versioned and generation-pinned homes use the semantic version so kickoffs and
     // horizon crossings invalidate conditional ETags immediately without 5-min polling churn.
     const pinned = params.has("generation");
-    const { version: semVersion, editions, generation } = await homeVersion(read, filters, now, { pinned });
+    const { version: semVersion, editions, generation, kept } = await homeVersion(read, filters, now, { pinned, snapshot: !pinned });
     // Pinned to another publication: refused on the generation the version read gave, before the home is planned
     // (publication.mjs, currentGeneration).
     if (pinned) checkReadGeneration(params, generation);
     const periodKey = versioned ? parisDateKey(now) : semVersion;
-    const gate = versioned
-      ? versionGate(req, params, semVersion, {
-          ttl: baseTtl,
-          stale: HOME_STALE,
-        })
-      : null;
+    const gateOf = (version, ttl = baseTtl) => versionGate(req, params, version, { ttl, stale: HOME_STALE });
+    // The kept home serves while its version is the current one, the rule of every 304 of this route, or within the grace.
+    // A page's `v` names the current version: it is never answered by an older one.
+    const since = (instant) => now - Date.parse(instant),
+      usable = kept && since(kept.read) < HOME_SNAPSHOT_MAX_AGE_MS ? kept : null;
+    let ready = usable && (usable.version === semVersion || (!params.has("v") && since(usable.at) < graceMs)) ? usable : null;
+    let gate = versioned ? gateOf(ready ? ready.version : semVersion) : null;
     if (gate?.unchanged) return gate.unchanged;
     const validated = versioned ? null : await readValidator(req, params, filters.scope, read, { periodKey, ttl: baseTtl, stale: HOME_STALE });
     if (validated) return validated;
-    const flightKey = `${versioned ? gate.version : `${params.get("generation") || ""}:${semVersion}`}|${filters.scope.season}|${filters.scope.leagueIds === null ? "*" : filters.scope.leagueIds.join(",")}|${filters.archive ? 1 : 0}|${periodKey}`;
-    let pending = inFlight.get(flightKey);
-    if (!pending) {
-      pending = (async () => {
-        try {
-          const { sql, values } = homeReadQuery(filters, params, now, editions);
-          const [snapshot] = await read(sql, values);
-          checkReadGeneration(params, snapshot?.generation);
-          const raw = homeReadRecord(snapshot);
-          if (raw.period) raw.period = { ...raw.period, asOf: now };
-          const data = presentHome(raw);
-          return { snapshot, data };
-        } finally {
-          inFlight.delete(flightKey);
-        }
-      })();
-      inFlight.set(flightKey, pending);
+    let answered = null,
+      source = null;
+    if (ready) {
+      const held = await keptHome(read, filters);
+      if (held?.version === ready.version) [answered, source] = [held, "kept"];
+      else {
+        // Replaced between the two statements, or unreadable: the home of now, under its own version.
+        ready = null;
+        gate = gateOf(semVersion);
+        if (gate.unchanged) return gate.unchanged;
+      }
     }
-    const { snapshot, data: shared } = await pending;
+    if (!answered) {
+      try {
+        answered = await live(params, filters, now, editions, `${versioned ? gate.version : `${params.get("generation") || ""}:${semVersion}`}|${periodKey}`);
+      } catch (error) {
+        // The live read failed (its time limit, the base refusing): the last home kept, found current less than 30 minutes ago,
+        // what the distribution itself allows on an error (HOME_STALE), under its own version; else the error.
+        const late = versioned && !params.has("v") && usable && !(error.status < 500) && since(usable.at) < HOME_STALE.error * 1000;
+        answered = late ? await keptHome(read, filters) : null;
+        if (!answered) throw error;
+        // Said as the handler says every failed read, for the logs and their alarms: the visitor alone does not see it.
+        console.error("read failed", error.code || error.name, path, "(the last home kept is served)");
+        source = "late";
+        gate = gateOf(answered.version, LATE_TTL);
+        if (gate.unchanged) return marked(gate.unchanged, source);
+      }
+    }
+    const { snapshot, data: shared } = answered;
     checkReadGeneration(params, snapshot?.generation);
-    const data = shared?.period && shared.period.asOf !== now ? { ...shared, period: { ...shared.period, asOf: now } } : shared;
+    // The home of now says so, kept or live; an older one keeps the instant it was read at, which its week goes with.
+    const older = source === "late" || (ready && ready.version !== semVersion);
+    const data = shared?.period && shared.period.asOf !== now && !older ? { ...shared, period: { ...shared.period, asOf: now } } : shared;
     const deltaSec = snapshot?.next_change ? Math.floor((Date.parse(snapshot.next_change) - now) / 1000) : 300;
-    const ttl = filters.archive ? 3600 : Math.max(120, Math.min(300, Number.isFinite(deltaSec) ? deltaSec : 300));
+    const ttl = source === "late" ? LATE_TTL : filters.archive ? 3600 : Math.max(120, Math.min(300, Number.isFinite(deltaSec) ? deltaSec : 300));
     // A slightly old home rather than an error: served stale while computed again.
-    return readResponse(req, params, snapshot, data, {
-      periodKey,
-      maxBytes: 1024 * 1024,
-      ttl,
-      stale: HOME_STALE,
-      ...(gate && { version: gate.version, etag: gate.etag }),
-    });
+    return marked(
+      readResponse(req, params, snapshot, data, {
+        periodKey,
+        maxBytes: HOME_MAX_BYTES,
+        ttl,
+        stale: HOME_STALE,
+        ...(gate && { version: gate.version, etag: gate.etag }),
+      }),
+      source,
+    );
   };
 }
 

@@ -191,12 +191,13 @@ Resources:
       OKActions: [!Ref Topic]
   # The line of each request (handler.mjs): `{"request":"read",...,"status":503,...}`.
   # Answers the distribution serves from its copy (stale-if-error) are not in it: these
-  # are the 5xx the function gave, before the distribution hides some of them.
+  # are the 5xx the function gave, before the distribution hides some of them, and the homes saved
+  # by a kept copy (home.mjs).
   Responses5xxFilter:
     Type: AWS::Logs::MetricFilter
     Properties:
       LogGroupName: /aws/lambda/vega-v2-api
-      FilterPattern: '%\x22status\x22:5[0-9][0-9],%'
+      FilterPattern: '%\x22status\x22:5[0-9][0-9],|\x22kept\x22:\x22late\x22%'
       MetricTransformations:
         - {MetricNamespace: Vega/Api, MetricName: Responses5xx, MetricValue: '1', DefaultValue: 0, Unit: Count}
   # GH450 / VI-232: single 15-minute rolling sum (>= 25) eliminates modulo-5 flapping on brief lulls.
