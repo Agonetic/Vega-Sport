@@ -23,6 +23,9 @@ Parameters:
   CalcUrlParameter: {Type: String, Default: /vega/v2/calc-database-url}
   PasswordParameterPrefix: {Type: String, Default: /vega/v2/password, Description: 'SecureStrings <prefix>-collect, -calc, -read (and -account, -panna)'}
   PitchApiKeyParameter: {Type: String, Default: /vega/v2/pitchapi-key}
+  # The status page's key, created by ci/secrets.sh and given to the read API too (api.yaml OpsKey): the worker asks it for
+  # the homes it keeps ready (backend/vega/home_snapshots.py).
+  OpsKeyParameter: {Type: String, Default: /vega/v2/ops-key}
   OddsApiKeyParameter:
     Type: String
     Default: ''
@@ -128,6 +131,7 @@ Resources:
                   - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${CalcUrlParameter}'
                   - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${PasswordParameterPrefix}-*'
                   - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${PitchApiKeyParameter}'
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${OpsKeyParameter}'
                   - !If [HasOddsApi, !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${OddsApiKeyParameter}', !Ref AWS::NoValue]
                   - !If [HasYoutubeApi, !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${YoutubeApiKeyParameter}', !Ref AWS::NoValue]
                   - !If [HasVkApi, !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${VkApiTokenParameter}', !Ref AWS::NoValue]
@@ -349,11 +353,15 @@ Resources:
             - {Name: VEGA_DAILY_CAPACITY_PROVIDER, Value: FARGATE_SPOT}
             - {Name: VEGA_DAILY_SECURITY_GROUPS, Value: !ImportValue vega-v2-worker-sg}
             - {Name: V2_WEBHOOK_TABLE, Value: vega-v2-live-webhooks}
+            # The read API's distribution, the site's own address of it (dashboard/frontend/src/api-origin.js): written here, not
+            # imported, because the worker's stack is created before the API's.
+            - {Name: V2_READ_API_ORIGIN, Value: 'https://dngp6kh9jx2bl.cloudfront.net'}
             - {Name: AWS_REGION, Value: !Ref 'AWS::Region'}
           Secrets:
             - {Name: V2_DATABASE_URL, ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${CollectUrlParameter}'}
             - {Name: V2_CALC_DATABASE_URL, ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${CalcUrlParameter}'}
             - {Name: PITCHAPI_API_KEY, ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${PitchApiKeyParameter}'}
+            - {Name: V2_OPS_KEY, ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${OpsKeyParameter}'}
             - !If
               - HasOddsApi
               - {Name: V2_ODDS_API_KEY, ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${OddsApiKeyParameter}'}

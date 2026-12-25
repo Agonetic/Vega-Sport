@@ -7,6 +7,10 @@
 //
 // - The manifest and the home answer 200 with JSON of their form; another status, a body that is not JSON, another form,
 //   the network after one more try: exit 1, the read and the reason named.
+// - The home alone is asked again when it answers 503, for six minutes at most (FAILURE_MODES_HOME_READ.md, D): the homes
+//   kept ready are those of the code before, which the new code does not serve, so the first read of a release is live, on
+//   a base whose cache may be cold. Each new try is said. A home served from its kept copy because its live read
+//   failed (X-Vega-Home: late) is not a pass, and a home still failing after that time is exit 1.
 // - The only skip (exit 0): a manifest naming no season, confirmed by /api/health (never kept by the edge), which answers
 //   503 "pending" while the base holds no edition: a base created and not yet filled.
 // - Whom it follows: the pair given; else the home's player of the week and the team of his match; else the top of the
@@ -29,6 +33,10 @@ const SEASON = /^\d{4}(?:\/\d{4})?$/;
 // (FAILURE_MODES_OPTIMISATIONS.md GH220.4: production's old code took 29 s for three clubs and five players).
 const DB_BUDGET_MS = 3000;
 const MANY = { players: 5, clubs: 3 };
+// The home's new tries (FAILURE_MODES_HOME_READ.md, D): their waits, and the time they may take together. The worker keeps
+// the homes ready every five minutes (backend/vega/home_snapshots.py). HOME_WAITS_MS shortens the waits, for the tests.
+const HOME_WAITS_MS = (process.env.HOME_WAITS_MS || "5000,15000,30000,60000,60000,60000,60000,60000").split(",").map(Number);
+const HOME_PATIENCE_MS = 360_000;
 
 class Stop {
   constructor(code) {
@@ -95,11 +103,18 @@ async function main() {
     throw new Stop(2);
   }
   const read = (path) => get(options.base, path);
-  const bootstrap = async (what, path, form, shape) => {
-    const r = await read(path);
-    const why = unusable(r) ?? (form(r.json) ? null : `not its form (${shape})`);
-    if (why) fail(`${what}: ${why}`);
-    return r.json;
+  // `waits`: what is left of the new tries a 503 is given; the other failures are final at once.
+  const bootstrap = async (what, path, form, shape, waits = []) => {
+    for (;;) {
+      const r = await read(path);
+      const late = r.status === 200 && r.headers.get("x-vega-home") === "late";
+      const why = late ? "its live read failed, an older home was served" : (unusable(r) ?? (form(r.json) ? null : `not its form (${shape})`));
+      if (!why) return r.json;
+      const wait = r.status === 503 || late ? waits.shift() : undefined;
+      if (wait === undefined || performance.now() + wait > HOME_PATIENCE_MS) fail(`${what}: ${why}`);
+      say(`favourites: ${what}: ${why}; asked again in ${Math.round(wait / 1000)} s`);
+      await new Promise((done) => setTimeout(done, wait));
+    }
   };
 
   const manifest = await bootstrap(
@@ -120,8 +135,9 @@ async function main() {
   if (!SEASON.test(season)) fail("the manifest: its default season is not a season's id");
   // The manifest lists its seasons latest first.
   const before = ids.slice(ids.indexOf(season) + 1).find((id) => SEASON.test(id)) ?? null;
+  const waits = [...HOME_WAITS_MS];
   const home = async (s) =>
-    (await bootstrap(`the home of ${s}`, `/api/read/home?season=${encodeURIComponent(s)}&leagues=all`, (b) => isObject(b) && isObject(b.data), "data")).data;
+    (await bootstrap(`the home of ${s}`, `/api/read/home?season=${encodeURIComponent(s)}&leagues=all`, (b) => isObject(b) && isObject(b.data), "data", waits)).data;
 
   const current = await home(season);
   let pick = null;

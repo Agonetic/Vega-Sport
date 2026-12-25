@@ -244,7 +244,11 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          # 267 keeps the digest of a published level beside its run; triggers on the levels' two tables empty it.
          "267_level_digest_once.sql",
          # 268 adds an index on agg.player_role_scores, which the calculator writes.
-         "268_role_scores_cohort.sql"]
+         "268_role_scores_cohort.sql",
+         # 269 rebuilds the index of the home's weekly grades without its predicate (not online, as 199 and 201).
+         "269_home_weekly_grades_index.sql",
+         # 270 adds one table and its view, the homes kept ready for the read API (-- vega:online).
+         "270_home_snapshots.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no
 # version yet); C, a table that holds (its version kept).
 A, B, C = 9601, 9602, 9603

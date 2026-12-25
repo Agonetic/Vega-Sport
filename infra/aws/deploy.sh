@@ -1173,6 +1173,7 @@ if [ "$COMPONENTS" = worker ]; then
       collect_parameter=$(worker_param CollectUrlParameter)
       calc_parameter=$(worker_param CalcUrlParameter)
       pitch_parameter=$(worker_param PitchApiKeyParameter)
+      ops_parameter=$(worker_param OpsKeyParameter)
       odds_parameter=$(worker_param OddsApiKeyParameter)
       youtube_parameter=$(worker_param YoutubeApiKeyParameter)
       vk_parameter=$(worker_param VkApiTokenParameter)
@@ -1183,7 +1184,7 @@ if [ "$COMPONENTS" = worker ]; then
       elif ! [[ $CUR_SECRETS =~ ^[a-f0-9]{64}$ ]]; then
         why="the stack vega-v2-worker names no SecretsRevision: a full Deploy records the revision of the services' secrets"
       else
-        parameters=("$collect_parameter" "$calc_parameter" "$pitch_parameter" ${odds_parameter:+"$odds_parameter"} ${youtube_parameter:+"$youtube_parameter"} ${vk_parameter:+"$vk_parameter"} ${china_highlights_parameter:+"$china_highlights_parameter"} ${china_highlights_base_parameter:+"$china_highlights_base_parameter"})
+        parameters=("$collect_parameter" "$calc_parameter" "$pitch_parameter" ${ops_parameter:+"$ops_parameter"} ${odds_parameter:+"$odds_parameter"} ${youtube_parameter:+"$youtube_parameter"} ${vk_parameter:+"$vk_parameter"} ${china_highlights_parameter:+"$china_highlights_parameter"} ${china_highlights_base_parameter:+"$china_highlights_base_parameter"})
         TZ=UTC secrets_revision "${parameters[@]}"
         if [ "$SECRETS" != "$CUR_SECRETS" ] && [ "${TZ:-}" != UTC ]; then
           # Accept a digest recorded by a legacy full deploy from this workstation.
@@ -1358,7 +1359,7 @@ YOUTUBE=$(aws ssm get-parameter --name /vega/v2/youtube-api-key --query Paramete
 VK=$(aws ssm get-parameter --name /vega/v2/vk-api-token --query Parameter.Name --output text 2>/dev/null || true)
 CHINA_HL=$(aws ssm get-parameter --name /vega/v2/china-highlights-api-key --query Parameter.Name --output text 2>/dev/null || true)
 CHINA_HL_BASE=$(aws ssm get-parameter --name /vega/v2/china-highlights-api-base --query Parameter.Name --output text 2>/dev/null || true)
-TZ=UTC secrets_revision /vega/v2/collect-database-url /vega/v2/calc-database-url /vega/v2/pitchapi-key ${ODDS:+"$ODDS"} ${YOUTUBE:+"$YOUTUBE"} ${VK:+"$VK"} ${CHINA_HL:+"$CHINA_HL"} ${CHINA_HL_BASE:+"$CHINA_HL_BASE"}
+TZ=UTC secrets_revision /vega/v2/collect-database-url /vega/v2/calc-database-url /vega/v2/pitchapi-key /vega/v2/ops-key ${ODDS:+"$ODDS"} ${YOUTUBE:+"$YOUTUBE"} ${VK:+"$VK"} ${CHINA_HL:+"$CHINA_HL"} ${CHINA_HL_BASE:+"$CHINA_HL_BASE"}
 desired_account=${CUR_ACCOUNT:-false}
 [ ${#account_on[@]} -gt 0 ] && desired_account=true
 desired_panna=${CUR_PANNA:-false}
@@ -1368,7 +1369,7 @@ login_params=(/vega/v2/password-collect /vega/v2/password-calc /vega/v2/password
 [ "$desired_panna" = true ] && login_params+=(/vega/v2/password-panna)
 TZ=UTC logins_revision "$desired_account" "$desired_panna" "${login_params[@]}"
 DIGEST=$(sha256 infra/aws/worker.yaml)
-worker=(ArchiveSourcesBucket="$ARCHIVES" OddsApiKeyParameter="$ODDS" YoutubeApiKeyParameter="$YOUTUBE" VkApiTokenParameter="$VK" ChinaHighlightsApiKeyParameter="$CHINA_HL" ChinaHighlightsApiBaseParameter="$CHINA_HL_BASE" SecretsRevision="$SECRETS" TemplateDigest="$DIGEST" ${account_on[@]+"${account_on[@]}"} ${panna_on[@]+"${panna_on[@]}"})
+worker=(ArchiveSourcesBucket="$ARCHIVES" OpsKeyParameter=/vega/v2/ops-key OddsApiKeyParameter="$ODDS" YoutubeApiKeyParameter="$YOUTUBE" VkApiTokenParameter="$VK" ChinaHighlightsApiKeyParameter="$CHINA_HL" ChinaHighlightsApiBaseParameter="$CHINA_HL_BASE" SecretsRevision="$SECRETS" TemplateDigest="$DIGEST" ${account_on[@]+"${account_on[@]}"} ${panna_on[@]+"${panna_on[@]}"})
 # Only pass PannaScheduleState when explicitly overridden or when the deployed/target schedule is ENABLED;
 # otherwise worker.yaml's Default: DISABLED applies without touching Panna parameters when Panna is absent.
 panna_sched_stop=()
