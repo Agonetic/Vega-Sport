@@ -1,6 +1,6 @@
 import { archiveSeason, shortCompetition } from "./season-scope.js";
 export { archiveSeason, shortCompetition };
-import { fixtureWeek, parisDay, shiftDay, validDay } from "./fixtures.js";
+import { fixtureWeek, parisDay, validDay } from "./fixtures.js";
 import { FEATURED_CLUB_IDS } from "./home.js";
 import { knockoutStage } from "./knockout-bracket.js";
 import { SIMPLE_LEAGUES } from "./competition-standings.js";
@@ -70,8 +70,6 @@ export const finishedMatch = (match) =>
   hasScore(match.home?.score) &&
   hasScore(match.away?.score);
 
-// Legacy constant retained for backwards compatibility; live fallback keeps the latest played week of the season.
-export const LATEST_WEEK_DAYS = 14;
 // Agonetic grade >= 70 (GRADE_HIGH, top ~7 % of full matches: 100 / (1 + 10^(-z/4)) >= 70).
 export const WORTH_SHOWING_GRADE_Z = 1.4719;
 
@@ -746,13 +744,7 @@ export function shotMapPoints(match) {
         body: BODY_PARTS[s.shotType] || "",
         curveLabel: shotCurveLabel(s),
         verticalLabel: s.verticalLabel ?? s.vertical_label ?? null,
-        shotTechnique: s.shotTechnique ?? s.shot_technique ?? null,
         isDeflected: Boolean(s.isDeflected ?? s.is_deflected),
-        swerveSignedM: Number.isFinite(s.swerveSignedM)
-          ? s.swerveSignedM
-          : Number.isFinite(s.swerve_signed_m)
-            ? s.swerve_signed_m
-            : null,
       };
     });
 }
@@ -902,10 +894,6 @@ export function bestWinStreak(progress) {
 }
 
 /** The meanest defence of the followed leagues, after at least five games. */
-export function bestDefence(progress) {
-  return bestDefences(progress, 1)[0] || null;
-}
-
 export function bestDefences(progress, limit = 3) {
   const rows = [];
   for (const table of progress.values())
@@ -1076,7 +1064,6 @@ export function seasonLeaders(totals) {
       (a, b) => b.grade - a.grade,
       10,
     ),
-    gradedMin,
   };
 }
 export function biggestWin(results) {

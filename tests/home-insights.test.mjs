@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   archiveSeason,
   ballonDorRaceOpen,
-  bestDefence,
+  bestDefences,
   inSeason,
   bestWinStreak,
   biggestWin,
@@ -788,7 +788,7 @@ test("the meanest defence concedes the fewest goals per game after five games", 
         i === 0 ? 2 : 0,
       ),
     );
-  const defence = bestDefence(leagueProgress(games));
+  const [defence] = bestDefences(leagueProgress(games));
   assert.equal(defence.id, "wall");
   assert.equal(defence.cleanSheets, 4);
   assert.equal(defence.goalsAgainst, 2);
