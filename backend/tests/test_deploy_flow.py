@@ -259,7 +259,7 @@ class DeployFlowTest(unittest.TestCase):
                "CFN_ROLE": f"arn:aws:iam::{ACCOUNT}:role/vega-v2-cloudformation",
                "GITHUB_RUN_ID": f"7{self.scenarios:02d}{len(list(self.tmp.glob('run-*'))):03d}", "GITHUB_REPOSITORY": "Agonetic/Vega-Sport",
                # Simulated waits are immediate (a stack in progress, a replayed RunTask).
-               "CLOSE_PAUSE": "0", "MIGRATE_REPLAY_PAUSE": "0"}
+               "CLOSE_PAUSE": "0", "STACK_PAUSE": "0", "MIGRATE_REPLAY_PAUSE": "0", "MIGRATE_POLL": "0", "MIGRATE_ROUND_SECONDS": "0"}
         for key in ("DOCKER_CONTEXT", "DOCKER_HOST"):
             if os.environ.get(key):
                 env[key] = os.environ[key]
@@ -467,6 +467,20 @@ class DeployFlowTest(unittest.TestCase):
             s, b = run.state["services"][name], first.state["services"][name]
             self.assertEqual((s["stops"], s["starts"]), (b["stops"] + 1, b["starts"] + 1), name)
         self.assert_released(run)
+
+    def test_MW9_the_deploy_goes_on_once_the_migrations_container_has_ended(self):
+        first = self.deployed()
+        self.repo.write("backend/sql/180_offline_probe.sql", "CREATE TABLE ops.offline_probe (id integer);\n")
+        self.repo.commit("an unmarked migration")
+        state = first.state
+        state["faults"]["deprovisioning"] = True  # ECS never says STOPPED: it still removes the task's network
+        run = self.deploy(state)
+        self.assert_done(run)
+        self.assertEqual(run.tasks(), [([], 0)])
+        self.assertIn("migration task: exit 0", run.out)
+        self.assertIn("180_offline_probe.sql", self.applied())
+        self.assertEqual(run.state["services"]["worker"]["desired"], 1)
+        self.assertIsNone(run.deploy_state()["migrate"], "the task is settled")
 
     def test_GH157_g_an_older_image_never_runs_on_a_newer_base(self):
         first = self.deployed()

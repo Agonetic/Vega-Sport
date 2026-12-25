@@ -270,7 +270,47 @@ if [ "$COMPONENTS" = all ]; then load_pitchapi_key; fi
 # the function packages: nothing of the stack reads another bucket.
 [ -z "$ARCHIVES" ] && ARCHIVES=$RELEASES
 output() { aws cloudformation describe-stacks --stack-name "$1" --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue" --output text 2>/dev/null || true; }
-stack() { aws cloudformation deploy ${role[@]+"${role[@]}"} --no-fail-on-empty-changeset --stack-name "$1" --template-file "infra/aws/$2" "${@:3}"; }
+# A stack's operation, awaited to its end: read every STACK_PAUSE seconds (5; `aws cloudformation wait` and `deploy` look
+# every 30, 22 to 101 s lost in a full Deploy: docs/audits/2026-12-25/FAILURE_MODES_MIGRATION_WAITS.md). 0 once it is
+# created or updated; 1 once it has rolled back or failed, after an hour, or when five reads in a row fail.
+wait_stack() {
+  local name=$1 failed=0 end=$(( $(date +%s) + 3600 )) AWS_OUT= AWS_CODE= AWS_ERROR=
+  shift
+  while true; do
+    if call cloudformation describe-stacks --stack-name "$name" "$@" --query 'Stacks[0].StackStatus' --output text; then
+      failed=0
+      case "$AWS_OUT" in
+        CREATE_COMPLETE|UPDATE_COMPLETE) return 0 ;;
+        *_IN_PROGRESS) ;;
+        *) echo "deploy: the stack $name could not be created or updated: it is $AWS_OUT (aws cloudformation describe-stack-events --stack-name $name $*)" >&2; return 1 ;;
+      esac
+    else
+      failed=$((failed + 1))
+      [ "$failed" -lt 5 ] || { echo "deploy: the status of the stack $name could not be read ($AWS_CODE): $AWS_ERROR" >&2; return 1; }
+    fi
+    [ "$(date +%s)" -lt "$end" ] || { echo "deploy: the stack $name is still ${AWS_OUT:-not read} after an hour" >&2; return 1; }
+    sleep "${STACK_PAUSE:-5}"
+  done
+}
+# One stack's change: the CLI makes the change set, which is executed and awaited here.
+stack() {
+  local name=$1 template=$2 out change region=() given
+  shift 2
+  for given in "$@"; do
+    if [ "${region[*]-}" = --region ]; then region+=("$given"); elif [ "$given" = --region ]; then region=(--region); fi
+  done
+  out=$(aws cloudformation deploy ${role[@]+"${role[@]}"} --no-fail-on-empty-changeset --no-execute-changeset --stack-name "$name" --template-file "infra/aws/$template" "$@") || return 1
+  change=$(grep -oE 'arn:[a-z-]+:cloudformation:[^[:space:]]+:changeSet/[^[:space:]]+' <<<"$out" | head -n 1) || true
+  if [ -z "$change" ]; then
+    case "$out" in *"No changes to deploy"*) echo "No changes to deploy. Stack $name is up to date"; return 0 ;; esac
+    echo "deploy: the CLI's answer for the stack $name names no change set: nothing is executed ($(tr '\n' ' ' <<<"$out" | cut -c1-300))" >&2
+    return 1
+  fi
+  # The CLI's own request: the role's right is given by stack, and an update that fails rolls back.
+  aws cloudformation execute-change-set --stack-name "$name" --change-set-name "$change" --no-disable-rollback ${region[@]+"${region[@]}"} || return 1
+  wait_stack "$name" ${region[@]+"${region[@]}"} || return 1
+  echo "Successfully created/updated stack - $name"
+}
 run_task() {
   local family=$1 sg task
   shift
@@ -665,26 +705,29 @@ reconcile() {
 }
 # --- Migrate tasks (GH157.3): an intent durable before RunTask, an outcome known or the run stopped, never two at once.
 MIGRATE_ATTEMPTS=3
-# Waits for a task (its ARN, and when that ARN was first answered) until ECS says STOPPED: TASK_STATUS (STOPPED;
-# MISSING when ECS no longer knows it; else its last status) and TASK_EXIT (its exit code, None without one); 1 unless
-# STOPPED within MIGRATE_ROUNDS rounds of the waiter. ECS keeps a stopped task an hour at least, and a task stops after
+# Waits for a task (its ARN, and when that ARN was first answered) until its container has ended with an exit code, or
+# ECS says STOPPED: TASK_STATUS (its last status; MISSING when ECS no longer knows it) and TASK_EXIT (its exit code, None
+# without one); 1 unless it ended within MIGRATE_ROUNDS rounds of ten minutes. Between the two ECS removes the task's
+# network, some 20 s in which nothing of the task runs. ECS keeps a stopped task an hour at least, and a task stops after
 # its ARN is answered: MISSING within MIGRATE_RETENTION seconds of that answer is a task not visible yet (DescribeTasks
 # lagging behind RunTask, GH157-ae), waited for as a running one; only later is it a task ECS has forgotten.
 wait_task() {
-  local round failure seen=${2:-0}
+  local round end failure container pause seen=${2:-0}
   TASK_STATUS= TASK_EXIT=
   for round in $(seq 1 "$MIGRATE_ROUNDS"); do
-    aws ecs wait tasks-stopped --cluster vega-v2 --tasks "$1" 2>/dev/null || true
-    read -r TASK_STATUS TASK_EXIT failure < <(aws ecs describe-tasks --cluster vega-v2 --tasks "$1" --query '[tasks[0].lastStatus,tasks[0].containers[0].exitCode,failures[0].reason]' --output text 2>/dev/null)
-    if [ "$failure" = MISSING ]; then
-      if [ $(( $(date +%s) - seen )) -lt "${MIGRATE_RETENTION:-3600}" ]; then
-        TASK_STATUS=PENDING
-        sleep "${MIGRATE_REPLAY_PAUSE:-5}"
-        continue
+    end=$(( $(date +%s) + ${MIGRATE_ROUND_SECONDS:-600} ))
+    while true; do
+      read -r TASK_STATUS TASK_EXIT failure container < <(aws ecs describe-tasks --cluster vega-v2 --tasks "$1" --query '[tasks[0].lastStatus,tasks[0].containers[0].exitCode,failures[0].reason,tasks[0].containers[0].lastStatus]' --output text 2>/dev/null)
+      pause=${MIGRATE_POLL:-3}
+      if [ "$failure" = MISSING ]; then
+        [ $(( $(date +%s) - seen )) -lt "${MIGRATE_RETENTION:-3600}" ] || { TASK_STATUS=MISSING; return 1; }
+        TASK_STATUS=PENDING pause=${MIGRATE_REPLAY_PAUSE:-5}
       fi
-      TASK_STATUS=MISSING; return 1
-    fi
-    [ "$TASK_STATUS" = STOPPED ] && return 0
+      [ "$TASK_STATUS" = STOPPED ] && return 0
+      [ "$container" = STOPPED ] && [[ $TASK_EXIT =~ ^[0-9]+$ ]] && return 0
+      [ "$(date +%s)" -lt "$end" ] || break
+      sleep "$pause"
+    done
   done
   return 1
 }
@@ -801,7 +844,7 @@ previous_template() {
     if [ -n "$given" ]; then params+=("ParameterKey=$key,ParameterValue=$given"); else params+=("ParameterKey=$key,UsePreviousValue=true"); fi
   done
   if call cloudformation update-stack ${role[@]+"${role[@]}"} --stack-name vega-v2-worker --use-previous-template --capabilities CAPABILITY_IAM --parameters "${params[@]}"; then
-    aws cloudformation wait stack-update-complete --stack-name vega-v2-worker
+    wait_stack vega-v2-worker
   elif [ "$AWS_CODE" = ValidationError ] && [[ $AWS_ERROR == *"No updates are to be performed"* ]]; then
     return 0
   else
@@ -1711,7 +1754,7 @@ disable_live_stack() {
     fi
   done
   if call cloudformation update-stack ${role[@]+"${role[@]}"} --stack-name vega-v2-live --use-previous-template --capabilities CAPABILITY_IAM --parameters "${params[@]}"; then
-    aws cloudformation wait stack-update-complete --stack-name vega-v2-live
+    wait_stack vega-v2-live
   elif [ "$AWS_CODE" = ValidationError ] && [[ $AWS_ERROR == *"No updates are to be performed"* ]]; then
     return 0
   else
