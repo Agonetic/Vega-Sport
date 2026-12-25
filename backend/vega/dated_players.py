@@ -40,20 +40,25 @@ def _refresh_page(conn, season, ids):
     except psycopg.Error as error:
         # Keep the error visible without logging query data or credentials.
         print(f"dated_player_refresh error={type(error).__name__} matches={len(ids)}", flush=True)
+        if conn.closed:
+            raise  # nothing of this pass is kept: no match failed
         # A lock or a time limit is no match's fault: the page waits whole.
         if len(ids) == 1 or isinstance(error, psycopg.OperationalError):
             return 0, ids
-    done, failed = 0, []
+    done, refused, left, stopped = 0, [], [], ""
     for place, match in enumerate(ids):
         try:
             done += _refresh(conn, season, [match])
-        except psycopg.OperationalError:
-            failed += ids[place:]
+        except psycopg.OperationalError as error:
+            if conn.closed:
+                raise
+            left = ids[place:]
+            stopped = f" stopped={type(error).__name__} at={match} left={len(left)}"
             break
         except psycopg.Error:
-            failed.append(match)
-    print(f"dated_player_refresh refused={len(failed)} first={failed[:5]}", flush=True)
-    return done, failed
+            refused.append(match)
+    print(f"dated_player_refresh refused={len(refused)} first={refused[:5]}{stopped}", flush=True)
+    return done, refused + left
 
 
 def _drain_page(conn, limit):

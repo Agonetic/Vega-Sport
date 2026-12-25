@@ -19,6 +19,7 @@ from datetime import date
 from io import StringIO
 import os
 import unittest
+from unittest import mock
 
 from template_base import fresh, is_disposable_local_dsn
 
@@ -361,6 +362,41 @@ class DatedPlayers(unittest.TestCase):
         self.assertEqual(self.ready(), [])
         self.assertEqual(self.drain(), (64, ""))
         self.assertEqual(self.ready(), list(range(193, 257)))
+
+    def test_D4_a_lock_met_on_the_way_leaves_the_rest_of_the_page(self):
+        self.unqueued()
+        # Match 260 is refused; 270 is locked once the matches are tried one by one, the first of them prepared.
+        self.refuse("""IF NEW.match_id=260 THEN RAISE EXCEPTION 'refused'; END IF;
+                       IF EXISTS(SELECT FROM agg.dated_player_state WHERE match_id=257) THEN RAISE EXCEPTION USING ERRCODE='lock_not_available'; END IF;
+                       RETURN NEW""", 260, 270)
+        self.assertEqual(self.drain(), (12, "dated_player_refresh error=RaiseException matches=64\n"
+                                            "dated_player_refresh refused=1 first=[260] stopped=LockNotAvailable at=270 left=51\n"))
+        self.assertEqual(self.ready(), [257, 258, 259, *range(261, 270)])
+        self.x("DROP TRIGGER refuse ON agg.dated_player_facts")
+        while self.drain()[0]:
+            pass
+        self.now += 6 * 3600
+        self.assertEqual(self.drain(), (52, ""))
+        self.assertEqual(self.ready(), list(range(1, 321)))
+
+    def test_D4_a_connection_lost_on_the_way_is_no_match_s_refusal(self):
+        import psycopg
+        from vega import dated_players
+
+        for answers in (["refused", 1, "lost"], ["lost"]):
+            conn, still = mock.Mock(closed=False), iter(answers)
+
+            def refresh(*_):
+                answer = next(still)
+                conn.closed = answer == "lost"
+                if answer != 1:
+                    raise (psycopg.OperationalError if conn.closed else psycopg.errors.RaiseException)(answer)
+                return answer
+
+            with mock.patch.object(dated_players, "_refresh", refresh), redirect_stdout(StringIO()) as said:
+                # Nothing of the pass is kept: the page stays, and the calculator says the connection was lost.
+                self.assertRaises(psycopg.OperationalError, dated_players._refresh_page, conn, 2025, [1, 2, 3])
+            self.assertNotIn("refused=", said.getvalue())
 
     def test_D5_source_tables_stored_anew(self):
         self.unqueued()
