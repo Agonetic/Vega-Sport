@@ -122,7 +122,8 @@ class Timed(unittest.TextTestResult):
 
     def stopTest(self, test):
         super().stopTest(test)
-        now, key = time.monotonic(), unit(test.id())
+        # Not test.id(): a test of ours keeps a number in self.id.
+        now, key = time.monotonic(), unit(unittest.TestCase.id(test))
         self.seconds[key] = self.seconds.get(key, 0.0) + now - self.last
         self.last = now
 

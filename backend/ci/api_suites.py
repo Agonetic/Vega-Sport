@@ -1,7 +1,7 @@
 """One part of the Read API Node suites (ci.yml, an entry api-N of the « Suites » job).
 
   python backend/ci/api_suites.py api-1           # part 1 of backend/api/test/*.test.mjs (of PARTS['api'])
-  python backend/ci/api_suites.py api-3           # part 3
+  python backend/ci/api_suites.py api-2           # part 2
   python backend/ci/api_suites.py api             # every file (same coverage as `npm test --prefix backend/api`)
   python backend/ci/api_suites.py api-1 --lane 2/4    # its second lane of four (lanes.py runs them side by side)
   python backend/ci/api_suites.py api-1 --list    # the test/<file>.test.mjs paths the part runs, one per line
@@ -18,7 +18,6 @@ import subprocess
 import sys
 import tempfile
 from urllib.parse import urlparse
-from xml.etree import ElementTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from changed_suites import PARTS  # noqa: E402
@@ -60,15 +59,6 @@ def lane_files(files, which, weights=None):
         weights = json.loads(DURATIONS.read_text())
     where = assign([f"api/{p.name}" for p in files], count, weights)
     return [p for p in files if where[f"api/{p.name}"] == number]
-
-
-def file_seconds(junit):
-    """`api/<file>` -> seconds, from node's JUnit report: the sum of the file's tests (durations.py reads the lines printed)."""
-    out = {}
-    for case in ElementTree.fromstring(junit).iter("testcase"):
-        name = "api/" + Path(case.get("file")).name
-        out[name] = out.get(name, 0.0) + float(case.get("time"))
-    return dict(sorted(out.items()))
 
 
 def validate_api_dsn(dsn):
@@ -113,16 +103,15 @@ def main(argv):
             return prep.returncode
         env["VEGA_API_SEED_KEY"] = prep.stdout.strip().splitlines()[-1].strip()
     with tempfile.TemporaryDirectory() as tmp:
-        report = Path(tmp, "junit.xml")
+        seconds = Path(tmp, "seconds")
         done = subprocess.run(
             ["node", "--test", "--test-concurrency=1", "--test-reporter=spec", "--test-reporter-destination=stdout",
-             "--test-reporter=junit", f"--test-reporter-destination={report}", *rel_paths],
+             f"--test-reporter={HERE / 'file_seconds.mjs'}", f"--test-reporter-destination={seconds}", *rel_paths],
             cwd=str(API_DIR),
             env=env,
         )
-        if done.returncode == 0:
-            for name, seconds in file_seconds(report.read_text()).items():
-                print(f"duration {name} {seconds:.1f}")
+        if seconds.exists():
+            print(seconds.read_text(), end="")
     return done.returncode
 
 

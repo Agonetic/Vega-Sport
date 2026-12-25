@@ -304,8 +304,8 @@ class ZonesTest(unittest.TestCase):
         self.assertEqual(
             changed_suites.outputs(everything),
             'suites=["python","panna","deploy","api"]\n'
-            'parts=["python-1","python-2","python-3","python-4","python-5","panna-1","panna-2",'
-            '"deploy-1","deploy-2","deploy-3","deploy-4","api-1","api-2","api-3"]\n'
+            'parts=["python-1","python-2","python-3","python-4","panna-1",'
+            '"deploy-1","deploy-2","deploy-3","api-1","api-2"]\n'
             'site=true\ninfra=true\nimage=true\npackage=true',
         )
         self.assertEqual(needed(), everything)
@@ -369,10 +369,10 @@ class ZonesTest(unittest.TestCase):
         self.assertEqual(ran, whole)
         self.assertEqual(
             parts,
-            ["python-1", "python-2", "python-3", "python-4", "python-5",
-             "panna-1", "panna-2",
-             "deploy-1", "deploy-2", "deploy-3", "deploy-4",
-             "api-1", "api-2", "api-3"],
+            ["python-1", "python-2", "python-3", "python-4",
+             "panna-1",
+             "deploy-1", "deploy-2", "deploy-3",
+             "api-1", "api-2"],
         )
 
     def test_i3_a_part_keeps_its_units_whole_and_in_discovery_order(self):
@@ -665,7 +665,7 @@ class WorkflowTest(unittest.TestCase):
         all_files = api_suites.discover()
         self.assertGreaterEqual(len(all_files), 60)
         parts = [f"api-{i}" for i in range(1, changed_suites.PARTS["api"] + 1)]
-        self.assertEqual(parts, ["api-1", "api-2", "api-3"])
+        self.assertEqual(parts, ["api-1", "api-2"])
         seen = Counter()
         for name in parts:
             files = api_suites.part_files(name)
