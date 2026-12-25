@@ -14,9 +14,6 @@
   font-size: var(--text-2xl);
   line-height: 1.2;
 }
-.research-player-profile .season-player-heading .research-toolbar {
-  margin-inline-start: auto;
-}
 .player-trophy-shelf,
 .player-trophy-loading {
   flex: 1 1 24.375rem;
@@ -162,11 +159,6 @@
   color: var(--ink-strong);
   font-size: var(--text-lg);
 }
-@media (max-width: 1000px) {
-  .player-career-grid.player-career-overview-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 .player-career-overview-grid > section:last-child {
   padding: 0;
   border: 0;
@@ -234,16 +226,6 @@
     padding-inline: 4px;
   }
 }
-@media (max-width: 1050px) {
-  .player-career-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 650px) {
-  .player-career-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 .player-match-scope {
   margin: 6px 0 18px;
   color: var(--muted);
@@ -274,9 +256,6 @@
 }
 .player-profile-flat {
   margin-bottom: var(--section-gap);
-}
-.player-profile-flat .season-player-heading {
-  padding-bottom: 16px;
 }
 .player-profile-flat .player-season-history-table {
   border-inline: 0;

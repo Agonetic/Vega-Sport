@@ -1,35 +1,6 @@
 .root {
   min-width: 0;
 }
-/* Crests mount after the long cohort read, past the page's reveal deadline. */
-.root img[data-page-image-deferred] {
-  visibility: visible;
-}
-
-.leagues {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.leagues button {
-  min-height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  white-space: nowrap;
-}
-.leagues button:hover {
-  border-color: var(--border-strong);
-  color: var(--ink);
-}
-.leagues button[aria-pressed="true"] {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
-  color: var(--accent-dark);
-}
 
 .count {
   color: var(--muted);
@@ -132,17 +103,6 @@
   display: flex;
   align-items: center;
   gap: 10px;
-}
-.depth {
-  min-width: 460px;
-}
-.depth th[scope="row"] {
-  font-weight: 500;
-}
-.depth tr[data-self] th,
-.depth tr[data-self] td {
-  background: var(--accent-pale);
-  color: var(--accent-dark);
 }
 .num {
   text-align: right;

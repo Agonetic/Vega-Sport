@@ -1,32 +1,4 @@
-/* Player profile layout: identity rail on the left, tabbed analysis on the right. */
-.layout {
-  display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  gap: 28px;
-  align-items: start;
-}
-.main {
-  min-width: 0;
-}
-.main > [role="tablist"] {
-  margin-top: 0;
-}
-
-/* ------------------------------------------------------------- identity rail */
-.rail {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  --mq-gap: var(--surface);
-}
-/* Back to the previous page, at the top of the rail (as on a club's). */
-.identity {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  padding: 22px 16px 18px;
-  text-align: center;
-}
+/* Player profile: the head (« .head », below), then the tabbed analysis. */
 .portrait {
   position: relative;
 }
@@ -36,41 +8,23 @@
   flex-basis: var(--media-96);
   border-radius: 50%;
 }
-.rail .identity :global(.player-profile-name) {
-  margin: 0;
-  color: var(--ink-strong);
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-}
 .role {
-  margin-top: 4px;
   color: var(--ink);
   font-size: var(--text-md);
   font-weight: 500;
 }
 .peers {
   color: var(--muted);
-  font-size: var(--text-xs);
 }
 .chips {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 6px;
 }
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
-  color: var(--ink);
-  font-size: var(--text-xs);
   font-weight: 500;
 }
 .railTitle {
@@ -97,20 +51,12 @@
 }
 .facts {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1px;
   margin: 0;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--border);
 }
 .facts > div {
   display: grid;
   align-content: start;
   gap: 2px;
-  padding: 10px 12px;
-  background: var(--surface);
 }
 .facts dt {
   color: var(--muted);
@@ -138,14 +84,10 @@
   color: var(--muted);
   font-size: var(--text-xs);
 }
-.rail :global(.player-trophy-shelf) {
-  flex: none;
-}
 .chipLink {
   text-decoration: none;
 }
 .chipLink:hover {
-  background: var(--surface-raised);
   color: var(--ink-strong);
 }
 .chipLink:focus-visible {
@@ -161,18 +103,6 @@
     position: absolute;
     inset: -10px -4px;
   }
-}
-.rail :global(.research-toolbar) {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin: 0;
-}
-.rail :global(.research-toolbar) > :first-child {
-  grid-column: 1 / -1;
-}
-.rail :global(.research-toolbar .button) {
-  width: 100%;
 }
 
 /* ------------------------------------------------------ floating identity */
@@ -535,9 +465,6 @@
   }
 }
 @media (max-width: 1050px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .cols2 {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -836,13 +763,6 @@
 }
 /* « Profil statistique », the club card's design: the radar, then the role index
    as level bars with the rank at the position, the style tags across the foot. */
-.profileGrid {
-  display: grid;
-  /* The radar's column as the club page's: the bars take the freed width. */
-  grid-template-columns: minmax(0, 480px) minmax(0, 1fr);
-  gap: 28px;
-  align-items: center;
-}
 .profileSide {
   display: grid;
   gap: 24px;
@@ -908,28 +828,6 @@
   font-size: var(--text-sm);
   cursor: pointer;
 }
-.skills {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-  gap: 8px;
-}
-.skill {
-  display: grid;
-  gap: 6px;
-  padding: 10px;
-  border-radius: var(--radius);
-  background: var(--surface-subtle);
-}
-.skill span {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.skill strong {
-  color: var(--ink-strong);
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1;
-}
 /* In a quarter of the row, a trait's value goes under its name, the centile beside both. */
 @media (max-width: 1280px) {
   .kpis {
@@ -940,8 +838,7 @@
   }
 }
 @media (max-width: 1050px) {
-  .grid2,
-  .profileGrid {
+  .grid2 {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -999,23 +896,6 @@
 }
 
 /* Similar profiles (C) */
-h2.similarTitle {
-  margin: 0;
-  color: var(--ink-strong);
-  font-size: var(--text-lg);
-  font-weight: 600;
-}
-.similar {
-  display: grid;
-  align-content: start;
-  gap: 12px;
-  padding: 14px 0;
-  border: 0;
-  border-top: 1px solid var(--border-strong);
-  border-radius: 0;
-  background: none;
-  --mq-gap: var(--bg);
-}
 .similarHead {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1070,14 +950,6 @@ h2.similarTitle {
   color: var(--accent-dark);
   font-size: var(--text-2xs);
   font-weight: 500;
-}
-.gap {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.similar :global(.research-toolbar) {
-  margin: 0;
 }
 
 /* Comparison (C) */
@@ -1175,33 +1047,9 @@ h2.similarTitle {
 }
 
 /* Rail blocks of mock-up C */
-.nations {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 12px;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.nations span,
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
 .chip :global(.crest) {
   width: var(--media-16);
   height: var(--media-16);
-}
-.valueRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.up {
-  color: var(--mq-pos-2);
-  font-weight: 600;
 }
 .indexRow {
   display: grid;
@@ -1475,9 +1323,6 @@ h2.similarTitle {
 .cols2 > .panel > .distRows > .distRow {
   align-content: center;
 }
-.grid2 > .stack > .card:last-child > .skills {
-  align-content: stretch;
-}
 
 /* Phones: a 44px tap area around the control, which keeps its look. */
 @media (max-width: 640px) {
@@ -1609,10 +1454,6 @@ h2.similarTitle {
   color: var(--pill-quiet-ink);
   font-size: 12.5px;
 }
-.head .chip :global(.crest) {
-  width: var(--media-16);
-  height: var(--media-16);
-}
 .head .chipLink:hover {
   background: var(--pill-quiet-hover);
 }
@@ -1701,10 +1542,6 @@ h2.similarTitle {
   }
 }
 @media (max-width: 640px) {
-  /* Phase 3 (GH #457): topbar condenses the player's name on phones; hide the desktop floating strip. */
-  .floating {
-    display: none;
-  }
   .head {
     gap: 12px;
   }
@@ -1736,15 +1573,6 @@ h2.similarTitle {
   }
   .head .facts {
     grid-template-columns: 1fr 1fr;
-  }
-  .kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .kpi {
-    padding: 10px 12px;
-  }
-  .kpi strong {
-    font-size: 20px;
   }
   .kpi:last-child:nth-child(odd) {
     grid-column: 1 / -1;
