@@ -79,11 +79,20 @@ test("SP-4: /api/read/home returns 304 across 5-min rollover, invalidates on kic
   }
 
   // Singleflight coalescing: two concurrent cold calls on a fresh handler run only 1 home payload query!
-  let homeSqlCalls = 0;
+  // The home statement waits until both have read their version: on a busy machine the first home could end before the second
+  // request asked for it, and two reads in turn are then right.
+  let homeSqlCalls = 0, versions = 0, bothAsk;
+  const asked = new Promise((resolve) => (bothAsk = resolve));
   const countingRead = {
     read: async (q, values, opts) => {
-      if (String(q).includes("/*vega:v2:home*/")) homeSqlCalls += 1;
-      return context.reader.read(q, values, opts);
+      if (String(q).includes("/*vega:v2:home*/")) {
+        homeSqlCalls += 1;
+        await asked;
+        return context.reader.read(q, values, opts);
+      }
+      const rows = await context.reader.read(q, values, opts);
+      if (++versions === 2) bothAsk();
+      return rows;
     },
   };
   const handler = createHandler({ read: countingRead.read, clock: () => context.now });
