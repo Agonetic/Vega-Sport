@@ -1,10 +1,10 @@
 # Accueil
 
-Calculs dans [home-insights.js](../../../dashboard/frontend/src/services/home-insights.js) ; la version servie par l'API est la requête SQL de [home.mjs](../../../backend/api/src/routes/home.mjs), qui reproduit les mêmes règles.
+Les calculs de la page sont dans la requête SQL de [home.mjs](../../../backend/api/src/routes/home.mjs), servie par `/api/read/home` ; [home-insights.js](../../../dashboard/frontend/src/services/home-insights.js) garde ceux du bandeau et de la carte des tirs.
 
 ## Semaine affichée
 
-`matchdayWindow` ([home-insights.js](../../../dashboard/frontend/src/services/home-insights.js#L92)) :
+Calculée en SQL dans [home.mjs](../../../backend/api/src/routes/home.mjs) :
 - par défaut, la **semaine du lundi au dimanche** en cours, en heure de Paris (jours calendaires, pour rester juste lors des changements d'heure) ;
 - si cette semaine n'a encore **aucun résultat** (lundi matin, trêve internationale), on garde la **dernière semaine jouée** de la saison (drapeau `latest`, sans coupure à 14 jours) ;
 - en cours de semaine, tant qu'aucun match ou joueur de la semaine courante ne remplit le seuil d'affichage (`featured_curr_worth` / `potw_curr_worth`), **Le match de la semaine** et **Le joueur de la semaine** conservent chacun indépendamment le meilleur élément éligible de la semaine jouée précédente (`prev_featured` / `prev_potw`) ;
@@ -115,7 +115,7 @@ La saison lue est celle de la page (`season=2026/2027` par défaut) : pour un pa
 
 ## Match de la semaine
 
-Affiché sous le titre **« Le match de la semaine »** (`home.motwKicker`), calculé à l'identique par `matchOfTheWeekScore` / `selectMatchOfTheWeek` ([home-insights.js](../../../dashboard/frontend/src/services/home-insights.js)) côté site et par `showcaseScoreSql` (`base_showcase_weight`) dans [home.mjs](../../../backend/api/src/routes/home.mjs) côté API.
+Affiché sous le titre **« Le match de la semaine »** (`home.motwKicker`), calculé par `showcaseScoreSql` (`base_showcase_weight`) dans [home.mjs](../../../backend/api/src/routes/home.mjs).
 
 La formule recherche un **juste milieu entre l'enjeu (compétition, grands clubs, classement) et la physionomie du match (buts des deux côtés, volume, suspense)**, sans laisser un match fou d'une division inférieure supplanter les grandes affiches :
 
@@ -148,7 +148,7 @@ Le plus haut score l'emporte ; à égalité, le match le plus récent (puis l'id
 
 ### 3. Garde-fous d'éligibilité et repli sur la semaine précédente
 
-- **Filtre prestige + carte des tirs en live** (`isMatchWorthShowing` / `featured_curr_worth`) : dès que le périmètre inclut le Top 5 ou les coupes UEFA (`has_prestige`, cas par défaut Top 7 Europe + UEFA et « Toutes les compétitions »), un match ne peut prendre la place de Match de la semaine que s'il dispose de sa carte des tirs (`api.match_shots`) **et** appartient au Top 5, à une coupe UEFA ou implique un grand club (`FEATURED_CLUB_IDS`). Un 6–6 de 2. Bundesliga sans grand club est donc exclu d'office en live, et reste également derrière les grandes affiches en score brut (archives / repli).
+- **Filtre prestige + carte des tirs en live** (`featured_curr_worth`) : dès que le périmètre inclut le Top 5 ou les coupes UEFA (`has_prestige`, cas par défaut Top 7 Europe + UEFA et « Toutes les compétitions »), un match ne peut prendre la place de Match de la semaine que s'il dispose de sa carte des tirs (`api.match_shots`) **et** appartient au Top 5, à une coupe UEFA ou implique un grand club (`FEATURED_CLUB_IDS`). Un 6–6 de 2. Bundesliga sans grand club est donc exclu d'office en live, et reste également derrière les grandes affiches en score brut (archives / repli).
 - **Repli indépendant** (`prev_featured`) : si la semaine en cours n'a pas encore de match éligible (ex. lundi matin ou premiers matchs sans tirs / hors prestige), l'accueil conserve le Match de la semaine éligible de la **semaine jouée précédente**, indépendamment du Joueur de la semaine (`potw_curr_worth` / `prev_potw`, qui demande une note Agonetic ≥ 70 soit $z \ge 1{,}4719$ et la même priorité Top 5 / UEFA).
 
 ### Exemples (hors bonus +1 de carte des tirs)
@@ -175,7 +175,7 @@ Le plus haut score l'emporte ; à égalité, le match le plus récent (puis l'id
 
 ## Encarts de saison
 
-À partir des tableaux dérivés des résultats (`leagueProgress`, voir [Classements](../03-resultats-et-points-attendus/02-classements.md)) :
+À partir des tableaux dérivés des résultats (voir [Classements](../03-resultats-et-points-attendus/02-classements.md)) :
 
 | Encart | Règle |
 | --- | --- |
@@ -186,11 +186,11 @@ Le plus haut score l'emporte ; à égalité, le match le plus récent (puis l'id
 
 ## Ouverture de la course au Ballon d'Or
 
-`ballonDorRaceOpen` : la course s'affiche quand **les 8 matchs des quarts de finale** de Ligue des champions sont terminés, ou dès qu'une demi-finale ou la finale a été jouée. Le tour d'un match vient du nom de la journée (`knockoutStage`).
+La course s'affiche quand **les 8 matchs des quarts de finale** de Ligue des champions sont terminés, ou dès qu'une demi-finale ou la finale a été jouée. Le tour d'un match vient du nom de la journée.
 
 ## Matchs à venir
 
-`upcomingHighlights` : matchs non commencés des 7 prochains jours, dans les compétitions suivies. Ordre :
+Matchs non commencés des 7 prochains jours, dans les compétitions suivies. Ordre :
 1. matchs de vos clubs (clubs enregistrés + dernier club national de vos joueurs enregistrés) ; le même jour, les matchs européens passent avant (Ligue des champions, puis Europa, puis Conférence) ;
 2. puis poids éditorial ↓ ;
 3. puis coup d'envoi ↑.

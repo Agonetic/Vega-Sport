@@ -257,7 +257,7 @@ const withCups = { state: { season: SEASON }, resources: { manifest: CATALOGUE, 
 test("SEO-L9: the server's catalogue is the one the page can open", () => {
   assert.equal(listingName("competitions", "l_3FJFUl", withCups), "Ligue 1");
   // L16: the name the page draws: its catalogue's entry (CompetitionsPage: findCompetition over mergeCupCatalog).
-  const drawn = (id) => findCompetition(mergeCupCatalog(CATALOGUE.competitions.filter((c) => SEASON_HELD.has(c.id)), CUPS, null), id)?.name;
+  const drawn = (id) => findCompetition(mergeCupCatalog(CATALOGUE.competitions.filter((c) => SEASON_HELD.has(c.id)), CUPS), id)?.name;
   assert.ok(drawn("l_v0000089") && drawn("l_1XLtP0"), "the fixture's premise");
   assert.equal(listingName("competitions", "l_v0000089", withCups), drawn("l_v0000089"), "a cup by its canonical id, under the page's name");
   assert.equal(listingName("competitions", "l_1XLtP0", withCups), drawn("l_1XLtP0"));
@@ -267,7 +267,7 @@ test("SEO-L9: the server's catalogue is the one the page can open", () => {
   assert.equal(listingCanonical("competitions", "l_v0000089", withCups), "/competitions?id=l_v0000089");
   assert.equal(listingCanonical("competitions", "l_1XLtP0", withCups), "/competitions?id=l_1XLtP0");
   assert.deepEqual(
-    sitemapCompetitions(CATALOGUE, SEASON, { supplemental: CUPS }).map((c) => c.id),
+    sitemapCompetitions(CATALOGUE, SEASON, CUPS).map((c) => c.id),
     ["l_3FJFUl", "l_4WFCIZ", "l_2Mh0jT", "l_v0000180", "l_v0000089", "l_1XLtP0"],
   );
   // The cup index could not be read: nothing is proved against an id the season does not hold.
@@ -275,12 +275,12 @@ test("SEO-L9: the server's catalogue is the one the page can open", () => {
   assert.equal(listingName("competitions", "l_v0000089", noCups), null);
   assert.equal(listingCanonical("competitions", "l_v0000089", noCups), "/competitions?id=l_v0000089");
   assert.equal(listingName("competitions", "l_3FJFUl", noCups), "Ligue 1");
-  assert.ok(sitemapCompetitions(CATALOGUE, SEASON, {}).some((c) => c.id === "l_v0000339"), "unread: the sitemap keeps what it had");
+  assert.ok(sitemapCompetitions(CATALOGUE, SEASON, null).some((c) => c.id === "l_v0000339"), "unread: the sitemap keeps what it had");
   // A manifest that gives no chunks for the season cannot tell: every competition it names is kept.
   const noSeasons = { state: { season: SEASON }, resources: { manifest: { competitions: CATALOGUE.competitions }, "supplemental-cup-index": CUPS } };
   assert.equal(listingName("competitions", "l_v0000339", noSeasons), "UEFA Euro");
-  assert.equal(sitemapCompetitions({ competitions: CATALOGUE.competitions }, SEASON, { supplemental: CUPS }).length, 7);
-  assert.deepEqual(sitemapCompetitions(null, SEASON, {}), []);
+  assert.equal(sitemapCompetitions({ competitions: CATALOGUE.competitions }, SEASON, CUPS).length, 7);
+  assert.deepEqual(sitemapCompetitions(null, SEASON, null), []);
 });
 
 test("SEO-L10: standings are promised only where the page asks for a table", () => {

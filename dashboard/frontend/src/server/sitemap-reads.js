@@ -48,12 +48,12 @@ const MANIFEST = {
 };
 
 /** The reads that follow the manifest: each one's address, and what its answer is read for. */
-export function sitemapReads(season, cupKind) {
+export function sitemapReads(season) {
   const qs = encodeURIComponent(season);
   return {
-    // The cup index the competitions' page reads (the worker's where the manifest says it is
-    // served): with the season's chunks it tells which competitions that page can open.
-    cupIndex: { path: `/api/cup-index?kind=${cupKind}`, pick: record },
+    // The cup index the competitions' page reads: with the season's chunks it tells which
+    // competitions that page can open.
+    cupIndex: { path: "/api/cup-index?kind=supplemental", pick: record },
     clubs: {
       path: `/api/rankings/power?kind=clubs&season=${qs}&limit=200`,
       pick: rows,
@@ -193,11 +193,9 @@ export async function readSitemap(
   // The failures in the reads' own order, whichever ended first.
   const failures = first.failure ? [first.failure] : [];
   const season = manifest?.defaultSeason || fallbackSeason;
-  const cupKind =
-    manifest?.capabilities?.cupWorkerIndex === true ? "worker" : "supplemental";
   const found = {};
   if (!keepsPublished(failures, building)) {
-    const sources = Object.entries(sitemapReads(season, cupKind));
+    const sources = Object.entries(sitemapReads(season));
     const results = await Promise.all(
       sources.map(([, source]) => read(get, source, limits)),
     );
@@ -209,7 +207,6 @@ export async function readSitemap(
   return {
     manifest,
     season,
-    cupKind,
     cupIndex: found.cupIndex || null,
     clubs: found.clubs || [],
     players: [...(found.playersFirst || []), ...(found.playersSecond || [])],

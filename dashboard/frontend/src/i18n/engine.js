@@ -138,20 +138,6 @@ export function formatLocaleNumber(
   return fmt.format(num);
 }
 
-export function formatLocalePercent(
-  value,
-  lang = getActiveLanguage(),
-  digits = 1,
-) {
-  const num = Number(value);
-  if (!Number.isFinite(num)) return "—";
-  return formatLocaleNumber(num / 100, lang, {
-    style: "percent",
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
-}
-
 const dateFormatters = new Map();
 function dateFormatKey(locale, options) {
   if (!options) return locale;

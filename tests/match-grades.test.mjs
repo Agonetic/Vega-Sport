@@ -1,7 +1,7 @@
 // Agonetic's grade of each player in one match: read from the route's body, kept only where shown.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gradeTitle, gradesOf, leadingPlayers, playerOf } from "../dashboard/frontend/src/services/match-grades.js";
+import { gradesOf, leadingPlayers, playerOf } from "../dashboard/frontend/src/services/match-grades.js";
 
 test("a match's best players: by Agonetic's grade from 60 minutes, the rows' own z first, else the grades' rank", () => {
   const grades = gradesOf({
@@ -63,8 +63,6 @@ test("a match's grades by player, the ones shown only, with their rank in the ma
     ],
   });
   assert.deepEqual([...grades.keys()], ["p_aaaab1", "p_aaaab4"]);
-  assert.equal(gradeTitle(grades.get("p_aaaab1")), "Note du match sur 10 · 1er du match");
-  assert.equal(gradeTitle(grades.get("p_aaaab4")), "Note du match sur 10 · 2e du match");
   assert.equal(gradesOf(null).size, 0);
 });
 

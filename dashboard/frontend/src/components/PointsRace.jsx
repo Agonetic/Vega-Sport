@@ -192,7 +192,6 @@ export function PointsRaceLines({ rows, height = 240 }) {
   );
 }
 
-/** Each match, the points taken against the points its chances were worth. */
 /** Each match on its own row, as tall as a row of the table beside it (mock-up A, 20 Nov 2026): round, home or
  * away, the opponent's crest and name, the score, the result, a 0–3 gauge filled to the points taken with the
  * match's xPts as a tick, and the gap; the row opens the match. */
@@ -225,9 +224,6 @@ export function PointsPerMatch({ rows }) {
               <MatchRowLink match={row.match} className={s.rowLink}>
                 <span
                   className={s.row}
-                  data-match-row=""
-                  data-points={row.points}
-                  data-xpts={row.xpts}
                   title={td("chart.points.matchTooltip", {
                     round: roundLabel,
                     match: matchLabel(row, td),
@@ -247,21 +243,11 @@ export function PointsPerMatch({ rows }) {
                   <b className={s.result} data-r={row.result}>
                     {localizeResultLetter(row.result, lang)}
                   </b>
-                  <span className={s.gauge} data-gauge="">
-                    <span
-                      data-fill=""
-                      style={{ width: `${(row.points / 3) * 100}%` }}
-                    />
-                    <i
-                      data-tick=""
-                      style={{ left: `${(row.xpts / 3) * 100}%` }}
-                    />
+                  <span className={s.gauge}>
+                    <span style={{ width: `${(row.points / 3) * 100}%` }} />
+                    <i style={{ left: `${(row.xpts / 3) * 100}%` }} />
                   </span>
-                  <span
-                    className={s.gap}
-                    data-gap=""
-                    data-down={gap < 0 || undefined}
-                  >
+                  <span className={s.gap} data-down={gap < 0 || undefined}>
                     {fmtNum(gap, 1, true)}
                   </span>
                 </span>

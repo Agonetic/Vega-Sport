@@ -40,7 +40,6 @@ import {
 } from "../services/compact-reads.js";
 import {
   aggregateSeason,
-  aggregateSeasonPlayers,
   finishedAppearances,
   MIN_SEASON_MINUTES,
 } from "../services/season-player.js";
@@ -51,7 +50,6 @@ import {
   rankSeasonPlayers,
 } from "../services/player-leaderboard.js";
 import {
-  filterPlayerAverages,
   playerAverage,
   playerDirectoryScope,
   searchPlayerAverages,
@@ -75,9 +73,6 @@ const OTHER_PROFILE_VIEWS = [
   "projection",
   "matches",
 ];
-
-// The pages of the directory's cohort read at once, after the first.
-const DIRECTORY_COHORT_PAGES = 4;
 
 function DeferredProfile(props) {
   const { t } = useI18n();
@@ -383,10 +378,6 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
     : undefined;
   // Overview, Stats avancées and similar profiles rank against one cohort:
   // the whole position group in the selected competitions.
-  const localProfiles = useMemo(
-    () => aggregateSeasonPlayers(summaryRows),
-    [summaryRows],
-  );
   const radarGroup = cohortGroupParams(
     f.manifest,
     subject?.minutes >= MIN_SEASON_MINUTES ? subject.role?.group : undefined,
@@ -457,30 +448,16 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
     enabled: needsCohort,
     allPages: true,
     // Profile cohorts (and the all-positions comparison) read a bounded
-    // pair of pages at a time. The directory's cohort is every player of the
-    // selection: its pages are read four at a time.
-    parallelPages: id ? true : DIRECTORY_COHORT_PAGES,
+    // pair of pages at a time.
+    parallelPages: true,
     refreshManifest: f.refreshManifest,
     // A cohort that names no publication is asked again at each new one: the API
     // answers that it is unchanged, or gives the new one.
     clock: cohortParams.generation ? "" : compactGeneration(f.manifest),
   });
   const profiles = useMemo(
-    () =>
-      f.compactMode
-        ? cohort.value?.data.players.map((row) => row.profile) || []
-        : localProfiles,
-    [f.compactMode, cohort.value, localProfiles],
-  );
-  // Each profile's averages on the basis, its paired finishing gap and its totals
-  // (player-directory.js playerAverage).
-  const averages = useMemo(
-    () => profiles.map((profile) => playerAverage(profile, mode)),
-    [profiles, mode],
-  );
-  const eligible = useMemo(
-    () => filterPlayerAverages(averages, filters),
-    [averages, filters.minutes, filters.advanced],
+    () => cohort.value?.data.players.map((row) => row.profile) || [],
+    [cohort.value],
   );
   const directoryRows = useMemo(() => {
     if (f.compactMode && directoryRead && activeFantasyFilter) {
@@ -507,14 +484,8 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
         score: row.power?.score ?? null,
       }));
     }
-    const base = activeFantasyFilter
-      ? eligible.filter((row) => fantasy.playerIds.has(row.playerId))
-      : eligible;
-    return ranking
-      ? rankSeasonPlayers(searchPlayerAverages(base, filters.query), ranking)
-      : sortPlayerAverages(searchPlayerAverages(base, filters.query), sort);
+    return [];
   }, [
-    eligible,
     filters.query,
     sort,
     ranking,
@@ -539,7 +510,6 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
     return contextRows.filter((row) => row.playerId === id);
   }, [id, contextRows]);
   const mergedTeams = useMemo(() => {
-    if (!f.compactMode) return null;
     return [
       ...new Map(
         [
@@ -550,20 +520,12 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
         ].map((team) => [team.id, team]),
       ).values(),
     ];
-  }, [
-    f.compactMode,
-    fData.data.teams,
-    directory.value,
-    fantasyDirectory.value,
-    cohort.value,
-  ]);
+  }, [fData.data.teams, directory.value, fantasyDirectory.value, cohort.value]);
   const displayDataContext = useMemo(
     () =>
-      mergedTeams
-        ? Object.assign(Object.create(fData), {
-            data: { ...fData.data, teams: mergedTeams },
-          })
-        : fData,
+      Object.assign(Object.create(fData), {
+        data: { ...fData.data, teams: mergedTeams },
+      }),
     [fData, mergedTeams],
   );
   const displayFilterContext = useMemo(
@@ -572,8 +534,6 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
   );
   const displayContext = useMemo(() => {
     const profileFilters = id ? { filters } : {};
-    if (!mergedTeams)
-      return id ? Object.assign(Object.create(f), profileFilters) : f;
     return Object.assign(Object.create(f), {
       ...profileFilters,
       data: { ...f.data, teams: mergedTeams },
@@ -617,7 +577,6 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
                 scopeRows={summaryRows}
                 profiles={profiles}
                 comparisonsReady={
-                  !f.compactMode ||
                   (overview && !radarEligible) ||
                   // null: they failed, as said above.
                   (cohort.error ? null : Boolean(cohort.value))
@@ -636,7 +595,6 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
                 summaryRows={summaryRows}
                 minimum={minimum}
                 rows={visibleDirectory}
-                players={averages}
                 sort={sort}
                 onSort={setSort}
                 ranking={ranking}
@@ -663,12 +621,10 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
                     : undefined
                 }
                 resource={
-                  f.compactMode
-                    ? directoryView === "table"
-                      ? activeFantasyFilter
-                        ? fantasyDirectory
-                        : directory
-                      : null
+                  directoryView === "table"
+                    ? activeFantasyFilter
+                      ? fantasyDirectory
+                      : directory
                     : null
                 }
               />

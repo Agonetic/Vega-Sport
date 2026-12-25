@@ -42,14 +42,10 @@ class GH432SportScoreUnitTests(unittest.TestCase):
         self.assertEqual(sportscore._ascii("SønderjyskE"), "sonderjyske")
 
     def test_gh432_3_bracket_placeholder_detection(self):
-        self.assertTrue(sportscore._is_bracket_placeholder("Winner QF 1"))
-        self.assertTrue(sportscore._is_bracket_placeholder("Winner QF 4"))
-        self.assertTrue(sportscore._is_bracket_placeholder("Loser SF 2"))
-        self.assertTrue(sportscore._is_bracket_placeholder("TBD"))
-        self.assertTrue(sportscore._is_bracket_placeholder("LAFC/TBD"))
-        self.assertTrue(sportscore._is_bracket_placeholder("Seattle Sounders FC/Real Salt Lake"))
-        self.assertTrue(sportscore._is_bracket_placeholder("Orlando City/FC Cincinnati"))
-        self.assertTrue(sportscore._is_bracket_placeholder("New England Revolution/Philadelphia Union"))
+        peers = {sources.normalize(name) for name in ("Real Salt Lake", "FC Cincinnati", "New England Revolution")}
+        for name in ("Winner QF 1", "Winner QF 4", "Loser SF 2", "TBD", "LAFC/TBD", "Seattle Sounders FC/Real Salt Lake",
+                     "Orlando City/FC Cincinnati", "New England Revolution/Philadelphia Union"):
+            self.assertTrue(sportscore._is_bracket_placeholder(name, peers), name)
         self.assertTrue(
             sportscore._is_bracket_placeholder(
                 "Italy/Northern Ireland/Wales/Bosnia",
@@ -69,7 +65,6 @@ class GH432SportScoreUnitTests(unittest.TestCase):
             "Bodø/Glimt",
             "FC Biel/Bienne",
         ):
-            self.assertFalse(sportscore._is_bracket_placeholder(club), club)
             self.assertFalse(
                 sportscore._is_bracket_placeholder(club, peer_names={"rosenborgbk", "moldefk", "vikingfk"}),
                 f"{club} with peers",

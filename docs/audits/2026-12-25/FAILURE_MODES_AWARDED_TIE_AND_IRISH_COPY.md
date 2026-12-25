@@ -44,6 +44,7 @@ United (2–1, 7 November), which PitchAPI does not file under the league. The c
 Four more leagues have the same gap, found by comparing the 52 league tables of the source with the other leagues of their country: Iceland (106 of 106
 matches in `l_1TTHxD`), Belgium's second division (156 of 210 by name alone, `l_1pQOHK`), Israel (132 of 182, `l_16Sq13`), Turkey's second division (187 of
 260, `l_1BFfna`).
+They were corrected next: `FAILURE_MODES_FOUR_LEAGUE_COPIES.md`.
 
 ## Checked
 

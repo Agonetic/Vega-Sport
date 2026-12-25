@@ -615,7 +615,7 @@ class WorkflowTest(unittest.TestCase):
         # Every change is classified (no workflow-level paths filter); only a PR's or main's older run is cancelled.
         self.assertNotRegex(CI, r"\n    paths:")
         self.assertIn("github.run_id", CI)
-        # Main's run in progress is never cancelled: only a pull request's (or a branch push's own) is.
+        # Main's run in progress is never cancelled: only a pull request's is.
         self.assertIn("cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}", CI)
         self.assertNotIn("cancel-in-progress: true", CI)
         self.assertIn("parts: ${{ steps.zones.outputs.parts }}", CI)

@@ -31,26 +31,7 @@ function pendingFetch(t) {
   return requests;
 }
 
-test("an archived fixture is used with its competition and season", async () => {
-  let requested = false;
-  const client = {
-    normalizedRemote: (match) => match,
-    request: () => {
-      requested = true;
-    },
-  };
-  const match = await loadRemoteMatch("m_123", client, async () => ({
-    fixture: { id: "m_123" },
-    competition_id: "l_123",
-    competition_name: "Ligue",
-    season: "2026/2027",
-  }));
-  assert.equal(match.league.id, "l_123");
-  assert.equal(match.season, "2026/2027");
-  assert.equal(requested, false);
-});
-
-test("a match absent from the archive falls back to PitchAPI", async () => {
+test("a match without a summary is read on its own route", async () => {
   let route = "";
   const client = {
     normalizedRemote: (match) => ({ ...match, normalized: true }),
@@ -66,7 +47,7 @@ test("a match absent from the archive falls back to PitchAPI", async () => {
   assert.deepEqual(match, { id: "m_123", normalized: true });
 });
 
-test("a failed summary never starts a heavier archive/native request waterfall", async () => {
+test("a failed summary never starts another request", async () => {
   for (const error of [
     Object.assign(new Error("unavailable"), { status: 503 }),
     new Error("HTTP 502"),
@@ -92,32 +73,7 @@ test("a failed summary never starts a heavier archive/native request waterfall",
   }
 });
 
-test("a transient archive failure is surfaced after an unsupported summary", async () => {
-  let reads = 0,
-    native = 0;
-  const error = Object.assign(new Error("archive timed out"), { status: 503 });
-  await assert.rejects(
-    loadRemoteMatch(
-      "m_123",
-      {
-        request: async () => {
-          native++;
-        },
-        normalizedRemote: (match) => match,
-      },
-      async () => {
-        if (++reads === 1)
-          throw Object.assign(new Error("not found"), { status: 404 });
-        throw error;
-      },
-    ),
-    (actual) => actual === error,
-  );
-  assert.equal(reads, 2);
-  assert.equal(native, 0);
-});
-
-test("cancellation options reach every requested compatibility endpoint", async () => {
+test("cancellation options reach the summary and the match's own route", async () => {
   const signal = new AbortController().signal;
   const seen = [];
   await loadRemoteMatch(
@@ -135,11 +91,11 @@ test("cancellation options reach every requested compatibility endpoint", async 
     },
     { signal },
   );
-  assert.equal(seen.length, 3);
+  assert.equal(seen.length, 2);
   for (const [, observed] of seen) assert.equal(observed, signal);
 });
 
-test("aborting a summary never enters the compatibility fallback", async () => {
+test("aborting a summary never reads the match's own route", async () => {
   const error = new DOMException("Aborted", "AbortError");
   let reads = 0;
   await assert.rejects(
@@ -156,7 +112,7 @@ test("aborting a summary never enters the compatibility fallback", async () => {
   assert.equal(reads, 1);
 });
 
-test("temporary match-family failures never download the all-family archive", async (t) => {
+test("a temporary match-family failure is kept, and nothing else is asked", async (t) => {
   for (const failure of [500, 503, new TypeError("Failed to fetch")]) {
     const calls = [];
     const mock = t.mock.method(globalThis, "fetch", async (url) => {
@@ -176,30 +132,7 @@ test("temporary match-family failures never download the all-family archive", as
   }
 });
 
-test("only absent legacy family endpoints fall back, including non-JSON errors", async (t) => {
-  for (const status of [404, 405, 501]) {
-    const calls = [];
-    const mock = t.mock.method(globalThis, "fetch", async (url) => {
-      calls.push(String(url));
-      return calls.length === 1
-        ? new Response("Unsupported endpoint", { status })
-        : Response.json({
-            endpoints: { lineups: { status: 200, data: null } },
-          });
-    });
-    const client = clientForDetails();
-    await client.ensureEndpoint(fixture, "lineups");
-    assert.deepEqual(calls, [
-      `/api/matches/${fixture.id}/lineups`,
-      `/api/archive/matches/${fixture.id}`,
-    ]);
-    assert.equal(client.payloads.get(familyKey("lineups")).source, "snapshot");
-    assert.equal(client.payloads.get(familyKey("lineups")).data, null);
-    mock.mock.restore();
-  }
-});
-
-test("authorization, version and rate-limit errors do not enter legacy fallback", async (t) => {
+test("authorization, version and rate-limit errors ask nothing else", async (t) => {
   for (const status of [400, 403, 409, 410, 413, 422, 429]) {
     const requests = [];
     const mock = t.mock.method(globalThis, "fetch", async (url) => {
@@ -212,7 +145,7 @@ test("authorization, version and rate-limit errors do not enter legacy fallback"
     assert.equal(
       new Set(requests).size,
       1,
-      "bounded throttle retry never changes to an archive route",
+      "bounded throttle retry never changes route",
     );
     assert.ok(requests.every((url) => url.includes("/events")));
     assert.ok(client.payloads.get(familyKey("events")).error);
@@ -277,97 +210,6 @@ test("the last cancelled family reader aborts the fetch and a later visit retrie
   assert.equal(client.payloads.get(familyKey("shots")).source, "api");
 });
 
-test("two legacy families share an archive without transferring cancellation ownership", async (t) => {
-  const requests = [];
-  let archive;
-  t.mock.method(globalThis, "fetch", async (url, { signal } = {}) => {
-    requests.push(String(url));
-    if (String(url).includes("/api/matches/"))
-      return Response.json({}, { status: 404 });
-    return new Promise((resolve, reject) => {
-      archive = { signal, resolve };
-      signal.addEventListener("abort", () => reject(signal.reason), {
-        once: true,
-      });
-    });
-  });
-  const client = clientForDetails(),
-    leaving = new AbortController();
-  const lineups = client.ensureEndpoint(fixture, "lineups", false, {
-    signal: leaving.signal,
-  });
-  const shots = client.ensureEndpoint(fixture, "shots");
-  await nextTurn();
-  assert.equal(requests.length, 3);
-  const rejected = assert.rejects(lineups, { name: "AbortError" });
-  leaving.abort();
-  await rejected;
-  await nextTurn();
-  assert.equal(archive.signal.aborted, false);
-  archive.resolve(
-    Response.json({
-      lineups: { data: null },
-      shots: { data: { periods: [] } },
-    }),
-  );
-  await shots;
-  assert.equal(client.payloads.has(familyKey("lineups")), false);
-  assert.equal(client.payloads.get(familyKey("shots")).source, "snapshot");
-  await client.ensureEndpoint(fixture, "lineups");
-  assert.equal(requests.length, 4, "the completed shared archive is reused");
-  assert.equal(client.payloads.get(familyKey("lineups")).data, null);
-});
-
-test("leaving a legacy archive read cancels it and does not cache cancellation", async (t) => {
-  const requests = pendingFetch(t),
-    client = clientForDetails(false);
-  const controller = new AbortController();
-  const reading = client.ensureEndpoint(fixture, "lineups", false, {
-    signal: controller.signal,
-  });
-  await nextTurn();
-  assert.equal(requests[0].url, `/api/archive/matches/${fixture.id}`);
-  const rejected = assert.rejects(reading, { name: "AbortError" });
-  controller.abort();
-  await rejected;
-  await nextTurn();
-  assert.equal(requests[0].signal.aborted, true);
-  assert.equal(client.payloads.has(familyKey("lineups")), false);
-  const retry = client.ensureEndpoint(fixture, "lineups");
-  await nextTurn();
-  assert.equal(requests.length, 2);
-  requests[1].resolve(Response.json({ lineups: { data: null } }));
-  await retry;
-  assert.equal(client.payloads.get(familyKey("lineups")).source, "snapshot");
-});
-
-test("cancellation while status is pending starts no family or archive request", async (t) => {
-  const requests = pendingFetch(t),
-    client = clientForDetails();
-  let release;
-  client.statusPromise = new Promise((resolve) => {
-    release = resolve;
-  });
-  const controller = new AbortController();
-  const reading = client.ensureEndpoint(fixture, "stats", false, {
-    signal: controller.signal,
-  });
-  await nextTurn();
-  const rejected = assert.rejects(reading, { name: "AbortError" });
-  controller.abort();
-  await rejected;
-  await nextTurn();
-  assert.equal(client.payloads.has(familyKey("stats")), false);
-  release();
-  await nextTurn();
-  assert.equal(requests.length, 0);
-  const retry = client.ensureEndpoint(fixture, "stats");
-  await nextTurn();
-  requests[0].resolve(Response.json({ data: null }));
-  await retry;
-  assert.equal(client.payloads.get(familyKey("stats")).data, null);
-});
-
 test("a transport completing after cancellation cannot overwrite the retried family", async (t) => {
   const pending = [];
   t.mock.method(
@@ -416,23 +258,6 @@ test("an aborted forced refresh retains the last valid family value", async (t) 
   assert.equal(client.payloads.get(familyKey("shots")), previous);
   await client.ensureEndpoint(fixture, "shots");
   assert.equal(requests.length, 2);
-});
-
-test("a failed compatibility archive can be explicitly retried", async (t) => {
-  let archives = 0;
-  t.mock.method(globalThis, "fetch", async (url) => {
-    if (String(url).includes("/api/matches/"))
-      return Response.json({}, { status: 405 });
-    return ++archives === 1
-      ? Response.json({}, { status: 503 })
-      : Response.json({ lineups: { data: null } });
-  });
-  const client = clientForDetails();
-  await client.ensureEndpoint(fixture, "lineups");
-  assert.match(client.payloads.get(familyKey("lineups")).error, /HTTP 503/);
-  await client.ensureEndpoint(fixture, "lineups", true);
-  assert.equal(archives, 2);
-  assert.equal(client.payloads.get(familyKey("lineups")).source, "snapshot");
 });
 
 test("a relational manifest still attempts the native family after a failed status check", async (t) => {

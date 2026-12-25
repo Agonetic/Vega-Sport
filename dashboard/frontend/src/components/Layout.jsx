@@ -1,21 +1,11 @@
 import Link from "next/link";
 import Icon from "./Icon.jsx";
-import { pages } from "../../../shared/pages.js";
-import React, {
-  Suspense,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   PlayerDialog,
   Comparison,
   useFootball,
-  useFootballData,
   useFootballFilters,
-  useFootballUI,
 } from "../hooks/FootballContext.jsx";
 import { useResearch } from "../hooks/ResearchContext.jsx";
 import { recordPreselectionChange } from "../hooks/usePreselect.js";
@@ -31,12 +21,7 @@ import TabBar from "./TabBar.jsx";
 import { SectionSegments } from "./SiteNavigation.jsx";
 import PageWorkspace from "./PageWorkspace.jsx";
 import NavigationPrefetch from "./NavigationPrefetch.jsx";
-import PlayerSearchResults from "./PlayerSearchResults.jsx";
-import {
-  CompetitionPicker,
-  EUROPE_SCOPE,
-  FollowedCompetitionsPicker,
-} from "./CompetitionPicker.jsx";
+import { CompetitionPicker, EUROPE_SCOPE } from "./CompetitionPicker.jsx";
 import SeasonFilter from "./SeasonFilter.jsx";
 import SelectPill from "./SelectPill.jsx";
 import { PLAYER_RANKINGS } from "../services/player-leaderboard.js";
@@ -47,15 +32,12 @@ import {
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { localizeCompetitionCountry } from "../i18n/countries.js";
 import { localizeMetricLabel, localizePositionBucket } from "../i18n/domain.js";
-export const navigation = pages
-  .filter((page) => page.navigation !== false)
-  .map((page) => [page.path, page.title]);
 /**
  * The list filter keeps its own text so fast typing is never overwritten by
  * a URL update still in flight. The URL follows after a short pause; outside
  * changes (chip removal, reset, navigation) still replace the text.
  */
-export function QueryField({ label, placeholder, bare = false }) {
+export function QueryField({ label, placeholder }) {
   const f = useFootballFilters(),
     external = f.filters.query;
   const [value, setValue] = useState(external),
@@ -74,9 +56,8 @@ export function QueryField({ label, placeholder, bare = false }) {
     committed.current = text;
     f.setFilters((v) => ({ ...v, query: text }));
   };
-  const Wrap = bare ? React.Fragment : "div";
   return (
-    <Wrap {...(bare ? {} : { className: "home-settings-search" })}>
+    <>
       <Icon name="search" />
       <input
         id="player-search"
@@ -99,15 +80,15 @@ export function QueryField({ label, placeholder, bare = false }) {
         }}
         onBlur={() => commit(value)}
       />
-    </Wrap>
+    </>
   );
 }
-// The player workspace shares disclosure state between its toolbar and filter panel.
+// The players page's filters, in two parts that share the disclosure state of the player
+// workspace: its toolbar ("bar") and its filter panel ("body").
 export function Filters({
-  kind = "performances",
-  part = "all",
-  advanced,
-  panelId: sharedPanelId,
+  part,
+  advanced: [advancedOpen, setAdvancedOpen],
+  panelId,
   extraCount = 0,
   onReset,
   renderSheet,
@@ -115,22 +96,10 @@ export function Filters({
 }) {
   const f = useFootball(),
     { lang, t, formatDate } = useI18n(),
-    fixtures = kind === "fixtures",
-    home = kind === "home",
-    // Playing time and advanced filters only make sense on the players page.
-    players = kind === "players",
-    advancedCount = players ? countAdvanced(f.filters.advanced) : 0,
-    ownAdvanced = useState(advancedCount > 0),
-    [advancedOpen, setAdvancedOpen] = advanced || ownAdvanced,
-    ownPanelId = useId(),
-    panelId = sharedPanelId || ownPanelId;
+    advancedCount = countAdvanced(f.filters.advanced);
   const reset = () => {
     f.setFilters({ query: "", league: "all", minutes: 1, match: "all" });
     onReset?.();
-    if (home) {
-      f.changeFocus("all");
-      f.savePreferences({ favoriteLeagueIds: [], onboardingComplete: true });
-    }
   };
   const minutes = [
     [1, t("filters.playedAtLeast1")],
@@ -148,17 +117,14 @@ export function Filters({
       })()
     : "";
   const active =
-    (!home && f.filters.query) ||
+    f.filters.query ||
     f.filters.league !== "all" ||
-    (home &&
-      (f.preferences.favoriteLeagueIds.length > 0 || f.focus === "europe")) ||
-    (players &&
-      (f.filters.minutes !== 1 ||
-        f.filters.minTotalMinutes > 0 ||
-        advancedCount + extraCount > 0 ||
-        activeRanking ||
-        f.filters.leagues?.length)) ||
-    (!fixtures && f.filters.match !== "all");
+    f.filters.minutes !== 1 ||
+    f.filters.minTotalMinutes > 0 ||
+    advancedCount + extraCount > 0 ||
+    activeRanking ||
+    f.filters.leagues?.length ||
+    f.filters.match !== "all";
   const competitions = useMemo(
     () => orderedCompetitions(f.allCompetitions || f.competitions),
     [f.allCompetitions, f.competitions],
@@ -205,9 +171,9 @@ export function Filters({
     }
     return chip.label;
   };
-  const competitionPicker = (bare = false) => (
+  const competitionPicker = (
     <CompetitionPicker
-      bare={bare}
+      bare
       controlId="league-filter"
       competitions={competitions}
       selectedIds={f.filters.leagues}
@@ -227,7 +193,7 @@ export function Filters({
         const focus = value === EUROPE_SCOPE ? "europe" : "all";
         const league = preset ? "all" : value;
         // A scope change can remount the view before its preselection effect observes the clear.
-        recordPreselectionChange(players ? "players" : "matches", league);
+        recordPreselectionChange("players", league);
         if (
           preset
             ? f.focus !== focus
@@ -242,7 +208,7 @@ export function Filters({
     extraCount +
     Number(f.filters.minutes !== 1) +
     Number(f.filters.minTotalMinutes > 0);
-  if (players && part === "bar")
+  if (part === "bar")
     return (
       <div
         className="home-settings players-bar"
@@ -251,7 +217,7 @@ export function Filters({
       >
         <div className="pd-scope home-settings">
           <SeasonFilter f={f} bare />
-          {competitionPicker(true)}
+          {competitionPicker}
         </div>
         <AdvancedToggle
           className="home-settings-segment advanced-toggle"
@@ -263,28 +229,25 @@ export function Filters({
         />
       </div>
     );
-  const body = players && part === "body";
-  if (body && !advancedOpen) return null;
-  const fields = players && advancedOpen && (
+  if (!advancedOpen) return null;
+  const fields = (
     <AdvancedPanel id={panelId}>
-      {body && (
-        <div className="advanced-field">
-          <span className="advanced-label">{t("filters.avgPlayTime")}</span>
-          <SelectPill
-            controlId="minutes-filter"
-            label={t("filters.avgPlayTime")}
-            value={f.filters.minutes}
-            options={minutes.map(([value, label]) => ({ value, label }))}
-            onChange={(value) =>
-              f.setFilters((v) => ({ ...v, minutes: Number(value) }))
-            }
-          />
-        </div>
-      )}
+      <div className="advanced-field">
+        <span className="advanced-label">{t("filters.avgPlayTime")}</span>
+        <SelectPill
+          controlId="minutes-filter"
+          label={t("filters.avgPlayTime")}
+          value={f.filters.minutes}
+          options={minutes.map(([value, label]) => ({ value, label }))}
+          onChange={(value) =>
+            f.setFilters((v) => ({ ...v, minutes: Number(value) }))
+          }
+        />
+      </div>
       {children}
     </AdvancedPanel>
   );
-  if (body && renderSheet) {
+  if (renderSheet) {
     // The phone sheet controls only the filters it displays. Keep the scope, search and ranking.
     return renderSheet(fields, advancedCount + additionalFilters, () => {
       f.setFilters((v) => ({
@@ -298,78 +261,14 @@ export function Filters({
   }
   return (
     <section
-      className={`filter-panel${body ? " players-filter-body" : ""}`}
+      className="filter-panel players-filter-body"
       aria-label={t("filters.dataFiltersAria")}
     >
-      {!body && (
-        <div
-          className={`filter-fields${fixtures ? " fixture-filter-fields" : ""}`}
-        >
-          {!home && (
-            <div className="filter-field filter-search">
-              <label htmlFor="player-search">{t("filters.searchLabel")}</label>
-              <QueryField
-                label={
-                  fixtures
-                    ? t("filters.filterClubCompAria")
-                    : players
-                      ? t("players.filterAria")
-                      : t("filters.filterPlayerClubAria")
-                }
-                placeholder={
-                  fixtures
-                    ? t("calendar.searchPlaceholder")
-                    : players
-                      ? t("players.filterPlaceholder")
-                      : t("filters.playerClubPlaceholder")
-                }
-              />
-            </div>
-          )}
-          {/* One row of pills on a phone; transparent on a wide screen. */}
-          <div className="filter-rail">
-            {home ? <FollowedCompetitionsPicker f={f} /> : competitionPicker()}
-            {!home && <SeasonFilter f={f} />}
-            {players && (
-              <div className="filter-field">
-                <label htmlFor="minutes-filter">
-                  {t("filters.avgPlayTime")}
-                </label>
-                <SelectPill
-                  controlId="minutes-filter"
-                  icon="timer"
-                  label={t("filters.avgPlayTime")}
-                  value={f.filters.minutes}
-                  options={minutes.map(([value, label]) => ({ value, label }))}
-                  onChange={(val) =>
-                    f.setFilters((v) => ({
-                      ...v,
-                      minutes: Number(val),
-                    }))
-                  }
-                />
-              </div>
-            )}
-            {players && (
-              <AdvancedToggle
-                open={advancedOpen}
-                controls={panelId}
-                onToggle={() => setAdvancedOpen((open) => !open)}
-              />
-            )}
-            {home && active && (
-              <button className="filter-reset-button" onClick={reset}>
-                <Icon name="reset" /> {t("ui.reset")}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
       {fields}
-      {active && !home && (
+      {active && (
         <div className="filter-panel-footer">
           <div className="filter-applied">
-            {players && activeRanking && (
+            {activeRanking && (
               <button
                 className="filter-chip"
                 aria-label={t("filters.removeRankingAria", {
@@ -381,7 +280,7 @@ export function Filters({
                 <Icon name="close" />
               </button>
             )}
-            {players && f.filters.leagues?.length > 1 && (
+            {f.filters.leagues?.length > 1 && (
               <button
                 className="filter-chip"
                 aria-label={t("filters.removeHomeCompsAria")}
@@ -393,7 +292,7 @@ export function Filters({
                 <Icon name="close" />
               </button>
             )}
-            {selected && !home && (
+            {selected && (
               <button
                 className="filter-chip"
                 aria-label={t("filters.removeCompAria", {
@@ -420,7 +319,7 @@ export function Filters({
                 <Icon name="close" />
               </button>
             )}
-            {players && f.filters.minutes !== 1 && (
+            {f.filters.minutes !== 1 && (
               <button
                 className="filter-chip"
                 aria-label={t("filters.removeMinutesAria")}
@@ -430,7 +329,7 @@ export function Filters({
                 <Icon name="close" />
               </button>
             )}
-            {players && f.filters.minTotalMinutes > 0 && (
+            {f.filters.minTotalMinutes > 0 && (
               <button
                 className="filter-chip"
                 aria-label={t("filters.removeFilterAria", {
@@ -444,27 +343,26 @@ export function Filters({
                 <Icon name="close" />
               </button>
             )}
-            {players &&
-              advancedChips(f.filters.advanced).map((chip) => {
-                const label = formatChipLabel(chip);
-                return (
-                  <button
-                    key={chip.key}
-                    className="filter-chip"
-                    aria-label={t("filters.removeFilterAria", { label })}
-                    onClick={() =>
-                      f.setFilters((v) => ({
-                        ...v,
-                        advanced: chip.clear(v.advanced),
-                      }))
-                    }
-                  >
-                    {label}
-                    <Icon name="close" />
-                  </button>
-                );
-              })}
-            {!fixtures && f.filters.match !== "all" && (
+            {advancedChips(f.filters.advanced).map((chip) => {
+              const label = formatChipLabel(chip);
+              return (
+                <button
+                  key={chip.key}
+                  className="filter-chip"
+                  aria-label={t("filters.removeFilterAria", { label })}
+                  onClick={() =>
+                    f.setFilters((v) => ({
+                      ...v,
+                      advanced: chip.clear(v.advanced),
+                    }))
+                  }
+                >
+                  {label}
+                  <Icon name="close" />
+                </button>
+              );
+            })}
+            {f.filters.match !== "all" && (
               <button
                 className="filter-chip"
                 onClick={() => f.setFilters((v) => ({ ...v, match: "all" }))}
@@ -487,8 +385,6 @@ export default function Layout({
   path,
   title,
   showTitle = false,
-  filters = false,
-  filterKind = "performances",
   hideHeading = false,
   actions,
   className = "",
@@ -520,20 +416,13 @@ export default function Layout({
         <PageWorkspace key={path} className={className} loader={loader}>
           {!hideHeading && !showTitle && <h1 className="sr-only">{title}</h1>}
           <SectionSegments path={path} href={f.navigationHref || f.href} />
-          {!hideHeading && (showTitle || actions || f.partial) && (
+          {!hideHeading && (showTitle || actions) && (
             <div className="page-heading">
               {showTitle && <h1 className="page-title">{title}</h1>}
-              {f.partial && (
-                <span className="page-progress" role="status">
-                  {t("filters.partialLoading")}
-                </span>
-              )}
               {actions && <div className="heading-actions">{actions}</div>}
             </div>
           )}
           {subnav}
-          {filters && <Filters kind={filterKind} />}
-          {filters && filterKind === "performances" && <PlayerSearchResults />}
           {f.notice && (
             <div role="status" className="notice">
               {f.notice}

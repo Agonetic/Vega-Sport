@@ -1,7 +1,6 @@
 "use client";
 import React, { useId } from "react";
 import { useFootballData } from "../hooks/FootballContext.jsx";
-import { number } from "../services/format.js";
 import { halfRows, usePlayerHalves } from "../services/player-halves.js";
 import s from "./PlayerScout.module.css";
 import { Term } from "./Hint.jsx";

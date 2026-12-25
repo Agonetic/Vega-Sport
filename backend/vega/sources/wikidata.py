@@ -195,34 +195,24 @@ def _prepare_clubs(conn, now):
         return {"total": 0, "items": [], "failed": 0}
     items = []
     failed = 0
-    if bridge is node_bridge:
-        for i in range(0, len(rows), BRIDGE_CHUNK):
-            chunk = rows[i : i + BRIDGE_CHUNK]
-            payload = [
-                {"team": team, "name": name, "country": country, "uefa": uefa, "qid": qid}
-                for team, name, country, uefa, qid in chunk
-            ]
-            try:
-                answers = bridge("clubs", json.dumps(payload, ensure_ascii=False)) or []
-            except SourceError:
-                failed += len(chunk)
-                continue
-            for entry in answers:
-                if entry.get("error"):
-                    failed += 1
-                else:
-                    items.append((entry["team"], entry.get("club")))
-    else:
-        for team, name, country, uefa, qid in rows:
-            try:
-                ref = uefa or qid or bridge("identity", name, country)
-                club = bridge("club", ref) if ref else None
-            except SourceError:
-                # A club the reader fails on does not stop the others (one failure failed the
-                # whole pass); it is not marked as read, so the next pass tries it again.
+    for i in range(0, len(rows), BRIDGE_CHUNK):
+        chunk = rows[i : i + BRIDGE_CHUNK]
+        payload = [
+            {"team": team, "name": name, "country": country, "uefa": uefa, "qid": qid}
+            for team, name, country, uefa, qid in chunk
+        ]
+        try:
+            answers = bridge("clubs", json.dumps(payload, ensure_ascii=False)) or []
+        except SourceError:
+            failed += len(chunk)
+            continue
+        for entry in answers:
+            # A club the reader fails on does not stop the others (one failure failed the
+            # whole pass); it is not marked as read, so the next pass tries it again.
+            if entry.get("error"):
                 failed += 1
-                continue
-            items.append((team, club))
+            else:
+                items.append((entry["team"], entry.get("club")))
     return {"total": len(rows), "items": items, "failed": failed}
 
 
@@ -249,21 +239,19 @@ def _prepare_stadiums(conn, now):
     ).fetchall()
     if not rows:
         return []
-    if bridge is node_bridge:
-        items = []
-        failed = 0
-        for i in range(0, len(rows), BRIDGE_CHUNK):
-            chunk = rows[i : i + BRIDGE_CHUNK]
-            try:
-                answers = bridge("stadiums", json.dumps([qid for _, qid in chunk], ensure_ascii=False)) or []
-            except SourceError:
-                failed += len(chunk)
-                continue
-            items.extend((venue, stadium) for (venue, _), stadium in zip(chunk, answers))
-        if failed and failed == len(rows):
-            raise SourceError("BRIDGE_FAILED")
-        return items
-    return [(venue, bridge("stadium", qid)) for venue, qid in rows]
+    items = []
+    failed = 0
+    for i in range(0, len(rows), BRIDGE_CHUNK):
+        chunk = rows[i : i + BRIDGE_CHUNK]
+        try:
+            answers = bridge("stadiums", json.dumps([qid for _, qid in chunk], ensure_ascii=False)) or []
+        except SourceError:
+            failed += len(chunk)
+            continue
+        items.extend((venue, stadium) for (venue, _), stadium in zip(chunk, answers))
+    if failed and failed == len(rows):
+        raise SourceError("BRIDGE_FAILED")
+    return items
 
 
 def _stadiums(conn, now, prepared=None):

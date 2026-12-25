@@ -264,7 +264,7 @@ export function buildPlayerReport(
 // Club -----------------------------------------------------------------------
 
 export function buildClubReport(
-  { id, season, read, clubs, projection, forecasts = {} },
+  { id, season, read, clubs, projection },
   today = new Date(),
 ) {
   const data = read?.data || {};
@@ -372,10 +372,8 @@ export function buildClubReport(
     .slice(0, 3)
     .map((f) => {
       const home = f.home_team?.id === id,
-        forecast =
-          (Object.hasOwn(f, "forecast")
-            ? f.forecast
-            : forecasts[f.id]?.forecast) || null;
+        // The club read gives each match to come its forecast, null without one (GH139).
+        forecast = f.forecast || null;
       const p = (side) =>
         num(forecast?.[side]) == null ? null : round(forecast[side] * 100, 0);
       return {
@@ -734,41 +732,12 @@ export async function loadReport(
     const league = (read.data?.competitions || []).find(
       (c) => !String(c.country || "").startsWith("INT"),
     );
-    // The club read gives each match to come its forecast (null without one); a read before it gives none (GH139).
-    const unread = (read.data?.fixtures || [])
-      .filter(
-        (f) =>
-          f.status === "not_started" &&
-          (f.home_team?.id === id || f.away_team?.id === id),
-      )
-      .sort((a, b) =>
-        String(a.time_utc || a.date).localeCompare(
-          String(b.time_utc || b.date),
-        ),
-      )
-      .slice(0, 3)
-      .filter((f) => !Object.hasOwn(f, "forecast"));
-    const [projection, ...forecasts] = await Promise.all([
-      league
-        ? quiet(
-            get("/api/forecasts/season", { competition: league.id, season: s }),
-          )
-        : null,
-      ...unread.map((f) => quiet(get("/api/forecasts/match", { match: f.id }))),
-    ]);
-    return buildClubReport(
-      {
-        id,
-        season: s,
-        read,
-        clubs,
-        projection,
-        forecasts: Object.fromEntries(
-          unread.map((f, i) => [f.id, forecasts[i]]).filter(([, f]) => f),
-        ),
-      },
-      today,
-    );
+    const projection = league
+      ? await quiet(
+          get("/api/forecasts/season", { competition: league.id, season: s }),
+        )
+      : null;
+    return buildClubReport({ id, season: s, read, clubs, projection }, today);
   }
   const [stats, grades, live] = await Promise.all([
     quiet(get(`/api/matches/${id}/stats`)),

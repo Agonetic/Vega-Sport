@@ -14,7 +14,7 @@ Un club peut être comparé à autre chose que son championnat : une ou plusieur
 
 Contenu : tous les clubs des 7 championnats du Top 7 (Angleterre, Espagne, Italie, Allemagne, France, Portugal, Pays-Bas), leurs matchs terminés de championnat et de coupes UEFA avec les statistiques d'équipe classées, et le **coefficient UEFA club sur cinq ans** de la dernière édition.
 
-- Le pool est lu depuis la base : `/api/clubs/europe` (clubs, coefficients, niveaux), puis `/api/clubs/europe/matches` pour chacune des 10 compétitions ([europe.mjs](../../../backend/api/src/routes/europe.mjs), `readEuropePool` dans [club-scout.js](../../../dashboard/frontend/src/services/club-scout.js)).
+- Le pool est lu depuis la base en une lecture, `/api/clubs/europe/summary` (clubs, coefficients, niveaux et chiffres de chaque club déjà résumés par l'API, [europe.mjs](../../../backend/api/src/routes/europe.mjs)) ; le site en fait les rangs (`buildEuropePoolFromSummary` dans [europe-pool.js](../../../dashboard/shared/europe-pool.js)).
 - Le **classement européen** porte sur les matchs de championnat + UEFA de chaque club, par match.
 
 ## Niveau d'un club

@@ -7,7 +7,6 @@ import {
   validateMatchPublication,
 } from "../services/match-resources.js";
 import { seasonSnapshotFixtures } from "../services/season-snapshot-fixtures.js";
-import { seasonLabel } from "../services/format.js";
 import { competitionLabel } from "../services/competition-selector.js";
 import CompetitionStandings from "./CompetitionStandings.jsx";
 import { Card, Empty } from "./UI.jsx";
@@ -21,7 +20,6 @@ async function matchFixtures(f, competition, season, { signal } = {}) {
   const key = `${competition.id}:${season}`;
   const cached = f.client.fixtures.get(key);
   const scoped = Object.assign(Object.create(f.client), {
-    browseMode: "catalog",
     competitionId: competition.id,
     season,
     // Reuse completed fixtures without consuming another page's pending entry.
@@ -103,7 +101,6 @@ export default function MatchStandings({ match, compact = false }) {
         competition={competition}
         season={season}
         matches={fixtures.value?.matches || []}
-        source={fixtures.value?.source}
         fixturesLoading={wanted && fixtures.loading}
         fixturesError={fixtures.error}
         onRetry={fixtures.retry}

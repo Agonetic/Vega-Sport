@@ -12,7 +12,7 @@
 //   to the current publication, that row first, then the read's own statement word for word; without `generation`, the
 //   statements as before (stale-generation.test.mjs: the same against the base, with the plans and the answers);
 // - the reads that fence `generation` inside their statement (an EXISTS on the publication it materializes first: the
-//   clubs, players, the three homes, a player, a club, a league, discipline, presence, a performance) kept it from
+//   clubs, players, the three homes, a player, a club, a league, presence, a performance) kept it from
 //   reading, never from being planned -> that statement is never sent on a stale value, HEAD and revalidations
 //   included: refused on the publication's generation, the home's read with its version (backend/AGENTS.md A3: two
 //   statements at most on a cold miss); without `generation`, no statement reads the generation; the three homes the
@@ -69,7 +69,6 @@ const PINNED = [
   "/api/read/player?season=2025/2026&player=p_aaaaa1",
   "/api/read/club?season=2025/2026&team=t_aaaaa1",
   "/api/read/league?season=2025/2026&league=l_3FJFUl&detail=summary",
-  "/api/read/discipline?season=2025/2026&player=p_aaaaa1&matches=m_aaaaa1",
   "/api/read/presence?season=2025/2026&player=p_aaaaa1&matches=m_aaaaa1",
   "/api/read/performance?season=2025/2026&appearance=m_aaaaa1:p_aaaaa1",
   "/api/clubs/europe?season=2025/2026",
@@ -160,7 +159,6 @@ const FENCED_INSIDE = [
   "/api/read/club?season=2025/2026&team=t_aaaaa1",
   "/api/read/club?season=2025/2026&team=t_aaaaa1&played=1",
   "/api/read/league?season=2025/2026&league=l_3FJFUl&detail=summary",
-  "/api/read/discipline?season=2025/2026&player=p_aaaaa1&matches=m_aaaaa1",
   "/api/read/presence?season=2025/2026&player=p_aaaaa1&matches=m_aaaaa1",
   "/api/read/performance?season=2025/2026&appearance=m_aaaaa1:p_aaaaa1",
 ];

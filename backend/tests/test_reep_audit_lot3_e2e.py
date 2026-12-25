@@ -5,8 +5,8 @@ Written FIRST (RED before implementation) per AGENTS.md testing discipline:
     write `ops.reep_links` + `ops.provider_links(rule='reep_bridge')` so `F08` precision audit excludes them,
     and enforce entity-level quarantine, `PN-57` non-circularity, multi-anchor dissent, and gender guards.
   - PN-100 (P1-11): `rebind_reep_links_on_merge()` supersedes survivor's demoted active Reep link FIRST instead of
-    inverting active/superseded when loser's key becomes current; Pass 1 split/Mode C detach, orphan player deletes,
-    and snapshot match deletes update/supersede `ops.reep_links`.
+    inverting active/superseded when loser's key becomes current; Pass 1 split/Mode C detach update/supersede
+    `ops.reep_links`, and a match it names is never removed by a snapshot.
   - PN-101 (P1-12): `_build_reep_index_impl()` delta-cache sets `subset_hit` on overlapping key sets (never leaking
     unrequested cached keys) and uses copy-on-write (never mutating previously returned `ReepIndex` in-place).
   - PN-102 (P2): `run_sync` logs `sync_complete` with `status="degraded"` (never `"ok"`) & CLI returns exit 1 when
@@ -151,7 +151,6 @@ class Lot3StaticAndCacheTest(unittest.TestCase):
             "rebind_reep_link_key",
             "rebind_reep_links_on_merge",
             "_rebind_reep_links_safe",
-            "supersede_reep_links_on_delete",
         }
         found = 0
         for pyf in (ROOT / "vega").rglob("*.py"):
@@ -364,7 +363,7 @@ class Lot3ReepPostgresE2ETest(unittest.TestCase):
             self.assertEqual(p_tier0a["excluded_reep_created_count"], 1, p_tier0a)
 
     def test_pn100_rebind_survivor_demotion_inversion_and_delete_hooks(self):
-        """PN-100: rebind_reep_links_on_merge supersedes demoted survivor Reep link instead of inverting; snapshot & orphan player deletes supersede ops.reep_links."""
+        """PN-100: rebind_reep_links_on_merge supersedes demoted survivor Reep link instead of inverting; a snapshot never removes a match ops.reep_links names."""
         from vega.panna import reep
         from vega.sources import snapshot as snap_mod
 
@@ -407,7 +406,7 @@ class Lot3ReepPostgresE2ETest(unittest.TestCase):
             f"PN-100: promoted loser Reep link MUST stay active on survivor: {rows}",
         )
 
-        # Snapshot match delete MUST supersede active ops.reep_links on deleted match!
+        # A match an ops.reep_links row names is never removed by a snapshot.
         cid = self.db.execute("INSERT INTO core.competitions(name, country_code, kind) VALUES ('Cup', 'FRA', 'cup') RETURNING id").fetchone()[0]
         ed = self.db.execute("INSERT INTO core.competition_seasons(competition_id, season_id, is_current) VALUES (%s, 2025, true) RETURNING id", (cid,)).fetchone()[0]
         t1 = self.db.execute("INSERT INTO core.teams(name, country_code) VALUES ('H', 'FRA') RETURNING id").fetchone()[0]
@@ -435,11 +434,6 @@ class Lot3ReepPostgresE2ETest(unittest.TestCase):
         self.assertEqual(removed, 0)
         self.assertIn("uefa_1", held)
         self.assertEqual(held["uefa_1"][0], "MATCH_HAS_DEPENDENTS")
-        # Direct delete-hook & split-hook verification:
-        s_res = reep.supersede_reep_links_on_delete(self.db, "match", mid, reason="snapshot_match_deleted")
-        self.assertEqual(s_res["superseded"], 1)
-        m_rl = self.db.execute("SELECT status, status_reason FROM ops.reep_links WHERE entity_type='match' AND target_key='om_snap1'").fetchone()
-        self.assertEqual(m_rl, ("superseded", "snapshot_match_deleted"), f"PN-100: supersede_reep_links_on_delete must supersede ops.reep_links: {m_rl}")
 
         # Split/detach key hook (rebind_reep_link_key): moving key updates entity_id; detaching (is_current=False) supersedes!
         p_h = self._mk_player("Hijacker Split", okey="op_split_h")

@@ -177,7 +177,3 @@ export function cachedCrestColours(resolved) {
   read.set(key, promise);
   return promise;
 }
-
-export function clearCrestColourCache() {
-  read.clear();
-}

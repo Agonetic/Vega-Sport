@@ -46,14 +46,9 @@ def _spellings(conn, team):
 
 
 def _by_key(conn, provider, key, kind):
+    """The core id of a provider's team or player (`kind`), its merges followed."""
     if not provider or not key:
         return None
-    if kind == "match":
-        row = conn.execute(
-            "SELECT entity_id FROM core.provider_ids WHERE entity_type='match' AND provider=%s AND provider_key=%s AND is_current",
-            (provider, key),
-        ).fetchone()
-        return row[0] if row else None
     if kind == "team":
         row = conn.execute(
             """SELECT coalesce(t.merged_into, p.entity_id)
@@ -76,11 +71,6 @@ def _by_key(conn, provider, key, kind):
             (provider, key),
         ).fetchone()
         return row[0] if row else None
-    row = conn.execute(
-        "SELECT entity_id FROM core.provider_ids WHERE entity_type=%s AND provider=%s AND provider_key=%s",
-        (kind, provider, key),
-    ).fetchone()
-    return row[0] if row else None
 
 
 def link(conn, fixture, provider=None):

@@ -431,9 +431,6 @@ export function useBoardLabels() {
       "Attendu",
       "Écart",
       "Profil",
-      "Historique",
-      "Tous",
-      "Par région",
       "Classement",
     ],
     en: [
@@ -449,9 +446,6 @@ export function useBoardLabels() {
       "Expected",
       "Gap",
       "Profile",
-      "History",
-      "All",
-      "By region",
       "Standings",
     ],
     es: [
@@ -467,9 +461,6 @@ export function useBoardLabels() {
       "Esperado",
       "Diferencia",
       "Perfil",
-      "Historial",
-      "Todos",
-      "Por región",
       "Clasificación",
     ],
     de: [
@@ -485,9 +476,6 @@ export function useBoardLabels() {
       "Erwartet",
       "Differenz",
       "Profil",
-      "Verlauf",
-      "Alle",
-      "Nach Region",
       "Rangliste",
     ],
     it: [
@@ -503,9 +491,6 @@ export function useBoardLabels() {
       "Atteso",
       "Scarto",
       "Profilo",
-      "Storico",
-      "Tutti",
-      "Per regione",
       "Classifica",
     ],
     nl: [
@@ -521,9 +506,6 @@ export function useBoardLabels() {
       "Verwacht",
       "Verschil",
       "Profiel",
-      "Historiek",
-      "Alle",
-      "Per regio",
       "Ranglijst",
     ],
     pt: [
@@ -539,9 +521,6 @@ export function useBoardLabels() {
       "Esperado",
       "Diferença",
       "Perfil",
-      "Histórico",
-      "Todos",
-      "Por região",
       "Classificação",
     ],
     ru: [
@@ -557,9 +536,6 @@ export function useBoardLabels() {
       "Ожид.",
       "Разница",
       "Профиль",
-      "История",
-      "Все",
-      "По регионам",
       "Рейтинг",
     ],
   };
@@ -576,9 +552,6 @@ export function useBoardLabels() {
     expected,
     gap,
     profile,
-    history,
-    all,
-    regions,
     standings,
   ] = rows[lang] || rows.en;
   return {
@@ -594,9 +567,6 @@ export function useBoardLabels() {
     expected,
     gap,
     profile,
-    history,
-    all,
-    regions,
     standings,
   };
 }

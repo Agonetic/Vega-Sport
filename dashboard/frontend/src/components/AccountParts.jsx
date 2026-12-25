@@ -466,10 +466,7 @@ export function useAccountPage() {
     return () => window.clearTimeout(timer);
   }, [account.status, account.sync, f.preferences]);
 
-  const summary = useMemo(
-    () => accountSummary(contract, { shown: Infinity }),
-    [contract],
-  );
+  const summary = useMemo(() => accountSummary(contract), [contract]);
   const competitions = useCompetitions(f);
 
   const seen = useRef(false);

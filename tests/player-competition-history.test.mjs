@@ -129,17 +129,17 @@ test("upcoming needs membership evidence; foreign league and wrong team excluded
       match: match("next", "2026-01-01", "A", { status: "not_started" }),
       teamId: "A",
       season: "2025/2026",
-      membershipConfirmed: true,
+      lineup: { confirmed: true, starters: [id], subs: [] },
     },
     {
       match: match("other", "2026-01-01", "A", { leagueId: "other" }),
       teamId: "A",
-      membershipConfirmed: true,
+      lineup: { confirmed: true, starters: [id], subs: [] },
     },
     {
       match: match("wrong", "2026-01-01", "B"),
       teamId: "A",
-      membershipConfirmed: true,
+      lineup: { confirmed: true, starters: [id], subs: [] },
     },
   ];
   const result = playerCompetitionHistory([], id, league, evidence);
