@@ -767,7 +767,7 @@ Found in stage 2, scoped by the Astra/xhigh interim reviews (`context/astra-inte
 - The durations feed the owned VI-22 display: `ClubScoutUI.jsx:1015-1037` adds `states.minutes.lead + level + behind` and renders percentages.
 - A `null` there silently becomes 0, and a smaller supported subset would hide its coverage.
 - So the correction cannot be delivered safely through that consumer within VI-23's files.
-- The server copy (`agg.team_game_states`, `calculator.refresh_game_states`) has no API view; changing it alone would leave the display wrong.
+- The server copy (`agg.team_game_states`, `calculator.refresh_game_states`, removed since) has no API view; changing it alone would leave the display wrong.
 
 **What this means in VI-23:**
 - No legacy duration field changes.
