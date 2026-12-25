@@ -11,9 +11,12 @@ import {
   normalizeLanguage,
   browserLanguage,
   resolveLanguage,
+  localeOf,
 } from "../dashboard/frontend/src/i18n/config.js";
 import {
   loadMessages,
+  pluralKey,
+  setActiveLocale,
   translate,
   formatLocaleDate,
   formatLocaleNumber,
@@ -47,6 +50,10 @@ import { SEASON_METRICS } from "../dashboard/frontend/src/services/season-player
 import { explain, glossaryTerms } from "../dashboard/frontend/src/services/glossary.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+// Russian has two plural forms more than French, and its singular (1, 21, 31) names the number as the others do.
+const ownForm = (lang, key) => lang === "ru" && /_(few|many)$/.test(key);
+const inFrench = (lang, key) => (lang === "ru" ? key.replace(/_(one|few|many)$/, "_other") : key);
 
 test("I18N-1a: the language keeps its storage names; a language code is read in any case, an unknown one refused", () => {
   assert.equal(LANG_COOKIE, "vega.lang");
@@ -142,15 +149,15 @@ test("I18N-2: all 8 locale message catalogs have 100% key and placeholder parity
     const dict = catalogs[lang];
     const keys = Object.keys(dict).sort();
     const missing = frKeys.filter((k) => !(k in dict));
-    const extra = keys.filter((k) => !(k in catalogs.fr));
+    const extra = keys.filter((k) => !(k in catalogs.fr) && !ownForm(lang, k));
     assert.deepEqual(missing, [], `Missing keys in ${lang}: ${missing.join(", ")}`);
     assert.deepEqual(extra, [], `Extra keys in ${lang}: ${extra.join(", ")}`);
-    for (const key of frKeys) {
+    for (const key of keys) {
       assert.equal(typeof dict[key], "string", `${lang}.${key} must be a string`);
       assert.ok(dict[key].trim().length > 0, `${lang}.${key} must be non-empty`);
       assert.deepEqual(
         placeholders(dict[key]),
-        placeholders(catalogs.fr[key]),
+        placeholders(catalogs.fr[inFrench(lang, key)]),
         `Placeholder mismatch on ${lang}.${key}`,
       );
     }
@@ -363,12 +370,12 @@ test("I18N-11: zero-bloat detail i18n JSON packs have 100% parity, zero missing 
     assert.ok(existsSync(file), `Missing detail JSON: ${file}`);
     const parsed = JSON.parse(readFileSync(file, "utf8"));
     const keys = Object.keys(parsed).sort();
-    assert.deepEqual(keys, frKeys, `${lang} details JSON key mismatch vs details-fr.js`);
-    for (const k of frKeys) {
+    assert.deepEqual(keys.filter((k) => !ownForm(lang, k)), frKeys, `${lang} details JSON key mismatch vs details-fr.js`);
+    for (const k of keys) {
       assert.ok(typeof parsed[k] === "string" && parsed[k].trim().length > 0, `${lang} details empty value for ${k}`);
       assert.deepEqual(
         placeholders(parsed[k]),
-        placeholders(detailsFr[k]),
+        placeholders(detailsFr[inFrench(lang, k)]),
         `${lang} details placeholder mismatch for ${k}`,
       );
     }
@@ -420,4 +427,92 @@ test("I18N-12: the French texts are in French and say « vous » to the visitor"
     assert.doesNotMatch(text, /(?<!\p{L})(?:(?:tu|toi|ton|ta|tes|te)(?!\p{L})|t[’']\p{L})/iu, key);
   for (const key of Object.keys(fr).filter((k) => /^fantasyClub\.ruleset\..+\.primaryKpi$/.test(k)))
     assert.notEqual(fr[key], pt[key], key);
+});
+
+const FORM = /_(one|few|many|other)$/;
+
+test("I18N-13: a text that goes with a number has every form its language asks for, from 0 to 200", async () => {
+  const pack = (name, lang) => JSON.parse(readFileSync(path.join(ROOT, `dashboard/frontend/public/i18n/${name}/${lang}.json`), "utf8"));
+  let read = 0;
+  try {
+    for (const lang of SUPPORTED_LANGUAGES) {
+      setActiveLocale(lang);
+      const rules = new Intl.PluralRules(localeOf(lang));
+      // `_other` is also the text of a fraction, and of a million in French, Spanish, Italian and Portuguese.
+      const forms = new Set(["other", ...Array.from({ length: 201 }, (_, n) => rules.select(n))]);
+      const missing = [];
+      for (const name of ["core", "extra", "details", "tools"]) {
+        const texts = pack(name, lang);
+        const bases = new Set(Object.keys(texts).filter((k) => FORM.test(k)).map((k) => k.replace(FORM, "")));
+        for (const base of bases) {
+          read++;
+          for (const form of forms) if (!texts[`${base}_${form}`]) missing.push(`${name} ${base}_${form}`);
+          for (let n = 0; n <= 200; n++) if (!texts[pluralKey(base, n)]) missing.push(`${name} ${pluralKey(base, n)}, for ${n}`);
+        }
+      }
+      assert.deepEqual(missing, [], lang);
+    }
+  } finally {
+    setActiveLocale("fr");
+  }
+  assert.ok(read > 8 * 80, `${read} texts read`);
+});
+
+test("I18N-14: a number and its word agree in every language", async () => {
+  const details = async (lang) => (await import("../dashboard/frontend/src/i18n/details-server.js")).loadServerDetails(lang);
+  const words = async (lang, base, ...counts) => {
+    const messages = { ...(await loadMessages(lang)), ...(await details(lang)) };
+    setActiveLocale(lang);
+    return counts.map((n) => translate(messages, pluralKey(base, n), { count: n, age: n, done: n, played: n, total: 38 }, lang)).join(" · ");
+  };
+  const { localizeFacedSummary, localizeSwapLine, localizeMatchdaySummary } = await import("../dashboard/frontend/src/i18n/details-client.js");
+  const { translateDetailFrom } = await import("../dashboard/frontend/src/i18n/details-registry.js");
+  try {
+    assert.equal(await words("ru", "common.match", 0, 1, 2, 5, 11, 21, 22, 112, 2.5), "0 матчей · 1 матч · 2 матча · 5 матчей · 11 матчей · 21 матч · 22 матча · 112 матчей · 2.5 матча");
+    assert.equal(await words("ru", "clubs.clubCount", 1, 3, 20, 21), "1 клуб · 3 клуба · 20 клубов · 21 клуб");
+    assert.equal(await words("ru", "account.showMore", 21), "Показать ещё 21");
+    assert.equal(await words("ru", "player.return.days", 1, 3, 7, 21), "1 день · 3 дня · 7 дней · 21 день");
+    assert.equal(await words("ru", "match.roundsPlayed", 1, 4, 14), "Сыгран 1 тур из 38 · Сыграно 4 тура из 38 · Сыграно 14 туров из 38");
+    assert.equal(await words("ru", "player.bio.ageYears", 21, 22, 27), "21 год · 22 года · 27 лет");
+    const ru = await loadMessages("ru");
+    assert.equal(translate(ru, "ranking.playersCount", { count: 3, roleSuffix: "" }), "Игроков: 3");
+    assert.equal(translate(ru, "calendar.atLeastMatches", { matches: await words("ru", "common.match", 22) }), "Как минимум 22 матча");
+    assert.equal(translate(ru, "home.nCompetitions", { count: 3 }), "Турниров: 3");
+    assert.equal(await words("fr", "common.match", 0, 1, 1.5, 2, 1e6), "0 match · 1 match · 1.5 match · 2 matchs · 1000000 matchs");
+    assert.equal(await words("fr", "match.playedOf", 1, 2), "1 joué sur 38 · 2 joués sur 38");
+    assert.equal(await words("pt", "common.goal", 0, 2, 1e6), "0 gol · 2 gols · 1000000 gols");
+    assert.equal(await words("es", "common.goal", 0, 1, 1e6), "0 goles · 1 gol · 1000000 goles");
+    assert.equal(await words("en", "common.match", 0, 1, 1.5, 2), "0 matches · 1 match · 1.5 matches · 2 matches");
+
+    // A figure shown with decimals: « 5,0 », in Russian, is not « 5 ».
+    const faced = async (lang, prevented) => {
+      const pack = await details(lang);
+      setActiveLocale(lang);
+      const answer = { shots: 22, goals: 3, xgot: 3 + prevented, prevented, per100: 4.5, minShots: 30 };
+      const { headline, reading } = localizeFacedSummary(answer, (key, vars) => translateDetailFrom(pack, key, vars), lang, localeOf(lang));
+      return `${headline} · ${reading.match(/: ([^,]+(?:,\d[^,]+)?),/)[1]}`;
+    };
+    assert.equal(await faced("ru", 5), "22 удара в створ · 3 пропущенных гола · +5,0 предотвращённого гола");
+    assert.equal(await faced("fr", 1.5), "22 tirs cadrés subis · 3 buts encaissés · +1,5 but évité");
+    assert.equal(await faced("en", 1.5), "22 shots on target faced · 3 goals conceded · +1.5 goals prevented");
+    const swap = async (lang) => {
+      const pack = await details(lang);
+      setActiveLocale(lang);
+      const td = (key, vars) => translateDetailFrom(pack, key, vars);
+      const answer = {
+        in: { name: "A", rate: 0.4, positionId: 1 }, out: { name: "B", rate: 0.2, positionId: 1 }, club: { name: "C", league: { name: "L", matches: 38 } },
+        estimate: { pointsPerMatch: 0.12, pointsPerSeason: 5, elo: 12 },
+      };
+      return localizeSwapLine(answer, td, (key) => key, localeOf(lang)).text;
+    };
+    assert.equal(await swap("ru"), "+0,12 очка за матч в L, то есть +5,0 очка за сезон (матчей: 38).");
+    assert.equal(await swap("en"), "+0.12 points per L match, or +5.0 points over 38 matches.");
+
+    // Before its longer texts arrive, a Russian page shows them in French, never by the name of their key.
+    setActiveLocale("ru");
+    const line = localizeMatchdaySummary({ matches: Array(3).fill({ date: "2026-11-20", time_utc: "2026-11-20T19:45:00Z", status: "finished" }) }, (key, vars) => translateDetailFrom(null, key, vars), "ru-RU");
+    assert.match(line, /3 matchs joués$/);
+  } finally {
+    setActiveLocale("fr");
+  }
 });

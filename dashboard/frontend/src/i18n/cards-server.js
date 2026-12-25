@@ -465,7 +465,7 @@ const CARDS = Object.freeze({
     goals: "Голы",
     assists: "Голевые передачи",
     matchesShort: "{count} м.",
-    matchesLong: "{count} матчей",
+    matchesLong: "матчей: {count}",
     minPlayed: "{count} мин на поле",
     powerRanking: "Рейтинг силы",
     vegaRanking: "Рейтинг Agonetic",
@@ -519,7 +519,7 @@ const EXTRA_COPY = Object.freeze({
     "{age} anni",
     "{age} jaar",
     "{age} anos",
-    "{age} лет",
+    "возраст: {age}",
   ],
   contractUntil: [
     "Sous contrat jusqu'en {year}",

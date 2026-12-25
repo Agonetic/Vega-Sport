@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowLeftRight } from "lucide-react";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
+import { pluralKey } from "../i18n/engine.js";
 import { number, seasonLabel } from "../services/format.js";
 import { oppositionRows } from "../services/opposition.js";
 import { Card, ClubCrest, Missing, Segments, Skeleton } from "./UI.jsx";
@@ -198,7 +199,7 @@ export default function OppositionAnalysis({
               n,
               <React.Fragment key={n}>
                 <span className={s.fullWindow}>
-                  {td("club.hero.lastMatches_other", { count: n })}
+                  {td(pluralKey("club.hero.lastMatches", n), { count: n })}
                 </span>
                 <span className={s.shortWindow} aria-hidden="true">
                   {n}

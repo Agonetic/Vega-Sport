@@ -502,7 +502,7 @@ const WIKI_COPY = Object.freeze({
     title: "Вики",
     intro:
       "Все обозначения, индексы и термины Agonetic Sport: Балл Agonetic, Оценка /10, xG, xA, xPts, PPDA, Эло и сокращения в таблицах.",
-    statsMeta: "{entries} терминов · {categories} разделов",
+    statsMeta: "Терминов: {entries} · разделов: {categories}",
     searchLabel: "Поиск обозначения или термина",
     searchPlaceholder:
       "Найти термин или метрику (Agonetic Score, xG, PPDA, Elo…)",

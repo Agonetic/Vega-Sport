@@ -394,7 +394,7 @@ export function localizeMatchdaySummary(
     played === n
       ? td(pluralKey("match.matchesPlayed", n), { count: n })
       : played
-        ? td("match.playedOf", { played, total: n })
+        ? td(pluralKey("match.playedOf", played), { played, total: n })
         : td(pluralKey("match.matchesUpcoming", n), { count: n });
   return days ? `${days} · ${state}` : state;
 }
@@ -1380,7 +1380,10 @@ export function localizeBioFact(
 
   if (termLabel === "Âge") {
     const m = /^(\d+)\s+ans$/i.exec(String(item.value || "").trim());
-    if (m) displayValue = td("player.bio.ageYears", { age: m[1] });
+    if (m)
+      displayValue = td(pluralKey("player.bio.ageYears", Number(m[1])), {
+        age: m[1],
+      });
     const iso = parseFrenchDmy(item.note);
     if (iso) displayNote = formatShortIsoDate(iso, locale);
   } else if (termLabel === "Taille") {
@@ -1814,7 +1817,7 @@ export function localizeSwapLine(answer, td, t, locale = "fr-FR") {
   if (!estimate || !league || !Number.isFinite(estimate.pointsPerMatch))
     return null;
   const fmtPts = (val, decimals) =>
-    td(Math.abs(val) < 2 ? "player.swap.pts_one" : "player.swap.pts_other", {
+    td(pluralKey("player.swap.pts", val, decimals), {
       value: formatLocalizedNumber(val, decimals, locale, { signed: true }),
     });
   const season =
@@ -1924,9 +1927,7 @@ export function localizeFacedSummary(
     count: formatLocalizedNumber(answer.goals, 0, locale),
   });
   const preventedPart = td(
-    Math.abs(answer.prevented) < 2
-      ? "player.faced.prevented_one"
-      : "player.faced.prevented_other",
+    pluralKey("player.faced.prevented", answer.prevented, 1),
     {
       value: formatLocalizedNumber(answer.prevented, 1, locale, {
         signed: true,

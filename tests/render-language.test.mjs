@@ -95,6 +95,24 @@ test("R3: outside a render, the process language, as before; the reader never th
   }
 });
 
+test("R1/R2: the word that goes with a number follows the page's language, a part resumed later included", async () => {
+  const Count = ({ data }) => (React.use(data), h("p", null, [1, 2, 5, 21].map((n) => engine.pluralKey("match", n)).join("|")));
+  const counts = (lang) => lines(h(Lang.Provider, { value: { lang, messages: {} } }, h(React.Suspense, { fallback: "…" }, h(Count, { data: later(3) }))));
+  globalThis.__vegaRenderLanguage = { current: reader };
+  try {
+    const [ru, en] = await Promise.all([counts("ru"), counts("en")]);
+    assert.deepEqual(ru, ["match_one|match_few|match_many|match_one"]);
+    assert.deepEqual(en, ["match_one|match_other|match_other|match_other"]);
+    // The browser, whose process has one language, writes the same.
+    engine.setActiveLocale("ru");
+    globalThis.__vegaRenderLanguage = { current: () => null };
+    assert.deepEqual(await counts("ru"), ru);
+  } finally {
+    engine.setActiveLocale("fr");
+    delete globalThis.__vegaRenderLanguage;
+  }
+});
+
 test("R4/R5: no reader, or a part above the provider: the process language", async () => {
   assert.deepEqual(await lines(page("en", EN, [1])), ["84,1|1 234|test.word|fr"].map((l) => l), "no reader: as before");
   globalThis.__vegaRenderLanguage = { current: reader };

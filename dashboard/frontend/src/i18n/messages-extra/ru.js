@@ -125,7 +125,9 @@ export default {
     "Введите {word}, чтобы удалить аккаунт и его настройки",
   "account.deletePermanent": "Удалить навсегда",
   "account.erased": "Ваш аккаунт удалён.",
-  "account.showMore_one": "Показать ещё 1",
+  "account.showMore_one": "Показать ещё {count}",
+  "account.showMore_few": "Показать ещё {count}",
+  "account.showMore_many": "Показать ещё {count}",
   "account.showMore_other": "Показать ещё {count}",
   "account.sync.failed": "Ошибка синхронизации",
   "account.sync.stopped": "Синхронизация остановлена",
@@ -259,7 +261,9 @@ export default {
   "account.notif.colEmail": "Почта",
   "account.notif.matchReportsTitle": "Отчёты о матчах",
   "account.notif.followingClubs_one": "Вы отслеживаете {count} клуб.",
-  "account.notif.followingClubs_other": "Отслеживается клубов: {count}.",
+  "account.notif.followingClubs_few": "Вы отслеживаете {count} клуба.",
+  "account.notif.followingClubs_many": "Вы отслеживаете {count} клубов.",
+  "account.notif.followingClubs_other": "Вы отслеживаете {count} клуба.",
   "account.notif.newsletterTitle": "Еженедельный дайджест",
   "account.notif.receiveMatchNoTeams":
     "Ничего. Подпишитесь на клуб, чтобы включить эти отчёты.",
@@ -268,9 +272,9 @@ export default {
   "account.ai.comingSoon": "Скоро",
   "account.ai.connectAction": "Подключить",
   "account.fantasy.syncedSummary":
-    "Состав синхронизирован ({matched}/{total} игроков сопоставлено).",
+    "Состав синхронизирован (сопоставлено игроков: {matched}/{total}).",
   "account.fantasy.squadSavedSummary":
-    "Состав сохранён ({count} игроков добавлено в список наблюдения).",
+    "Состав сохранён (в список наблюдения добавлено игроков: {count}).",
   "account.fantasy.syncFailed":
     "Сейчас не удалось синхронизировать эту команду.",
   "account.fantasy.teamNotFound": "Команда не найдена или лига закрыта.",
@@ -285,7 +289,7 @@ export default {
   "account.fantasy.captainLabel": "Капитан",
   "account.fantasy.benchShort": "Запас",
   "account.fantasy.showLess": "Свернуть",
-  "account.fantasy.playersBadge": "{count} игроков",
+  "account.fantasy.playersBadge": "Игроков: {count}",
   "account.fantasy.squadImportBadge": "Импорт состава",
   "account.fantasy.searchLeaguesPlaceholder":
     "Страна, лига или игра (USA, MPG, LaLiga…)",
@@ -305,7 +309,7 @@ export default {
   "account.fantasy.importAction": "Импортировать и найти",
   "account.fantasy.emptySquadSave":
     "Добавьте хотя бы одного игрока перед сохранением.",
-  "account.fantasy.selectedCount": "Выбрано {count}/{max} игроков",
+  "account.fantasy.selectedCount": "Выбрано игроков: {count}/{max}",
   "account.fantasy.saveSquadAction": "Сохранить состав",
   "account.fantasy.toggleCaptainAria": "Назначить капитаном",
   "account.fantasy.removePlayerAria": "Удалить {name}",
@@ -319,8 +323,8 @@ export default {
   "fantasyClub.connectCta": "Подключить фэнтези-лигу",
   "fantasyClub.teamsAria": "Выбрать фэнтези-команду",
   "fantasyClub.manageAction": "Настроить в /compte",
-  "fantasyClub.evaluatedCount": "Оценено {evaluated}/{total} игроков",
-  "fantasyClub.startersBasis": "Основа: {count} игроков старта",
+  "fantasyClub.evaluatedCount": "Оценено игроков: {evaluated}/{total}",
+  "fantasyClub.startersBasis": "Игроков старта: {count}",
   "fantasyClub.kpiExpected": "Ожидаемо (Agonetic xPts)",
   "fantasyClub.deltaHint":
     "Разница между реальными и ожидаемыми очками (xG + xA)",
@@ -444,10 +448,12 @@ export default {
   "account.fantasy.bookmarkletPrivacy":
     "Работает локально в браузере — никогда не запрашивает пароли и токены.",
   "account.fantasy.importBanner":
-    "Состав получен ({count} имён) — сопоставление с игроками Agonetic…",
+    "Состав получен (имён: {count}) — сопоставление с игроками Agonetic…",
   "account.notif.fantasyTitle": "Уведомления о дедлайне Fantasy",
   "account.notif.linkedFantasy_one": "Подключена {count} фэнтези-лига",
-  "account.notif.linkedFantasy_other": "Подключено {count} фэнтези-лиг",
+  "account.notif.linkedFantasy_few": "Подключены {count} фэнтези-лиги",
+  "account.notif.linkedFantasy_many": "Подключено {count} фэнтези-лиг",
+  "account.notif.linkedFantasy_other": "Подключено {count} фэнтези-лиги",
   "account.notif.receiveFantasyNoLeague": "Фэнтези-лиги пока не подключены.",
   "fantasyClub.tabsAria": "Разделы Моё Fantasy",
   "fantasyClub.tab.overview": "Обзор",

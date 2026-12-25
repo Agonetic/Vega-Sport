@@ -74,6 +74,12 @@ export const LANGUAGE_META = Object.freeze({
 
 const SUPPORTED_SET = new Set(SUPPORTED_LANGUAGES);
 
+/** The text of `key` in one language's texts. A plural form this language does not write (« many », a million in fr,
+ * es, it and pt; the Russian « few » read in French) is its `_other`. */
+export function textOf(texts, key) {
+  return texts?.[key] ?? texts?.[`${key}`.replace(/_(few|many)$/, "_other")];
+}
+
 /** Normalizes a language tag ("pt-BR", "FR", "ru_RU") to one of the 8 supported codes, or null. */
 export function normalizeLanguage(value) {
   if (typeof value !== "string") return null;
