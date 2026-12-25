@@ -48,7 +48,8 @@ const normalizeLevelBody = (body) =>
 
 const origin = process.env.NEXT_PUBLIC_API_ORIGIN || API_ORIGIN;
 const BOOTSTRAP_BUDGET_MS = 1600;
-const CALENDAR_BOOTSTRAP_PAGES = 4;
+// 2 × 100 matches (WEEK_LIMIT).
+const CALENDAR_BOOTSTRAP_PAGES = 2;
 
 const ROUTE_PATH = Object.freeze({
   "power-ranking": "/power-ranking",

@@ -1,6 +1,7 @@
 /**
  * The calendar's week (FAILURE_MODES § 88, piste A of https://claude.ai/artifact/Uw76VAiFvpWqZoUowgt52o): which week
- * and day an address opens, the reads of one week (/api/fixtures by pages of 50) and how a day is laid out.
+ * and day an address opens, the reads of one week (/api/fixtures by pages of 100, its largest: each waits for the one before
+ * it) and how a day is laid out.
  */
 import {
   europeFocusIds,
@@ -13,11 +14,11 @@ import { fixtureWeek, parisDay, shiftDay, validDay } from "./fixtures.js";
 import { LIVE_SPAN_MS, PROVISIONAL_SPAN_MS } from "./live-client.js";
 export { PROVISIONAL_SPAN_MS };
 
-/** Pages of a week read before it is taken as cut (8 × 50 = 400 matches). */
-export const WEEK_PAGES = 8;
-export const WEEK_LIMIT = 50;
-/** Pages of one day read on its own (a week cut before it): 20 × 50 = 1 000 matches, the previous UTC day included. */
-export const DAY_PAGES = 20;
+/** Pages of a week read before it is taken as cut (4 × 100 = 400 matches). */
+export const WEEK_PAGES = 4;
+export const WEEK_LIMIT = 100;
+/** Pages of one day read on its own (a week cut before it): 10 × 100 = 1 000 matches, the previous UTC day included. */
+export const DAY_PAGES = 10;
 
 /**
  * The season after one, when a scope reads it too: calendar-year leagues play in it from January to June, while the
