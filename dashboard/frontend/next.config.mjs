@@ -142,7 +142,15 @@ const config = {
   },
   devIndicators: false,
   outputFileTracingRoot: path.resolve(directory, "../.."),
-  turbopack: { root: path.resolve(directory, "../..") },
+  turbopack: {
+    root: path.resolve(directory, "../.."),
+    // In the browser, @neon/auth takes from two large packages four error helpers and one check of two fields: it gets
+    // the package's own file for the first, auth-token-schema.js for the second (49 KB less for a signed-in visitor).
+    resolveAlias: {
+      "@supabase/auth-js": { browser: "@supabase/auth-js/dist/module/lib/errors.js" },
+      zod: { browser: "./src/services/auth-token-schema.js" },
+    },
+  },
   // The report and Open Graph images read their fonts from disk (app/api/rapport/image, app/api/og),
   // and SSR RootLayout reads the active non-FR detail dictionary from public/i18n/details/.
   outputFileTracingIncludes: {
