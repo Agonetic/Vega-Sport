@@ -554,7 +554,7 @@ class GH417LiveSuspendedShootoutTests(unittest.TestCase):
     def test_pl81_handoff_transfers_awarded_official_score(self):
         class _FakeCur:
             def fetchone(self):
-                return ("awarded", 3, 0, "none", "none", 1, 5, None, None)
+                return ("awarded", 3, 0, "none", "none", 1, 5, None, None, [])
 
         class _FakeConn:
             def execute(self, *_args, **_kwargs):

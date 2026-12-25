@@ -1,6 +1,6 @@
 name: CI
 # The suites of the backend, PannaData/REEP, the infrastructure templates, the worker image, the read API package and
-# the site's tests and build. Pull requests, branch pushes, and non-forced pushes to main run only the jobs their
+# the site's tests and build. Pull requests and non-forced pushes to main run only the jobs their
 # changed files can break (job « Changed zones », backend/ci/changed_suites.py + backend/ci/main_base.py: a site-only
 # change runs no Python, Panna, Deploy or API suite; a path no rule knows runs everything; main pushes diff against
 # the newest verified-green first-parent main ancestor so dropped/failed runs can never be skipped, and start no suite
@@ -17,8 +17,7 @@ permissions:
   actions: read
 # A pull request's newer run replaces the older one (its diff is cumulative). Main's runs queue instead: its run in
 # progress always finishes and only the latest merge waits behind it (GitHub drops an older pending run), since merges
-# came faster than a full run and cancelled all eleven of main's runs on 26 Nov 2026. A branch push or a manual run
-# keeps its own run: a later push may need fewer suites than the one it would cancel.
+# came faster than a full run and cancelled all eleven of main's runs on 26 Nov 2026. A manual run keeps its own run.
 concurrency:
   group: ci-${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -28,7 +27,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      suites: ${{ steps.zones.outputs.suites }}
       parts: ${{ steps.zones.outputs.parts }}
       site: ${{ steps.zones.outputs.site }}
       infra: ${{ steps.zones.outputs.infra }}
@@ -41,13 +39,12 @@ jobs:
         with:
           fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 50 || 2 }}
       # The changed files from git (both sides of a rename); manual runs, forced pushes, a missing verified green
-      # base on main, an unfetchable branch base, or an empty diff run everything; malformed output fails the job.
+      # base on main, or an empty diff run everything; malformed output fails the job.
       - id: zones
         env:
           FULL: ${{ github.event_name == 'workflow_dispatch' || github.event.forced == true }}
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
         run: |
           files="$RUNNER_TEMP/changed"
@@ -57,8 +54,6 @@ jobs:
             base=$(git rev-parse HEAD^1)
           elif [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
             base=$(python3 backend/ci/main_base.py)
-          elif [ -n "$BEFORE" ] && [ -n "${BEFORE//0/}" ] && git fetch --no-tags --depth=1 origin "$BEFORE"; then
-            base=$BEFORE
           else
             base=
           fi
@@ -76,7 +71,6 @@ jobs:
             echo "tested=$(python3 backend/ci/tested_tree.py --name)" >> "$GITHUB_OUTPUT"
           fi
           echo "$zones"
-          grep -qE '^suites=\[("(python|panna|deploy|api)",?)*\]$' <<< "$zones"
           grep -qE '^parts=\[("(python-[0-9]+|panna-[0-9]+|deploy-[0-9]+|api-[0-9]+|api)",?)*\]$' <<< "$zones"
           for flag in site infra image package; do grep -qE "^$flag=(true|false)$" <<< "$zones"; done
           echo "$zones" >> "$GITHUB_OUTPUT"

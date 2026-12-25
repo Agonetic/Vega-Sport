@@ -33,6 +33,8 @@ import unittest
 from unittest import mock
 from urllib.parse import urlparse
 
+import urllib3
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
@@ -212,23 +214,10 @@ class PureTest(unittest.TestCase):
         self.assertEqual([name for name, _, _ in get.calls], ["games"])
 
     def test_the_client_caps_a_body_at_8_mb_unless_told_otherwise(self):
-        class Response(io.BytesIO):
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *exc):
-                return False
-
-        class Opener:
-            def __init__(self, size):
-                self.size = size
-
-            def open(self, request, timeout=None):
-                return Response(b"x" * self.size)
-
         nine = 9 * 1024 * 1024
-        with mock.patch.object(http, "build_opener", lambda *handlers: Opener(nine)):
-            get = http.json_getter(sleep=lambda s: None)
+        get = http.json_getter(sleep=lambda s: None)
+        answer = lambda *a, **k: urllib3.HTTPResponse(io.BytesIO(b"x" * nine), preload_content=False)
+        with mock.patch.object(get.pool, "request", answer):
             with self.assertRaises(SourceError) as error:
                 get("https://example.org/a.csv.gz", as_bytes=True)
             self.assertEqual(error.exception.code, "TOO_LARGE")

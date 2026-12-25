@@ -114,12 +114,12 @@ class RemovalTest(Base):
     def setUp(self):
         super().setUp()
         with self.db.transaction():
-            archives.Loader(self.db).season(L, season(), PROVIDER)
+            self.assertIsNone(archives._season(self.db, L, season(), PROVIDER, (), {}, write=True)["refused"])
         self.ids = dict(self.x("SELECT archive_key, id FROM core.matches").fetchall())
         self.copy = self.ids[f"r:{RU2}:0"]
 
     def plan(self):
-        return archives.season_plan(self.db, L, season(with_copy=False), PROVIDER, COPY)
+        return archives._season(self.db, L, season(with_copy=False), PROVIDER, COPY, {}, write=False)
 
     def apply(self, plan, conn=None):
         return archives.apply_season(conn or self.db, L, season(with_copy=False), PROVIDER, COPY, plan, {})

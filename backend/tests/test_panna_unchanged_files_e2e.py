@@ -396,7 +396,7 @@ class UnchangedFilesTest(OptaFilesCase):
                 with self.subTest(name, batch=size), mock.patch.object(ingest, "BATCH_SIZE", size):
                     path = raw_file(self.dir / f"{name}{size}.parquet", rows)
                     for _ in range(2):
-                        ingest.load_match_actions(self.db, path, allow_retired_replay=True)
+                        ingest.load_match_actions(self.db, path)
                         self.assertEqual([r[0] for r in self.db.execute("SELECT event_id FROM core.match_actions WHERE match_id = %s ORDER BY ordinal", (self.m1,))],
                                          list(range(1, 9)))
 

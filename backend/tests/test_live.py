@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 import unittest
 from urllib.parse import urlparse
 
@@ -64,7 +65,7 @@ class PureTest(unittest.TestCase):
         events = [{"event_type": "goal", "team_id": "t_a", "player_id": "p_x"}, {"event_type": "yellow_card"},
                   {"event_type": "goal", "team_id": "t_a", "player_id": "p_x", "is_cancelled": True},  # not counted
                   {"event_type": "goal", "team_id": "t_a", "player_id": "p_x"}, {"event_type": "goal", "team_id": "t_b"}]
-        self.assertEqual(handoff.discrepancies(state, events, view), [("score", "2-1", "2-0"), ("goals", "3", "2")])
+        self.assertEqual(handoff.evaluate_comparison(state, events, view)["discrepancies"], [("score", "2-1", "2-0"), ("goals", "3", "2")])
         self.assertEqual(handoff.families(view), ["score", "events"])
 
     def test_appsync_publish_is_signed(self):
@@ -76,28 +77,26 @@ class PureTest(unittest.TestCase):
 
         sent = []
 
-        class Response:
-            status = 200
+        class Pool:
+            def request(self, method, url, body, headers, **_):
+                sent.append((method, url, headers, body))
+                return SimpleNamespace(status=200, data=b'{"failed":[]}')
 
-            def read(self):
-                return b'{"failed":[]}'
+            def clear(self):
+                pass
 
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *a):
-                return False
-
-        publisher = AppSyncPublisher("abc.appsync-api.us-east-2.amazonaws.com", "us-east-2", session=Session(),
-                                     opener=lambda request, timeout: sent.append(request) or Response())
+        publisher = AppSyncPublisher("abc.appsync-api.us-east-2.amazonaws.com", "us-east-2", session=Session())
+        publisher._pool = Pool()
+        self.addCleanup(publisher.close)
         publisher.publish("m_aaaaaa", [{"type": "state", "n": i} for i in range(7)])
+        self.assertTrue(publisher.flush(timeout=5))
         self.assertEqual(len(sent), 2)  # at most 5 events per request
-        request = sent[0]
-        self.assertEqual(request.full_url, "https://abc.appsync-api.us-east-2.amazonaws.com/event")
-        headers = {k.lower(): v for k, v in request.header_items()}
+        method, url, headers, body = sent[0]
+        self.assertEqual((method, url), ("POST", "https://abc.appsync-api.us-east-2.amazonaws.com/event"))
+        headers = {k.lower(): v for k, v in headers.items()}
         self.assertTrue(headers["authorization"].startswith("AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/"))
         self.assertIn("/us-east-2/appsync/aws4_request", headers["authorization"])
-        body = json.loads(request.data)
+        body = json.loads(body)
         self.assertEqual(body["channel"], "/live/match/m-aaaaaa")
         self.assertEqual([json.loads(e)["n"] for e in body["events"]], [0, 1, 2, 3, 4])
 
