@@ -10,6 +10,8 @@ import tempfile
 import uuid
 
 from psycopg import sql
+import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from ..sources import normalize
@@ -62,6 +64,16 @@ def _table_columns(conn, schema: str, table: str) -> list[str]:
             (schema, table),
         )
     ]
+
+
+def _only_matches(batch, wanted):
+    """The rows of `batch` whose match `wanted(key)` accepts, in their order. The consolidated files hold every match since
+    2021 (9.7 million rows, 293 columns at most): a row must be known to be of use before it becomes Python objects."""
+    keys = batch.column("match_id")
+    if pa.types.is_dictionary(keys.type):
+        keys = keys.dictionary_decode()
+    kept = [key for key in pc.unique(keys).to_pylist() if wanted(safe_str(key))]
+    return batch.filter(pc.is_in(keys, value_set=pa.array(kept, type=keys.type)))
 
 
 def _copy_upsert(
@@ -781,6 +793,7 @@ def _reconcile_players_two_pass(
     linked_seen: set[str] = set()
 
     for batch in pf.iter_batches(batch_size=BATCH_SIZE, columns=scan_cols):
+        batch = _only_matches(batch, match_map.__contains__)
         cols = batch.to_pydict()
         n = batch.num_rows
         has_name = "player_name" in cols
@@ -947,9 +960,10 @@ def load_lineups(
     coach_cache: dict[str, int] = {}
 
     for batch in pf.iter_batches(batch_size=BATCH_SIZE):
+        total_rows += batch.num_rows
+        batch = _only_matches(batch, match_map.__contains__)
         cols = batch.to_pydict()
         n = batch.num_rows
-        total_rows += n
         obs = []
         for i in range(n):
             omid = safe_str(cols["match_id"][i])
@@ -1415,9 +1429,10 @@ def load_events(
     by_match_retired: dict[tuple[int, int], list[tuple[str, tuple]]] = defaultdict(list)
 
     for batch in pf.iter_batches(batch_size=BATCH_SIZE):
+        total_rows += batch.num_rows
+        batch = _only_matches(batch, match_map.__contains__)
         cols = batch.to_pydict()
         n = batch.num_rows
-        total_rows += n
         has_ev_id = "event_id" in cols
         for i in range(n):
             omid = safe_str(cols["match_id"][i])
@@ -2015,9 +2030,10 @@ def load_shot_events(
     by_match_retired: dict[tuple[int, int], list[tuple[str, tuple]]] = defaultdict(list)
 
     for batch in pf.iter_batches(batch_size=BATCH_SIZE):
+        total_rows += batch.num_rows
+        batch = _only_matches(batch, match_map.__contains__)
         cols = batch.to_pydict()
         n = batch.num_rows
-        total_rows += n
         for i in range(n):
             omid = safe_str(cols["match_id"][i])
             if not omid or omid not in match_map:
@@ -2872,7 +2888,8 @@ def load_shot_aggregates(
             _probe_batch_settled_presence(conn, "opta_shot_aggregates", raw_mids, match_map, candidate_settled, checked_present)
             if not any((omid := safe_str(m)) and omid in match_map and not checked_present.get(match_map[omid][0]) for m in raw_mids):
                 continue
-        cols = batch.to_pydict()
+        batch = _only_matches(batch, lambda key: key in match_map and not checked_present.get(match_map[key][0]))
+        cols, n = batch.to_pydict(), batch.num_rows
         raw_rows = []
         for i in range(n):
             omid = safe_str(cols["match_id"][i])
@@ -3036,7 +3053,8 @@ def load_player_stats(
             raw_mids = batch.column("match_id").to_pylist()
             if not any((omid := safe_str(m)) and omid in match_map for m in raw_mids):
                 continue
-        cols = batch.to_pydict()
+        batch = _only_matches(batch, match_map.__contains__)
+        cols, n = batch.to_pydict(), batch.num_rows
         eligible_idx = []
         for i in range(n):
             omid = safe_str(cols["match_id"][i])
@@ -3531,7 +3549,8 @@ def load_xmetrics(
             _probe_batch_settled_presence(conn, "opta_player_xmetrics", raw_mids, match_map, candidate_settled, checked_present)
             if not any((omid := safe_str(m)) and omid in match_map and not checked_present.get(match_map[omid][0]) for m in raw_mids):
                 continue
-        cols = batch.to_pydict()
+        batch = _only_matches(batch, lambda key: key in match_map and not checked_present.get(match_map[key][0]))
+        cols, n = batch.to_pydict(), batch.num_rows
         raw_xm = []
         for i in range(n):
             omid = safe_str(cols["match_id"][i])
@@ -3984,7 +4003,8 @@ def load_match_actions(
             _probe_batch_settled_presence(conn, "match_actions", raw_mids, match_map, candidate_settled, checked_present)
             if not any((omid := safe_str(m)) and omid in match_map and not checked_present.get(match_map[omid][0]) for m in raw_mids):
                 continue
-        cols = batch.to_pydict()
+        batch = _only_matches(batch, lambda key: key in match_map and not checked_present.get(match_map[key][0]))
+        cols, n = batch.to_pydict(), batch.num_rows
         rows = []
         row_is_retired: list[bool] = []
         batch_matches: set[tuple[int, int]] = set()
