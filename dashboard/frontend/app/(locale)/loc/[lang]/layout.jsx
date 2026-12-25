@@ -3,6 +3,7 @@ import Providers from "../../../providers.jsx";
 import ShellFallback from "../../../shell-fallback.jsx";
 import { homeBootstrapGuardScript } from "../../../../src/services/home-bootstrap-preferences.js";
 import { apiUrl } from "../../../../src/data-url.js";
+import { codeRetryScript } from "../../../../src/services/code-retry.js";
 import { routeSkeletonScript } from "../../../../src/services/route-skeleton.js";
 import {
   DEFAULT_LANGUAGE,
@@ -119,6 +120,11 @@ export default async function LocaleRootLayout({ params, children }) {
   return (
     <html lang={lang} data-theme="dark" suppressHydrationWarning>
       <head>
+        {/* A file of the page that the connection lost is asked again (services/code-retry.js). */}
+        <script
+          id="vega-code-retry"
+          dangerouslySetInnerHTML={{ __html: codeRetryScript }}
+        />
         <script
           id="vega-home-scope"
           dangerouslySetInnerHTML={{ __html: homeBootstrapGuardScript }}

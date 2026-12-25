@@ -211,9 +211,12 @@ export function useResource(key, loader, enabled = true) {
     };
     refreshIfStale();
     window.addEventListener("focus", refreshIfStale);
+    // What failed while the browser was offline comes back with the connection, without a tap.
+    window.addEventListener("online", refreshIfStale);
     document.addEventListener("visibilitychange", refreshIfStale);
     return () => {
       window.removeEventListener("focus", refreshIfStale);
+      window.removeEventListener("online", refreshIfStale);
       document.removeEventListener("visibilitychange", refreshIfStale);
     };
   }, [key, enabled]);

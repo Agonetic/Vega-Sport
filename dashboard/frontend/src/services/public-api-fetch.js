@@ -34,6 +34,22 @@ function delay(ms, signal) {
   });
 }
 
+/**
+ * The pauses before the line is tried again, once the connection has cut a read: some seven seconds in all, then the
+ * page says that the read failed. One request is sent for all the reads that wait: an edge that refuses without a word
+ * the browser may read gets five more from a page, and no read twice. Failure modes: LC-9 to LC-13,
+ * docs/audits/2026-12-25/FAILURE_MODES_LOST_CONNECTION.md.
+ */
+export const CUT_PAUSES = [200, 500, 1000, 2000, 3000];
+/** How often a read cut is sent again, each time after the line came back. */
+const CUT_TRIES = 2;
+/** For how long a line found down is not asked again: a page that reads at once a second time hears it at once. */
+const DOWN_MS = 5000;
+const online = () =>
+  new Promise((resolve) => {
+    globalThis.addEventListener?.("online", resolve, { once: true });
+  });
+
 function retryAfter(response, now) {
   const raw = response.headers?.get?.("retry-after")?.trim();
   if (!raw) return null;
@@ -51,6 +67,8 @@ export function createPublicApiTransport({
   now = Date.now,
   random = Math.random,
   sleep = delay,
+  // A server's read answers for a page that waits: it fails at once.
+  patient = typeof document !== "undefined",
 } = {}) {
   if (
     !Number.isSafeInteger(concurrency) ||
@@ -63,8 +81,29 @@ export function createPublicApiTransport({
   )
     throw new Error("Invalid public API concurrency limit");
   let active = 0,
-    images = 0;
+    images = 0,
+    line = null,
+    down = -DOWN_MS;
   const waiting = [];
+
+  /** Whether the line came back: one request asks, whatever the number of reads that wait for it. */
+  function reconnected(input, fetcher) {
+    if (now() - down < DOWN_MS) return false;
+    line ??= (async () => {
+      for (const pause of CUT_PAUSES) {
+        await Promise.race([sleep(pause * (0.75 + random() / 2)), online()]);
+        try {
+          await fetcher(input, { method: "HEAD" });
+          return true;
+        } catch {}
+      }
+      down = now();
+      return false;
+    })().finally(() => {
+      line = null;
+    });
+    return line;
+  }
 
   function pump() {
     while (active < concurrency && waiting.length) {
@@ -112,7 +151,33 @@ export function createPublicApiTransport({
     });
   }
 
+  /**
+   * A read that the connection cut, before its answer or in the middle of it, is sent again. An answer, even an error,
+   * is final, and so is a read that its caller gave up.
+   */
   async function read(input, options = {}, fetcher = fetch, kind = "data") {
+    const signal = options.signal;
+    const method = String(options.method || "GET").toUpperCase();
+    if (!patient || method !== "GET")
+      return send(input, options, fetcher, kind);
+    for (let tried = 0; ; tried++) {
+      try {
+        const response = await send(input, options, fetcher, kind);
+        // Its end can be lost too: read whole here, where it can be asked again.
+        return response.ok && response.body
+          ? new Response(await response.arrayBuffer(), response)
+          : response;
+      } catch (error) {
+        // The browser's word for a lost connection, in every browser.
+        if (!(error instanceof TypeError) || signal?.aborted) throw error;
+        const back = tried < CUT_TRIES && (await reconnected(input, fetcher));
+        aborted(signal);
+        if (!back) throw Object.assign(error, { final: true });
+      }
+    }
+  }
+
+  async function send(input, options, fetcher, kind) {
     const signal = options.signal;
     const release = await acquire(kind, signal);
     try {
