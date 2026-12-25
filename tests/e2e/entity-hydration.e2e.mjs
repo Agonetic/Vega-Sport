@@ -26,6 +26,11 @@
 //  V5  A player's page on a phone (390 × 844), Vercel's document: no page error; the back link is visible.
 //  V6  The players' directory, Vercel's document: no page error; served bars « tab root » without a back link, drawn
 //      « tab root ».
+//  V7  A match's page on a tab its address asks for (`&view=stats`), Vercel's document: no page error. The static HTML
+//      holds the first tab: the asked one is drawn once the page is ready.
+//  V8  A match still three days away, its HTML read a day later (the browser's clock is moved on), Vercel's document: no
+//      page error. The countdown is drawn at the HTML's time, then at the real one. Found on 24 December 2026, with V7,
+//      once the page brought its own code: until then a deferred part of the page hid both.
 //  S1  A player's, a club's and a match's page from `next start` itself: no page error; the page's served bar is
 //      the drawn one (« detail », back link in the HTML). Before the fix: served « tab root », drawn « detail ».
 //      The page's bar is the last one served; those before it belong to the loading shells, which React replaces
@@ -188,8 +193,21 @@ const drawnBar = (page) =>
   });
 
 /** One page: its served bars, its drawn bar, its page errors. */
-async function visit(name, route, { asVercel = false, viewport, shot = false } = {}) {
+async function visit(name, route, { asVercel = false, viewport, shot = false, hoursLater = 0 } = {}) {
   const page = await newPage(name, viewport);
+  if (hoursLater)
+    await page.addInitScript((ahead) => {
+      const Real = Date, now = Date.now;
+      globalThis.Date = class extends Real {
+        constructor(...args) {
+          if (args.length) super(...args);
+          else super(now() + ahead);
+        }
+        static now() {
+          return now() + ahead;
+        }
+      };
+    }, hoursLater * 3_600_000);
   const html = await load(page, route, { asVercel });
   mounts[name] = await page.evaluate(() => performance.getEntriesByName("vega:content", "mark").length);
   if (html.includes('class="player-profile-name"')) {
@@ -238,6 +256,18 @@ try {
   {
     const run = await visit("V6", routes.directory, { asVercel: true });
     check("V6", "The players' directory, Vercel's document: no page error; served and drawn « tab root », no back link", run, isState(run, "tab root", false));
+  }
+  {
+    const run = await visit("V7", `${routes.match}&view=stats`, { asVercel: true, shot: true });
+    check("V7", "A match's page on the tab its address asks for, Vercel's document: no page error", run, isState(run, "detail", true));
+  }
+  {
+    // From a date: the first « upcoming » row of a season can be an old match that was never played.
+    const from = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    const next = await fetch(`${base}/api/fixtures?season=${encodeURIComponent(season)}&status=upcoming&from=${from}&limit=1`).then((answer) => answer.json());
+    const id = next?.data?.matches?.[0]?.id;
+    const run = id ? await visit("V8", `/matchs?id=${id}`, { asVercel: true, hoursLater: 26, shot: true }) : { errors: ["no match to come"], served: [] };
+    check("V8", "A match three days away, its HTML read a day later, Vercel's document: no page error", { id, ...run }, isState(run, "detail", true));
   }
   {
     const runs = [];

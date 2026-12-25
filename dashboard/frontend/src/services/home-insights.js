@@ -1123,19 +1123,6 @@ export function biggestWin(results) {
   }
   return best;
 }
-export function weekTotals(results) {
-  return {
-    matches: results.length,
-    goals: sum(results.map((m) => m.home.score + m.away.score)),
-    xg: sum(
-      results.map(
-        (m) =>
-          (Number.isFinite(m.home.xg) ? m.home.xg : 0) +
-          (Number.isFinite(m.away.xg) ? m.away.xg : 0),
-      ),
-    ),
-  };
-}
 
 /** Saved clubs plus the latest observed club of every saved player. */
 export function personalClubIds(lists, appearances, season) {

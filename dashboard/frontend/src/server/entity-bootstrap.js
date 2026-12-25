@@ -5,6 +5,7 @@ import {
   supportsCompactRead,
 } from "../services/compact-reads.js";
 import { actorReadKey, actorReadParams } from "../services/actor-reads.js";
+import { slimBootstrapManifest } from "../services/bootstrap-manifest.js";
 import {
   normalizePlayerLevel,
   playerLevelKey,
@@ -373,7 +374,8 @@ export async function prepareEntityBootstrap(
             manifest.seasons?.some((entry) => entry.id === value),
           );
           const resources = {
-            manifest,
+            // The details of the match's own season and of those after it (services/bootstrap-manifest.js).
+            manifest: slimBootstrapManifest(manifest, { activeSeason: season }),
             [matchResourceKey(manifest, "summary", id)]: match,
           };
           return {
@@ -520,7 +522,12 @@ export async function prepareEntityBootstrap(
           }
         }
 
-        const resources = { manifest };
+        const resources = {
+          manifest: slimBootstrapManifest(manifest, {
+            activeSeason: season,
+            keepClubCountries: kind === "club",
+          }),
+        };
         let summarySource = read.data;
         if (complete) {
           const merged = mergeActorPages({ pages, meta }, manifest, season);

@@ -15,7 +15,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."),
   ),
   maxAge = 4 * 60_000;
 
-async function withRefreshHook({ start, refresh, enabled = true }, run) {
+async function withRefreshHook({ start, refresh, enabled = true, madeAt }, run) {
   const previousWindow = globalThis.window,
     previousDocument = globalThis.document,
     previousNow = Date.now,
@@ -92,7 +92,7 @@ async function withRefreshHook({ start, refresh, enabled = true }, run) {
       cleanups.forEach((cleanup) => cleanup?.());
       refIndex = 0;
       effects = [];
-      mod.exports.default(refresh, active);
+      mod.exports.default(refresh, active, madeAt);
       cleanups = effects.map((effect) => effect());
       await Promise.resolve();
       await Promise.resolve();
@@ -169,6 +169,51 @@ test("returning to a cached route does not restart the publication freshness bud
         "a route entered after the deadline refreshes immediately",
       );
     },
+  );
+});
+
+test("a page from the edge's cache counts its data from when it was made, until a first check", async () => {
+  const start = Date.parse("2026-11-06T12:00:00Z");
+  const run = async (madeAt, steps) => {
+    let calls = 0;
+    await withRefreshHook(
+      { start: new Date(start).toISOString(), refresh: () => Promise.resolve(void calls++), madeAt },
+      (clock) => steps(clock, () => calls),
+    );
+  };
+  // Made three minutes before it is opened: one minute of the budget is left, not four.
+  await run(() => start - 3 * 60_000, async (clock, calls) => {
+    await clock.tick(60_000 - 1);
+    assert.equal(calls(), 0);
+    await clock.tick(1);
+    assert.equal(calls(), 1);
+    // Then the usual rhythm: the refresh is the new start, and a remount does not go back to the page's own time.
+    await clock.tick(60_000);
+    clock.unmount();
+    await clock.remount();
+    for (let minute = 0; minute < 2; minute++) await clock.tick(60_000);
+    assert.equal(calls(), 1);
+    await clock.tick(60_000);
+    assert.equal(calls(), 2);
+  });
+  // Older than the budget, or made the day before in Paris: refreshed at once.
+  await run(() => start - maxAge, async (_clock, calls) => assert.equal(calls(), 1));
+  // Read after the page was opened, by a clock that is behind, or unknown: the page's opening counts, as before.
+  for (const madeAt of [() => start + 60_000, () => -Infinity, () => undefined, undefined])
+    await run(madeAt, async (clock, calls) => {
+      await clock.tick(maxAge - 1);
+      assert.equal(calls(), 0);
+      await clock.tick(1);
+      assert.equal(calls(), 1);
+    });
+});
+
+test("a page made before midnight in Paris and opened after it is refreshed at once", async () => {
+  let calls = 0;
+  const start = Date.parse("2026-11-06T23:00:30Z");
+  await withRefreshHook(
+    { start: new Date(start).toISOString(), refresh: () => Promise.resolve(void calls++), madeAt: () => start - 60_000 },
+    async () => assert.equal(calls, 1),
   );
 });
 

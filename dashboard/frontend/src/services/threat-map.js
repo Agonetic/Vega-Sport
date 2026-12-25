@@ -52,25 +52,6 @@ export function threatLedger(moves) {
   );
 }
 
-/** Who finds whom: [{from, to, passes, threat}], the most dangerous first. */
-export function threatLinks(moves) {
-  const links = new Map();
-  for (const e of moves) {
-    if (!e.name || !e.to) continue;
-    const key = e.name + "|" + e.to;
-    const link = links.get(key) ?? {
-      from: e.name,
-      to: e.to,
-      passes: 0,
-      threat: 0,
-    };
-    link.passes++;
-    link.threat += e.xt;
-    links.set(key, link);
-  }
-  return [...links.values()].sort((a, b) => b.threat - a.threat);
-}
-
 /** Passes that start and end in the same areas, drawn as one path: the 26 heaviest. */
 export function threatRoutes(moves, limit = 26) {
   const routes = new Map();
@@ -106,15 +87,4 @@ export function threatRoutes(moves, limit = 26) {
     }))
     .sort((a, b) => b.threat - a.threat)
     .slice(0, limit);
-}
-
-/** Threat by the area where the pass arrives: `rows` × `columns` cells, attack to the right. */
-export function threatZones(moves, columns = 12, rows = 8) {
-  const cells = Array(columns * rows).fill(0);
-  for (const e of moves)
-    cells[
-      round(((100 - e.ey) / 100) * rows, rows) * columns +
-        round((e.ex / 100) * columns, columns)
-    ] += e.xt;
-  return cells;
 }

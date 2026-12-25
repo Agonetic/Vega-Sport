@@ -57,12 +57,12 @@ La ligne de statistiques ne porte pas le poste : le gardien est le poste 11 de l
 Un vide à côté d'un arrêt ou d'un but encaissé reste vide (le fournisseur n'a pas valorisé ce tir), comme ceux d'un gardien entré en jeu (sa ligne de feuille de match n'a pas de poste) et des éditions qui ne publient pas ces mesures (68 sur 151).
 
 Conséquences :
-- **xA** : classé comme les autres mesures, là où il est observé sur tous les matchs du joueur. Le profil d'**une performance** le laisse toujours de côté (`RANKED` dans [shared/player-profile.js](../../../dashboard/shared/player-profile.js#L104)) ;
+- **xA** : classé comme les autres mesures, là où il est observé sur tous les matchs du joueur. Le profil d'**une performance** le laisse toujours de côté (`RANKED` dans [shared/player-profile.js](../../../dashboard/shared/player-profile.js#L102)) ;
 - **grosses occasions créées** : même règle ; l'ancien [point d'attention n° 9](../07-limites/02-points-d-attention.md) est levé pour les éditions qui les publient.
 
 ## Le cas « aucun tir »
 
-Quand un joueur n'a tenté aucun tir (`shots === 0`), le fournisseur laisse `xg` et `shotsOnTarget` vides. Le profil d'**une performance** restaure alors 0 (`withoutShots` dans [shared/player-profile.js](../../../dashboard/shared/player-profile.js#L57), même règle dans [performance.mjs](../../../backend/api/src/routes/performance.mjs)).
+Quand un joueur n'a tenté aucun tir (`shots === 0`), le fournisseur laisse `xg` et `shotsOnTarget` vides. Le profil d'**une performance** restaure alors 0 (`withoutShots` dans [shared/player-profile.js](../../../dashboard/shared/player-profile.js#L55), même règle dans [performance.mjs](../../../backend/api/src/routes/performance.mjs)).
 
 L'agrégation saison reçoit ces zéros de l'API depuis la migration 068 (section précédente) : un match sans tir d'une édition qui publie le xG compte pour 0.
 

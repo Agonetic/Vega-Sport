@@ -1,9 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  clubMatchHistory,
-  clubForm,
-} from "../dashboard/frontend/src/services/club-matches.js";
+import { clubMatchHistory } from "../dashboard/frontend/src/services/club-matches.js";
 
 function match(
   id,
@@ -62,27 +59,4 @@ test("the club history combines results from competitions and deduplicates fixtu
   );
   assert.equal(history[1].home.score, 2);
   assert.equal(history[0].away.score, 3);
-});
-
-test("form shows the five latest completed matches from the club perspective", () => {
-  const history = [
-    match("old", "2026-10-01", "club", "x", 1, 0),
-    match("m3", "2026-10-03", "x", "club", 1, 2),
-    match("m5", "2026-10-05", "club", "x", 0, 1),
-    match("m2", "2026-10-02", "club", "x", null, 0),
-    match("m6", "2026-10-06", "x", "club", 0, 2),
-    match("m4", "2026-10-04", "club", "x", 2, 2),
-    match("future", "2026-12-01", "club", "x", null, null, "not_started"),
-    match("other", "2026-10-07", "a", "b", 1, 0),
-  ];
-  const form = clubForm(history, "club");
-  assert.deepEqual(
-    form.map(({ match }) => match.id),
-    ["m2", "m3", "m4", "m5", "m6"],
-  );
-  assert.deepEqual(
-    form.map(({ result }) => result),
-    ["?", "V", "N", "D", "V"],
-  );
-  assert.deepEqual(clubForm([], "club"), []);
 });

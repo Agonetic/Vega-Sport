@@ -16,14 +16,6 @@
  *    Agonetic player search & bulk roster paste-import (/api/fantasy/resolve).
  */
 
-export const FANTASY_REGIONS = Object.freeze([
-  "all",
-  "live",
-  "europe",
-  "americas",
-  "world",
-]);
-
 /** Canonicalizes ISO-3 / legacy codes to Agonetic's 3-letter football country codes. */
 const COUNTRY_ALIASES = Object.freeze({
   DEU: "GER",

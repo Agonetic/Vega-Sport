@@ -1,9 +1,11 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { securityHeaders } from "./security-headers.mjs";
-import { buildFlags } from "./src/services/account-switch.js";
+import { buildFlags, paywallProblem } from "./src/services/account-switch.js";
 import { feedbackConfigured } from "./src/server/feedback.js";
 const directory = path.dirname(fileURLToPath(import.meta.url));
+const wrong = paywallProblem();
+if (wrong) throw new Error(wrong);
 /** @type {import('next').NextConfig} */
 const config = {
   distDir: process.env.NODE_ENV === "development" ? ".next-dev" : ".next",
@@ -133,8 +135,10 @@ const config = {
   // own their freshness; this does not enable new route prefetch requests.
   experimental: {
     staleTimes: { dynamic: 240 },
-    // Let smaller shared modules stay in their own chunks across lazy-loaded pages.
-    turbopackChunking: { minChunkSize: 9_000 },
+    // Let smaller shared modules stay in their own chunks across lazy-loaded pages. With the match and club pages
+    // bringing their profile's code (MatchPage.jsx, ClubPage.jsx), 9,000 made copies that passed CI's JavaScript budget
+    // by 14 KB; 7,000 leaves 15 KB, for seven to nine more small files a page.
+    turbopackChunking: { minChunkSize: 7_000 },
   },
   devIndicators: false,
   outputFileTracingRoot: path.resolve(directory, "../.."),

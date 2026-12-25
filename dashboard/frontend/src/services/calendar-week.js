@@ -290,7 +290,6 @@ const WEEKDAYS = [
   "vendredi",
   "samedi",
 ];
-const SHORT = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
 const MONTHS = [
   "janvier",
   "février",
@@ -392,12 +391,6 @@ export function dayInSentence(day, lang = "fr") {
     }).format(d),
   );
 }
-export function shortWeekday(day, lang = "fr") {
-  const d = noon(day);
-  if (lang === "fr") return SHORT[d.getUTCDay()];
-  return normalizeSpace(calFmt(lang, "swd", { weekday: "short" }).format(d));
-}
-export const dayNumber = (day) => String(noon(day).getUTCDate());
 /** « 23 – 29 nov. 2026 », « 30 nov. – 6 déc. 2026 ». */
 export function weekTitle(week, lang = "fr") {
   const a = noon(week.start),
@@ -417,4 +410,3 @@ export function weekTitle(week, lang = "fr") {
     }).formatRange(a, b),
   );
 }
-export const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;

@@ -271,11 +271,3 @@ export function cleanResearch(value) {
     settings: cleanSettings(value.settings),
   };
 }
-export function readResearch() {
-  try {
-    const raw = window.localStorage.getItem(RESEARCH_KEY);
-    return raw ? cleanResearch(JSON.parse(raw)) : EMPTY_RESEARCH;
-  } catch {
-    return EMPTY_RESEARCH;
-  }
-}
