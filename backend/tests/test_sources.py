@@ -1507,11 +1507,9 @@ class UefaTest(unittest.TestCase):
         self.assertNotIn("secret", said[0][0])
         self.db.execute("DELETE FROM ops.parse_failures WHERE error_code = 'TOO_MANY_PAGES'")
 
-    def test_a_provider_that_answers_nothing_does_not_hold_the_pass(self):
-        """P6: three scopes in a row without an answer, and its others wait, still due; they come first the next time."""
+    def many(self, scopes, dead, asked):
+        """An adapter of these scopes, each due once a day; those of `dead` have no answer."""
         from types import SimpleNamespace
-
-        db, asked, dead = self.slow_base(), [], {"a", "b", "c", "d", "e"}
 
         def run(conn, get, scope, now):
             asked.append(scope)
@@ -1519,26 +1517,77 @@ class UefaTest(unittest.TestCase):
                 raise SourceError("TRANSPORT_ERROR")
             return 0, 0
 
-        many = SimpleNamespace(run=run, scopes=lambda now: {scope: timedelta(days=1) for scope in "abcdef"})
+        return SimpleNamespace(run=run, scopes=lambda now: {scope: timedelta(days=1) for scope in scopes})
+
+    def test_a_provider_that_answers_nothing_does_not_hold_the_pass(self):
+        """P6: three scopes in a row without an answer, and its others wait; they come first the next time."""
+        db, asked, dead = self.slow_base(), [], {"a", "b", "c", "d", "e"}
+        many = self.many("abcdef", dead, asked)
         with self.some_adapters(uefa=many, fifa=lambda *a: (0, 0)):
             done = sources.run_due(db, None, NOW)
             self.assertEqual([done[("uefa", s)] for s in "abcdef"], ["TRANSPORT_ERROR"] * 3 + ["PROVIDER_SILENT"] * 3)
             self.assertEqual(done[("fifa", "all")], "ok")
             self.assertEqual(asked, list("abc"))
-            self.assertEqual(db.execute("SELECT count(*) FROM ops.source_runs WHERE source = 'uefa'").fetchone(), (3,))  # the others: nothing recorded
+            self.assertEqual(db.execute("SELECT scope, status, error_code, last_attempt_at FROM ops.source_runs WHERE source = 'uefa' ORDER BY 1").fetchall(),
+                             [(s, "error", "TRANSPORT_ERROR", NOW) for s in "abc"] + [(s, "error", "PROVIDER_SILENT", None) for s in "def"])
             asked.clear()
             dead.difference_update("de")  # three scopes alone are out of order
             done = sources.run_due(db, None, NOW + timedelta(hours=2))
             self.assertEqual(asked, list("defabc"))
             self.assertEqual([done[("uefa", s)] for s in "abcdef"], ["TRANSPORT_ERROR"] * 3 + ["ok"] * 3)
 
+    def test_a_silent_provider_does_not_start_the_daily_task_again_and_again(self):
+        """P9: worker.daily_work_due starts a task for whatever is due: after a pass nothing is, for the hour a failure waits."""
+        db, asked = self.slow_base(), []
+        many = self.many([f"s{n:02}" for n in range(73)], {f"s{n:02}" for n in range(73)}, asked)
+        started = []
+        with self.some_adapters(uefa=many):
+            for minutes in range(0, 240, 5):  # the night window, checked every five minutes
+                now = NOW + timedelta(minutes=minutes)
+                if sources.due(db, now, "uefa", many):
+                    started.append(minutes)
+                    sources.run_due(db, None, now)
+        self.assertEqual(started, [0, 60, 120, 180])
+        self.assertEqual(asked, [f"s{n:02}" for n in range(12)])  # never the same three
+
+    def test_scopes_that_stay_silent_never_keep_the_others_from_their_turn(self):
+        """P10: everything was silent once, six scopes stay so: the three others are read at the third pass at the latest."""
+        db, asked, dead = self.slow_base(), [], set("abcdefghi")
+        many = self.many("abcdefghi", dead, asked)
+        with self.some_adapters(uefa=many):
+            for hour in range(4):
+                sources.run_due(db, None, NOW + timedelta(hours=hour))
+            self.assertEqual(asked, list("abcdefghiabc"))
+            dead.difference_update("ghi")
+            for hour in range(4, 7):
+                sources.run_due(db, None, NOW + timedelta(hours=hour))
+            self.assertEqual(asked[12:], list("defghiabcdef"))
+            self.assertEqual(db.execute("SELECT string_agg(scope, '' ORDER BY scope) FROM ops.source_runs WHERE source = 'uefa' AND status = 'ok'").fetchone(), ("ghi",))
+
+    def test_a_run_made_meanwhile_stands(self):
+        """P11: the collector read a scope of the silent provider while the daily pass was at the others."""
+        db, asked = self.slow_base(), []
+        many = self.many("abcd", set("abc"), asked)
+        whole = many.run
+
+        def run(conn, get, scope, now):
+            if scope == "c":
+                self.db.execute("""INSERT INTO ops.source_runs(source, scope, last_attempt_at, last_success_at, status)
+                                   VALUES ('uefa', 'd', %(at)s, %(at)s, 'ok')""", {"at": NOW + timedelta(minutes=5)})
+            return whole(conn, get, scope, now)
+
+        many.run = run
+        with self.some_adapters(uefa=many):
+            sources.run_due(db, None, NOW)
+        self.assertEqual(db.execute("SELECT status, error_code FROM ops.source_runs WHERE source = 'uefa' AND scope = 'd'").fetchone(), ("ok", None))
+
     def test_open_matchday_reads_everything_before_it_writes(self):
-        """P1, P7: each file once, with no transaction open; a competition that cannot be read leaves the others; a host that
-        stops answering is not asked fifty times."""
+        """P1, P7, P12, P13: each file once, with no transaction open; a competition that cannot be read leaves the others; a
+        host that stops answering is not asked fifty times, what was read is written, and the rest comes first an hour later."""
         from vega.sources import open_matchday
 
         db = self.slow_base()
-        folders = [f"{country}_CUP_test-cup" for country in ("ALB", "AND", "ARM", "AUT", "AZE", "BEL", "BIH")]
+        folders = [f"{country}_CUP_test-cup" for country in ("ALB", "AND", "ARM", "AUT", "AZE", "BEL", "BIH", "BUL", "CRO", "CYP", "CZE", "DEN")]
         summary = {"season": "2627", "generated_utc": "x", "leagues": [{"folder": f, "league": f, "results": 1, "fixtures": 0, "errors": []} for f in folders]}
         broken, asked = {}, []
 
@@ -1559,20 +1608,51 @@ class UefaTest(unittest.TestCase):
             self.db.execute("DELETE FROM core.provider_ids WHERE provider = 'open_matchday'")
             self.db.execute("DELETE FROM core.matches WHERE source = 'open_matchday'")
             self.db.execute("DELETE FROM core.competition_seasons WHERE cup_key LIKE 'open-matchday:%%_CUP_test-cup:%%'")
+            self.db.execute("DELETE FROM ops.parse_failures WHERE error_code = 'PARTLY_READ'")
 
         self.addCleanup(clean)
         broken[folders[1]] = "HTTP_404"
         self.assertEqual(sources.run_due(db, get, NOW, names={"open_matchday"}), {("open_matchday", "europe"): "ok"})
         self.assertEqual(len(asked), 1 + len(folders))
         self.assertEqual(held(), set(folders) - {folders[1]})
-        self.assertEqual(db.execute("SELECT rows_written, unmatched FROM ops.source_runs WHERE source = 'open_matchday'").fetchone(), (6, 1))
+        self.assertEqual(db.execute("SELECT rows_written, unmatched FROM ops.source_runs WHERE source = 'open_matchday'").fetchone(), (11, 1))
         clean()
-        asked.clear()
-        broken.update(dict.fromkeys(folders[1:], "TRANSPORT_ERROR"))
-        self.assertEqual(sources.run_due(db, get, NOW + timedelta(days=1), names={"open_matchday"}), {("open_matchday", "europe"): "ok"})
-        self.assertEqual(len(asked), 1 + 1 + sources.MAX_SILENT)
-        self.assertEqual(held(), {folders[0]})
-        self.assertEqual(db.execute("SELECT unmatched FROM ops.source_runs WHERE source = 'open_matchday'").fetchone(), (6,))
+
+        def night(now):
+            asked.clear()
+            outcome = sources.run_due(db, get, now, names={"open_matchday"}).get(("open_matchday", "europe"))
+            return outcome, [folders.index(url.split("/")[-2]) for url in asked[1:]]
+
+        def status():
+            return db.execute("SELECT status, rows_written, unmatched, last_success_at FROM ops.source_runs WHERE source = 'open_matchday'").fetchone()
+
+        start = NOW + timedelta(days=1)
+        with self.subTest("three in a row without an answer: what was read is written, the rest comes first an hour later"):
+            broken.clear()
+            broken.update(dict.fromkeys(folders[2:5], "TRANSPORT_ERROR"))
+            self.assertEqual(night(start), ("PARTLY_READ", [0, 1, 2, 3, 4]))
+            self.assertEqual(held(), set(folders[:2]))
+            self.assertEqual(status(), ("error", 2, 3, NOW))
+            self.assertEqual(night(start + timedelta(minutes=59)), (None, []))
+            broken.clear()
+            self.assertEqual(night(start + timedelta(hours=1)), ("ok", [5, 6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4]))
+            self.assertEqual(held(), set(folders))
+            self.assertEqual(status(), ("ok", 12, 0, start + timedelta(hours=1)))
+        with self.subTest("the same ones silent every time never keep the others from being read"):
+            clean()
+            start += timedelta(days=1)
+            broken.update(dict.fromkeys(folders[:3] + folders[6:9], "TRANSPORT_ERROR"))
+            self.assertEqual([night(start + timedelta(hours=n)) for n in range(3)],
+                             [("PARTLY_READ", [0, 1, 2]), ("PARTLY_READ", [3, 4, 5, 6, 7, 8]), ("PARTLY_READ", [9, 10, 11, 0, 1, 2])])
+            self.assertEqual(held(), set(folders) - set(broken))
+        with self.subTest("the host does not answer at all"):
+            broken.update(dict.fromkeys(folders, "TRANSPORT_ERROR"))
+            self.assertEqual(night(start + timedelta(hours=3)), ("PARTLY_READ", [3, 4, 5]))
+            self.assertEqual(status()[:3], ("error", 0, 3))
+        with self.subTest("an old place that names nothing any more"):
+            broken.clear()
+            db.execute("UPDATE ops.source_runs SET detail = 'XXX_CUP_gone' WHERE source = 'open_matchday'")
+            self.assertEqual(night(start + timedelta(hours=4)), ("ok", list(range(12))))
 
     def test_player_honours(self):
         from vega.store import Store

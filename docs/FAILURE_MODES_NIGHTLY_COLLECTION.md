@@ -68,10 +68,19 @@ The providers:
 - **P4 An adapter that asks for page after page**: stopped after 20 fresh starts, its error is visible, the next scopes run.
 - **P5 A page fails**: its error reaches the adapter as before, which decides; the page is not asked again in the run.
 - **P6 A provider answers nothing at all**: after 3 scopes in a row without an answer, its other scopes wait for the next
-  pass (still due), so it cannot hold the rankings and the models for hours.
+  pass (`PROVIDER_SILENT`), so it cannot hold the rankings and the models for hours.
 - **P7 One league of Open Matchday cannot be read**: the others are written.
 - **P8 An adapter that reads with its own client** (Wikidata and Wikipedia, the Node reader of the cups, Open Matchday): it
   reads everything first, in `prepare`, with no transaction open.
+- **P9 The daily task started again and again**: `daily_work_due` starts it for whatever is due, every 5 minutes. A scope that
+  was not asked waits an hour, like one that failed.
+- **P10 Scopes that never answer**: the scope asked longest ago comes first, whatever was silent since: nobody loses his turn.
+  `last_attempt_at` keeps the last time a scope was really asked.
+- **P11 Another process read the scope meanwhile**: its status stands.
+- **P12 The host of Open Matchday stops answering in the middle** (3 competitions in a row): what was read is written, the
+  scope is an error (`PARTLY_READ`), due again an hour later.
+- **P13 The same competitions of Open Matchday never answer**: the next pass starts after the folder where the last one stopped
+  (`ops.source_runs.detail`): the others are all read, in two or three passes.
 
 The squads queue:
 
@@ -94,4 +103,5 @@ Not covered, as before this change:
 - The first night compares every recent match and writes few of them. In the log of the sync, `rows_written` falls from every
   recent row to what changed: expected, not a failure.
 - A provider that answers slowly shows in `ops.source_runs` (`TRANSPORT_ERROR`, `BRIDGE_TIMEOUT`), no longer as a lost connection.
+- `PROVIDER_SILENT` and `PARTLY_READ` say that a provider stopped answering: nothing to do if they are gone the next night.
 - `TOO_MANY_PAGES` means an adapter reads pages while it writes: it needs a `prepare`.
