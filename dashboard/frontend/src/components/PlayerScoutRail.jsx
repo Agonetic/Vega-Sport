@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import { PhoneFoldToggle, usePhoneFold } from "./PhoneFold.jsx";
+import { useAccess } from "../hooks/useAccess.js";
 import useActorRead from "../hooks/useActorRead.js";
 import { useResource } from "../services/resources.js";
 import {
@@ -238,6 +239,7 @@ export function usePlayerScoutData({
     : null;
   const missing = observed?.missingMinutes || [];
   const canRecover =
+    useAccess("playerDepth") === "open" &&
     Boolean(f.client && missing.length) &&
     !observed.incompleteCalendar &&
     observed.covered + missing.length === observed.matches;

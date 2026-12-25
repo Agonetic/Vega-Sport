@@ -135,6 +135,14 @@ test("K4: a plan is changed in the portal, never bought twice, even when the bas
   assert.ok(s.stripe.calls.at(-1).params.configuration, "with our own portal, whose rules are known");
 });
 
+test("K17: two orders sent at the same instant are one payment page", { skip }, async () => {
+  const s = await open();
+  const pages = await Promise.all([1, 2, 3].map(() => s.ask("POST", "/account/checkout", order)));
+  const left = [...s.stripe.kept.sessions.values()].filter(({ status }) => status === "open");
+  assert.deepEqual([s.stripe.kept.sessions.size, left.length], [3, 1]);
+  assert.ok(pages.some(({ body }) => body.url === left[0].url));
+});
+
 test("K5: one trial per person, whatever the plan, and under another account of the same address", { skip }, async () => {
   const s = await open();
   const sub = await s.buy();
@@ -333,6 +341,18 @@ test("R3: after the 14 days nothing is refunded and the plan goes on; three days
   assert.equal((await s.ask("POST", "/account/withdrawal")).body.outcome, "done");
 });
 
+test("R7: two plans bought by accident are both withdrawn from at once", { skip }, async () => {
+  const s = await open();
+  const first = await s.buy({ plan: "pro" });
+  const second = Object.assign(structuredClone(s.stripe.kept.subscriptions.get(first.id)), { id: "sub_twin" });
+  s.stripe.kept.subscriptions.set(second.id, second);
+  s.stripe.bill(second.id, [{ amount: 1999, period: { start: s.whole(), end: s.whole() + 30 * DAY } }]);
+  const { body } = await s.ask("POST", "/account/withdrawal");
+  assert.deepEqual([body.outcome, body.refunded, body.paid], ["done", 3998, 3998]);
+  assert.deepEqual([...s.stripe.kept.subscriptions.values()].map(({ status }) => status), ["canceled", "canceled"]);
+  assert.equal(await s.level(), 1);
+});
+
 test("R4: the unused part counts a change of plan line by line", () => {
   const period = { start: 0, end: 30 * DAY };
   assert.equal(unusedPart({ amount_paid: 699, lines: { data: [{ amount: 699, period }] } }, 15 * DAY), 349.5);
@@ -515,6 +535,17 @@ test("M11: a confirmation sent after a cancellation announces no payment; dates 
   assert.match(text("ru"), /1 февраля 2027 г\.\n/);
   assert.match(text("fr"), /seule la part déjà fournie reste due\./);
   assert.match(text("fr", { trial_end: 1_801_604_800 }), /reste due, jamais les jours d'essai\./);
+});
+
+test("M12: the e-mails speak the language chosen on the site since the order", { skip }, async () => {
+  const s = await open();
+  const sub = await s.buy();
+  assert.match(s.sent.at(-1).html, /lang="fr"/);
+  const first = s.sent.length;
+  assert.equal((await s.ask("PUT", "/account/preferences", { v: 1, language: "de" })).status, 200);
+  await s.change(sub, { cancel_at: sub.items.data[0].current_period_end, canceled_at: s.whole() });
+  assert.equal(s.sent.length, first + 1);
+  assert.match(s.sent.at(-1).html, /lang="de"/);
 });
 
 test("M4: every text in every language, no blank left, under Stripe's limit", () => {

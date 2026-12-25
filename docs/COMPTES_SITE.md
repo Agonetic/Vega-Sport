@@ -143,7 +143,7 @@ settings these steps are written for: verification required, by code, a code sen
 | R1 | Sign-up with verification required leaves the person on the form, with no session and no word. | A sign-up answer without a session token opens « Confirmer l'adresse »: the address (on the screen only, never in a URL) and the code field. With a token (verification off) the person is signed in as before. |
 | R2 | Sign-in with an address never confirmed ends on an error with no way on. | `EMAIL_NOT_VERIFIED`: the same step opens and the site asks for one code (`emailOtp.sendVerificationOtp`, type `email-verification`). |
 | R3 | The code is pasted with spaces or text around it, or is incomplete. | `cleanCode(text)` keeps the digits, six at most. With fewer than six nothing is sent and the field takes the focus. The field is `inputMode="numeric"`, `autoComplete="one-time-code"`. |
-| R4 | A wrong, expired or used-up code. | `INVALID_OTP`: « Code incorrect. » · `OTP_EXPIRED`: « Ce code a expiré. Demandez-en un nouveau. » · `TOO_MANY_ATTEMPTS`: « Trop d'essais. Demandez un nouveau code. » The code field is emptied and focused; the address and the passwords typed are kept. |
+| R4 | A wrong, expired or used-up code. | `INVALID_OTP`: « Code incorrect. » · `OTP_EXPIRED`: « Ce code a expiré. Demandez-en un nouveau. » · `TOO_MANY_ATTEMPTS`: « Trop d'essais. Demandez un nouveau code. » The code field is emptied and focused; the address and the passwords typed are kept. Neon forgets a code after the last two and calls anything typed next « wrong »: their message stays until another code is sent, which is offered at once. |
 | R5 | The e-mail does not arrive, or « Renvoyer le code » is hammered. | « Renvoyer le code » asks for a new code, then is disabled for 30 s; its failure reads as O5. |
 | R6 | The address is confirmed but Neon opens no session (auto sign-in off). | After `emailOtp.verifyEmail` the session is read; without one the site signs in with the password still in memory from the previous step. |
 | R7 | « Mot de passe oublié ? » tells who has an account. | The answer and the screen are the same whether the address has an account or not: the code step opens. An empty address sends nothing (focus on the field). |
@@ -151,7 +151,7 @@ settings these steps are written for: verification required, by code, a code sen
 | R9 | A wrong code or a short password sends the person back to the start. | « Nouveau mot de passe » holds the code and the new password (8 characters at least, the eye button, `new-password`) on one screen; an error keeps the step, and all but a wrong code. |
 | R10 | After the reset the new password must be typed again. | A successful `emailOtp.resetPassword` is followed by `signIn.email` with the address and the new password, then `?next=`. If that sign-in fails: « Connexion », the address filled, « Mot de passe modifié. Connectez-vous. » |
 | R11 | A step loses the address, or keeps a password longer than needed. | « Retour » gives « Connexion » with the address kept. The password survives only from sign-up or sign-in to the confirmation that follows (R6); codes and passwords are cleared on every other change of step and after success. |
-| R12 | Reloading a step leaves a half state. | Steps live in memory: a reload shows « Connexion ». Only `?mode=creer` and `?mode=oubli` open another step. |
+| R12 | A phone reloads the page on the way back from the e-mail, and the code has nowhere to go. | A step that waits for a code is kept in the tab (`vega.signin-step`: the step and the address, never a password nor a code) and opens again at the same address. Leaving the page, « Retour » or an accepted code forgets it. The other steps live in memory; only `?mode=creer` and `?mode=oubli` open one. |
 | R13 | A step has no title, no focus, or says nothing to a screen reader. | Each step has its `h1` and focuses its first empty field; errors are `role="alert"`, « Code envoyé » is `role="status"`. Google's button and « ou » show only on « Connexion » and « Créer un compte ». |
 
 ### Password changes from Security
@@ -329,7 +329,9 @@ What is refused, and by whom. A lock drawn by the site protects nothing, so each
 | R8 | A CSV is made without the plan, or by the browser. | 401 or 403 and no file; checked: only `ExportButton` saves a CSV, and it asks the server. |
 | R9 | A spreadsheet shows the CSV in one column, garbled, or runs a name as a formula. | UTF-8 mark; « ; » and a decimal comma where the language writes one; quotes doubled, leading `=+-@` dropped. |
 
-Two limits, by nature. The export refuses the file, not the table on screen, which stays free. And public facts stay public (shots, minutes, birth dates): someone may work something out of them,
+A player's halves in one match are reserved like the season's.
+
+Two limits, by nature. The export refuses the file, not the table on screen, which stays free. And public facts stay public (shots, line-ups, minutes, birth dates): someone may work something out of them,
 without our result or our method.
 
 ## 15. Buying and withdrawing (`tests/withdrawal.test.mjs`, E2E phase `paywall`)

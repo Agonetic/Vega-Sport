@@ -108,7 +108,7 @@ export function createStripeStandIn({ clock }) {
       if (!kept.prices.has(p.line_items[0].price)) return missing("line_items[0][price]");
       if (p.custom_text.terms_of_service_acceptance.message.length > 1200 || p.expires_at < now() + 1800) return [400, { error: { type: "invalid_request_error", param: "custom_text" } }];
       const key = id("cs");
-      kept.sessions.set(key, { id: key, status: "open", customer: p.customer, asked: p, url: `https://checkout.stripe.com/c/pay/${key}` });
+      kept.sessions.set(key, { id: key, created: now(), status: "open", customer: p.customer, asked: p, url: `https://checkout.stripe.com/c/pay/${key}` });
       return [200, kept.sessions.get(key)];
     }],
     ["POST", /^checkout\/sessions\/(\w+)\/expire$/, ([key]) => [200, Object.assign(kept.sessions.get(key), { status: "expired" })]],

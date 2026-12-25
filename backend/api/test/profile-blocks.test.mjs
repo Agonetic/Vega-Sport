@@ -130,3 +130,17 @@ test("a player without a birth date of ours takes his linked profile's in the cl
   await owner.query("INSERT INTO ops.provider_links(entity_type, provider, provider_key, entity_id, rule, quarantined_at, quarantine_reason) VALUES ('player', 'transfermarkt', '555001', 101, 'unknown', now(), 'test')");
   assert.deepEqual(await ages(), [{ age: 26, minutes: 90 }, { age: null, minutes: 260 }]);
 });
+
+test("which reserved blocks a club has: each one said present answers, each one said absent has nothing", { skip }, async () => {
+  const blocks = { passing: "passing", changes: "substitutions", ages: "age-profile" };
+  for (const [club, season] of [["t_aaaaa1", "2025/2026"], ["t_aaaaa2", "2025/2026"], ["t_aaaaa1", "2024/2025"], ["t_zzzzzz", "2025/2026"]]) {
+    const { response, body } = await get(`/api/teams/${club}/depth?season=${season}`);
+    assert.equal(response.status, 200);
+    for (const [key, path] of Object.entries(blocks)) {
+      const block = await get(`/api/teams/${club}/${path}?season=${season}`);
+      const has = block.response.status === 200 && (key !== "ages" || block.body.data.minutesByAge.some(({ age }) => age !== null));
+      assert.equal(body.data[key], has, `${club} ${season} ${path}`);
+    }
+  }
+  assert.equal((await get("/api/teams/t_aaaaa1/depth")).response.status, 400);
+});

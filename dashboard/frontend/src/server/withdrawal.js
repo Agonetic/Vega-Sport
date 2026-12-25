@@ -252,6 +252,7 @@ export async function handleWithdrawal(
     return refuse("NOT_SENT");
   return answer({
     ok: true,
+    isLate: outcome === "late",
     received:
       sender.status === "fulfilled"
         ? copy.received.replace("{at}", date).replace("{email}", receipt)

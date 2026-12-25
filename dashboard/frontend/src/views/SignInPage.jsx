@@ -2,8 +2,8 @@
 // /connexion (VI-38): sign in or create an account with an e-mail and a password, or with Google, through the
 // SDK's own methods (no prebuilt UI). ?next= brings the person back, same-origin paths only (account-links.js).
 // Standalone account entry screen. Both entry modes share one form and keep the typed address.
-// Three more steps live here, in memory (section 8): the address confirmation, the forgotten password and the new
-// password, each through a six-digit code sent by e-mail.
+// Three more steps live here (section 8): the address confirmation, the forgotten password and the new password, each
+// through a six-digit code sent by e-mail. A reload keeps a code step and its address, never a password (R12).
 import "../account.css";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -25,6 +25,8 @@ import {
   cleanCode,
   codeReady,
   isUnverified,
+  keepStep,
+  keptStep,
   needsConfirmation,
   requestPasswordReset,
 } from "../services/account-code.js";
@@ -55,8 +57,10 @@ const STEP_KEYS = {
 };
 const MODES = { creer: "sign-up", oubli: "forgot" };
 const CODE_ERRORS = ["INVALID_OTP", "OTP_EXPIRED", "TOO_MANY_ATTEMPTS"];
-const codeRefused = (error) =>
-  CODE_ERRORS.includes(error?.error?.code ?? error?.code);
+const codeError = (error) => {
+  const code = error?.error?.code ?? error?.code;
+  return CODE_ERRORS.includes(code) && code;
+};
 
 export default function SignInPage() {
   useI18nExtra();
@@ -94,6 +98,8 @@ function SignInSteps({ params }) {
   };
   const form = useRef(null);
   const mounted = useRef(false);
+  // The refusal that ended the code: Neon answers « wrong code » to anything typed after it (R4).
+  const ended = useRef(null);
   const stepKeys = STEP_KEYS[mode];
   const step = {
     title: t(stepKeys.title),
@@ -125,6 +131,18 @@ function SignInSteps({ params }) {
   useEffect(() => {
     if (account.status === "signed-in") router.replace(next);
   }, [account.status, next, router]);
+  // R12: leaving the page forgets the step, a reload finds it again.
+  useEffect(() => {
+    const kept = keptStep();
+    if (!kept) return;
+    setMode(kept.mode);
+    setEmail(kept.email);
+    setCreated(kept.isCreated);
+  }, []);
+  useEffect(() => {
+    keepStep(coded ? { mode, email: address, isCreated } : null);
+    return () => keepStep(null);
+  }, [coded, mode, address, isCreated]);
   // A new step puts the focus in its first empty field (R13); the first screen leaves it where the browser put it.
   useEffect(() => {
     if (!mounted.current) {
@@ -163,6 +181,7 @@ function SignInSteps({ params }) {
 
   /** Another step: the address stays; the code, the error and (unless kept for R6) the password go (R11). */
   function change(to, { keepPassword = false, said = "" } = {}) {
+    ended.current = null;
     setMode(to);
     if (!keepPassword) setPassword("");
     setCode("");
@@ -260,13 +279,18 @@ function SignInSteps({ params }) {
     return change("sign-in", { said: t("signin.passwordUpdated") });
   }
 
-  /** R4: a refused code empties its field, which takes the focus; the message is the usual one. */
+  /** R4: a refused code empties its field, which takes the focus; an ended one is said until another is sent. */
   function refuseCode(failure) {
-    if (codeRefused(failure)) {
-      setCode("");
-      focus("code");
+    const refusal = codeError(failure);
+    if (!refusal) return false;
+    if (refusal !== "INVALID_OTP") {
+      ended.current = failure;
+      setWait(0);
     }
-    return false;
+    setError(localizeAuthError(ended.current ?? failure, t));
+    setCode("");
+    focus("code");
+    return true;
   }
 
   /** Another code (R5), or the first one of a confirmation the site opens itself (R2: whatever the wait, unsaid). */
@@ -281,6 +305,7 @@ function SignInSteps({ params }) {
           }),
     );
     if (!done) return;
+    ended.current = null;
     setBusy(false);
     setWait(RESEND_WAIT_SECONDS);
     if (first) return;

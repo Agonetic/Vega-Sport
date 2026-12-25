@@ -21,6 +21,11 @@
 .received {
   overflow-wrap: anywhere;
 }
+.received a {
+  color: var(--ink-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .head p,
 .received {
   max-width: 600px;
@@ -166,6 +171,7 @@
 }
 .done {
   margin-top: 40px;
+  outline: none;
 }
 .page:has(.done) .head p {
   display: none;

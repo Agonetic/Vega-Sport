@@ -9,7 +9,7 @@
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { LEVELS, PRICES, TRIAL_DAYS } from "../../../dashboard/shared/plan-access.js";
-import { CONSENT } from "./billing-texts.mjs";
+import { CONSENT, LANGUAGES } from "./billing-texts.mjs";
 import { createMailer, isEnding, languageOf, mailsOwed, periodEnd, stateOf, TERMS, termsLines, termsUrl, UNREAD, WITHDRAWAL_DAYS, writeMail } from "./mails.mjs";
 import { withTimeout } from "./session.mjs";
 import { StoreRefusal } from "./store-client.mjs";
@@ -235,7 +235,7 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
     const last = isTest ? readAt + DAY : Infinity;
     const isLateAllowed = PAYING.has(sub.status) && !isEnding(sub);
     try {
-      await store.call("recordSubscription", {
+      const { language } = await store.call("recordSubscription", {
         accountId,
         customerId: sub.customer.id,
         subscription: {
@@ -252,6 +252,8 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
           readAt,
         },
       });
+      // The e-mails speak the language chosen on the site since, not the one of the day of the order.
+      if (LANGUAGES.includes(language)) sub.metadata = { ...sub.metadata, vega_lang: language };
     } catch (error) {
       if (!(error instanceof StoreRefusal && error.code === "ACCOUNT_ERASED")) throw error;
       if (HELD.has(sub.status) && !isEnding(sub)) {
@@ -320,7 +322,7 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
       // Two tabs would be two subscriptions.
       await Promise.all(open.map(({ id }) => call("POST", `checkout/sessions/${id}/expire`)));
       const hasTrial = plan === "plus" && TRIAL_DAYS > 0 && held.length === 0 && !(await hadTrial(email, customer));
-      const { url } = await call("POST", "checkout/sessions", {
+      const mine = await call("POST", "checkout/sessions", {
         mode: "subscription",
         customer,
         locale,
@@ -335,7 +337,10 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
         custom_text: { terms_of_service_acceptance: { message: CONSENT[locale].replace("{url}", site + TERMS[terms]) } },
         subscription_data: { metadata: { vega_lang: locale, vega_terms: terms }, ...(hasTrial && { trial_period_days: TRIAL_DAYS }) },
       });
-      return { url, hasTrial };
+      // Two orders at the same instant did not see each other above: the last page made is the one that stays.
+      const [last = mine, ...others] = (await list("checkout/sessions", { customer, status: "open" })).sort((a, b) => b.created - a.created || (a.id < b.id ? 1 : -1));
+      await Promise.all(others.map(({ id }) => call("POST", `checkout/sessions/${id}/expire`).catch(() => {})));
+      return { url: last.url, hasTrial };
     },
 
     /** The customer portal: { url }. With `order` ({ plan, interval }), on the page that confirms this change. */
@@ -428,11 +433,17 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
         const refunded = refunds.flat().reduce((sum, { amount }) => sum + amount, 0);
         return { outcome: "done", refunded, paid: paid.reduce((sum, { amount_paid }) => sum + amount_paid, 0), currency: last.currency, again: true };
       }
-      const sub = held.find((one) => canWithdraw(one, now()));
-      if (!sub) return { outcome: "late" };
-      const { refunded, paid } = await settle(sub, "withdrawal");
-      await refresh(sub.id);
-      return { outcome: "done", refunded, paid, currency: sub.currency };
+      // All of them: whoever paid twice by accident withdraws once.
+      const open = held.filter((one) => canWithdraw(one, now()));
+      if (!open.length) return { outcome: "late" };
+      let refunded = 0, paid = 0;
+      for (const sub of open) {
+        const settled = await settle(sub, "withdrawal");
+        refunded += settled.refunded;
+        paid += settled.paid;
+        await refresh(sub.id);
+      }
+      return { outcome: "done", refunded, paid, currency: open[0].currency };
     },
 
     /** Once a day: the mails due, and each subscription written again, should an event have been lost. */

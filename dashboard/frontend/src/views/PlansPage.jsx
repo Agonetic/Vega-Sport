@@ -1,7 +1,6 @@
 // The plans' page (/offres), served only when the paywall is on (services/plan-access.js): the three
 // plans, then a table of what each one opens. Server component; only the plans know the visitor (PlanChoice.jsx).
 import LegalShell from "../components/LegalShell.jsx";
-import { LegalAsterisk } from "../components/Legal.jsx";
 import PlanChoice from "../components/PlanChoice.jsx";
 import PlanDrawing from "../components/PlanDrawing.jsx";
 import { FEATURES, LEVELS } from "../../../shared/plan-access.js";
@@ -97,6 +96,7 @@ export default async function PlansPage({ lang = DEFAULT_LANGUAGE }) {
     groups: __,
     metaDescription: ___,
     note: ____,
+    back: _____,
     ...labels
   } = copy;
   const messages = await loadServerCoreMessages(lang);
@@ -107,12 +107,7 @@ export default async function PlansPage({ lang = DEFAULT_LANGUAGE }) {
       <article className={s.page}>
         <PlanChoice
           copy={{ ...labels, order: orderCopy(lang) }}
-          title={
-            <h1>
-              {copy.title}
-              <LegalAsterisk />
-            </h1>
-          }
+          title={<h1>{copy.title}</h1>}
           drawings={each((plan) => (
             <PlanDrawing plan={plan} />
           ))}
@@ -121,7 +116,9 @@ export default async function PlansPage({ lang = DEFAULT_LANGUAGE }) {
           copy={copy}
           names={each((plan) => messages[`account.plan.${plan}`])}
         />
-        <p className={s.terms}>{copy.note}</p>
+        <p className={s.terms}>
+          {copy.note} <a href="#main">{copy.back}</a>
+        </p>
       </article>
     </LegalShell>
   );

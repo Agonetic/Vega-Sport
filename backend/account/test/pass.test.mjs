@@ -1,9 +1,9 @@
 // The pass: a short-lived signed token carrying an account id and a level.
-// Failure modes pinned here: backend/account/FAILURE_MODES.md, section 1 (P1 to P13).
+// Failure modes pinned here: backend/account/FAILURE_MODES.md, section 1 (P1 to P14).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, randomBytes } from "node:crypto";
-import { MAX_LIFETIME, createKeyring, signPass, verifyPass } from "../src/pass.mjs";
+import { MAX_LIFETIME, PASS_WINDOW, createKeyring, passTimes, signPass, verifyPass } from "../src/pass.mjs";
 
 const NOW = 1_795_000_000;
 const k1 = randomBytes(32),
@@ -124,4 +124,16 @@ test("the clock is whole seconds; a verifier given milliseconds refuses to run",
   assert.throws(() => verifyPass(token, ring, NOW * 1000));
   assert.throws(() => verifyPass(token, ring, NOW + 0.5));
   assert.throws(() => signPass({ accountId: "acc_1", level: 2, now: Date.now() }, ring));
+});
+
+test("P14: an account holds one pass per window and level, valid five minutes at least; the next window gives another", () => {
+  const start = NOW - (NOW % PASS_WINDOW);
+  const at = (now, more = {}) => signPass({ accountId: "acc_1", level: 2, ...passTimes(now), ...more }, ring);
+  assert.equal(at(start), at(start + PASS_WINDOW - 1));
+  assert.notEqual(at(start), at(start + PASS_WINDOW));
+  assert.notEqual(at(start), at(start, { level: 3 }));
+  for (const now of [start, start + 1, start + PASS_WINDOW - 1]) {
+    const { ok, expiresAt } = verifyPass(at(now), ring, now);
+    assert.ok(ok && expiresAt - now >= 300 && expiresAt - now <= MAX_LIFETIME);
+  }
 });

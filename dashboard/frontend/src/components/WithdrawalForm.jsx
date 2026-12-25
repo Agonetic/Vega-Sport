@@ -13,6 +13,9 @@ import s from "../views/WithdrawalPage.module.css";
 const MESSAGES = { INVALID_REQUEST: "invalid", RATE_LIMITED: "limited" };
 const FIELDS = ["name", "account", "receipt"];
 
+/** The answer takes the form's place, whose button had the focus: it is brought into view and read aloud. */
+const land = (node) => node?.focus();
+
 export default function WithdrawalForm({ copy }) {
   const { lang, t } = useI18n();
   const form = useRef(null);
@@ -101,8 +104,15 @@ export default function WithdrawalForm({ copy }) {
 
   if (state?.ok)
     return (
-      <div className={s.done} role="status">
+      <div className={s.done} role="status" tabIndex={-1} ref={land}>
         <p className={s.next}>{state.next}</p>
+        {state.isLate && (
+          <p className={s.received}>
+            <Link prefetch={false} href="/compte">
+              {t("account.title")}
+            </Link>
+          </p>
+        )}
         {state.received && <p className={s.received}>{state.received}</p>}
       </div>
     );

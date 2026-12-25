@@ -261,7 +261,7 @@
 .order .main {
   height: auto;
   min-height: 32px;
-  padding-block: 7px;
+  padding: 7px 18px;
   white-space: normal;
   background: var(--pill-fill);
   color: var(--pill-ink);
@@ -409,6 +409,9 @@
     column-gap: 20px;
     padding: 22px 0;
     border-bottom: 1px solid var(--border);
+  }
+  .plan h2:lang(ru) {
+    font-size: 28px; /* « Бесплатный » beside its drawing */
   }
   .drawing {
     grid-area: 1 / 2 / 5 / 3;

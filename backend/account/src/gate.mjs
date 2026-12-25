@@ -104,9 +104,8 @@ function paramName(name) {
 /** The one token of the pass header, or null. */
 function heldToken(headers) {
   const value = headers?.[PASS_HEADER];
-  if (typeof value !== "string") return null;
-  const token = value.trim();
-  return TOKEN.test(token) ? token : null;
+  // As sent, spaces included: two spellings of one pass would count as two (P14).
+  return typeof value === "string" && TOKEN.test(value) ? value : null;
 }
 
 /**

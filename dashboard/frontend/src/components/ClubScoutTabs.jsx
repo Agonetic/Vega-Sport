@@ -98,6 +98,8 @@ import {
 } from "../i18n/details-client.js";
 import s from "./ClubScoutTabs.module.css";
 import PlanGate from "./PlanGate.jsx";
+import { useAccess } from "../hooks/useAccess.js";
+import { useSeasonRead } from "../services/season-read.js";
 
 function competitionRecords(dossier) {
   const out = new Map();
@@ -1186,6 +1188,21 @@ export function Statistics({ dossier, base = dossier }) {
   );
 }
 
+/** A reserved block of the club: locked only where the season has something behind it (/api/teams/{id}/depth). */
+function ClubGate({ dossier, block, ...gate }) {
+  const locked = useAccess("clubDepth") === "locked";
+  const { value, error } = useSeasonRead(
+    "teams",
+    "depth",
+    dossier.season,
+    locked ? dossier.id : "",
+  );
+  if (value === undefined && !error) return <Skeleton lines={4} />;
+  return (
+    <PlanGate feature="clubDepth" none={value?.[block] === false} {...gate} />
+  );
+}
+
 /* ------------------------------------------------------------ style */
 
 function DetailPending({ state, lines = 4 }) {
@@ -1312,14 +1329,15 @@ export function Style({ dossier, detailState }) {
           </Card>
         </div>
       </div>
-      <PlanGate
-        feature="clubDepth"
+      <ClubGate
+        dossier={dossier}
+        block="passing"
         title={td("club.passing.title")}
         art="network"
         says="circuits"
       >
         <ClubPassingTriangle id={dossier.id} season={dossier.season} />
-      </PlanGate>
+      </ClubGate>
     </div>
   );
 }
@@ -1374,13 +1392,14 @@ export function Matches({ dossier, detailState }) {
           )}
         </Card>
       </div>
-      <PlanGate
-        feature="clubDepth"
+      <ClubGate
+        dossier={dossier}
+        block="changes"
         title={td("club.subs.title")}
         says="changes"
       >
         <ClubSubstitutions id={dossier.id} season={dossier.season} />
-      </PlanGate>
+      </ClubGate>
       <Card
         title={td("club.matches.shotMapsTitle")}
         term="Cartes des tirs"
@@ -1609,9 +1628,14 @@ export function Squad({ dossier, detailState }) {
             </span>
           </div>
         </Card>
-        <PlanGate feature="clubDepth" title={td("club.age.title")} says="ages">
+        <ClubGate
+          dossier={dossier}
+          block="ages"
+          title={td("club.age.title")}
+          says="ages"
+        >
           <SquadAgeProfile id={dossier.id} season={dossier.season} />
-        </PlanGate>
+        </ClubGate>
       </div>
       <Card
         title={td("club.squad.playingTimeTitle")}

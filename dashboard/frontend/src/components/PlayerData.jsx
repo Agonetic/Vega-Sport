@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { AsyncState, Empty, Segments } from "./UI.jsx";
+import PlanGate from "./PlanGate.jsx";
 import PlayerMetrics, { periodShort } from "./PlayerMetrics.jsx";
+import { useAccess } from "../hooks/useAccess.js";
 import useMatchPlayerStats from "../hooks/useMatchPlayerStats.js";
 import useMatchSection from "../hooks/useMatchSection.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
@@ -10,7 +12,8 @@ export default function PlayerData({ row, match }) {
   const [period, setPeriod] = useState("All");
   const fixture = match || { id: row.matchId };
   const full = useMatchPlayerStats(fixture);
-  const halves = useMatchSection(fixture, "players/halves");
+  const open = useAccess("playerDepth") === "open";
+  const halves = useMatchSection(fixture, "players/halves", open);
   const players = Array.isArray(full.data)
     ? full.data
     : full.data?.players || [];
@@ -27,9 +30,11 @@ export default function PlayerData({ row, match }) {
   return (
     <AsyncState
       resource={{
-        loading: !selected && (full.loading || halves.loading),
+        loading: !selected && (full.loading || (open && halves.loading)),
         error:
-          full.error && halves.error ? td("player.data.unavailable") : null,
+          full.error && (halves.error || !open)
+            ? td("player.data.unavailable")
+            : null,
         retry: () => {
           full.retry?.();
           halves.retry?.();
@@ -40,19 +45,25 @@ export default function PlayerData({ row, match }) {
       {() =>
         selected ? (
           <>
-            {periods.length > 1 && (
-              <div className="pc-period">
-                <Segments
-                  label={td("player.data.periodAria")}
-                  value={selected.period}
-                  onChange={setPeriod}
-                  items={periods.map((item) => [
-                    item.period,
-                    periodShort(item.period, t),
-                  ])}
-                />
-              </div>
-            )}
+            <PlanGate
+              row
+              feature="playerDepth"
+              title={td("player.halves.title")}
+            >
+              {periods.length > 1 && (
+                <div className="pc-period">
+                  <Segments
+                    label={td("player.data.periodAria")}
+                    value={selected.period}
+                    onChange={setPeriod}
+                    items={periods.map((item) => [
+                      item.period,
+                      periodShort(item.period, t),
+                    ])}
+                  />
+                </div>
+              )}
+            </PlanGate>
             <PlayerMetrics row={selected} showMissing />
           </>
         ) : (

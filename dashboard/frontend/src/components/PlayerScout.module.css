@@ -1488,6 +1488,10 @@ p.similarIntro {
 .kpiAccent {
   color: var(--accent) !important;
 }
+/* The career's seven figures: the last one ends the row. */
+.kpiStrip > :nth-child(7):last-child {
+  grid-column: span 2;
+}
 @media (min-width: 1400px) {
   .kpiStrip {
     grid-template-columns: repeat(8, minmax(0, 1fr));

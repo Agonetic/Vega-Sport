@@ -93,7 +93,9 @@ test("player statistics and halves, with the source's groups and labels", { skip
 test("advanced team and player values, pass networks", { skip }, async () => {
   assert.deepEqual(numbers(await read("/advanced")), numbers(fixture("advanced")));
   // The summary's own read holds its three figures and no other: the rest of the family is a plan's.
-  const { match_id, teams } = await read("/territory");
+  const { match_id, teams, topics } = await read("/territory");
+  // And which analyses the plan would open here, so that none is locked over nothing: no actions for this match.
+  assert.deepEqual(topics, { passes: true, threat: false, impact: true, pressing: true, sequences: true, momentum: false });
   assert.equal(match_id, "m_08LEIz");
   assert.deepEqual(numbers(teams), numbers(fixture("advanced").teams.map(({ team, territory, possession_value }) => ({
     team,
@@ -314,6 +316,8 @@ test("finished match actions, ordering, coverage, prior shots and partition boun
     assert.doesNotMatch(JSON.stringify(data), /qualifiers|event_id|player_id|team_id|blocked/);
     const cached = await get(BASE + path, { "if-none-match": res.headers.get("etag") });
     assert.equal(cached.response.status, 304);
+    const { topics } = await read("/territory");
+    assert.ok(topics.threat && topics.momentum, "the analyses its actions open are announced");
     const reads = statements.filter(([sql]) => /api\.match_(analysis_actions|shots)/.test(sql));
     assert.equal(reads.length, 2);
     for (const [sql,args] of reads) {

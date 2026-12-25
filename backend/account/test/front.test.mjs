@@ -249,7 +249,7 @@ test("H11, H12: every answer is no-store, JSON and nosniff", async () => {
   }
 });
 
-test("session: the pass carries the account's level and onboarding flag, signed for 600 s", async () => {
+test("session: the pass carries the account's level and onboarding flag, the same text for ten minutes, never under five left (P14)", async () => {
   const { handler, auth, calls, keyring } = setup({ answer: () => ({ ok: true, value: { created: true, level: 2, isOnboarded: false } }) });
   const out = plain(await handler(event("POST", "/account/session", { headers: auth({ sub: "acc-7" }) })));
   assert.equal(out.statusCode, 200);
@@ -258,8 +258,8 @@ test("session: the pass carries the account's level and onboarding flag, signed 
   assert.equal(body.accountId, "acc-7");
   assert.equal(body.level, 2);
   assert.equal(body.isOnboarded, false);
-  assert.equal(body.passExpiresAt, NOW + 600);
-  assert.deepEqual(verifyPass(body.pass, keyring, NOW), { ok: true, accountId: "acc-7", level: 2, expiresAt: NOW + 600 });
+  assert.equal(body.passExpiresAt, NOW - (NOW % 600) + 900);
+  assert.deepEqual(verifyPass(body.pass, keyring, NOW), { ok: true, accountId: "acc-7", level: 2, expiresAt: body.passExpiresAt });
   assert.deepEqual(calls, [{ command: "session", accountId: "acc-7" }]);
 });
 

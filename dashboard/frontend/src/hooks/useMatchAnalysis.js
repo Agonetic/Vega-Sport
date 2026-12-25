@@ -141,11 +141,13 @@ export default function useMatchAnalysis(match, review) {
       !!review &&
       (access === "pending" || review.loadingShots || advanced.loading),
   };
-  // Locked, a reserved topic is announced where the match has its advanced data at all (a preview does not know it).
+  // Locked, a reserved topic is announced where the match has something behind it (a preview does not know it).
   const locked = !open && access !== "pending";
   if (locked)
     for (const key of Object.keys(RESERVED)) {
-      available[key] = !!teams?.length || paywallMode() === "preview";
+      available[key] =
+        paywallMode() === "preview" ||
+        (!!teams?.length && advanced.data.topics?.[key] !== false);
       pending[key] = advanced.loading;
     }
   return {

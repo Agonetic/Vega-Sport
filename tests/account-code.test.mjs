@@ -4,6 +4,7 @@
 //  R2 EMAIL_NOT_VERIFIED at sign-in is told apart from every other refusal.
 //  R3 a pasted code keeps its digits, six at most; fewer than six is not ready.
 //  R4 a wrong, expired or used-up code reads in plain French, never the address.
+//  R12 a code step outlives a reload in its tab, at its own address only, and holds no password nor code.
 //  R8 the reset request tries Better Auth's current route, then the one Neon documents on a 404 only.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -13,6 +14,8 @@ import {
   cleanCode,
   codeReady,
   isUnverified,
+  keepStep,
+  keptStep,
   needsConfirmation,
   requestPasswordReset,
 } from "../dashboard/frontend/src/services/account-code.js";
@@ -128,4 +131,31 @@ test("R8 the reset request: the current route, then Neon's documented one on a 4
   calls.length = 0;
   await assert.rejects(requestPasswordReset(client(new TypeError("fetch failed"), ok), "a@example.test"), TypeError);
   assert.equal(calls.length, 1, "no answer at all is not a 404");
+});
+
+test("R12 a code step outlives a reload, at its own address, until it is over", () => {
+  const held = new Map();
+  const tab = { location: { search: "?mode=creer&next=/offres" } };
+  Object.assign(globalThis, {
+    window: tab,
+    sessionStorage: { getItem: (key) => held.get(key) ?? null, setItem: (key, value) => held.set(key, value), removeItem: (key) => held.delete(key) },
+  });
+  try {
+    assert.equal(keptStep(), null);
+    keepStep({ mode: "confirm", email: "ana@example.test", isCreated: true });
+    assert.deepEqual(keptStep(), { mode: "confirm", email: "ana@example.test", isCreated: true, at: "?mode=creer&next=/offres" });
+    tab.location.search = "?mode=oubli";
+    assert.equal(keptStep(), null, "a link to another step opens that step");
+    tab.location.search = "?mode=creer&next=/offres";
+    keepStep(null);
+    assert.equal(keptStep(), null);
+    held.set("vega.signin-step", "{");
+    assert.equal(keptStep(), null, "what cannot be read is no step");
+    globalThis.sessionStorage = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); }, removeItem() { throw new Error("blocked"); } };
+    keepStep({ mode: "reset", email: "ana@example.test" });
+    assert.equal(keptStep(), null, "a browser that keeps nothing");
+  } finally {
+    delete globalThis.window;
+    delete globalThis.sessionStorage;
+  }
 });
