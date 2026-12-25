@@ -263,7 +263,7 @@ Manifest (each route module holds its paths' declarations, beside its code):
 - `support`: `/api/player-honours`, `/api/club-facts`, `/api/coach-portrait`, `/api/stadium`;
 - `profile`: `/api/players/{id}` and its `partners`, `similar`, `return`, `halves`, `actions`, `faced`, `injuries`,
   `physical`, `style`; `/api/teams/{id}` and its `similar`, `substitutions`, `age-profile`, `passing`, `squad`,
-  `absences`; `/api/competitions`, `/api/player-market-values`, `/api/players/facts-coverage`;
+  `absences`; `/api/competitions`, `/api/player-market-values`;
 - `nations` (`/api/nations`, `/api/nations/{id}`), `worldcup` (`/api/worldcup/matches`, `/api/worldcup/matches/{key}`),
   `archive-details` (`/api/archives/details`), `player-form` (`/api/player-form`), `match-display`
   (`/api/matches/{id}/players/display`).

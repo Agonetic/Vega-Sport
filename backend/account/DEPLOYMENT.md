@@ -50,6 +50,7 @@ own permissions. It is deployed by the owner; the Deploy only reads its output.
 | `vega-v2-account-store` | Node 24 arm64, **in the VPC** (security group `vega-v2-account-sg`), no URL. The only code with a connection to schema `account` (login `vega_v2_account`, group `vega_account`, one connection per copy). Reserved concurrency 8. 256 MB, 10 s. |
 | Roles | The front's role may invoke the store (`lambda:InvokeFunction` on its ARN) and write its log; the store's role writes its log and manages its ENIs. No other role of the stack can invoke the store. Account administrators still can (IAM in one account cannot exclude them). |
 | Log groups | `/aws/lambda/vega-v2-account-front`, `/aws/lambda/vega-v2-account-store`, 14 days. One line per request or command; never a token, an account id, an IP or a body. |
+| Alarms | `vega-v2-account-5xx`, and once Stripe is connected `vega-v2-account-payments`, `vega-v2-account-left-undone` and `vega-v2-account-daily-missing`: e-mails to the topic `vega-v2-alerts` (`infra/aws/README.md`, Alerts, says what to do for each). |
 
 Parameters: `FrontReleaseKey`, `StoreReleaseKey` (`releases/v2-account/<sha256>.zip`),
 `AccountDatabaseUrl` (NoEcho), `NeonAuthUrl`, `SiteOrigins`, `PassKeys` (NoEcho), `PassKeyCurrent`,

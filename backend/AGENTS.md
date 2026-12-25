@@ -16,6 +16,7 @@ Run checks from the Agonetic-Sport root. The static checker accepts additional s
 - **`SECURITY DEFINER` hygiene (`M3`)**: Every `SECURITY DEFINER` function MUST declare `SET search_path = pg_catalog` AND include `REVOKE ALL ON FUNCTION ... FROM PUBLIC;` + explicit `GRANT EXECUTE ... TO <role>;`.
 - **No optimization fences in `api.*` views (`M4`)**: Never put `WITH ... AS MATERIALIZED` inside `CREATE [OR REPLACE] VIEW api.*` over partitioned `core.*` tables — PostgreSQL cannot push caller `season_id` predicates past a materialized CTE (see `222_perf_and_role_fixes.sql` / `api.keeper_shot_totals`).
 - **Split-role boundary (`M5`)**: Never `GRANT SELECT ON core.* TO vega_read`. Public Read API reads go strictly through `api.*` views or `SECURITY DEFINER` functions with `SET search_path = pg_catalog`. Any non-`IMMUTABLE` helper function invoked by an `api.*` view that reads `core.*`/`agg.*`/`ops.*` MUST be `SECURITY DEFINER` with `EXECUTE` granted to `vega_read` (verified automatically by `test_db_guardrails.py`).
+- **The collector's rights (`M6`)**: `017_roles.sql` gives `vega_collect` read and write on every new table of `core` and `ops`. A migration that means less MUST write `REVOKE ALL ON <table> FROM vega_collect;` before its `GRANT`: the `GRANT` alone takes nothing back.
 
 ---
 
@@ -38,6 +39,7 @@ Run checks from the Agonetic-Sport root. The static checker accepts additional s
 - **No bare `EXISTS` on heavy partitioned views (`A1`)**: Never write `EXISTS(SELECT 1 FROM api.match_shots ...)` or `EXISTS(SELECT 1 FROM api.match_actions ...)` in `backend/api/src/routes/*.mjs` — PostgreSQL can decorrelate `EXISTS` into a full-partition scan. Always use `LEFT JOIN LATERAL (SELECT 1 FROM ... WHERE ... LIMIT 1) ... ON true`.
 - **Strict `api.*` boundary (`A2`)**: Read API routes and helpers in `backend/api/src/` must ONLY query `api.*` objects, never `core.*` or `agg.*` directly.
 - **Bind `season_id` as `$N::smallint` & cap query counts (`A3`)**: Resolve and pass scalar `season_id::smallint` (and edition `int[]`) for plan-time partition pruning on hot endpoints. Keep `/api/read/home` at `<= 2` queries on cold miss and `1` query on conditional `304`, and never increase the Read API `statement_timeout` or weaken smoke checks to hide a slow query.
+- **Whole seasons (`A4`)**: With production's `random_page_cost = 1.1`, a statement over every competition of a season walks an index page by page: 7 s on a cold disk. Give `read` the plan of `seasonPlan(scope)` (`publication.mjs`): pages read in groups, and `work_mem` at 16MB instead of 4MB, for that statement alone.
 
 ---
 

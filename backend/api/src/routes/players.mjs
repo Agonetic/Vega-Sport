@@ -41,6 +41,7 @@ import {
   readValidator,
   rememberEditions,
   resolveEditions,
+  seasonPlan,
   versionGate,
   versionParam,
 } from "../publication.mjs";
@@ -1553,6 +1554,7 @@ export async function selectionVersion(read, editions, now) {
 /**
  * The selection: from the season's rows the calculator keeps, or from the appearances
  * when a request filters them.
+ * - The season's rows of every competition are read in groups of pages (publication.mjs, seasonPlan).
  * - One match's players are a few rows found by the match's id: the statement on the
  *   appearances (playerReadQuery), with the usual plan.
  * - A venue, a result, a role or a period over a whole scope: the season's rows are
@@ -1569,7 +1571,7 @@ const seasonTtl = (season, now) => {
 function readSelection(read, filters, params, editions, { includePower = false } = {}) {
   if (supportsPlayerRollup(filters)) {
     const { sql, values } = playerRollupQuery(filters, params, editions, { includePower });
-    return hashedRollup(filters) ? read(sql, values, { plan: ["hashJoins"] }) : read(sql, values);
+    return read(sql, values, hashedRollup(filters) ? { plan: ["hashJoins"] } : seasonPlan(filters.scope));
   }
   if (filters.match !== "all") {
     const { sql, values } = playerReadQuery(filters, params, editions, { includePower });
