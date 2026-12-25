@@ -47,9 +47,6 @@ class Dataset:
     def matches(self, container, name):
         return container == RELEASE and bool(self.pattern.fullmatch(name))
 
-    def physical(self):
-        return sorted(self.columns, key=lambda c: c.physical)
-
 
 # The 14 columns opta_fixtures.parquet holds after its 13 since the asset of 28 Nov 2026, 14:18 UTC, in its order;
 # their place in panna_data.opta_fixtures_ext puts the fixed-width ones first. Never an asset of its own. Measured on
@@ -79,7 +76,6 @@ EVENTS = Dataset(
      Column("competition", "text", 15), Column("season", "text", 16)),
     key="match_id", depends="opta_fixtures", bytes_per_row=330)
 DATASETS = {d.name: d for d in (FIXTURES, EVENTS)}
-FAMILIES = {"opta_fixtures": FIXTURES, "opta_events": EVENTS}
 # Every table of panna_data and its columns, extensions included (panna.columns, verify, explain).
 TABLES = {**DATASETS, FIXTURES_EXT.name: FIXTURES_EXT}
 

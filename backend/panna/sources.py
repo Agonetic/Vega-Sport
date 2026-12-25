@@ -108,7 +108,7 @@ def select(available, names=(), families=()):
             raise SourceError("ASSET_MISSING", name)
         chosen[name] = available[name]
     for family in families:
-        dataset = registry.FAMILIES.get(family)
+        dataset = registry.DATASETS.get(family)
         if dataset is None:
             raise SourceError("FAMILY_UNKNOWN", family)
         for name in sorted(available):
