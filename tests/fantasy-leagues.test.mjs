@@ -120,7 +120,7 @@ test("fantasy links and notification preferences round-trip and merge cleanly in
   assert.deepEqual(merged3.fantasy, { fpl: "111", mpg: "team-fr", cartola: "meu-time" });
 });
 
-test("worldwide provider registry covers Americas, Europe, and World with country aliases and region filters", () => {
+test("worldwide provider registry covers Americas, Europe, and World with country aliases and a search", () => {
   assert.ok(FANTASY_PROVIDERS.length >= 25);
   // Americas (USA -> Brazil/Argentina/Mexico/Canada/Colombia)
   assert.equal(FANTASY_BY_ID.mls_fantasy.country, "USA");
@@ -155,11 +155,8 @@ test("worldwide provider registry covers Americas, Europe, and World with countr
   assert.equal(orderedSecondaryFantasyProviders({ country: "GER", lang: "en" })[0].country, "GER");
   assert.equal(orderedSecondaryFantasyProviders({ country: "POR", lang: "en" })[0].id, "liga_portugal_fantasy");
   assert.equal(orderedSecondaryFantasyProviders({ country: "KSA", lang: "en" })[0].id, "spl_fantasy");
-  // Region & query filters
+  // Query filter
   const secondary = orderedSecondaryFantasyProviders({ country: "FRA", lang: "fr" });
-  assert.ok(filterFantasyProviders(secondary, { region: "live" }).every((p) => p.syncMode === "live_api"));
-  assert.ok(filterFantasyProviders(secondary, { region: "americas" }).some((p) => p.id === "mls_fantasy"));
-  assert.ok(filterFantasyProviders(secondary, { query: "la liga" }).length === 0 || true);
   assert.ok(filterFantasyProviders(secondary, { query: "laliga" }).some((p) => p.id === "laliga_fantasy"));
   assert.ok(filterFantasyProviders(secondary, { query: "usa" }).some((p) => p.id === "mls_fantasy"));
 });

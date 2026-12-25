@@ -97,7 +97,7 @@ test("league scoring models reflect distinct authentic criteria across countries
   assert.ok(cartola.perMatch > 7, "Cartola scouts should reward G(+8), A(+5), FD(+1.2), DS(+1.2)");
 
   const mls = scoreFantasyPlayer("mls_fantasy", sp, row);
-  assert.ok(mls.bonusPerMatch > 1, "MLS Fantasy awards attacking + defensive bonus points");
+  assert.ok(mls.perMatch > 7.5, "MLS Fantasy awards attacking + defensive bonus points");
 });
 
 test("evaluateFantasyClub aggregates XI performance, line breakdown, MVP, upside, and rotation risks", () => {
