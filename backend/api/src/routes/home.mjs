@@ -264,8 +264,8 @@ export function homeReadQuery(filters, params, now, editions) {
     'minutes',${alias}.minutes,'goals',${paired ? `coalesce(${alias}.finishing_goals,${alias}.goals)` : `${alias}.goals`},'assists',${alias}.assists,'xg',${paired ? `coalesce(${alias}.finishing_xg,${alias}.xg)` : `${alias}.xg`},'xa',${alias}.xa,
     'xgMatches',${paired ? `coalesce(${alias}.finishing_count,${alias}.xg_matches)` : `${alias}.xg_matches`},'xaMatches',${alias}.xa_matches,'gradeMinutes',${alias}.grade_minutes,'gradeCount',${alias}.grade_count,'grade',${alias}.grade)`;
   // The graded appearances of one match, an hour or more on today's minutes. OFFSET 0 keeps the planner from flattening them: each
-  // side is read by its match, from its covering index (201), then the two dozen rows are joined. Given the two tables and the week's
-  // matches to join as it likes, it looked each graded player up by (player_id, season_id) and read all his season.
+  // side is read by its match (the appearances from their covering index, 201), then the two dozen rows are joined. Given the two tables
+  // and the week's matches to join as it likes, it looked each graded player up by (player_id, season_id) and read all his season.
   const weeklyGrades = (match) => {
     const own = (alias) => `${seasonPin(alias)} AND ${alias}.season_id=${match}.season_id AND ${alias}.match_id=${match}.match_id`;
     return `SELECT s.season_id,s.match_id,s.player_id,g.z::float8 grade_z
@@ -508,11 +508,12 @@ dirty AS MATERIALIZED (
  LEFT JOIN finishing_stats fs ON fs.player_id=sp.player_id
 ), grade_minimum AS (SELECT greatest(450,round(coalesce(max(minutes),0)*0.4)) graded_min FROM season_stats),
 grade_leaders AS (
- SELECT e.player_id FROM api.player_grade_editions e WHERE ${seasonPin("e")} AND e.competition_season_id=ANY(${inProgress}::int[])
- GROUP BY e.player_id
- HAVING sum(e.grade_minutes)>=(SELECT graded_min FROM grade_minimum)
- AND EXISTS(SELECT 1 FROM season_stats sp WHERE sp.player_id=e.player_id)
- ORDER BY (100/(1+power(10,-(sum(e.grade_zm)/sum(e.grade_minutes))/4.0))) DESC,e.player_id LIMIT 10
+ -- The sums on their own (OFFSET 0), an Index-Only Scan on player_grade_editions_home_leaders (201). In one step with the test of the
+ -- season's players, whose cost hides every other, the planner read the season's rows one by one in the table.
+ SELECT g.player_id FROM (SELECT e.player_id,sum(e.grade_minutes) minutes,sum(e.grade_zm) zm
+  FROM api.player_grade_editions e WHERE ${seasonPin("e")} AND e.competition_season_id=ANY(${inProgress}::int[]) GROUP BY e.player_id OFFSET 0) g
+ WHERE g.minutes>=(SELECT graded_min FROM grade_minimum) AND EXISTS(SELECT 1 FROM season_stats sp WHERE sp.player_id=g.player_id)
+ ORDER BY (100/(1+power(10,-(g.zm/g.minutes)/4.0))) DESC,g.player_id LIMIT 10
 ), week_apps AS MATERIALIZED (
  SELECT g.season_id,g.match_id,g.player_id,w.league_id,w.day,w.kickoff_at,g.grade_z
  FROM weekly w CROSS JOIN LATERAL (${weeklyGrades("w")}) g

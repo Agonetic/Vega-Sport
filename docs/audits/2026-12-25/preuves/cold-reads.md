@@ -31,37 +31,47 @@ than production's: pages are compared, not seconds. "Empty" is `pg_buffercache_e
 
 ### The home, empty buffers
 
-| Home read as of | Competitions | | Pages touched | From the disk | Time |
-|---|---|---|---|---|---|
-| Sunday 6 December, 22:30 | every one | before | 171,945 | 10,373 | 764 ms |
-| | | after | **47,893** | **3,696** | 353 ms |
-| | the site's ten | before | 39,328 | 2,413 | 147 ms |
-| | | after | **18,894** | **1,167** | 135 ms |
-| 25 December, 02:28 | every one | before | 41,602 | 3,845 | 853 ms |
-| | | after | **38,931** | **2,824** | 488 ms |
-| | the site's ten | before | 12,078 | 1,107 | 178 ms |
-| | | after | 15,731 | **899** | 223 ms |
+| Home read as of | Competitions | | Pages touched | From the disk |
+|---|---|---|---|---|
+| Sunday 6 December, 22:30 | every one | before | 175,176 | 10,486 |
+| | | after | **36,597** | **3,659** |
+| | the site's ten | before | 42,068 | 2,444 |
+| | | after | **21,634** | **1,198** |
+| 25 December, 02:28 | every one, two seasons | before | 44,000 | 3,958 |
+| | | after | **26,802** | **2,648** |
+| | the site's ten | before | 13,624 | 1,137 |
+| | | after | 17,277 | **929** |
 
-No temporary block in any of the eight. The last line touches more pages in memory and fewer on the disk; the disk is what production waits for.
+"Two seasons": since 20 December this home also reads the calendar-year leagues' 2027 editions, and production has two of them. With one season
+(no such edition), 3,960 and 2,793. No temporary block anywhere. The last line touches more pages in memory and fewer on the disk; the disk is what
+production waits for.
 
-An estimate, to check after the Deploy: if production reads as many pages as this base, the 8.1 s of 02:00 are 0.8 ms a page, and 3,696 pages about
-3 s.
+On the Sunday nearly all the gain comes from the week's grades (7,399 pages, now 714). On 25 December also from the Champions League's own matches
+(240 pages) and from the season's grades, read from their index (435 pages, now 208). The largest part left is the season's totals and grades, read
+whole from three indexes: 1,007 of the 2,648 pages.
 
-**Same answers:** 70 requests (scopes, seasons, days, archives, one season or two) read through both versions of the code on this base: 70 identical
-bodies, 0 different; 23.2 s in all before, 16.6 s after.
+An estimate, to check after the Deploy. The 8.1 s of 02:00, less the 0.8 s the same answer takes from memory, are at most 1.8 ms a page: production
+reads more than this base, whose empty tables cost nothing. In the same state the home would take 5.7 s at most, and 7.6 s on a Sunday evening with
+nothing in memory: under the limit, not far under it.
+
+**Same answers:** 140 requests (scopes, seasons, days, archives), 70 on a base with one season in progress and 70 on one with a 2027 edition, read
+through both versions of the code: 140 identical bodies, 0 different; 38.6 s in all before, 27.5 s after.
 
 ### After a day of matches
 
 7,273 rows rewritten in each of `agg.player_season_stats` and `agg.player_list_editions`, as two days of matches do; the home of 6 December, every
-competition, empty buffers.
+competition, empty buffers, before the last correction of the grades.
 
 | | From the disk |
 |---|---|
 | all pages marked | 3,696 |
 | after the matches, before any `VACUUM` | 9,607 |
-| after the `VACUUM` that migration 264 lets start | 3,806 |
+| after a `VACUUM` | 3,806 |
 
-`backend/tests/test_index_only_tables.py` holds the reason for `vacuum_index_cleanup`: without it, the `VACUUM` of a few rows leaves 3 and 2 pages
+This says what a late `VACUUM` costs, not when it starts. With the former settings it starts above 2 % of the table: 3,300 rows on this base of three
+seasons, which these matches exceed; more in production, whose tables hold more seasons. With migration 264, above 500 rows whatever the seasons.
+
+`backend/tests/test_index_only_tables.py` holds the reason for `vacuum_index_cleanup`: without it, the `VACUUM` of a few rows leaves 3 pages
 unmarked, and they stay so.
 
 ### The directory, "home matches", every competition, empty buffers
@@ -79,11 +89,14 @@ Line-ups are missing from this base: production's unprepared read is longer.
 ### The preparation itself
 
 One pass of the calculator, buffers empty: 12 to 23 ms to look at 2,000 matches already prepared (62 to 497 pages), 13 to 71 ms to prepare 64 (405
-pages at most). About 99,000 finished matches from 2021/2022 to 2025/2026: some 1,550 passes of the 15-second loop, about 7 hours after the Deploy,
-and 0.5 to 0.7 GB in the 120 GB already allocated.
+pages at most). About 99,000 finished matches from 2021/2022 to 2025/2026: some 1,550 passes of the 15-second loop, 7 hours after the Deploy at the
+least (a correction that waits takes the whole pass), and 0.5 to 0.7 GB in the 120 GB already allocated. A page with a match that is refused, its 64
+matches then tried one by one: 0.17 s.
 
 ## After the Deploy
 
-- the worker's log ends the first round with `dated_player_round prepared=…`; a second round, six hours later, writes nothing;
-- `/api/read/players?...&venue=home` of 2025/2026 with every competition answers under 8 s on its first read, and in less than a second on the next;
-- the home of 2026/2027 with every competition, on a `Miss`: `Server-Timing` below 4 s, twice, a few hours apart.
+- the worker's log ends the first round with `dated_player_round prepared=…`; six hours later the next one prepares only the matches finished since
+  that nobody queued (without a line-up or a figure), and says nothing when there is none;
+- `/api/read/players?...&venue=home` of 2025/2026 with every competition: its first read may still reach the limit (about 7,000 pages), the next
+  answers in less than a second or two;
+- the home of 2026/2027 with every competition, on a `Miss`: no 503, `Server-Timing` below 6 s, a few hours apart.
