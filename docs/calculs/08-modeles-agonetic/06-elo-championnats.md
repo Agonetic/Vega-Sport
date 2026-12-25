@@ -36,6 +36,36 @@ Jusque-là, `agg.league_levels.level` est la moyenne des clubs de la saison pré
 
 Mesuré sur `/api/rankings/leagues` le 10 décembre 2026 (77 championnats servis) : deux étaient lus sur 2 clubs, NB I (2026/2027, 2 clubs contre 12 en 2025/2026) et Irish Premier (2025/2026, 2 clubs contre 10 en 2023/2024, la saison 2024/2025 manquant dans la base). Cas d'échec : `docs/FAILURE_MODES_LOT0_SCHEMA_AND_LEAGUE_V41.md` L0-8 ; preuves : `docs/calculs/09-audit-2026-11/evidence/league-level-season-start/`.
 
+### Un club sans championnat (25 décembre 2026)
+
+Un club nouveau entre au niveau de son groupe. Dans l'ordre (`home_leagues`, puis `complementary_leagues`) :
+
+1. le championnat qu'il a le plus joué dans sa première saison ;
+2. un championnat d'une source complémentaire, joué de même ;
+3. son pays, connu par sa fiche, par son nom écrit « Nom (XXX) » ou par la clé de la coupe où il joue ;
+4. sinon, le **champ** de la première compétition où il joue (`FIELD_CLUBS`) : les clubs que cette compétition seule fait connaître.
+
+Le quatrième cas est nouveau. Ces clubs (5 108 sur 9 506 dans la base du 25 décembre) entraient pour la plupart à 1500 points, le niveau de la Ligue 2, alors que ce sont des amateurs vus dans les premiers tours d'une coupe nationale. Ils entrent maintenant vers 1036 (médiane), de 767 pour la coupe de Slovaquie à 1320 pour la Coupe de la confédération africaine. Le niveau d'un champ est ajusté par `field_levels` sur les matchs de ses clubs contre les autres, les niveaux des championnats étant déjà fixés : 1500 ± 400 avant tout match, puis ce que disent les résultats.
+
+Les champs restent hors de `league_model`. Mis dans l'ajustement commun, l'a priori d'une quarantaine de groupes d'amateurs déplaçait les championnats de toute une confédération, jusqu'à 280 points. Ils n'ont pas de ligne dans `agg.league_levels` et leurs matchs ne comptent pas comme des liens entre championnats.
+
+Effet sur les championnats : la moitié des niveaux bougent de moins de 10 points et aucun ne change de statut, mais ceux des petits pays redescendent, parce que leurs clubs avaient pris des points à ces amateurs surcotés.
+
+| Championnat | Avant | Après | Points pris par club en coupe nationale |
+| --- | ---: | ---: | ---: |
+| Slovaquie | 1506 | 1320 | 257 |
+| Slovénie | 1469 | 1343 | 173 |
+| Finlande | 1383 | 1268 | 190 |
+| Suède | 1511 | 1417 | 127 |
+| Tchéquie | 1554 | 1465 | 113 |
+| Danemark | 1585 | 1508 | 95 |
+| Croatie | 1529 | 1460 | 84 |
+| Roumanie | 1450 | 1380 | 74 |
+
+Les coupes d'Europe leur donnent raison : sur 39 championnats, l'écart entre les points obtenus depuis juillet 2023 et les points attendus passe de 0,88 à 0,52 écart-type. Les clubs slovaques ont obtenu 32,5 points ; on en attendait 38,6 avant, 33,0 maintenant. Entre continents (81 matchs, Coupes du monde des clubs comprises), rien ne change : 0,510 → 0,508.
+
+Pourquoi ce correctif change surtout les pronostics : [Pronostics et projections, « Les coefficients viennent des championnats »](../06-accueil-et-matchs/03-pronostics-et-projections.md).
+
 ---
 
 ## 2. Base prouvée (`League Levels v4`) et diagnostic du biais de `level_pass()`

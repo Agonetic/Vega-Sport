@@ -255,7 +255,9 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          "272_power_clubs_women.sql",
          # Whether a forecast counts a probable eleven.
          "273_forecast_terms_eleven.sql",
-         # 275 sets when VACUUM passes on three tables read by their indexes alone: storage settings, no row and no column.
+         # 274 calls four cups what they are, cups (-- vega:online): four rows of core.competitions at most, no view, no route.
+         "274_cups_named_leagues.sql",
+         # 275 sets when and how VACUUM passes on four tables read by their indexes alone: storage settings, no row and no column.
          "275_index_only_storage.sql",
          # 276 takes back from the collector what 017's default gave it beyond 018, 189, 192, 240, 246 and 262: rights only.
          "276_collector_rights.sql",

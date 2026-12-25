@@ -392,7 +392,8 @@ async function matchForecast(read, params) {
   return {
     match: id,
     forecast: shares(r),
-    // The Elo points each club's recent form added to its strength (forecast version 2); absent on a match too far ahead.
+    // The Elo points each club's recent form added to its strength (forecast version 2), a part of it beyond fourteen days;
+    // absent when neither has one.
     ...(r.home_form || r.away_form ? { form: { home: round(r.home_form, 1), away: round(r.away_form, 1) } } : {}),
     // The forecast's strengths already moved by part of what a club's probable eleven is worth against its usual one (273).
     ...(r.terms_eleven ? { probableEleven: true } : {}),

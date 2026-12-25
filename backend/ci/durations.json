@@ -200,6 +200,7 @@
 "test_forecast": 4.8,
 "test_forecast_blend": 0.0,
 "test_forecast_evaluation": 0.0,
+"test_forecast_inputs": 3.6,
 "test_forecast_terms": 0.0,
 "test_forecast_trial": 0.0,
 "test_frozen_cups": 20.0,
