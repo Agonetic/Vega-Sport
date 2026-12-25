@@ -170,7 +170,7 @@ class RolesTest(unittest.TestCase):
     def test_collect_keeps_what_its_migrations_wrote_and_no_more(self):
         """017 gives the collector every new table of core and ops by default: a narrower GRANT alone takes nothing back (265)."""
         everything = {"SELECT", "INSERT", "UPDATE", "DELETE"}
-        # Whole-table rights, then the columns it may correct where that is not the whole table.
+        # Whole-table rights, then the columns it may correct (None: all of them).
         meant = {
             "ops.schema_migrations": ({"SELECT"}, set()),
             "ops.version_totals": ({"SELECT"}, set()),
@@ -180,7 +180,7 @@ class RolesTest(unittest.TestCase):
             "ops.rate_bucket": (everything - {"DELETE"}, None),
             "core.market_odds": (everything - {"DELETE"}, None),
             "ops.native_identity_evidence": ({"SELECT", "INSERT"}, set()),
-            "ops.opta_source_calendars": ({"SELECT", "INSERT"}, set()),
+            "ops.opta_source_calendars": ({"SELECT"}, set()),
             "ops.native_identity_candidates": ({"SELECT", "INSERT"}, {"candidate_ids", "reason", "updated_at"}),
             "ops.native_squad_snapshots": ({"SELECT", "INSERT"}, {"evaluated_at"}),
             "ops.native_squad_memberships": (
@@ -188,6 +188,12 @@ class RolesTest(unittest.TestCase):
                 {"player_id", "team_id", "candidate_tm_key", "decision", "reason", "lineup_confirmed", "tm_confirmed"},
             ),
         }
+        def columns_of(table, right):
+            return {c for (c,) in self.db.execute(
+                """SELECT attname FROM pg_attribute WHERE attrelid = %s::regclass AND attnum > 0 AND NOT attisdropped
+                   AND has_column_privilege('vega_collect', attrelid, attnum, %s)""", (table, right)
+            )}
+
         for table, (rights, columns) in meant.items():
             with self.subTest(table=table):
                 held = {r for (r,) in self.db.execute(
@@ -195,16 +201,19 @@ class RolesTest(unittest.TestCase):
                 )}
                 self.assertEqual(held, rights)
                 if columns is not None:
-                    self.assertEqual({c for (c,) in self.db.execute(
-                        """SELECT attname FROM pg_attribute WHERE attrelid = %s::regclass AND attnum > 0 AND NOT attisdropped
-                           AND has_column_privilege('vega_collect', attrelid, attnum, 'UPDATE')""", (table,)
-                    )}, columns)
+                    self.assertEqual(columns_of(table, "UPDATE"), columns)
+        # The base alone says when it received a calendar: the exports for training cut on that date.
+        self.assertEqual(columns_of("ops.opta_source_calendars", "INSERT"),
+                         {"asset_sha256", "published_at", "through_day", "days", "calendar_sha256", "competitions"})
         self.as_role("vega_collect")
+        calendar = "INSERT INTO ops.opta_source_calendars(asset_sha256, published_at, through_day, days, calendar_sha256, competitions%s) VALUES (sha256('a'), now(), now(), '{}', sha256('b'), '{x}'%s)"
+        self.denied(calendar % (", recorded_at", ", '2020-01-01'"))
         self.denied("DELETE FROM ops.schema_migrations")
         self.denied("UPDATE ops.native_identity_evidence SET entity_id = entity_id")
         self.denied("UPDATE ops.native_squad_snapshots SET memberships = memberships")
         # What the worker asks for still passes: the slot of a source, its last run, the editions to do.
         with self.db.transaction(force_rollback=True):
+            self.db.execute(calendar % ("", ""))
             self.db.execute("SELECT ops.acquire_rate_slot('roles_test', 500)")
             self.db.execute("SELECT ops.slow_rate_bucket('roles_test', 500, 60)")
             for _ in range(2):

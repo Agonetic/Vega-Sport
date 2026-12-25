@@ -1082,46 +1082,94 @@ def _check_migration_text(path_label: str, raw_sql: str, grants: _SelectGrants) 
 COLLECTOR_DEFAULT = frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"})
 
 
-def _check_collector_defaults(raw_sql: str, path_label: str, open_tables: dict[str, str]) -> None:
-    """Note in `open_tables` the tables whose GRANT means less than that default, until a REVOKE from vega_collect names them."""
-    created: set[str] = set()
-    granted: dict[str, set[str]] = {}
-    revoked: set[str] = set()
+@dataclass
+class _CollectorRights:
+    """On one table: the rights vega_collect holds, those its GRANTs name, those a file grants then takes back, on the
+    whole table; and the file that spoke of it (None: nothing but the default, which is then what is meant)."""
+    held: set[str]
+    named: set[str]
+    undone: set[str]
+    source: str | None = None
+
+
+def _table_rights(privileges: str) -> tuple[set[str], set[str]]:
+    """Of the rights in COLLECTOR_DEFAULT, those named for the whole table and those named at all (some columns)."""
+    whole, named = set(), set()
+    for privilege in _split_top_level_commas(privileges):
+        word = privilege.split()[0].upper()
+        rights = COLLECTOR_DEFAULT if word == "ALL" else COLLECTOR_DEFAULT & {word}
+        named |= rights
+        if "(" not in privilege:
+            whole |= rights
+    return whole, named
+
+
+def _replay_collector_rights(raw_sql: str, path_label: str, tables: dict[str, _CollectorRights]) -> None:
+    """Replay, in order, what a migration does to vega_collect's rights on the tables of core and ops it creates or names."""
     for stmt in split_sql_statements(strip_sql_comments(raw_sql)):
-        if table := re.match(rf"^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?({PG_QUAL_NAME})", stmt, re.I):
-            created.add(_norm_name(table[1]))
-        acl = re.match(r"^(GRANT|REVOKE)\s+(.+?)\s+ON\s+(?:TABLE\s+)?(.+?)\s+(?:TO|FROM)\s+(.+)$", stmt, re.I | re.S)
-        if not acl or "vega_collect" not in _parse_roles(acl[4]):
+        if made := re.match(rf"^CREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?({PG_QUAL_NAME})", stmt, re.I):
+            if (table := _norm_name(made[1])).startswith(("core.", "ops.")):
+                tables.setdefault(table, _CollectorRights(set(COLLECTOR_DEFAULT), set(), set()))
             continue
-        for table in map(_norm_name, _split_top_level_commas(acl[3])):
-            if acl[1].upper() == "REVOKE":
-                revoked.add(table)
+        if gone := re.match(r"^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?(.+?)(?:\s+(?:CASCADE|RESTRICT))?$", stmt, re.I | re.S):
+            for table in _split_top_level_commas(gone[1]):
+                tables.pop(_norm_name(table), None)
+            continue
+        in_block = re.match(r"^DO\b", stmt, re.I)
+        for acl in _block_acls(stmt) if in_block else (stmt,):
+            words = re.match(r"^(GRANT|REVOKE)\s+(.+?)\s+ON\s+(.+?)\s+(?:TO|FROM)\s+(.+)$", " ".join(_ACL_TOKEN.findall(acl)), re.I)
+            if not words or "vega_collect" not in _parse_roles(words[4]):
+                continue
+            whole, named = _table_rights(words[2])
+            bulk = re.match(r"^ALL\s+TABLES\s+IN\s+SCHEMA\s+(.+)$", words[3], re.I)
+            if bulk:
+                schemas = {_norm_ident(schema) for schema in _split_top_level_commas(bulk[1])}
+                targets = [table for table in tables if table.partition(".")[0] in schemas]
             else:
-                granted.setdefault(table, set()).update(" ".join(p.upper().split()) for p in _split_top_level_commas(acl[2]))
-    for table, rights in granted.items():
-        if table in created and table.startswith(("core.", "ops.")) and not (COLLECTOR_DEFAULT <= rights or rights & {"ALL", "ALL PRIVILEGES"}):
-            open_tables[table] = path_label
-    for table in revoked:
-        open_tables.pop(table, None)
+                targets = [_norm_name(re.sub(r"^TABLE\s+", "", table, flags=re.I)) for table in _split_top_level_commas(words[3])]
+            for table in filter(None, map(tables.get, targets)):
+                if words[1].upper() == "GRANT":
+                    table.held |= whole
+                    if named and not bulk:
+                        table.named |= whole
+                        table.undone -= named
+                        table.source = path_label
+                elif not in_block:  # A block may branch: what it takes back is not proven.
+                    if table.source == path_label:
+                        table.undone |= whole & table.named
+                    table.held -= whole
+                    table.named -= whole
+
+
+def _collector_violations(tables: dict[str, _CollectorRights]) -> Iterator[Violation]:
+    for table, rights in sorted(tables.items()):
+        if rights.source is None:
+            continue
+        if rights.undone:
+            yield Violation("M6", rights.source, f"`{table}`: a REVOKE takes {', '.join(sorted(rights.undone))} back from `vega_collect` after the GRANT that gives it. Write the REVOKE first.")
+        # Every table may be read: only what the GRANT leaves out of the writes counts.
+        if excess := rights.held - rights.named - {"SELECT"}:
+            names = ", ".join(sorted(excess))
+            yield Violation(
+                "M6", rights.source,
+                f"`{table}`: the GRANT to `vega_collect` names less than the default rights it already has there (017_roles.sql): {names} "
+                f"stays on the whole table. Add `REVOKE {names} ON {table} FROM vega_collect;` before the GRANT.",
+            )
 
 
 def _check_migration_series(migrations: Iterable[tuple[str, str]]) -> list[Violation]:
     grants: _SelectGrants = {}
-    open_tables: dict[str, str] = {}
+    collector: dict[str, _CollectorRights] = {}
     violations: list[Violation] = []
     for path_label, raw_sql in migrations:
         violations.extend(_check_migration_text(path_label, raw_sql, grants))
-        _check_collector_defaults(raw_sql, path_label, open_tables)
+        _replay_collector_rights(raw_sql, path_label, collector)
     for (role, table), sources in sorted(grants.items()):
         violations.append(Violation(
             "M5", sources.get(None) or min(sources.values()),
             f"`{role}` retains SELECT on `{table}` in violation of ZERO-ODDS / evaluator isolation.",
         ))
-    violations.extend(Violation(
-        "M6", path_label,
-        f"`{table}` grants `vega_collect` less than the default rights it already has there (017_roles.sql): add "
-        f"`REVOKE ALL ON {table} FROM vega_collect;` before the GRANT.",
-    ) for table, path_label in sorted(open_tables.items()))
+    violations.extend(_collector_violations(collector))
     return violations
 
 

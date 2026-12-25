@@ -6,13 +6,16 @@
 -- their owner. Rights only: no table is locked and no row is touched. backend/ci/db_guardrails.py (M6) refuses the next one.
 SET LOCAL lock_timeout = '3s';
 
-REVOKE INSERT, UPDATE, DELETE ON ops.schema_migrations, ops.version_totals, ops.version_deltas FROM vega_collect;
+REVOKE INSERT, UPDATE, DELETE ON ops.schema_migrations, ops.version_totals, ops.version_deltas,
+  ops.opta_source_calendars FROM vega_collect;
 REVOKE INSERT, UPDATE ON ops.dirty_editions FROM vega_collect;
 REVOKE DELETE ON ops.source_runs, ops.rate_bucket, core.market_odds FROM vega_collect;
-REVOKE UPDATE, DELETE ON ops.native_identity_evidence, ops.opta_source_calendars, ops.native_identity_candidates,
-  ops.native_squad_snapshots, ops.native_squad_memberships FROM vega_collect;
+REVOKE UPDATE, DELETE ON ops.native_identity_evidence, ops.native_identity_candidates, ops.native_squad_snapshots,
+  ops.native_squad_memberships FROM vega_collect;
 
--- Revoking UPDATE on a table takes away the columns 246 granted too.
+-- Revoking a right on a table takes away the columns 240 and 246 granted too. `recorded_at` of a calendar stays the base's.
+GRANT INSERT (asset_sha256, published_at, through_day, days, calendar_sha256, competitions)
+  ON ops.opta_source_calendars TO vega_collect;
 GRANT UPDATE (candidate_ids, reason, updated_at) ON ops.native_identity_candidates TO vega_collect;
 GRANT UPDATE (evaluated_at) ON ops.native_squad_snapshots TO vega_collect;
 GRANT UPDATE (player_id, team_id, candidate_tm_key, decision, reason, lineup_confirmed, tm_confirmed)
