@@ -22,6 +22,7 @@ import {
   FANTASY_BY_ID,
   parseFantasyInput,
 } from "../services/fantasy-leagues.js";
+import { foldText } from "../services/fold-text.js";
 
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const SEARCH_CONCURRENCY = 4;
@@ -48,24 +49,6 @@ function cacheGet(key, now = Date.now()) {
 function cacheSet(key, value, ttl = CACHE_TTL_MS, now = Date.now()) {
   if (cache.size > 400) cache.delete(cache.keys().next().value);
   cache.set(key, { value, expires: now + ttl });
-}
-
-export function foldText(value) {
-  return String(value || "")
-    .replace(/ß/g, "ss")
-    .replace(/ẞ/g, "ss")
-    .replace(/[øØ]/g, "o")
-    .replace(/[æÆ]/g, "ae")
-    .replace(/[œŒ]/g, "oe")
-    .replace(/[łŁ]/g, "l")
-    .replace(/[đĐ]/g, "d")
-    .replace(/[ıİ]/g, "i")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9\s'-]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 const CLUB_ALIASES = Object.freeze({
