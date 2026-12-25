@@ -3624,7 +3624,9 @@ echo "TOTAL_STACK_CALLS=$STACK_CALLS"
                 )
                 env_c = {**env_a, "V2_LIVE_ROLLOVER_WAIT_SECONDS": "0.15", "V2_LIVE_ROLLOVER_POLL_SECONDS": "0.02"}
                 out_c = io.StringIO()
-                with contextlib.redirect_stdout(out_c):
+                # The post-lease recheck has a budget of its own since PL-59, LEASE_RENEW_INTERVAL (20 s), which the wait
+                # above no longer shortens: a short one here, or each store sleeps through the whole of it.
+                with contextlib.redirect_stdout(out_c), patch.object(ing_mod, "LEASE_RENEW_INTERVAL", 0.5):
                     rc_c = ing_mod.main(
                         ["--replay", feed_path, "--once"], env=env_c, store_factory=lambda _: st_c,
                         connect_fn=lambda url: (conn_c.__setitem__(0, conn_c[0] + 1), None)[1],
@@ -3632,6 +3634,8 @@ echo "TOTAL_STACK_CALLS=$STACK_CALLS"
                     )
                 self.assertEqual(rc_c, 0, out_c.getvalue())
                 self.assertGreaterEqual(sched_c_calls[0], 2, f"R15-P2-1(c,{label}): must attempt fresh post-lease recheck")
+                self.assertGreater(sched_c_calls[0], 3, f"R15-P2-1(c,{label}): must retry the recheck until its deadline, not give up on the first error")
+                self.assertIn("outcome=rollover_aborted_post_lease", out_c.getvalue(), f"R15-P2-1(c,{label}): must end on the post-lease deadline")
                 self.assertEqual(conn_c[0], 0, f"R15-P2-1(c,{label}): must NOT init DB when post-lease recheck cannot confirm by deadline:\n{out_c.getvalue()}")
                 self.assertEqual((st_c.get_state(INGESTOR) or {}).get("lease_until"), 0, f"R15-P2-1(c,{label}): must release lease#ingestor when post-lease recheck expires: {st_c.get_state(INGESTOR)}")
         finally:
