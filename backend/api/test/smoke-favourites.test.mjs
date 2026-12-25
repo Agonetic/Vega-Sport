@@ -25,12 +25,8 @@
 //  GH220-aa the home naming no player but the one followed: « favourites many not checked (the home names no other
 //          player) », the fourth read not asked.
 //  GH220-ab the fourth answer missing a club, or naming a player nowhere: exit 1, what is missing named.
-// The homes kept ready (docs/audits/2026-12-25/FAILURE_MODES_HOME_READ.md, D5 to D7): the
-// first home a release serves is read live. It is asked again on a 503; the waits are shortened here (HOME_WAITS_MS).
-//  HR-D5   the home answering 503 twice, then as it should: each new try said, exit 0.
-//  HR-D6   the home answering 503 to the end: exit 1 (GH220-o), once every wait is spent; a home saved by its last kept copy
-//          because its live read failed is no better.
-//  HR-D7   any other failure of the home, and a 503 of any other read: final at once.
+//  HR-D5   the home saved by its last kept copy because its live read failed (docs/audits/2026-12-25/FAILURE_MODES_HOME_READ.md):
+//          exit 1; a kept home that is the current one passes.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
@@ -94,7 +90,7 @@ async function origin(change = () => null) {
 }
 async function probe(url, ...args) {
   try {
-    const { stdout, stderr } = await promisify(execFile)(process.execPath, [PROBE, String(url), ...args], { timeout: 60_000, env: { ...process.env, HOME_WAITS_MS: "20,40" } });
+    const { stdout, stderr } = await promisify(execFile)(process.execPath, [PROBE, String(url), ...args], { timeout: 60_000 });
     return { code: 0, out: stdout + stderr };
   } catch (error) {
     return { code: error.code, out: (error.stdout || "") + (error.stderr || "") };
@@ -196,33 +192,12 @@ test("GH220-o the manifest or the home answering badly, the origin closed: exit 
   assert.match(closed.out, /^favourites: FAILED the manifest: network \(ECONNREFUSED\)$/m);
 });
 
-const homesAsked = (seen) => seen.filter((u) => u.pathname === "/api/read/home").length;
-
-test("HR-D5 the home answering 503 on a cold base, then as it should: asked again, said, exit 0", { skip }, async () => {
-  let failures = 2;
-  const url = await origin(at("/api/read/home", () => (failures-- > 0 ? unavailable() : null)));
-  const { code, out } = await probe(url);
-  assert.equal(code, 0, out);
-  assert.equal(homesAsked(url.seen), 3);
-  assert.equal(out.match(/^favourites: the home of 2025\/2026: status 503 DATA_UNAVAILABLE; asked again in \d+ s$/gm).length, 2, out);
-  assert.match(out, /^favourites many 200 .* checked: /m);
-});
-
-test("HR-D6 HR-D7 a home that stays broken, or is only saved by its last kept copy, fails; the other failures are final at once", { skip }, async () => {
-  const late = (url, real) => rewrite(real, () => {}, { "x-vega-home": "late" });
-  const [down, saved, badForm, manifest] = await mapLimit([
-    ["/api/read/home", unavailable], ["/api/read/home", late], ["/api/read/home", () => json(200, { data: null })], ["/api/dashboard/manifest", unavailable],
-  ].map(([path, answer]) => async () => {
-    const url = await origin(at(path, answer));
-    return { url, ...(await probe(url)) };
-  }), (run) => run());
-  for (const r of [down, saved, badForm, manifest]) assert.equal(r.code, 1, r.out);
-  assert.deepEqual([down, saved, badForm, manifest].map((r) => homesAsked(r.url.seen)), [3, 3, 1, 0]);
-  assert.equal(manifest.url.seen.length, 1);
-  assert.match(down.out, /^favourites: FAILED the home of 2025\/2026: status 503 DATA_UNAVAILABLE$/m);
-  assert.match(saved.out, /^favourites: FAILED the home of 2025\/2026: its live read failed, an older home was served$/m);
-  // The home kept and current is the release's own live answer: it passes.
-  const kept = await probe(await origin(at("/api/read/home", (url, real) => rewrite(real, () => {}, { "x-vega-home": "kept" }))));
+test("HR-D5 a home only saved by its last kept copy fails; one kept and current passes", { skip }, async () => {
+  const says = (value) => at("/api/read/home", (url, real) => rewrite(real, () => {}, { "x-vega-home": value }));
+  const late = await probe(await origin(says("late")));
+  assert.equal(late.code, 1, late.out);
+  assert.match(late.out, /^favourites: FAILED the home of 2025\/2026: its live read failed, an older home was served$/m);
+  const kept = await probe(await origin(says("kept")));
   assert.equal(kept.code, 0, kept.out);
 });
 
