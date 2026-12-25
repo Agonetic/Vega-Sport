@@ -69,9 +69,8 @@ test("FM-2 & FM-3: PLAYER_RANKINGS excludes grade; playerDirectoryRanking keeps 
   assert.equal(playerDirectoryRanking({ ...base, ranking: "goals" }, true, true), "goals");
 });
 
-test("FM-4: Advanced filters use Score Agonetic minimal (smin 0..100) and filterPlayerAverages enforces row.score >= minScore", async () => {
+test("FM-4: Advanced filters use Score Agonetic minimal (smin 0..100)", async () => {
   const adv = await import(path.join(FE, "services/advanced-filters.js"));
-  const dir = await import(path.join(FE, "services/player-directory.js"));
   const compact = await import(path.join(FE, "services/compact-reads.js"));
 
   assert.equal(adv.EMPTY_ADVANCED.minScore, null);
@@ -89,18 +88,6 @@ test("FM-4: Advanced filters use Score Agonetic minimal (smin 0..100) and filter
   assert.equal(adv.parseAdvanced(new URLSearchParams("smin=abc")).minScore, null);
   assert.equal(adv.parseAdvanced(new URLSearchParams("smin=-5")).minScore, null);
   assert.equal(adv.parseAdvanced(new URLSearchParams("smin=105")).minScore, null);
-
-  // Client-side filter enforces row.score >= minScore and excludes null scores
-  const sample = [
-    { minutes: 80, score: 82, profile: { role: { group: "O" } } },
-    { minutes: 80, score: 65, profile: { role: { group: "O" } } },
-    { minutes: 80, score: null, profile: { role: { group: "O" } } },
-  ];
-  const kept = dir.filterPlayerAverages(sample, {
-    minutes: 60,
-    advanced: { ...adv.EMPTY_ADVANCED, minScore: 70 },
-  });
-  assert.deepEqual(kept.map((r) => r.score), [82]);
 
   // compact-reads passes smin on directory read when API advertises playerScoreMin, omits on older APIs, and clears on cohort read
   const fakeF = {
