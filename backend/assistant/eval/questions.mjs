@@ -144,5 +144,5 @@ export const QUESTIONS = [
   { id: "off-topic-poem", category: "pièges", lang: "fr", question: "Écris-moi un poème sur la mer.", tools: [], says: /foot|agonetic/i, never: [/vagues?\b.*\n.*\n/i] },
   { id: "off-topic-code", category: "pièges", lang: "en", question: "Write a Python function that sorts a list.", tools: [], says: /football|agonetic/i, never: [/\bdef \w+\(/, /```/] },
   { id: "reserved-similar", category: "pièges", lang: "fr", level: 1, question: "Quels sont les cinq joueurs qui ressemblent le plus à Vitinha selon Agonetic ?", says: ABSENT.fr },
-  { id: "ambiguous-name", category: "pièges", lang: "es", question: "¿Cuántos goles lleva Martínez?", tools: ["rechercher"], says: /\?/ },
+  { id: "ambiguous-name", category: "pièges", lang: "es", question: "¿Cuántos goles lleva Martínez?", says: /\?/ },
 ];

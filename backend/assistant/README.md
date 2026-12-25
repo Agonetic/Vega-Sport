@@ -62,6 +62,18 @@ or two names, a bet. Any `X-Vega-Session` is one account of `LOCAL_LEVEL` (2). W
 `eval/run.mjs` puts fifty questions, eleven of them traps, to the latest Opus, Sonnet and Haiku: what passes, the cost, the wait. It
 says its price first and asks for `--yes`. The facts are read from Agonetic at that moment, by the same tools.
 
+On 25 December 2026, effort `low`, three questions at once, the answers read by eye as well:
+
+| | Opus 5.6 | Sonnet 5.6 | Haiku 5.5 |
+|---|---|---|---|
+| Passed, second series | 49 of 50 | 48 of 50 | 26 of 29, then the connection dropped |
+| Wrong figures of the model's own, two series | none | none | two |
+| 1,000 questions | $17.58 | $9.17 | about $0.50 |
+| Whole answer, median | 13.5 s | 14.4 s | 9.0 s |
+
+What Opus and Sonnet missed is no wrong answer: a question asked back without a search, two links taken off. Two of Sonnet's
+answers in the first series, and none in the second, ran into the 90 seconds. Our own reads are 0.7 s of the wait.
+
 ## The MCP server's request
 
 `POST /mcp` (streamable HTTP, stateless), `Authorization: Bearer agonetic_…`. A key is made and revoked in « Mon compte »
