@@ -130,7 +130,6 @@ const BOARDS = [
   ["assists", "assists>0", "assists DESC,coalesce(xa,0) DESC,player_id", 10],
   ["clinical", "finishing_goals>=4 AND finishing_xg IS NOT NULL AND finishing_count>0", "finishing_goals-finishing_xg DESC,player_id", 8],
   ["wasteful", "finishing_xg>=3 AND finishing_goals IS NOT NULL AND finishing_count>0", "finishing_goals-finishing_xg,player_id", 8],
-  ["grade", "grade IS NOT NULL AND grade_minutes>=(SELECT graded_min FROM grade_minimum)", "grade DESC,player_id", 10],
 ];
 
 const arraySql = (values) => `ARRAY[${values.map((value) => `'${value}'`).join(",")}]::text[]`;
@@ -506,14 +505,6 @@ dirty AS MATERIALIZED (
  coalesce(fs.finishing_count,CASE WHEN sp.xg_matches=sp.apps THEN sp.xg_matches ELSE 0 END)::int finishing_count
  FROM season_players sp
  LEFT JOIN finishing_stats fs ON fs.player_id=sp.player_id
-), grade_minimum AS (SELECT greatest(450,round(coalesce(max(minutes),0)*0.4)) graded_min FROM season_stats),
-grade_leaders AS (
- -- The sums on their own (OFFSET 0), an Index-Only Scan on player_grade_editions_home_leaders (201). In one step with the test of the
- -- season's players, whose cost hides every other, the planner read the season's rows one by one in the table.
- SELECT g.player_id FROM (SELECT e.player_id,sum(e.grade_minutes) minutes,sum(e.grade_zm) zm
-  FROM api.player_grade_editions e WHERE ${seasonPin("e")} AND e.competition_season_id=ANY(${inProgress}::int[]) GROUP BY e.player_id OFFSET 0) g
- WHERE g.minutes>=(SELECT graded_min FROM grade_minimum) AND EXISTS(SELECT 1 FROM season_stats sp WHERE sp.player_id=g.player_id)
- ORDER BY (100/(1+power(10,-(g.zm/g.minutes)/4.0))) DESC,g.player_id LIMIT 10
 ), week_apps AS MATERIALIZED (
  SELECT g.season_id,g.match_id,g.player_id,w.league_id,w.day,w.kickoff_at,g.grade_z
  FROM weekly w CROSS JOIN LATERAL (${weeklyGrades("w")}) g
@@ -709,10 +700,8 @@ grade_leaders AS (
  AND ${seasonPin("ga")} AND ga.match_id=(SELECT match_id FROM featured)
  ORDER BY g.grade_z DESC,g.player_id LIMIT 1
 ), leader_ids AS MATERIALIZED (
- ${BOARDS.filter(([name]) => name !== "grade")
-   .map(([, predicate, order, limit]) => `(SELECT player_id FROM season_stats WHERE ${predicate} ORDER BY ${order} LIMIT ${limit})`)
+ ${BOARDS.map(([, predicate, order, limit]) => `(SELECT player_id FROM season_stats WHERE ${predicate} ORDER BY ${order} LIMIT ${limit})`)
    .join(" UNION ")}
- UNION SELECT player_id FROM grade_leaders
  UNION SELECT player_id FROM potw
 ), leader_grades AS MATERIALIZED (
  SELECT e.player_id,sum(e.grade_minutes)::int grade_minutes,sum(e.grade_count)::int grade_count,sum(e.grade_zm) grade_zm
@@ -861,8 +850,7 @@ SELECT publication.*,
    ORDER BY p.grade_z DESC,coalesce(p.goals,0) DESC,${normalizedSql("p.name")},p.name COLLATE "C",p.league_id,p.day NULLS LAST,p.kickoff_at NULLS LAST,p.match_id,p.player_id`)} others,
  (SELECT coalesce(jsonb_agg(DISTINCT o.match_key),'[]'::jsonb) FROM other_performances o) other_matches,
  jsonb_build_object('goals',${leaders("goals")},'assists',${leaders("assists")},'clinical',${leaders("clinical")},
- 'wasteful',${leaders("wasteful")},'grade',${leaders("grade")},
- 'gradedMin',(SELECT graded_min FROM grade_minimum)) leaders,
+ 'wasteful',${leaders("wasteful")}) leaders,
  (SELECT coalesce(jsonb_agg(jsonb_build_object('leagueId',t.league_id,'played',t.played,'games',t.games,'teamCount',t.team_count,
  'rows',(SELECT jsonb_agg(${tableRow("r")} ORDER BY r.rank) FROM ranked r WHERE r.league_id=t.league_id AND r.rank<=6))
  ORDER BY ${tableOrder("t")}),'[]'::jsonb)

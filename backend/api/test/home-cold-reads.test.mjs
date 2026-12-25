@@ -55,9 +55,6 @@ before(async () => {
         0.1*count(*),count(*),0.1*count(*),count(*) FROM played GROUP BY player_id;
     INSERT INTO agg.player_grade_editions(season_id,competition_season_id,player_id,grade_count,grade_minutes,zm_sum)
       SELECT season_id,9901,player_id,count(*),sum(minutes),sum(minutes*z::float8) FROM agg.player_match_grades WHERE run_id=9901 GROUP BY 1,3;
-    -- The best grades of the season, of a player whose appearances the totals no longer hold: on no board.
-    INSERT INTO core.players(id,name) VALUES (99500,'Joueur froid retiré');
-    INSERT INTO agg.player_grade_editions(season_id,competition_season_id,player_id,grade_count,grade_minutes,zm_sum) VALUES (2025,9901,99500,20,1800,1800*5);
     INSERT INTO core.competitions(id,name,country_code,kind) VALUES (9902,'Ligue des champions froide',NULL,'cup');
     INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('competition','pitchapi','l_0bfbkO',9902);
     INSERT INTO core.competition_seasons(id,competition_id,season_id,native_label,is_current) VALUES (9902,9902,2025,'2025/2026',true);
@@ -135,14 +132,15 @@ for (const [name, url] of [["every competition", URL_ALL], ["one league", URL_ON
   test(`B3 B5 ${name}: each leader's match by its key, whatever join the planner takes`, { skip }, async () => {
     const { nodes } = await home(url, SUNDAY, ["enable_hashjoin=off", "enable_mergejoin=off"]);
     const steps = ["CTE leader_apps", "CTE leader_matches"], leaders = nodes.find((n) => n.step === "CTE leader_apps")["Actual Rows"];
-    assert.ok(leaders >= 600, `the leaders played ${leaders} matches`);
+    assert.ok(leaders >= 400, `the leaders played ${leaders} matches`);
     assert.ok(compared(nodes, steps) <= 10 * leaders, `${compared(nodes, steps)} comparisons for the ${leaders} matches of the leaders`);
   });
 
-  test(`B7 ${name}: the season's grades from their index alone`, { skip }, async () => {
-    const { nodes } = await home(url, SUNDAY, ["enable_seqscan=off"]);
-    const scans = nodes.filter((n) => ["CTE leader_ids", "CTE grade_leaders"].includes(n.step) && n["Relation Name"] === "player_grade_editions");
-    assert.deepEqual(scans.map((n) => [n["Node Type"], n["Index Name"], n["Heap Fetches"]]), [["Index Only Scan", "player_grade_editions_home_leaders", 0]]);
+  test(`B7 ${name}: the grades of the leaders shown, not every player's`, { skip }, async () => {
+    const { data, nodes } = await home(url, SUNDAY);
+    assert.deepEqual(Object.keys(data.leaders), ["goals", "assists", "clinical", "wasteful"]);
+    const grades = taken(nodes, nodes.map((n) => n.step), "player_grade_editions");
+    assert.ok(grades > 0 && grades <= 40, `${grades} season's grades read for ${data.leaders.goals.length + data.leaders.assists.length} leaders at most, and the player of the week`);
   });
 }
 
@@ -167,15 +165,11 @@ const FORMER = (stage) => ({
     JOIN scope_editions se ON se.competition_season_id=m.competition_season_id WHERE m.season_id=2025::smallint`,
   champions_stages: `SELECT ${stage} stage,(m.status='finished') finished FROM api.home_match_meta m WHERE m.season_id=2025::smallint
     AND m.competition_season_id=ANY(ARRAY(SELECT se.competition_season_id FROM scope_editions se WHERE se.league_id='l_0bfbkO'))`,
-  grade_leaders: `SELECT e.player_id FROM api.player_grade_editions e
-    WHERE e.season_id=2025::smallint AND e.competition_season_id=ANY(ARRAY(SELECT competition_season_id FROM scope_editions)) GROUP BY e.player_id
-    HAVING sum(e.grade_minutes)>=(SELECT graded_min FROM grade_minimum) AND EXISTS(SELECT 1 FROM season_stats sp WHERE sp.player_id=e.player_id)
-    ORDER BY (100/(1+power(10,-(sum(e.grade_zm)/sum(e.grade_minutes))/4.0))) DESC,e.player_id LIMIT 10`,
 });
 for (const [name, url, now, rows] of [
-  ["every competition, Sunday", URL_ALL, SUNDAY, { week_apps: 440, prev_week_apps: 0, leader_apps: 609, champions_stages: 9, grade_leaders: 10 }],
-  ["one league, Sunday", URL_ONE, SUNDAY, { week_apps: 440, prev_week_apps: 0, leader_apps: 608, champions_stages: 0, grade_leaders: 10 }],
-  ["one league, Tuesday", URL_ONE, TUESDAY, { week_apps: 22, prev_week_apps: 440, leader_apps: 608, champions_stages: 0, grade_leaders: 10 }],
+  ["every competition, Sunday", URL_ALL, SUNDAY, { week_apps: 440, prev_week_apps: 0, leader_apps: 429, champions_stages: 9 }],
+  ["one league, Sunday", URL_ONE, SUNDAY, { week_apps: 440, prev_week_apps: 0, leader_apps: 428, champions_stages: 0 }],
+  ["one league, Tuesday", URL_ONE, TUESDAY, { week_apps: 22, prev_week_apps: 440, leader_apps: 428, champions_stages: 0 }],
 ])
   test(`A1 ${name}: each rewritten step gives the rows of its former text`, { skip }, async () => {
     const { main: { sql, values } } = await answer(url, now);
