@@ -197,6 +197,7 @@ export default function FantasyClubDashboard() {
   const [filterLine, setFilterLine] = useState("all");
   const [sortBy, setSortBy] = useState("perf");
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState("");
 
   // Tab state (persisted in URL via replaceState for deep links)
   const urlTab = params.get("fantasyTab");
@@ -239,6 +240,7 @@ export default function FantasyClubDashboard() {
     if (!active || active.provider.syncMode !== "live_api" || refreshing)
       return;
     setRefreshing(true);
+    setRefreshFailed("");
     try {
       const res = await syncFantasyProvider({
         providerId: active.providerId,
@@ -248,6 +250,8 @@ export default function FantasyClubDashboard() {
       });
       if (res.ok && !res.needsTeamSelection) {
         fantasy.saveSquad(active.providerId, res, f.season || "");
+      } else {
+        setRefreshFailed(active.providerId);
       }
     } finally {
       setRefreshing(false);
@@ -956,6 +960,13 @@ export default function FantasyClubDashboard() {
             </div>
           </dl>
         </section>
+
+        {refreshFailed === provider.id && (
+          <div className="fc-strip" data-tone="neg" role="alert">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>{t("account.fantasy.syncFailed")}</span>
+          </div>
+        )}
 
         {/* Feature #7 — Pre-Deadline Readiness Strip (always visible above tabs) */}
         {readiness && (

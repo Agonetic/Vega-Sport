@@ -156,6 +156,34 @@ test("the live points of the team left behind do not come under the team shown",
   assert.equal(board.live().loading, false);
 });
 
+test("a team's refresh that fails says so, on that team only, until the next one", async (t) => {
+  const answers = lateReads();
+  const board = await dashboard(t, { tab: "squad", client: { syncFantasyProvider: answers.read } });
+  const refresh = (element) => element.props.className === "fc-btn fc-btn--accent";
+  const failure = () => board.view.has((element) => element.props.role === "alert");
+  await board.view.fire(refresh);
+  await answers.answer(0, { ok: false, code: "UPSTREAM_UNAVAILABLE" });
+  assert.ok(failure(), "the visitor is told");
+  assert.match(board.view.html(), /account\.fantasy\.syncFailed/);
+  await board.choose(OTHER.shortName);
+  assert.equal(failure(), false);
+  await board.choose(FPL.shortName);
+  await board.view.fire(refresh);
+  assert.equal(failure(), false, "a new try takes the message away");
+  await answers.answer(1, { ok: true, players: [] });
+  assert.equal(failure(), false);
+  assert.deepEqual(board.saved, ["fpl"]);
+});
+
+test("a dropped network is an answer that failed, not an error thrown at the page", async (t) => {
+  const { resolveFantasyRoster, syncFantasyProvider } = await src("services/fantasy-client.js");
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new TypeError("Failed to fetch");
+  });
+  for (const answer of [await syncFantasyProvider({ providerId: "fpl", teamId: "7" }), await resolveFantasyRoster({ providerId: "mpg", text: "Saka" })])
+    assert.deepEqual([answer.ok, answer.code], [false, "UPSTREAM_UNAVAILABLE"]);
+});
+
 test("the first mini-league of a game opens by itself after a change of game", async (t) => {
   const tables = lateReads();
   const board = await dashboard(t, { tab: "league", client: {}, tables });
