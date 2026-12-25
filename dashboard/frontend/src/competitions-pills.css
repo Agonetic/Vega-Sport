@@ -6,49 +6,6 @@
    Every rule starts with `:root .competitions-page` or `:root .archives-page`, so it does not depend on the order in
    which the sheets load. */
 
-html {
-  /* A veil a shade off the page: the standings, the round, the cards beside them and the archives' days sit on it. */
-  --veil: color-mix(in srgb, var(--bg), #fff 3.5%);
-  --veil-line: rgb(255 255 255 / 0.06);
-}
-html[data-theme="light"] {
-  --veil: color-mix(in srgb, var(--bg), #000 3%);
-  --veil-line: rgb(11 13 15 / 0.07);
-}
-
-/* ----------------------------------------------------------------- the seasons, from nine on (every season menu) */
-.home-settings-seasons.is-grouped {
-  display: grid;
-  gap: 14px;
-  width: 340px;
-  max-width: 100%;
-  max-height: min(360px, 56dvh);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-.home-settings-decade-title {
-  margin: 0 0 6px 4px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-.home-settings-decade-seasons {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-.home-settings-decade-seasons .home-settings-season {
-  padding: 0 8px;
-  font-variant-numeric: tabular-nums;
-}
-@media (max-width: 640px) {
-  .home-settings-seasons.is-grouped {
-    width: auto;
-  }
-}
-
 /* ----------------------------------------------------------------- the head: the competition, the bar, the views */
 :root .competitions-page .page-heading {
   margin-bottom: 18px;
@@ -289,19 +246,11 @@ html[data-theme="dark"]
 }
 
 /* Base matchday schedule & round toolbar layout (used by MatchdaySchedule and LeagueHistory). */
-.matchday-schedule {
-  margin-top: 4px;
-}
 .matchday-toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 8px 8px 8px 14px;
-  margin: 4px 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 0;
-  background: var(--surface-hover);
 }
 .matchday-heading {
   min-width: 0;
@@ -309,7 +258,6 @@ html[data-theme="dark"]
   font-size: var(--text-md);
 }
 .matchday-note {
-  margin: 12px 0;
   color: var(--muted);
   font-size: var(--text-sm);
 }
@@ -318,9 +266,6 @@ html[data-theme="dark"]
   align-items: center;
   gap: 6px;
 }
-.matchday-navigation .settings-picker {
-  min-width: 0;
-}
 .matchday-arrow {
   min-width: 38px;
   padding-inline: 10px;
@@ -328,21 +273,7 @@ html[data-theme="dark"]
 .matchday-more {
   margin-top: 12px;
 }
-/* The matchday after the selected one, under its own heading (shown on a phone too). */
-.matchday-next {
-  margin-top: 20px;
-}
-.matchday-next-heading {
-  margin: 0 0 10px;
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  background: var(--surface-hover);
-  font-size: var(--text-md);
-}
 @media (max-width: 600px) {
-  .matchday-toolbar {
-    padding: 8px;
-  }
   .matchday-heading {
     display: none;
   }
@@ -371,16 +302,6 @@ html[data-theme="dark"]
   border: 0;
   border-radius: 999px;
   background: var(--pill-quiet);
-}
-:root :is(.competitions-page, .match-table-view) .matchday-navigation select {
-  height: 32px;
-  min-height: 0;
-  padding: 0 30px 0 14px;
-  border: 0;
-  border-radius: 999px;
-  background-color: var(--pill-quiet);
-  color: var(--pill-quiet-ink);
-  font-size: 13px;
 }
 :root :is(.competitions-page, .match-table-view) .match-row {
   border-bottom: 0;
@@ -643,28 +564,6 @@ html[data-theme="dark"]
 :root :is(.competitions-page, .match-table-view) .league-round-select {
   flex: 0 0 auto;
 }
-:root
-  :is(.competitions-page, .match-table-view)
-  .league-round-select
-  .filter-input-wrap {
-  height: var(--pill-h);
-  border: 0;
-  border-radius: 999px;
-  background: var(--pill-quiet);
-}
-:root
-  :is(.competitions-page, .match-table-view)
-  .league-round-select
-  .filter-input-wrap:hover {
-  background: var(--pill-quiet-hover);
-}
-:root :is(.competitions-page, .match-table-view) .league-round-select select {
-  min-width: 132px;
-  padding: 0 32px 0 14px;
-  color: var(--pill-quiet-ink);
-  font-size: var(--pill-text);
-  font-weight: 500;
-}
 
 /* Every grade of the page a pill, green from 70 as on the home and in the lineups. */
 :root :is(.competitions-page, .match-table-view) .rating-pill {
@@ -748,24 +647,6 @@ html[data-theme="dark"]
 @media (max-width: 640px) {
   :root .competitions-page .edition-head--page .edition-name {
     font-size: 24px;
-  }
-  :root .competitions-page .edition-bar {
-    display: flex;
-    width: 100%;
-  }
-  /* The season and the competition share the room; « Archives » keeps its word. */
-  :root .competitions-page .edition-bar > .settings-picker {
-    flex: 1 1 auto;
-    width: auto;
-    min-width: 0;
-  }
-  :root .competitions-page .edition-bar .home-settings-segment {
-    width: 100%;
-    justify-content: center;
-  }
-  :root .competitions-page .edition-bar > a.edition-bar-link {
-    flex: none;
-    width: auto;
   }
   :root .competitions-page .edition-head--page .segmented-control {
     display: flex;

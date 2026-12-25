@@ -59,7 +59,6 @@ class ShootOutTest(CupFilesCase):
         files = dict(fixtures=[self.file_row("om", (1, 1))], events=self.GOALS, shots=[*self.SHOTS, *kicks("om", "H+ A- H+ A- H+ A-")])
         self.sync(**files)
         self.assertEqual((self.shoot_out(mid), self.scores(mid)), ((3, 0), self.LEVEL))
-        self.assertEqual(self.game_states(), {H: (1, 60, 60, 0), A: (1, 0, 60, 60)})
         before = self.state(mid)[2]
         self.sync(fixtures=files["fixtures"], events=files["events"])  # a reload of shots gives its match a new version by itself
         self.assertEqual((self.shoot_out(mid), self.scores(mid), self.state(mid)[2]), ((3, 0), self.LEVEL, before))
@@ -75,7 +74,6 @@ class ShootOutTest(CupFilesCase):
         self.sync(**files)
         self.assertEqual((self.shoot_out(mid), self.scores(mid)), ((6, 5), self.AT_ONCE))
         self.assertEqual([(m, p) for _t, m, p, _w in self.events(mid)][-1], (92, "second_half"))
-        self.assertEqual(self.game_states(), {H: (1, 60, 33, 0), A: (1, 0, 33, 60)})
 
     def test_kicks_that_prove_no_end_leave_the_score_empty(self):
         """PN-191. Extra time stays proven: the kicks start at 120."""

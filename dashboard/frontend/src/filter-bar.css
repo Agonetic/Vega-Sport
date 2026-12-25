@@ -7,6 +7,8 @@ html {
   --pill-quiet-ink: #e9eaec;
   --pill-track: rgb(255 255 255 / 0.05);
   --pill-focus: #72beff;
+  /* The head's buttons, the round's button and the season stepper have the size of a choice (« Vue d'ensemble »,
+     « Classement »…): 32 px, 13 px text. The thread's arrows keep 44 px. */
   --pill-h: 32px;
   --pill-segment-h: 34px;
   --pill-h-sm: 32px;
@@ -14,6 +16,7 @@ html {
   --pill-pad: 14px;
   --pill-text: 13px;
   --pill-text-sm: 13px;
+  /* One rounding for the match page's cards, its strip of figures, its bubbles and the round picker's window (§ 75). */
   --match-radius: 22px;
   --veil: color-mix(in srgb, var(--bg), #fff 3.5%);
   --veil-line: rgb(255 255 255 / 0.06);

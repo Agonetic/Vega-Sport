@@ -11,6 +11,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from vega import forecast
+from test_level import poisson_draw
 
 MODEL = {"home": (0.26, 0.93), "away": (0.32, 0.91), "rho": -0.03, "matches": 1000}
 
@@ -45,16 +46,13 @@ class ForecastTest(unittest.TestCase):
         for _ in range(6000):
             eh, ea = rng.gauss(1600, 120), rng.gauss(1600, 120)
             lh, la = forecast.rates(MODEL, eh, ea)
-            matches.append((eh, ea, False, forecast._goals(rng, lh), forecast._goals(rng, la)))
+            matches.append((eh, ea, False, poisson_draw(rng, lh), poisson_draw(rng, la)))
         model = forecast.fit(matches)
         for side in ("home", "away"):
             self.assertAlmostEqual(model[side][0], MODEL[side][0], delta=0.06)
             self.assertAlmostEqual(model[side][1], MODEL[side][1], delta=0.12)
         self.assertLessEqual(abs(model["rho"]), 0.06)  # independent scores: no correction to find
         self.assertIsNone(forecast.fit(matches[:100]))  # too few matches to fit
-        judged = forecast.evaluate(model, matches[:2000])
-        self.assertLess(judged["log_loss"], 1.0986)  # better than three equal chances
-        self.assertEqual(judged["matches"], 2000)
 
     def test_a_league_replayed_to_its_end(self):
         teams = list(range(8))

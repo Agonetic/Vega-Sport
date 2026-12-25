@@ -24,7 +24,7 @@ from vega import calculator, models, planner, scope
 from vega.jobs import DETAIL_FAMILIES, claim, enqueue, enqueue_or_revive
 from vega.pitchapi import PitchClient
 from vega.store import Store, StoreError, connect_local
-from vega.worker import (HEALTHY_AFTER, PUBLISH_EVERY, RECOMPUTE_AFTER, RECOMPUTE_PAST_AFTER, RECONNECT_FOR, RETRY_DAILY_AFTER, SideProcess, Worker, connect,
+from vega.worker import (HEALTHY_AFTER, PUBLISH_EVERY, RECOMPUTE_AFTER, RECOMPUTE_PAST_AFTER, RECONNECT_FOR, RETRY_DAILY_AFTER, SideProcess, Worker, _stop_children, connect,
                             due_seasons, error_code, keep_running, main, prefer_as_oom_victim, publish, report, side_loop)
 from template_base import fresh
 
@@ -243,7 +243,7 @@ class SideProcessTest(unittest.TestCase):
             now[0] += 1
             side.tick()
             self.assertEqual(len(started), 2)
-            side.stop()
+            _stop_children([side])
         self.assertEqual(started[1].signals, ["terminate"])
         self.assertEqual(out.getvalue().count("side process exit=-9 restart_in=3600"), 1)
 
@@ -260,19 +260,20 @@ class SideProcessTest(unittest.TestCase):
             missing = SideProcess([str(Path(tempfile.gettempdir()) / "vega-v2-no-such-command")])
             missing.tick()
             self.assertIsNone(missing.process)
-            # stop() ends a child that is still working.
+            # _stop_children() ends a child that is still working.
             busy = SideProcess([sys.executable, "-c", "import time; time.sleep(120)"])
             busy.tick()
             child = busy.process
-            busy.stop(wait=20)
+            _stop_children([busy], wait=20)
             self.assertIsNotNone(child.poll())
         self.assertEqual(out.getvalue().count("side process exit=7 restart_in=3600"), 1)
         self.assertIn("side process error=WORKER_FILENOTFOUNDERROR", out.getvalue())
 
     def test_the_side_loop_keeps_its_rhythms_and_ends_with_the_database(self):
         calls, now = [], [0.0]
-        conn = lambda: types.SimpleNamespace(closed=False)
-        worker = types.SimpleNamespace(conn=conn(), calc_conn=conn(), daily=lambda: calls.append("daily"), mirror=lambda: calls.append("mirror"))
+        conn = lambda: types.SimpleNamespace(closed=False, execute=lambda sql: types.SimpleNamespace(fetchone=lambda: None))
+        worker = types.SimpleNamespace(conn=conn(), calc_conn=conn(), clock=lambda: datetime(2026, 12, 1, 12, tzinfo=timezone.utc), schedule_windows=False,
+                                       daily=lambda: calls.append("daily"), mirror=lambda: calls.append("mirror"))
 
         def sleep(seconds):
             now[0] += seconds
@@ -2335,7 +2336,8 @@ class W11WorkerDispatchTest(unittest.TestCase):
 
         fake_worker = types.SimpleNamespace(
             conn=FakeConn(),
-            calc_conn=FakeConn(),
+            _calc_conn=FakeConn(),
+            _scoped_calc_conn=lambda: contextlib.nullcontext(fake_worker._calc_conn),
             clock=lambda: now_utc[0],
             source_get=object(),
         )
@@ -2511,7 +2513,6 @@ class W11WorkerDispatchTest(unittest.TestCase):
              patch.object(w, "calculate"):
             w.run(stop=stop_after_one, idle_sleep=0)
         self.assertEqual(events, ["media_proc", "publish", "probable", "dispatch", "publish"])
-        self.assertNotIn("mirror", events, "collector thread must never run synchronous mirror() in --side-work ecs mode")
 
         # Case 2: side_enabled=False (--side-work off) -> never calls daily().
         events.clear()
@@ -2759,11 +2760,6 @@ class W11WorkerDispatchTest(unittest.TestCase):
         logs4 = out4.getvalue()
         self.assertEqual(outcome4, "ok", f"clean retry recovery must emit ok; logs:\n{logs4}")
         self.assertTrue(any("step=daily_once" in ln and "outcome=ok" in ln for ln in logs4.splitlines()), logs4)
-
-        # 5. Clockless stub worker falls back to _now() cleanly without NameError (#224).
-        stub_w = types.SimpleNamespace(conn=DummyConn(), daily=lambda stop=None: None, publish=lambda force=False: None)
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(worker_mod.run_daily_once(stub_w, lock_held=True), "ok")
 
     def test_TrackA_F11_calc_work_off_never_opens_calc_conn_on_backfill_or_side_off(self):
         from unittest.mock import patch

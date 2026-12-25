@@ -378,27 +378,6 @@ def shin_devig(prices, tol=1e-12, max_iter=100):
     return [x / total for x in p]
 
 
-def weighted_market_probs(bookmaker_quotes, method="shin"):
-    """Inverse-margin weighted consensus probabilities across multiple bookmaker decimal odds."""
-    weighted = None
-    w_sum = 0.0
-    for prices in bookmaker_quotes:
-        if not prices or any(p is None or not isfinite(p) or p <= 1.0 for p in prices):
-            continue
-        overround = sum(1.0 / float(p) for p in prices)
-        margin = max(overround - 1.0, 0.005)
-        w = 1.0 / margin
-        probs = shin_devig(prices) if method == "shin" else [(1.0 / float(p)) / overround for p in prices]
-        if weighted is None:
-            weighted = [0.0] * len(probs)
-        for i, v in enumerate(probs):
-            weighted[i] += w * v
-        w_sum += w
-    if not weighted or w_sum <= 0.0:
-        return None
-    return [v / w_sum for v in weighted]
-
-
 def add_odds(data, files, devig="proportional"):
     """The input with the closing average of the rows that name one of its matches. `files`: [(name, bytes)]."""
     validate(data)

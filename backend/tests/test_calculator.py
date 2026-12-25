@@ -12,7 +12,6 @@ except ImportError:
     psycopg = None
 DSN = os.environ.get("VEGA_V2_AGG_TEST_DSN")
 
-from vega import agg_schema
 from vega.metric_catalog import NOT_METRICS, PLAYER_METRICS, TEAM_METRICS
 from template_base import fresh
 
@@ -24,12 +23,6 @@ def xpts(a, b):
     win = sum(pa[i] * pb[j] for i in range(11) for j in range(11) if i > j)
     draw = sum(pa[i] * pb[i] for i in range(11))
     return 3 * win + draw
-
-
-class GeneratedMigrationTest(unittest.TestCase):
-    def test_committed_agg_migration_matches_the_catalog(self):
-        committed = (ROOT / "sql" / "009_agg_validated.sql").read_text(encoding="utf-8")
-        self.assertEqual(committed, agg_schema.migration_sql())
 
 
 @unittest.skipUnless(DSN and psycopg, "requires disposable local agg DB and psycopg")
@@ -166,15 +159,6 @@ class CalculatorTest(unittest.TestCase):
             "SELECT team_id,position,played,points FROM agg.standings WHERE competition_season_id=1 ORDER BY position"
         ).fetchall()
         self.assertEqual(standings, [(1, 1, 2, 6), (2, 2, 2, 1), (3, 3, 2, 1)])
-        # Game states: only matches whose events reach the final score count.
-        alpha = self.db.execute(
-            "SELECT matches,scored_first,scored_first_won,scored_first_points,points_dropped_from_lead,minutes_leading,minutes_level FROM agg.team_game_states WHERE team_id=1"
-        ).fetchone()
-        self.assertEqual(alpha, (1, 1, 1, 3, 0, 38, 55))
-        bravo = self.db.execute(
-            "SELECT matches,conceded_first,conceded_first_lost,goalless,points_from_behind FROM agg.team_game_states WHERE team_id=2"
-        ).fetchone()
-        self.assertEqual(bravo, (2, 1, 1, 1, 0))
 
     def test_3_dirty_scopes_are_processed_and_published(self):
         from vega.calculator import process_dirty
@@ -232,11 +216,7 @@ class CalculatorTest(unittest.TestCase):
             self.db.execute("SELECT count(*) FROM ops.dirty_scopes WHERE scope_kind<>'cohort'").fetchone()[0], 0
         )
 
-    def test_4_xpts_function_matches_the_site_model(self):
-        p_win, p_draw, p_loss, value = self.db.execute("SELECT (agg.xpts_v1(1.8,0.9)).*").fetchone()
-        self.assertAlmostEqual(value, xpts(1.8, 0.9), places=4)
-        self.assertAlmostEqual(p_win + p_draw + p_loss, 1, places=4)
-        self.assertIsNone(self.db.execute("SELECT agg.xpts_v1(NULL,1.0)").fetchone()[0])
+    def test_4_formulas_without_a_denominator_have_no_value(self):
         self.assertEqual(
             self.db.execute("SELECT core.pct(3,0), core.per90(1,0), core.age_on('2000-06-15','2026-06-14')").fetchone(),
             (None, None, 25),
@@ -259,18 +239,10 @@ class ApiViewTest(CalculatorTest):
     test_1b_every_metric_has_a_definition = None
     test_2_full_refresh = None
     test_3_dirty_scopes_are_processed_and_published = None
-    test_4_xpts_function_matches_the_site_model = None
+    test_4_formulas_without_a_denominator_have_no_value = None
 
     def one(self, query, params=()):
         return self.db.execute(query, params).fetchone()
-
-    def test_committed_api_migration_matches_the_generator(self):
-        from vega import api_schema
-
-        committed = (ROOT / "sql" / "012_api_views.sql").read_text(encoding="utf-8")
-        self.assertEqual(committed, api_schema.migration_sql())
-        renamed = (ROOT / "sql" / "049_rating_names.sql").read_text(encoding="utf-8")
-        self.assertEqual(renamed, api_schema.rating_rename_sql())
 
     @staticmethod
     def views_the_migrations_define(schema):

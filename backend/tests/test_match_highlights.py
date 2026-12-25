@@ -28,7 +28,6 @@ from vega.highlights import (  # noqa: E402
     match_videos_to_fixtures,
     parse_iso8601_duration,
     parse_rss_feed,
-    resolve_channel_id,
     score_match,
     team_aliases,
 )
@@ -132,7 +131,11 @@ class CatalogContractTest(unittest.TestCase):
 
     def test_catalog_covers_top10_plus_uefa_and_major_global_markets(self):
         covered = highlights_catalog.COVERED_COMPETITIONS
-        for comp in highlights_catalog.TOP10_PLUS_UEFA:
+        c = highlights_catalog
+        for comp in (
+            c.PREMIER_LEAGUE, c.LALIGA, c.SERIE_A, c.BUNDESLIGA, c.LIGUE_1, c.LIGA_PORTUGAL, c.EREDIVISIE,
+            c.BELGIAN_PRO_LEAGUE, c.SUPER_LIG, c.BRASILEIRAO, *c.UEFA_CUPS,
+        ):
             self.assertIn(comp, covered, f"Missing Top10/UEFA competition {comp} in CATALOG")
 
         all_territories = {t for c in highlights_catalog.CATALOG for t in c.territories}
@@ -524,8 +527,6 @@ class FetcherTest(unittest.TestCase):
 
         def fake_get(url, **_kwargs):
             calls.append(url)
-            if "/channels?" in url:
-                return {"items": [{"id": "UC1234567890123456789012"}]}
             if "/playlistItems?" in url:
                 return {
                     "items": [
@@ -565,9 +566,7 @@ class FetcherTest(unittest.TestCase):
                 }
             raise SourceError("UNEXPECTED_URL")
 
-        cid = resolve_channel_id(fake_get, "@daznfrance", "fake-key")
-        self.assertEqual(cid, "UC1234567890123456789012")
-        videos = fetch_channel_videos_api(fake_get, cid, "fake-key", since=KICKOFF)
+        videos = fetch_channel_videos_api(fake_get, "UC1234567890123456789012", "fake-key", since=KICKOFF)
         self.assertEqual(len(videos), 1)
         v = videos[0]
         self.assertEqual(v.video_id, "VidApi00001")
@@ -661,7 +660,7 @@ class FetcherTest(unittest.TestCase):
             published_at=KICKOFF + timedelta(hours=3),
             region_allowed=("GB",),
         )
-        ch = highlights_catalog.CHANNELS_BY_KEY["gb_sky_sports_pl"]
+        ch = next(c for c in highlights_catalog.CATALOG if c.channel_key == "gb_sky_sports_pl")
 
         class FakeCursor:
             rowcount = 1

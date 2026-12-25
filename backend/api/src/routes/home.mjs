@@ -16,8 +16,7 @@
  *
  * Importance v2 (171_home_importance_v2.sql, VI-48): stakes × level + balance, for « À l'affiche »
  * (`billboard`, the window of api.home_rules_v2, its bounds as `billboardWindow`), `highlights[].weight2` and GET /api/read/home-local
- * (a country's competitions and matches). The existing blocks keep v1 until the user validates v2:
- * HIGHLIGHT_ORDER is the switch.
+ * (a country's competitions and matches). The existing blocks keep v1 until the user validates v2.
  *
  * Differences with the legacy read, by construction (listed for the parity
  * comparison):
@@ -52,8 +51,6 @@ import {
   readValidator,
   rememberEditions,
   resolveEditions,
-  scopeVersion,
-  scopeWhere,
   versionGate,
   versionParam,
 } from "../publication.mjs";
@@ -85,9 +82,6 @@ export const HOME_MAX_BYTES = 1024 * 1024;
 const LATEST_WEEK_LOOKBACK_DAYS = 3650;
 // Agonetic grade >= 70 (GRADE_HIGH, top ~7% of full matches: 100 / (1 + 10^(-z/4)) >= 70).
 const WORTH_SHOWING_GRADE_Z = 1.4719;
-// The order of the offered upcoming matches: v1's editorial weight. Switching to v2 is
-// "weight2 DESC NULLS LAST,kickoff,id" (VI-48, after the user validates it).
-const HIGHLIGHT_ORDER = "editorial_weight DESC,kickoff,id";
 // The statuses « À l'affiche » and home-local show: played, playing, to play.
 const SHOWN = "('finished','in_play','not_started')";
 // Paris today, from the read's instant.
@@ -146,7 +140,6 @@ const BOARDS = [
   // Four goals never come from 0.0 xG: a total of zero is a source that does not measure it, not a finisher (FAILURE_MODES_HOME_READ.md, A6).
   ["clinical", "finishing_goals>=4 AND finishing_xg>0 AND finishing_count>0", "finishing_goals-finishing_xg DESC,player_id", 8],
   ["wasteful", "finishing_xg>=3 AND finishing_goals IS NOT NULL AND finishing_count>0", "finishing_goals-finishing_xg,player_id", 8],
-  ["grade", "grade IS NOT NULL AND grade_minutes>=(SELECT graded_min FROM grade_minimum)", "grade DESC,player_id", 10],
 ];
 
 const arraySql = (values) => `ARRAY[${values.map((value) => `'${value}'`).join(",")}]::text[]`;
@@ -157,8 +150,7 @@ const LISTS = `SELECT coalesce(array_agg(entity_key ORDER BY seq) FILTER(WHERE l
  coalesce(array_agg(entity_key ORDER BY seq) FILTER(WHERE list_kind='top_seven'),'{}') top_seven,
  coalesce((array_agg(entity_key ORDER BY seq) FILTER(WHERE list_kind='top_seven'))[1:5],'{}') top_five FROM api.editorial_lists`;
 // Cast: "= ANY((SELECT …))" would compare with each row, not with the array.
-const bigClubs = "(SELECT clubs FROM lists)::text[]",
-  topFive = "(SELECT top_five FROM lists)::text[]",
+const topFive = "(SELECT top_five FROM lists)::text[]",
   topSeven = "(SELECT top_seven FROM lists)::text[]",
   simpleLeagues = "(SELECT title_race FROM lists)::text[]";
 // A European cup's league phase: its numbered rounds ("4", "League Stage - Round 4"),
@@ -523,17 +515,6 @@ dirty AS MATERIALIZED (
  coalesce(fs.finishing_count,CASE WHEN sp.xg_matches=sp.apps THEN sp.xg_matches ELSE 0 END)::int finishing_count
  FROM season_players sp
  LEFT JOIN finishing_stats fs ON fs.player_id=sp.player_id
-), grade_minimum AS (SELECT greatest(450,round(coalesce(max(minutes),0)*0.4)) graded_min FROM season_stats),
-grade_leaders AS (
- -- OFFSET 0: the index of the scope's editions (player_grade_editions_home_leaders), not the one in the order of the players, whose
- -- 54 000 rows are then read one by one in the table.
- SELECT e.player_id FROM (
-  SELECT g.player_id,g.grade_minutes,g.grade_zm FROM api.player_grade_editions g WHERE ${seasonPin("g")} AND g.competition_season_id=ANY(${inProgress}::int[]) OFFSET 0
- ) e
- GROUP BY e.player_id
- HAVING sum(e.grade_minutes)>=(SELECT graded_min FROM grade_minimum)
- AND EXISTS(SELECT 1 FROM season_stats sp WHERE sp.player_id=e.player_id)
- ORDER BY (100/(1+power(10,-(sum(e.grade_zm)/sum(e.grade_minutes))/4.0))) DESC,e.player_id LIMIT 10
 ), week_apps AS MATERIALIZED (
  -- Covering Index-Only Scans on agg.player_match_grades and core.player_match_stats (api.home_weekly_grades, 201), a match at a
  -- time (OFFSET 0): joined on the whole week at once, the planner looked each of the week's 14 000 grades up one by one.
@@ -738,10 +719,8 @@ grade_leaders AS (
  AND ${seasonPin("ga")} AND ga.match_id=(SELECT match_id FROM featured)
  ORDER BY g.grade_z DESC,g.player_id LIMIT 1
 ), leader_ids AS MATERIALIZED (
- ${BOARDS.filter(([name]) => name !== "grade")
-   .map(([, predicate, order, limit]) => `(SELECT player_id FROM season_stats WHERE ${predicate} ORDER BY ${order} LIMIT ${limit})`)
+ ${BOARDS.map(([, predicate, order, limit]) => `(SELECT player_id FROM season_stats WHERE ${predicate} ORDER BY ${order} LIMIT ${limit})`)
    .join(" UNION ")}
- UNION SELECT player_id FROM grade_leaders
  UNION SELECT player_id FROM potw
 ), leader_grades AS MATERIALIZED (
  SELECT e.player_id,sum(e.grade_minutes)::int grade_minutes,sum(e.grade_count)::int grade_count,sum(e.grade_zm) grade_zm
@@ -897,8 +876,7 @@ SELECT publication.*,
    ORDER BY p.grade_z DESC,coalesce(p.goals,0) DESC,${normalizedSql("p.name")},p.name COLLATE "C",p.league_id,p.day NULLS LAST,p.kickoff_at NULLS LAST,p.match_id,p.player_id`)} others,
  (SELECT coalesce(jsonb_agg(DISTINCT o.match_key),'[]'::jsonb) FROM other_performances o) other_matches,
  jsonb_build_object('goals',${leaders("goals")},'assists',${leaders("assists")},'clinical',${leaders("clinical")},
- 'wasteful',${leaders("wasteful")},'grade',${leaders("grade")},
- 'gradedMin',(SELECT graded_min FROM grade_minimum)) leaders,
+ 'wasteful',${leaders("wasteful")}) leaders,
  (SELECT coalesce(jsonb_agg(jsonb_build_object('leagueId',t.league_id,'played',t.played,'games',t.games,'teamCount',t.team_count,
  'rows',(SELECT jsonb_agg(${tableRow("r")} ORDER BY r.rank) FROM ranked r WHERE r.league_id=t.league_id AND r.rank<=6))
  ORDER BY ${tableOrder("t")}),'[]'::jsonb)
@@ -1215,7 +1193,6 @@ export function createHomeReadRoute(read, clock = Date.now, { graceMs = HOME_SNA
       }
     }
     const { snapshot, data: shared } = answered;
-    checkReadGeneration(params, snapshot?.generation);
     // The home of now says so, kept or live; an older one keeps the instant it was read at, which its week goes with.
     const older = late || (ready && ready.version !== semVersion);
     const data = shared?.period && shared.period.asOf !== now && !older ? { ...shared, period: { ...shared.period, asOf: now } } : shared;

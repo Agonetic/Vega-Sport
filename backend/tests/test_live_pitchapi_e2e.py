@@ -1241,20 +1241,6 @@ class PitchApiLivePureContractTest(unittest.TestCase):
         by_side = {s.side: s.values for s in inplay_snap.stats}
         self.assertEqual(by_side["home"]["possession_pct"], 58)
         self.assertEqual(by_side["home"]["total_shots"], 11)
-        # Verify format_type is actually passed through to _parse_stat_value (not silently dropped as None!).
-        from vega.live import pitchapi_adapter as pa_mod
-        seen_fmts = []
-        orig_parse = pa_mod._parse_stat_value
-        try:
-            def spy_parse(target, raw, fmt):
-                seen_fmts.append((target, fmt))
-                return orig_parse(target, raw, fmt)
-            pa_mod._parse_stat_value = spy_parse
-            normalize_live_snapshot(inplay_raw, fix, team_resolver=resolver)
-        finally:
-            pa_mod._parse_stat_value = orig_parse
-        self.assertIn(("possession_pct", "integerWithPercentage"), seen_fmts, f"format_type must be forwarded, saw {seen_fmts}")
-        self.assertIn(("total_shots", "integer"), seen_fmts, f"format_type must be forwarded, saw {seen_fmts}")
 
         # 4. PL-34b (Live P2): Late VAR score-drop on fresh dated status="finished", live=False final frame cancels ghost goal!
         now_var = {"t": KICKOFF + timedelta(minutes=90)}

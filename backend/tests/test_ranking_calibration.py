@@ -87,25 +87,13 @@ class RankingCalibrationUnitTest(unittest.TestCase):
         ratio = (out[201]["blocks"] - base_blk) / max(out[200]["blocks"] - base_blk, 1e-6)
         self.assertLess(ratio, 1.65, f"Leaky-defense GK inflated too much: {out[201]['blocks']} vs {out[200]['blocks']} (base {base_blk})")
 
-    def test_rc2b_award_goalkeeper_variance_and_reread_guards(self):
-        # Award GK single-match value for +0.5 GP must NOT be 81.5 Elo (163 * 0.5)!
-        # With matched GK scale K_gk (<= 60, default ~35), +0.5 GP is ~17.5 Elo before env/rep.
-        gk_val = award.match_vor_value(
-            position=level.GOALKEEPER, minutes=90.0, block_elo=None,
-            goals_prevented=0.5, env_elo=1500.0, stakes=1.0,
-        )
-        # With replacement_rate = -6.0 and K_gk ~ 35, 35*0.5 + 6 = 23.5 (nowhere near 93.5!)
-        self.assertLess(gk_val, 35.0)
+    def test_rc2b_award_goalkeeper_dampening_and_measured_flag(self):
         # Shot-volume dampening: facing 8 shots/90 (2x q0=4) with same residual dampens by sqrt(q0/q)
-        v_norm = award.match_vor_value(
-            position=level.GOALKEEPER, minutes=90.0, block_elo=None,
-            goals_prevented=0.8, shots_faced=4.0, env_elo=1500.0, stakes=1.0,
-        )
-        v_leaky = award.match_vor_value(
-            position=level.GOALKEEPER, minutes=90.0, block_elo=None,
-            goals_prevented=0.8, shots_faced=8.0, env_elo=1500.0, stakes=1.0,
-        )
-        self.assertLess(v_leaky, v_norm)
+        v_norm = award._gk_dampened_residual(0.8, 90.0, shots_faced=4.0, q0=4.0)
+        v_leaky = award._gk_dampened_residual(0.8, 90.0, shots_faced=8.0, q0=4.0)
+        self.assertAlmostEqual(v_norm, 0.8)
+        self.assertAlmostEqual(v_leaky, 0.8 * 0.5 ** 0.5)
+        self.assertIsNone(award._gk_dampened_residual(None, 90.0, shots_faced=4.0, q0=4.0))  # not measured: no value
         # Award people_of must preserve Award's own measured flag (not blindly overwrite with Level's!)
         ind = {1: {"level": 100.0, "measured": False}}
         lvl = {1: {"position": level.GOALKEEPER, "team": 10, "universe": "men", "measured": True}}
@@ -250,14 +238,14 @@ class RankingCalibrationUnitTest(unittest.TestCase):
             aw_people[100 + i] = {"universe": "men", "reference": True}
             men_matches.append({"player_id": 100 + i, "position": level.GOALKEEPER, "team_id": 2, "minutes": 90.0,
                                 "scores": None, "goals_prevented": 0.2 * ((i % 5) - 2), "shots_faced": 4.0, "q0": 3.5, "env_elo": 1600.0, "stakes": 1.0})
-        ind_men = award.individual({}, refs, aw_people, award_matches=men_matches)
+        ind_men = award.individual(refs, aw_people, men_matches)
         women_extra = list(men_matches)
         aw_people_both = dict(aw_people)
         for i in range(25):
             aw_people_both[200 + i] = {"universe": "women", "reference": True}
             women_extra.append({"player_id": 200 + i, "position": level.GOALKEEPER, "team_id": 9, "minutes": 90.0,
                                 "scores": None, "goals_prevented": 3.0 * ((i % 3) - 1), "shots_faced": 4.0, "q0": 3.5, "env_elo": 1500.0, "stakes": 1.0})
-        ind_both = award.individual({}, refs, aw_people_both, award_matches=women_extra)
+        ind_both = award.individual(refs, aw_people_both, women_extra)
         self.assertAlmostEqual(ind_men[104]["level"], ind_both[104]["level"], places=9)
 
 

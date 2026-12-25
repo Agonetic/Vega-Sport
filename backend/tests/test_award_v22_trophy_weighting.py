@@ -147,7 +147,6 @@ class AwardV22TrophyWeightingTest(unittest.TestCase):
             "minutes": {(10, 1): {101: 540.0}},
             "honoured": {(10, 1): ("winner", None)},
             "windows": {},
-            "seen": set(),
         }
         honours = award.honours_of(inputs, {101})
         self.assertEqual(len(honours), 1)
@@ -173,7 +172,7 @@ class AwardV22TrophyWeightingTest(unittest.TestCase):
             (101, 50): {"played": 7, "matches": 7, "national": True},
             (102, 50): {"played": 7, "matches": 7, "national": True},
         }
-        deduped = award.one_per_competition(teams, {101: comp_opta, 102: comp_open})
+        deduped = award.one_per_competition(teams, {101: comp_opta, 102: comp_open}, finished_rounds={})
         self.assertEqual(list(deduped.keys()), [(101, 50)])
 
         # Tie-breaking: two Opta editions at identical priority order must collapse to strictly ONE edition
@@ -181,7 +180,7 @@ class AwardV22TrophyWeightingTest(unittest.TestCase):
             (101, 50): {"played": 7, "matches": 7, "national": True},
             (103, 50): {"played": 7, "matches": 7, "national": True},
         }
-        deduped_tied = award.one_per_competition(tied, {101: comp_opta, 103: comp_opta})
+        deduped_tied = award.one_per_competition(tied, {101: comp_opta, 103: comp_opta}, finished_rounds={})
         self.assertEqual(len(deduped_tied), 1)
         self.assertEqual(list(deduped_tied.keys()), [(101, 50)])
 
@@ -195,6 +194,7 @@ class AwardV22TrophyWeightingTest(unittest.TestCase):
             {101: comp_opta, 102: comp_open},
             honoured={(101, 50): ("round_of_16", None), (102, 50): ("winner", None)},
             minutes={},
+            finished_rounds={(102, 50): award.ROUNDS.index("winner")},
         )
         self.assertEqual(list(deduped_shell.keys()), [(102, 50)])
 

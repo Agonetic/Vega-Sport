@@ -28,16 +28,8 @@ def known(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and isfinite(value)
 
 
-def centile(peers, value):
-    """The share of `peers` strictly below `value` plus half of those equal to it, out of 100."""
-    if not peers or not known(value):
-        return None
-    below = sum(1 for p in peers if p < value)
-    ties = sum(1 for p in peers if p == value)
-    return round(100 * (below + ties / 2) / len(peers))
-
-
 def _centile_sorted(sorted_peers, value):
+    """The share of `sorted_peers` strictly below `value` plus half of those equal to it, out of 100."""
     if not sorted_peers or not known(value):
         return None
     below = bisect_left(sorted_peers, value)

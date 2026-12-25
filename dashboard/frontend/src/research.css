@@ -69,11 +69,6 @@
 .research-toolbar :is(select, input):focus-visible {
   background: var(--surface-hover);
 }
-.research-toolbar label > .metric-info {
-  position: absolute;
-  right: 0;
-  top: 0;
-}
 .research-context {
   display: flex;
   flex-wrap: wrap;
@@ -210,9 +205,6 @@
   flex-wrap: wrap;
   gap: 20px;
 }
-.research-player-profile .season-player-heading .research-toolbar {
-  margin: 0;
-}
 .research-player-profile .season-player-heading h2 {
   margin: 0 0 5px;
 }
@@ -227,17 +219,6 @@
 .research-player-profile h4 {
   font-size: var(--text-sm);
   font-weight: 500;
-}
-.research-index-score {
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-strong);
-  font-size: 20px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.research-index-score small {
-  font-size: var(--text-2xs);
-  font-weight: 400;
 }
 @media (max-width: 640px) {
   .research-tabs {
@@ -265,12 +246,6 @@
   .research-checklist {
     grid-template-columns: minmax(0, 1fr);
   }
-  .research-player-profile .season-player-heading .research-toolbar {
-    width: 100%;
-  }
-  .research-player-profile .season-player-heading .research-toolbar .button {
-    flex: 1 1 auto;
-  }
   .research-compare-tray .compare-pill {
     max-width: 150px;
     overflow: hidden;
@@ -278,7 +253,6 @@
     white-space: nowrap;
   }
 }
-
 /* Club workspace: same hierarchy as the player season profile. */
 .club-portrait {
   padding: 6px;
@@ -317,27 +291,8 @@
   .data-table:is(.club-record-table, .club-metric-table, .club-compare-table) {
   min-width: 0;
 }
-.club-workspace .club-record-table {
-  min-width: 620px;
-}
 .club-workspace .data-table tbody tr:last-child th {
   border-bottom: 0;
-}
-/* Club facts and UEFA ranking read as sections of the profile, not cards. */
-.club-workspace .card {
-  margin-top: 26px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  overflow: visible;
-}
-.club-workspace .card-header {
-  min-height: 0;
-  padding: 0 0 12px;
-}
-.club-workspace .card-title {
-  color: var(--ink-strong);
-  font-size: var(--text-lg);
 }
 .club-workspace .card-body,
 .club-workspace .card-body:first-child {
@@ -345,43 +300,12 @@
 }
 
 /* Keep the overview's results, fixtures and club information easy to scan. */
-.club-overview-info {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-}
-.club-workspace .club-overview-info > .card {
-  min-width: 0;
-  margin: 0;
-  border: 0;
-  border-top: 1px solid var(--border-strong);
-  border-radius: 0;
-  background: none;
-}
 .club-overview-info .data-table th {
   background: transparent;
 }
 .club-overview-info .data-table th,
 .club-overview-info .data-table td {
   padding-block: 11px;
-}
-.club-workspace .club-overview-info > .card {
-  overflow: hidden;
-}
-.club-workspace .club-overview-info > .card > .card-header {
-  padding: 20px 20px 0;
-}
-.club-workspace .club-overview-info > .card > .card-body {
-  padding: 20px;
-}
-.club-overview-info .club-facts-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-}
-.club-overview-info .club-coach {
-  grid-column: 1 / -1;
-  padding-bottom: 20px;
-  border-bottom: 1px solid var(--border);
 }
 .club-overview-info .club-coach-photo {
   flex-basis: 64px;
@@ -395,27 +319,6 @@
 }
 .club-overview-info :is(.club-fact, .club-fact-copy) {
   overflow-wrap: anywhere;
-}
-@media (max-width: 900px) {
-  .club-overview-info {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 640px) {
-  .club-overview-info {
-    gap: 14px;
-  }
-  .club-workspace .club-overview-info > .card > .card-header {
-    padding: 16px 16px 0;
-  }
-  .club-workspace .club-overview-info > .card > .card-body {
-    padding: 16px;
-  }
-}
-
-/* Match highlights: counts per team, then a filterable timeline. */
-.event-team {
-  color: var(--muted-light);
 }
 
 /* Pre-match context: form, season markers, meetings and squads. */

@@ -314,7 +314,6 @@
 "test_player_fact_snapshot": 0.0,
 "test_player_grade_reasons": 4.3,
 "test_power": 0.0,
-"test_preview_insights": 0.0,
 "test_probable_lineups": 5.4,
 "test_profiles": 0.3,
 "test_ranking_calibration": 0.5,
@@ -362,6 +361,5 @@
 "test_worker_dirty_queue": 2.0,
 "test_workload_boundary": 1.2,
 "test_writer_replays": 6.8,
-"test_xg": 0.7,
-"test_xg_qualifiers": 0.0
+"test_xg": 0.7
 }

@@ -2,6 +2,8 @@
 
 References: `docs/calculs/08-modeles-agonetic/01-score-agonetic.md` (§1–§5) and `04-note-du-match.md` (§1–§3).
 
+Removed since, never wired: the two-speed ledger, the soft stakes and garbage time, the group log-rates, the keeper's Fisher ledger, the progression, defence and retention sub-weights and Match Grade `v2` (L2-2, L2-3, L2-4, L2-6, and parts of L2-5 and L2-7).
+
 ## Failure Modes
 
 | ID | Failure Mode | Edge Case / Trigger | Expected Contract |
