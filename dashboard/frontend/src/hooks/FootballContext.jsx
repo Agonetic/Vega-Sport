@@ -472,7 +472,13 @@ export function FootballProvider({
   );
   // A profile can span competitions outside the directory's discovery focus.
   const dataFocus = clubDetail || playerDetail ? "all" : focus;
-  const pagedMatches = pagedMatchList(manifest.value, pathname, urlId);
+  const detailId =
+    /^\/matchs\/?$/.test(pathname) &&
+    /^m_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(urlId || "")
+      ? urlId
+      : null;
+  // An id no match can have needs no season either: its page only says that the match is unknown.
+  const pagedMatches = pagedMatchList(manifest.value, pathname, detailId);
   const compactKind = homeScope
       ? "home"
       : playerScope
@@ -578,11 +584,6 @@ export function FootballProvider({
         : progressive
           ? `season:${chosen}:europe:${versions.europe}:all:full`
           : `season:${chosen}:${loadData ? `${dataFocus}:${leagueOnly ? versions.league : scopeVersion}:${leagueOnly ? filters.league : "all"}:full` : `catalog:${scopeVersion}`}`;
-  const detailId =
-    /^\/matchs\/?$/.test(pathname) &&
-    /^m_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(urlId || "")
-      ? urlId
-      : null;
   // Reuse the scope that exists on entering this match. Later intent loads must not
   // replace the rendered match, recreate its client, or discard the active tab.
   const warmSeason = useMemo(() => {

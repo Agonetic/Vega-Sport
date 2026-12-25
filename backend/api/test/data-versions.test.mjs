@@ -92,7 +92,7 @@ const ANSWERS = [
   "/api/players/p_aaaab1/partners?season=2025/2026", "/api/players/p_aaaab1/similar?season=2025/2026", "/api/players/p_aaaab2/return",
   "/api/players/p_aaaab1/halves?season=2025/2026", "/api/players/p_aaaab1/actions?season=2025/2026", "/api/players/p_aaaab1/style?season=2025/2026",
   "/api/teams/t_aaaaa1/age-profile?season=2025/2026", "/api/teams/t_aaaaa1/depth?season=2025/2026", "/api/teams/t_aaaaa1/passing?season=2025/2026", "/api/teams/t_aaaaa1/substitutions?season=2025/2026",
-  "/api/nations?season=2025%2F2026", "/api/player-form?season=2025/2026", "/api/matches/m_aaaaa1/players/display", MATCH_PLAYERS,
+  "/api/nations?season=2025%2F2026", "/api/nations/lines?season=2025/2026&nations=t_aaaaa1", "/api/player-form?season=2025/2026", "/api/matches/m_aaaaa1/players/display", MATCH_PLAYERS,
 ];
 const ERRORS = [
   ["/api/rankings/power?kind=players&season=bad", 400], ["/api/rankings/power?season=2030/2031", 404], ["/api/players/p_zzzzzz", 404],

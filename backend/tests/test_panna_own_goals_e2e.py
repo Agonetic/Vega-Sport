@@ -338,6 +338,7 @@ class OwnGoalsTest(OptaFilesCase):
         with psycopg.connect(DSN, autocommit=True) as other:
             other.execute("SELECT pg_advisory_lock(hashtextextended('vega_v2_panna_sync', 0))")
             self.assertEqual((run()[1]["status"], self.goals(mids["score"])), ("skipped_locked", [(30, H, "h1", False)]))
+            other.execute("SELECT pg_advisory_unlock(hashtextextended('vega_v2_panna_sync', 0))")
         code, plan = run("--dry-run")
         self.assertEqual((code, plan["matches"], self.goals(mids["score"])), (0, 3, [(30, H, "h1", False)]))
         self.assertEqual((run()[0], self.goals(mids["score"])), (0, [(30, A, "h1", True)]))

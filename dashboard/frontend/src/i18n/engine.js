@@ -58,19 +58,19 @@ export function setActiveLocale(lang, messages) {
   }
 }
 
-/** Loads only the core global UI catalog for `lang` (0 client JS chunk bytes for non-FR locales). */
+/** Loads only the core global UI catalog for `lang` (0 client JS chunk bytes for non-FR locales); null when it did not
+ * come: nothing is kept then, and the next call asks again. */
 export async function loadCoreMessages(lang) {
   const normalized = normalizeLanguage(lang) || DEFAULT_LANGUAGE;
   if (coreCache.has(normalized)) return coreCache.get(normalized);
   if (coreInflight.has(normalized)) return coreInflight.get(normalized);
   const promise = Promise.resolve(loadCorePack(normalized))
     .then((loaded) => {
-      const dict =
-        loaded && typeof loaded === "object" ? loaded : frCoreMessages;
-      coreCache.set(normalized, dict);
-      return dict;
+      if (!loaded || typeof loaded !== "object") return null;
+      coreCache.set(normalized, loaded);
+      return loaded;
     })
-    .catch(() => frCoreMessages)
+    .catch(() => null)
     .finally(() => {
       coreInflight.delete(normalized);
     });
@@ -86,8 +86,8 @@ export async function loadMessages(lang) {
     loadCoreMessages(normalized),
     loadExtraMessages(normalized),
   ]);
-  const merged = Object.freeze({ ...core, ...extra });
-  mergedCache.set(normalized, merged);
+  const merged = Object.freeze({ ...(core || frCoreMessages), ...extra });
+  if (core) mergedCache.set(normalized, merged);
   return merged;
 }
 

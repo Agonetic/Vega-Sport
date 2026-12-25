@@ -1,5 +1,5 @@
 // The paywall at the edge: the CloudFront function of infra/aws/api.yaml (EdgeGate) run as CloudFront runs it, asked
-// the same questions as gate.mjs. Failure modes: backend/account/FAILURE_MODES.md, section 12 (E1 to E12).
+// the same questions as gate.mjs. Failure modes: backend/account/FAILURE_MODES.md, section 12 (E1 to E12, E14).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto, { randomBytes } from "node:crypto";
@@ -171,4 +171,13 @@ test("E8: the origin and the gate allow the same headers, so a read with a pass 
 
 test("E9: the pass is in no cache key and is not sent to the origin", () => {
   for (const line of API_YAML.split("\n")) if (/x-vega-pass/i.test(line)) assert.match(line, /^ {8}\s*(\/\/|const|'access-control-allow-headers')/, line);
+});
+
+test("E14: the grouped read of the nations' analysis asks for the same level as the reads it stands for: none", () => {
+  const season = ["season"], id = "t_4NUmpH";
+  for (const [path, params] of [["/api/nations", season], [`/api/nations/${id}`, season], ["/api/rankings/level", ["season", "position", "limit"]], ["/api/rankings/level/player", ["season", "player"]], ["/api/nations/lines", ["season", "nations"]]]) {
+    assert.equal(ask(path, { params }).action, "forward", path);
+    assert.equal(decide({ method: "GET", path, params, headers: {} }, { rules, keyring: ring, now: NOW }).action, "forward", path);
+  }
+  assert.equal(edge.logged.at(-1), "nations.lines");
 });

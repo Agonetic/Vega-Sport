@@ -99,7 +99,7 @@ const PARTNER_COUNT = 5;
 const SIMILAR = /^\/api\/players\/(p_(?:[A-Za-z0-9]{6}|v\d{7}))\/similar$/;
 const SIMILAR_COUNT = 8;
 const LEAGUE = /^l_(?:[A-Za-z0-9]{6}|v\d{7})$/;
-// Style axes (vega/models.py TEAM_SIMILARITY_AXES) and the site's name of each (club-scout.js).
+// Style axes and the site's name of each (club-scout.js).
 const STYLE_AXES = {
   possession_pct: "possession", field_tilt_pct: "fieldTilt", directness_pct: "directness", ppda_approx: "ppda",
   crosses_pm: "crosses", set_share_pct: "setShare", def_actions_adj: "defActions", xg_pm: "xg", xga_pm: "xga",
@@ -938,8 +938,9 @@ async function profileAnswer(read, path, params, now = Date.now) {
       validateParams(params, ["season"]);
       const season = params.get("season");
       if (!/^\d{4}\/\d{4}$/.test(season || "")) reject(400, "Paramètre invalide.");
+      // The id in a sub-select: looked up once, where the bare call ran for every keeper of the season.
       const rows = await read(
-        `SELECT k.shots, k.goals, k.xgot, k.keeper_key=api.internal_id('player',$1) AS own FROM api.keeper_shot_totals k
+        `SELECT k.shots, k.goals, k.xgot, k.keeper_key=(SELECT api.internal_id('player',$1)) AS own FROM api.keeper_shot_totals k
          WHERE k.season_id=(SELECT s.season_id FROM api.season_keys s WHERE s.season=$2)`,
         [faced[1], season],
       );
@@ -1091,7 +1092,7 @@ async function profileAnswer(read, path, params, now = Date.now) {
       const season = params.get("season"), league = params.get("league");
       if (!/^\d{4}\/\d{4}$/.test(season || "") || (params.has("league") && !LEAGUE.test(league))) reject(400, "Paramètre invalide.");
       // One league cohort per club (the one with the most matches); a pair needs
-      // max(5, ⌈0.75 × the club's axes⌉) axes in common (as agg.player_similar).
+      // max(5, ⌈0.75 × the club's axes⌉) axes in common.
       const rows = await read(
         // The ids are resolved once (k), not for each of the season's rows.
         `WITH k AS MATERIALIZED (SELECT api.internal_id('team',$1) AS team, api.internal_id('competition',$3) AS league),

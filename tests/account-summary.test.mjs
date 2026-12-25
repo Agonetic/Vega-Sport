@@ -7,7 +7,7 @@
 //  S5 the country: null → "auto", "none" → "none", a code → the code.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FAVOURITES_SHOWN, accountInitial, accountSummary } from "../dashboard/frontend/src/services/account-summary.js";
+import { accountInitial, accountSummary } from "../dashboard/frontend/src/services/account-summary.js";
 
 const entry = (kind, id, name = id) => ({ kind, id, name, season: "", imageUrl: "" });
 const contract = (patch = {}) => ({
@@ -64,7 +64,6 @@ test("S3 counts are per kind of distinct ids over every list", () => {
 });
 
 test("S4 at most 8 favourites, once each, in the lists' order; matches are not listed", () => {
-  assert.equal(FAVOURITES_SHOWN, 8);
   const many = Array.from({ length: 11 }, (_, i) => entry(i % 2 ? "players" : "clubs", `${i % 2 ? "p" : "t"}_${i}`, `Nom ${i}`));
   const out = accountSummary(
     contract({

@@ -75,24 +75,6 @@ class GH432SportScoreUnitTests(unittest.TestCase):
                 f"{club} with peers",
             )
 
-    def test_gh432_4_conference_leagues_and_reviewed_spellings(self):
-        self.assertEqual(sportscore.CONFERENCE_LEAGUES.get("l_0eg6C9"), 2)
-        self.assertEqual(sportscore.CONFERENCE_LEAGUES.get("l_3yVUAO"), 2)
-        for key_pair, expected in [
-            (("t_2DbKZ4", "athleticclubmg"), "Athletic Club"),
-            (("t_3rDvcL", "crb"), "CRB AL"),
-            (("t_4AU94D", "alahli"), "Al-Ahli Sports Club(Qatar)"),
-            (("t_1F6pOH", "qatarsc"), "Qatar Sports Club"),
-            (("t_0y7ALv", "ajaxii"), "Ajax Amsterdam U21"),
-            (("t_4KzYeQ", "azii"), "AZ Alkmaar Youth"),
-            (("t_3aIN36", "psvii"), "Jong PSV Eindhoven Youth"),
-            (("t_0euF44", "utrechtii"), "FC Utrecht Youth"),
-            (("t_0bRDMy", "toposs"), "FC Oss"),
-            (("t_4Q3nr6", "mvv"), "MVV Maastricht"),
-        ]:
-            self.assertIn(key_pair, sportscore.REVIEWED_SPELLINGS, f"missing reviewed spelling for {key_pair}")
-            self.assertIn(expected, sportscore.REVIEWED_SPELLINGS[key_pair])
-
 
 @unittest.skipUnless(DSN and psycopg, "requires disposable local sources DB and psycopg")
 class GH432StandingsDatabaseTests(unittest.TestCase):

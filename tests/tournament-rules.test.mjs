@@ -128,7 +128,6 @@ test("34n–34p. Euro 2028's groups by their round; a rule unknown; a canceled m
 
 test("34x, 34y. a run without rounds has no phase and no gauge; the gauges of the new stages", () => {
   const { runDepth, runStage, runsByTournament } = runs;
-  assert.equal(typeof runStage, "function", "runStage");
   const noRound = { tournament: "copa-america", label: "Copa América 2024", year: 2024, stage: "1er tour", matches: 6, games: [{ round: null }, { round: null }] };
   assert.equal(runStage(noRound), "Phase non renseignée");
   assert.equal(runDepth(noRound), 0);
@@ -146,7 +145,6 @@ test("34z, 34aa. a run links only to an edition the site holds, on a view that e
   assert.equal(tournamentEdition("world-cup", 2030), null);
   assert.deepEqual(tournamentEdition("world-cup", 2026), { id: WORLD_CUP_ID, edition: "2026" });
   assert.deepEqual(tournamentEdition("world-cup", 1950), { id: WORLD_CUP_ARCHIVE_ID, edition: "1950" });
-  assert.equal(typeof catalog.editionView, "function", "editionView");
   const view = (tournament, year) => catalog.editionView(tournamentEdition(tournament, year));
   assert.deepEqual([view("copa-america", 2024), view("afcon", 2023), view("asian-cup", 2023), view("gold-cup", 2023)], ["matchs", "matchs", "matchs", "matchs"]);
   assert.deepEqual([view("world-cup", 1950), view("world-cup", 1998), view("world-cup", 2022), view("euro", 2024)], ["groupes", "tableau", "tableau", "tableau"]);

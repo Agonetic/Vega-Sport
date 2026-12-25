@@ -31,7 +31,7 @@ Written **before** tests and implementation per `AGENTS.md`. Covers all four opt
 - **Edge cases**:
   - Storage unavailable (private browsing / Safari strict mode) must fall back gracefully to fetching `/api/consent-region`.
   - Cached region entry expires after TTL (24h) and still honors `readConsent()` choice immediately without touching network.
-- **Expected outcome**: `next.config.mjs` serves `/i18n/:path*` with `Cache-Control: public, max-age=86400, stale-while-revalidate=604800` (no `immutable`); `consent.js` / `Consent.jsx` caches `/api/consent-region` in `sessionStorage`/`localStorage` with TTL so repeat page loads incur 0 network calls.
+- **Expected outcome**: `next.config.mjs` serves `/i18n/:path*` with `Cache-Control: public, max-age=0, must-revalidate` (since 25 December 2026: a copy kept a day lacked the texts of the deployment that followed it); `consent.js` / `Consent.jsx` caches `/api/consent-region` in `sessionStorage`/`localStorage` with TTL so repeat page loads incur 0 network calls.
 
 ### FM-1.4 `_rsc` Prefetch Flood on Viewport Links
 - **Failure mode**: Next.js `<Link>` defaults to automatic viewport prefetching (`prefetch="auto"`), firing 10–57 uncached `_rsc` requests on initial load and every filter change across nav, footer, tab bar, match cards, club cards, and player rows.
@@ -208,7 +208,7 @@ Written **before** tests and implementation per `AGENTS.md`. Covers all four opt
 
 ### FM-5.8 Safe Cache-Control for Unhashed `/i18n/:path*` (`next.config.mjs`)
 - **Failure mode**: Unhashed `/i18n/details/<lang>.json` files configured with `max-age=31536000, immutable` would pin returning visitors to stale translations for 1 year after any i18n deploy.
-- **Expected outcome**: `/i18n/:path*` serves `public, max-age=86400, stale-while-revalidate=604800` (no `immutable`).
+- **Expected outcome**: `/i18n/:path*` serves `public, max-age=0, must-revalidate` (since 25 December 2026, see FM-1.3).
 
 ### FM-5.9 Cookie Precedence over Stale `localStorage` & SSR Locale Isolation (`I18nProvider.jsx`)
 - **Failure mode**:

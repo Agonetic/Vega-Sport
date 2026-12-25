@@ -73,24 +73,6 @@ export default function FantasyLeaguePane({
     data: null,
   });
 
-  useEffect(() => {
-    setSelectedLeague(null);
-    setTableState({
-      leagueId: "",
-      loading: false,
-      error: false,
-      rows: [],
-      leagueName: "",
-    });
-    setRivalState({
-      teamId: "",
-      row: null,
-      loading: false,
-      error: false,
-      data: null,
-    });
-  }, [provider.id, squad.teamId]);
-
   // Auto-open the first private mini-league (or first league) on desktop so standings aren't empty.
   useEffect(() => {
     if (
@@ -102,7 +84,7 @@ export default function FantasyLeaguePane({
       openLeague(leagues[0]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [provider.id, squad.teamId, leagues.length]);
+  }, [leagues.length]);
 
   useEffect(() => {
     if (!rivalState.teamId) return undefined;
@@ -142,23 +124,18 @@ export default function FantasyLeaguePane({
       leagueId: league.id,
       kind: league.kind || "classic",
     });
-    if (!res.ok) {
-      setTableState({
-        leagueId: league.id,
-        loading: false,
-        error: true,
-        rows: [],
-        leagueName: league.name,
-      });
-      return;
-    }
-    setTableState({
-      leagueId: league.id,
-      loading: false,
-      error: false,
-      rows: res.rows || [],
-      leagueName: res.leagueName || league.name,
-    });
+    // An answer that comes after another league was opened is dropped.
+    setTableState((shown) =>
+      shown.leagueId === league.id
+        ? {
+            leagueId: league.id,
+            loading: false,
+            error: !res.ok,
+            rows: res.rows || [],
+            leagueName: res.leagueName || league.name,
+          }
+        : shown,
+    );
   }
 
   async function openRival(row) {
@@ -186,23 +163,18 @@ export default function FantasyLeaguePane({
       gameweek: squad.gameweek || null,
       season: season || "",
     });
-    if (!res.ok) {
-      setRivalState({
-        teamId: row.teamId,
-        row,
-        loading: false,
-        error: true,
-        data: null,
-      });
-      return;
-    }
-    setRivalState({
-      teamId: row.teamId,
-      row,
-      loading: false,
-      error: false,
-      data: res,
-    });
+    // The same once this rival's drawer is closed, or shows another one.
+    setRivalState((shown) =>
+      shown.teamId === row.teamId
+        ? {
+            teamId: row.teamId,
+            row,
+            loading: false,
+            error: !res.ok,
+            data: res.ok ? res : null,
+          }
+        : shown,
+    );
   }
 
   const comparison = useMemo(() => {

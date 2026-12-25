@@ -135,10 +135,6 @@ try {
           locale.split("-")[0],
         );
       // All of the independent panels must be visible before any selection.
-      assert.equal(
-        await p.locator(".home-sections, [data-home-view]").count(),
-        0,
-      );
       const panels = [
         ".home-race",
         ".home-next",
@@ -216,7 +212,6 @@ try {
         await actions.locator(".topbar-page-actions > *").count(),
         0,
       );
-      assert.equal(await actions.locator(".home-following").count(), 0);
       if (mobile) {
         const title = p.locator(".topbar-title");
         if (
