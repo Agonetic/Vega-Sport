@@ -8,7 +8,7 @@ scope was being computed; a newer correction therefore always triggers another p
 import re
 import time
 
-from psycopg import pq, sql
+from psycopg import pq
 
 from .club_indicators import PAIRED, paired_columns
 from . import dated_players, opta_pass_links, preview_insights
@@ -28,8 +28,6 @@ from .metric_catalog import (
     metric_columns,
     ratio_columns,
 )
-
-POINTS = {"win": 3, "draw": 1, "loss": 0}
 
 
 def _cast(kind):
@@ -61,30 +59,20 @@ def _metric_aggregates(metric, alias, minutes, *, prefix=""):
     names = [name for name, _ in metric_columns(metric, prefix=prefix, minutes=minutes is not None)]
     kinds = dict(metric_columns(metric, prefix=prefix, minutes=minutes is not None))
     items = []
-    if metric.rule == "rating":
-        rated = f"{filled} AND {minutes} > 0"
+    if metric.rule == "weighted_mean":
+        weight = f"{alias}.{metric.weight}"
+        both = f"{filled} AND {weight} IS NOT NULL"
         items += [
-            f"sum({col}*{minutes}) FILTER (WHERE {rated})",
-            f"sum({minutes}) FILTER (WHERE {rated})",
-            f"count(*) FILTER (WHERE {rated})",
+            f"sum({col}*{weight}) FILTER (WHERE {both})",
+            f"sum({weight}) FILTER (WHERE {both})",
         ]
-        if minutes is not None:
-            items.append(f"sum({minutes}) FILTER (WHERE {rated})")
-    else:
-        if metric.rule == "weighted_mean":
-            weight = f"{alias}.{metric.weight}"
-            both = f"{filled} AND {weight} IS NOT NULL"
-            items += [
-                f"sum({col}*{weight}) FILTER (WHERE {both})",
-                f"sum({weight}) FILTER (WHERE {both})",
-            ]
-        elif metric.rule == "max":
-            items.append(f"max({col}) FILTER (WHERE {filled})" if metric.real else f"max({col})")
-        else:  # sum and match_mean keep the plain sum; a mean divides it by _n.
-            items.append(f"sum({col}) FILTER (WHERE {filled})" if metric.real else f"sum({col})")
-        items.append(f"count(*) FILTER (WHERE {filled})" if metric.real else f"count({col})")
-        if minutes is not None:
-            items.append(f"sum({minutes}) FILTER (WHERE {filled})")
+    elif metric.rule == "max":
+        items.append(f"max({col}) FILTER (WHERE {filled})" if metric.real else f"max({col})")
+    else:  # sum and match_mean keep the plain sum; a mean divides it by _n.
+        items.append(f"sum({col}) FILTER (WHERE {filled})" if metric.real else f"sum({col})")
+    items.append(f"count(*) FILTER (WHERE {filled})" if metric.real else f"count({col})")
+    if minutes is not None:
+        items.append(f"sum({minutes}) FILTER (WHERE {filled})")
     return [f"({expr}){_cast(kinds[name])} AS {name}" for expr, name in zip(items, names)]
 
 
@@ -270,7 +258,6 @@ def _team_sql():
     assert [i.rsplit(" AS ", 1)[1] for i in paired] == [c for c, _ in paired_columns()]
     cols = [i.rsplit(" AS ", 1)[1] for i in items]
     fixed = ["matches", "won", "drawn", "lost", "goals_for", "goals_against", "points", "clean_sheets", "xpts", "xpts_matches",
-             "xw_total", "xd_total", "xl_total",
              "has_goals_for", "has_goals_against", "has_xg_for", "has_xg_against",
              "keeper_xgot_against", "keeper_goals_against", "keeper_matches", "placement_sum", "placement_matches"]
     statement = f"""
@@ -344,8 +331,7 @@ team_match_stats_enriched AS MATERIALIZED (
 match_zonal_ppda AS MATERIALIZED (
   SELECT zs.season_id, zs.match_id, zs.team_id,
     coalesce(po.passes_def60, 0)::double precision AS opp_passes_def60,
-    coalesce(pt.def_att60, 0)::double precision AS def_actions_att60,
-    coalesce(po.passes_def60, 0)::double precision / nullif(coalesce(pt.def_att60, 0)::double precision, 0) AS zonal_ppda
+    coalesce(pt.def_att60, 0)::double precision AS def_actions_att60
   FROM (
     SELECT season_id, match_id, home_team_id AS team_id, away_team_id AS opp_id
     FROM picked_matches WHERE home_team_id IS NOT NULL AND away_team_id IS NOT NULL
@@ -373,12 +359,9 @@ SELECT side.team_id, %(cs)s, %(sid)s,
   sum(side.gf)::integer, sum(side.ga)::integer,
   (3 * count(*) FILTER (WHERE side.gf > side.ga) + count(*) FILTER (WHERE side.gf = side.ga))::integer,
   count(*) FILTER (WHERE side.ga = 0)::integer,
-  -- Expected points & xW/xD/xL (209, agg.match_xpts_v3: shot-by-shot Poisson-Binomial with rebound collapse + agg.xpts_v3 fallback).
+  -- Expected points (209, agg.match_xpts_v3: shot-by-shot Poisson-Binomial with rebound collapse + agg.xpts_v3 fallback).
   (sum(xl.xpts))::real,
   count(xl.xpts)::integer,
-  (sum(xl.p_win))::real,
-  (sum(xl.p_draw))::real,
-  (sum(xl.p_loss))::real,
   (sum(side.gf) FILTER (WHERE o.xg IS NOT NULL AND p.xg IS NOT NULL))::integer, (sum(side.ga) FILTER (WHERE o.xg IS NOT NULL AND p.xg IS NOT NULL))::integer,
   (sum(o.xg) FILTER (WHERE o.xg IS NOT NULL AND p.xg IS NOT NULL))::real, (sum(p.xg) FILTER (WHERE o.xg IS NOT NULL AND p.xg IS NOT NULL))::real,
   (sum(p.xgot) FILTER (WHERE o.xg IS NOT NULL AND p.xg IS NOT NULL AND p.xgot IS NOT NULL))::real,
@@ -471,149 +454,6 @@ WHERE s.competition_season_id = %(cs)s
   )
 """
 
-GAME_STATE_GOALS_SQL = """
-SELECT m.id, m.home_team_id, m.away_team_id, m.home_score, m.away_score,
-  (m.home_score_et IS NOT NULL OR m.away_score_et IS NOT NULL) AS has_et,
-  e.minute, e.minute_added, e.team_id, e.period::text
-FROM core.matches m
-JOIN core.match_coverage c ON c.season_id = m.season_id AND c.match_id = m.id AND c.events = 'ok'
-LEFT JOIN core.match_events e ON e.season_id = m.season_id AND e.match_id = m.id AND e.event_type = 'goal'
-  AND e.period IS DISTINCT FROM 'penalties'  -- shoot-out kicks are not goals
-WHERE m.competition_season_id = %(cs)s AND m.season_id = %(sid)s AND m.status = 'finished'
-  AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
-  AND (%(all)s OR m.home_team_id = ANY(%(teams)s::integer[]) OR m.away_team_id = ANY(%(teams)s::integer[]))
-ORDER BY m.id,
-  -- An unknown half (Opta without a raw file) stands at its likely place, as in panna/halves.event_rank.
-  CASE WHEN e.period = 'first_half' OR (e.period IS NULL AND e.minute <= 46) THEN 1
-       WHEN e.period = 'extra_time' OR (e.period IS NULL AND e.minute > 90) THEN 3 ELSE 2 END,
-  CASE WHEN e.period = 'extra_time' THEN e.seq END,  -- its two periods share one name: 105+2, then 106
-  e.minute, e.minute_added NULLS FIRST, e.seq
-"""
-
-STATE_COLUMNS = (
-    "matches", "scored_first", "scored_first_won", "scored_first_drawn", "scored_first_lost",
-    "scored_first_points", "conceded_first", "conceded_first_won", "conceded_first_drawn",
-    "conceded_first_lost", "conceded_first_points", "goalless", "points_from_behind",
-    "points_dropped_from_lead", "minutes_leading", "minutes_level", "minutes_trailing",
-)
-
-
-def _goal_clock(minute, added, period, extra_time):
-    """Map a goal's (minute, added, period) to a monotonic match timeline minute.
-    First-half stoppage is clamped to 45.0 so second-half starts cleanly at 45.0;
-    second-half stoppage uses real added minutes (90 + added) unless extra time followed."""
-    m = float(minute)
-    a = float(added or 0)
-    if period == "first_half":
-        return min(45.0, m)
-    if period == "second_half":
-        if extra_time:
-            return min(90.0, m)
-        return 90.0 + a + max(0.0, m - 90.0) if m >= 90.0 else m
-    if period == "extra_time":
-        return m + a
-    # Legacy rows without period: clamp 45+x at 45, treat 90+x as real added minutes.
-    if m == 45.0 and a > 0:
-        return 45.0
-    return m + a
-
-
-def _match_states(home, away, final, goals, *, extra_time=False):
-    """Per-team game states of one match, or None when the goal events do not reach `final`.
-    `goals`: [(minute, added, team_id, period)] reconstructed cumulatively from team_id so both
-    Opta (NULL score_home/score_away) and PitchAPI matches are handled identically."""
-    if not goals and final != (0, 0):
-        return None
-    if len(goals) != final[0] + final[1]:
-        return None
-    went_et = bool(extra_time) or any(
-        period == "extra_time" or (period is None and minute > 102)  # 91 to 102 may be stoppage time
-        for minute, _, _, period in goals
-    )
-    timeline = []
-    sh = sa = 0
-    for minute, added, team_id, period in goals:
-        if team_id == home:
-            sh += 1
-        elif team_id == away:
-            sa += 1
-        else:
-            return None
-        timeline.append((_goal_clock(minute, added, period, went_et), sh, sa))
-    if (sh, sa) != final:
-        return None
-    base_end = 120.0 if went_et else 93.0
-    end = max([base_end] + [t + 1.0 for t, _, _ in timeline if t >= base_end] + ([timeline[-1][0]] if timeline else []))
-    out = {}
-    for team, sign in ((home, 1), (away, -1)):
-        diff, last, led, trailed = 0, 0.0, False, False
-        spans = {"lead": 0.0, "level": 0.0, "behind": 0.0}
-        for clock, score_home, score_away in timeline:
-            step = max(0.0, clock - last)
-            spans["lead" if diff > 0 else "behind" if diff < 0 else "level"] += step
-            last = max(last, clock)
-            diff = sign * (score_home - score_away)
-            led |= diff > 0
-            trailed |= diff < 0
-        spans["lead" if diff > 0 else "behind" if diff < 0 else "level"] += max(0.0, end - last)
-        gf, ga = (final[0], final[1]) if sign == 1 else (final[1], final[0])
-        outcome = "win" if gf > ga else "draw" if gf == ga else "loss"
-        first = None
-        if timeline:
-            first = "for" if sign * (timeline[0][1] - timeline[0][2]) > 0 else "against"
-        out[team] = dict(outcome=outcome, first=first, led=led, trailed=trailed, spans=spans)
-    return out
-
-
-def refresh_game_states(conn, cs, sid, teams=None):
-    rows = conn.execute(
-        GAME_STATE_GOALS_SQL, {"cs": cs, "sid": sid, "all": teams is None, "teams": list(teams or [])}
-    ).fetchall()
-    matches = {}
-    for mid, home, away, hs, as_, has_et, minute, added, team_id, period in rows:
-        entry = matches.setdefault(mid, {"home": home, "away": away, "final": (hs, as_), "has_et": bool(has_et), "goals": []})
-        if minute is not None:
-            entry["goals"].append((minute, added or 0, team_id, period))
-    totals = {}
-    for entry in matches.values():
-        states = _match_states(entry["home"], entry["away"], entry["final"], entry["goals"], extra_time=entry["has_et"])
-        if states is None:
-            continue
-        for team, s in states.items():
-            if teams is not None and team not in teams:
-                continue
-            t = totals.setdefault(team, dict.fromkeys(STATE_COLUMNS, 0))
-            points = POINTS[s["outcome"]]
-            t["matches"] += 1
-            if s["first"] is None:
-                t["goalless"] += 1
-            else:
-                bucket = "scored_first" if s["first"] == "for" else "conceded_first"
-                t[bucket] += 1
-                t[bucket + "_points"] += points
-                t[bucket + {"win": "_won", "draw": "_drawn", "loss": "_lost"}[s["outcome"]]] += 1
-            if s["trailed"] and points:
-                t["points_from_behind"] += points
-            if s["led"] and points < 3:
-                t["points_dropped_from_lead"] += 3 - points
-            t["minutes_leading"] += round(s["spans"]["lead"])
-            t["minutes_level"] += round(s["spans"]["level"])
-            t["minutes_trailing"] += round(s["spans"]["behind"])
-    scope_teams = list(teams) if teams is not None else None
-    conn.execute(
-        "DELETE FROM agg.team_game_states WHERE competition_season_id=%s AND (%s OR team_id = ANY(%s::integer[]))",
-        (cs, scope_teams is None, scope_teams or []),
-    )
-    for team, t in sorted(totals.items()):
-        conn.execute(
-            sql.SQL("INSERT INTO agg.team_game_states(team_id,competition_season_id,season_id,{}) VALUES (%s,%s,%s,{})").format(
-                sql.SQL(",").join(map(sql.Identifier, STATE_COLUMNS)),
-                sql.SQL(",").join(sql.Placeholder() for _ in STATE_COLUMNS),
-            ),
-            [team, cs, sid, *[t[c] for c in STATE_COLUMNS]],
-        )
-
-
 # Whole-edition rollups (performance_distribution, player_list) are debounced during rapid
 # incremental match updates (PERF-WRK-4): flush once an edition has been quiet for
 # ROLLUP_QUIET_SECONDS or has waited ROLLUP_MAX_AGE_SECONDS since its first dirty pass.
@@ -664,7 +504,6 @@ def _refresh_competition_season_locked(conn, cs, sid, *, players=None, teams=Non
         conn.execute(STANDINGS_SQL, {"cs": cs})
         conn.execute(STANDINGS_STALE_SQL, {"cs": cs})
     if full or teams:
-        refresh_game_states(conn, cs, sid, None if teams is None else set(teams))
         preview_insights.refresh_competition_season(conn, cs, sid, teams=None if teams is None else set(teams))
     if (full or pairs) and not defer_rollups:
         # The peers of a performance (055): the edition's histogram follows its statistics.
@@ -704,20 +543,18 @@ def flush_deferred_rollups(
     ts = time.monotonic() if now is None else now
     due = set()
     if deferred_rollups:
-        for cs, stamp in deferred_rollups.items():
-            first_seen, last_seen = stamp if isinstance(stamp, tuple) else (stamp, stamp)
+        for cs, (first_seen, last_seen) in deferred_rollups.items():
             if force or (ts - last_seen) >= quiet_seconds or (ts - first_seen) >= max_age_seconds:
                 due.add(cs)
-    if conn.execute("SELECT to_regclass('ops.deferred_edition_rollups')").fetchone()[0]:
-        for (cs,) in conn.execute(
-            """SELECT competition_season_id FROM ops.deferred_edition_rollups
-               WHERE %s
-                  OR last_queued_at <= now() - make_interval(secs => %s)
-                  OR first_queued_at <= now() - make_interval(secs => %s)
-               ORDER BY competition_season_id""",
-            (bool(force), float(quiet_seconds), float(max_age_seconds)),
-        ).fetchall():
-            due.add(cs)
+    for (cs,) in conn.execute(
+        """SELECT competition_season_id FROM ops.deferred_edition_rollups
+           WHERE %s
+              OR last_queued_at <= now() - make_interval(secs => %s)
+              OR first_queued_at <= now() - make_interval(secs => %s)
+           ORDER BY competition_season_id""",
+        (bool(force), float(quiet_seconds), float(max_age_seconds)),
+    ).fetchall():
+        due.add(cs)
     if not due:
         return 0
     flushed = 0
@@ -825,8 +662,7 @@ def process_dirty(conn, *, limit=500, deferred_rollups=None, now=None):
         if deferred_rollups is not None:
             if defer:
                 ts = time.monotonic() if now is None else now
-                prev = deferred_rollups.get(cs)
-                first_seen = prev[0] if isinstance(prev, tuple) else (prev if prev is not None else ts)
+                first_seen, _ = deferred_rollups.get(cs, (ts, ts))
                 deferred_rollups[cs] = (first_seen, ts)
             elif work["full"]:
                 deferred_rollups.pop(cs, None)

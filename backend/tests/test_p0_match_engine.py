@@ -150,32 +150,6 @@ class TestME2InplayOptaClockAndSecondYellow(unittest.TestCase):
 
 
 class TestME3CalculatorPure(unittest.TestCase):
-    def test_me3a_match_states_reconstructs_opta_goals_stoppage_and_extra_time(self):
-        # Opta goals carry team_id & period (score_home/score_away are NULL in core.match_events).
-        # 1H goal at 45+3 (48' first_half), 2H equalizer at 90+6 (96' second_half), ET winner at 112' (extra_time).
-        goals = [
-            (48, 0, 10, "first_half"),
-            (96, 0, 20, "second_half"),
-            (112, 0, 10, "extra_time"),
-        ]
-        states = calculator._match_states(10, 20, (2, 1), goals, extra_time=True)
-        self.assertIsNotNone(states)
-        s_home = states[10]
-        self.assertEqual(s_home["outcome"], "win")
-        self.assertEqual(s_home["first"], "for")
-        # In an extra-time match, 1H stoppage clamps to 45' and 2H stoppage clamps to 90':
-        # 0..45 level (45m), 45..90 leading (45m), 90..112 level (22m), 112..120 leading (8m) => 67m level, 53m leading, 120m total.
-        self.assertAlmostEqual(s_home["spans"]["level"], 45.0 + 22.0, places=6)
-        self.assertAlmostEqual(s_home["spans"]["lead"], 45.0 + 8.0, places=6)
-        self.assertAlmostEqual(s_home["spans"]["behind"], 0.0, places=6)
-        self.assertAlmostEqual(sum(s_home["spans"].values()), 120.0, places=6)
-
-        # In regulation (no ET), a 90+6 stoppage winner is placed at real minute 96 (NOT 90.06), end = 97.
-        reg_goals = [(48, 0, 10, "first_half"), (96, 0, 20, "second_half")]
-        reg_states = calculator._match_states(10, 20, (1, 1), reg_goals, extra_time=False)
-        self.assertAlmostEqual(reg_states[10]["spans"]["lead"], 51.0, places=6)  # 45..96
-        self.assertAlmostEqual(sum(reg_states[10]["spans"].values()), 97.0, places=6)
-
     def test_me3b_standings_sql_includes_awarded(self):
         self.assertIn("'awarded'", calculator.STANDINGS_SQL)
         self.assertIn("'awarded'", calculator.STANDINGS_STALE_SQL)

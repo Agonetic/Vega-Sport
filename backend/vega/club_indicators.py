@@ -2,7 +2,7 @@
 
 Version 2 (VI-23 B10, calculation audit of 16 November 2026, new finding N1;
 docs/calculs/09-audit-2026-11/FAILURE_MODES.md §11). Version 1 is api_schema.CLUB_INDICATORS,
-kept unchanged for migrations 012 and 015, which are generated from it. It had two faults:
+kept unchanged for migrations 012 and 015, which were generated from it. It had two faults:
 - every indicator said it covered all of the club's matches (models._team_values_sql), so an
   axis known on 3 matches of 8 passed a gate of 5;
 - a ratio of two statistics, or of two sides, divided sums that did not stand on the same

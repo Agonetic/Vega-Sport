@@ -514,7 +514,6 @@ class PerfBddWorkerDbTests(unittest.TestCase):
             self.x("DELETE FROM agg.performance_distribution WHERE competition_season_id = 9511")
             self.x("DELETE FROM agg.player_season_stats WHERE competition_season_id = 9511")
             self.x("DELETE FROM agg.team_season_stats WHERE competition_season_id = 9511")
-            self.x("DELETE FROM agg.team_game_states WHERE competition_season_id = 9511")
             self.x("DELETE FROM agg.match_zeros WHERE competition_season_id = 9511")
             self.x("DELETE FROM core.player_match_stats WHERE match_id = 951101")
             self.x("DELETE FROM core.matches WHERE id = 951101")
