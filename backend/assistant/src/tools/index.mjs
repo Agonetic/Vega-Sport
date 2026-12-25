@@ -1,5 +1,5 @@
 /**
- * The twelve reading tools, the same for the site's assistant and for the MCP server. Each reads Vega's public API
+ * The twelve reading tools, the same for the site's assistant and for the MCP server. Each reads Agonetic's public API
  * with the reader's own pass and gives a short answer. Nothing here writes, and none takes an address, a path or SQL.
  *
  * Left out of every tool on purpose (FAILURE_MODES.md, section 6): bookmakers' odds, Transfermarkt's values, contracts,
@@ -12,7 +12,7 @@ import { rechercher } from "./search.mjs";
 import { fiche_joueur, meilleurs_joueurs } from "./players.mjs";
 import { classement, fiche_club, fiche_selection } from "./teams.mjs";
 import { calendrier, match, prevision_match } from "./matches.mjs";
-import { ballon_or, classement_vega, prevision_saison } from "./rankings.mjs";
+import { ballon_or, classement_agonetic, prevision_saison } from "./rankings.mjs";
 import { ToolRefusal } from "./scope.mjs";
 
 // The order is part of the prompt's cached prefix: a new tool goes at the end.
@@ -24,7 +24,7 @@ export const TOOLS = Object.freeze({
   match,
   calendrier,
   classement,
-  classement_vega,
+  classement_agonetic,
   meilleurs_joueurs,
   prevision_match,
   prevision_saison,
@@ -39,7 +39,7 @@ export function inputSchemaOf(tool) {
 
 const PLANS = { 1: "gratuite", 2: "Plus", 3: "Pro", 4: "Fondateur" };
 const REFUSALS = {
-  not_found: () => ({ erreur: "Vega n'a pas cette donnée." }),
+  not_found: () => ({ erreur: "Agonetic n'a pas cette donnée." }),
   invalid: () => ({ erreur: "Demande refusée : vérifier les identifiants et les filtres." }),
   busy: () => ({ erreur: "Donnée momentanément indisponible. Réessayer dans un instant." }),
   reserved: ({ level }) => ({ erreur: `Donnée réservée à l'offre ${PLANS[level] ?? "supérieure"}.`, reserve: true }),

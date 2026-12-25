@@ -2,7 +2,7 @@
   "name": "vega-assistant",
   "private": true,
   "type": "module",
-  "description": "Vega's reading tools and their two doors: the site's assistant and the MCP server.",
+  "description": "Agonetic's reading tools and their two doors: the site's assistant and the MCP server.",
   "engines": {
     "node": ">=20"
   },

@@ -60,11 +60,11 @@ or two names, a bet. Any `X-Vega-Session` is one account of `LOCAL_LEVEL` (2). W
 ## Choosing the model
 
 `eval/run.mjs` puts fifty questions, eleven of them traps, to Opus, Sonnet and Haiku: what passes, the cost, the wait. It
-says its price first and asks for `--yes`. The facts are read from Vega at that moment, by the same tools.
+says its price first and asks for `--yes`. The facts are read from Agonetic at that moment, by the same tools.
 
 ## The MCP server's request
 
-`POST /mcp` (streamable HTTP, stateless), `Authorization: Bearer vega_…`. A key is made and revoked in « Mon compte »
+`POST /mcp` (streamable HTTP, stateless), `Authorization: Bearer agonetic_…`. A key is made and revoked in « Mon compte »
 (`/account/keys`, `backend/account/src/front.mjs`). Never in the address.
 
 ## The settings

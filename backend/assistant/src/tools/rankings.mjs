@@ -19,10 +19,10 @@ const POSITIONS = {
 /** The ranking of clubs is one list of 200, not cut in pages by the read. */
 const CLUBS_MAX = 200;
 
-export const classement_vega = {
-  title: "Classements de Vega",
+export const classement_agonetic = {
+  title: "Classements d'Agonetic",
   description:
-    "Les classements calculés par Vega : le Score Vega des joueurs (niveau sur 100, par poste si demandé), le Power Ranking des clubs et celui des sélections (Elo). À utiliser pour « qui est le meilleur », jamais pour le classement d'un championnat, que donne classement.",
+    "Les classements calculés par Agonetic : le Score Agonetic des joueurs (niveau sur 100, par poste si demandé), le Power Ranking des clubs et celui des sélections (Elo). À utiliser pour « qui est le meilleur », jamais pour le classement d'un championnat, que donne classement.",
   input: z.strictObject({
     liste: z.enum(["joueurs", "clubs", "selections"]),
     poste: z.enum(Object.keys(POSITIONS)).optional().describe("Pour les joueurs seulement"),
@@ -37,7 +37,7 @@ export const classement_vega = {
     if (liste === "joueurs") {
       const body = await read("/api/rankings/level", { season: label, position: poste && POSITIONS[poste], limit: limite, page: number });
       return clean({
-        classement: poste ? "Score Vega au poste" : "Score Vega",
+        classement: poste ? "Score Agonetic au poste" : "Score Agonetic",
         saison: label,
         joueurs_classes: body.total,
         lignes: body.rows.map((r) =>
@@ -69,7 +69,7 @@ const STAGES = { win: "vainqueur", final: "finale", sf: "demi_finale", qf: "quar
 
 export const prevision_saison = {
   title: "Projection d'une saison",
-  description: "Où le modèle de Vega voit finir chaque club d'une compétition : points attendus, chances de titre, de podium et de dernières places, ou de passer chaque tour pour une coupe d'Europe. Ce sont des estimations, jamais un conseil de pari.",
+  description: "Où le modèle d'Agonetic voit finir chaque club d'une compétition : points attendus, chances de titre, de podium et de dernières places, ou de passer chaque tour pour une coupe d'Europe. Ce sont des estimations, jamais un conseil de pari.",
   input: z.strictObject({ competition, saison: season }),
   async run({ competition: text, saison }, { read, catalogue }) {
     const known = await catalogue(read);
@@ -103,7 +103,7 @@ export const prevision_saison = {
 
 export const ballon_or = {
   title: "Course au Ballon d'Or",
-  description: "La course au Ballon d'Or calculée par Vega : rang, note sur 100 et ses trois critères (individuel, collectif, fair-play). C'est un calcul de Vega, pas le vote officiel.",
+  description: "La course au Ballon d'Or calculée par Agonetic : rang, note sur 100 et ses trois critères (individuel, collectif, fair-play). C'est un calcul d'Agonetic, pas le vote officiel.",
   input: z.strictObject({ saison: season, limite: limit, page }),
   async run({ saison, limite = 10, page: number }, { read, catalogue }) {
     const known = await catalogue(read);

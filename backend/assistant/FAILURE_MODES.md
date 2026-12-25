@@ -15,7 +15,7 @@ Each line names a way to fail, what happens then, and the test that holds it (`t
 | A4 | An answer over 2 MB, slower than 8 s, or that is not JSON. | A read that failed, as A3. |
 | A5 | The person leaves during a question. | The reads stop, and nothing more is asked. |
 | A6 | A model gives an address, a path or a query of its own. | No tool takes one: an identifier has a strict form, the origin is a setting, a redirect is an error. |
-| A7 | A player, a season or a team Vega does not hold. | Said so, with what exists when it helps (the seasons, the competitions of that name). |
+| A7 | A player, a season or a team Agonetic does not hold. | Said so, with what exists when it helps (the seasons, the competitions of that name). |
 | A8 | An input outside a tool's schema, an unknown tool. | Refused before any read. |
 | A9 | A schema that lets an unknown field through. | Every schema is closed. |
 
@@ -117,7 +117,7 @@ Not held by a test: a Function URL is reported to rename `WWW-Authenticate` to `
 |---|---|---|
 | E1 | Market values, contracts, preferred foot; photos, crests and any provider's address. | Transfermarkt's, or not ours to hand over. The fields are read with the rest of a profile and dropped in the tool. |
 | E2 | Bookmakers' odds, football-data.co.uk's archives, transfers, injuries, UEFA's and FIFA's coefficients, the operators' routes, any read in bulk (`whole=1`). | No tool asks for them. |
-| E3 | OpenLigaDB's matches (ODbL) and the open cups' (OpenFootball, Fjelstul's World Cup Database, CC BY-SA). | Shown in the site with their credit; left out of the MCP server, which hands the data over. The season's record and the world ranking stay: they are Vega's own calculation. |
+| E3 | OpenLigaDB's matches (ODbL) and the open cups' (OpenFootball, Fjelstul's World Cup Database, CC BY-SA). | Shown in the site with their credit; left out of the MCP server, which hands the data over. The season's record and the world ranking stay: they are Agonetic's own calculation. |
 
 Open: PitchAPI's written agreement, for a paid display (the assistant) and above all for a copy handed to a third party
 (the MCP server). The server stays closed until then (`DEPLOYMENT.md`).

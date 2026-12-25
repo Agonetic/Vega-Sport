@@ -14,14 +14,14 @@ const mean = (values, digits = 2) => {
 export const fiche_club = {
   title: "Fiche d'un club",
   description:
-    "La saison d'un club : bilan par compétition, moyennes par match (buts, xG, tirs, possession), cinq derniers et cinq prochains matchs, entraîneur, et sa place au Power Ranking de Vega.",
+    "La saison d'un club : bilan par compétition, moyennes par match (buts, xG, tirs, possession), cinq derniers et cinq prochains matchs, entraîneur, et sa place au Power Ranking d'Agonetic.",
   input: z.strictObject({ club: clubId, saison: season }),
   async run({ club, saison }, { read, catalogue }) {
     const known = await catalogue(read);
     const { label } = seasonOf(known, saison);
     const { data } = await read("/api/read/club", { team: club, season: label, leagues: "all", detail: "summary", page: 1, limit: 100 });
     const name = data.teams.find((t) => t.id === club)?.name ?? data.fixtures.map((f) => [f.home_team, f.away_team].find((t) => t.id === club)?.name)[0];
-    if (!name) throw new ToolRefusal(`Aucun match de ce club en ${label} chez Vega.`);
+    if (!name) throw new ToolRefusal(`Aucun match de ce club en ${label} chez Agonetic.`);
     const own = (m) => (m.home.id === club ? m.home : m.away);
     const other = (m) => (m.home.id === club ? m.away : m.home);
     const played = data.fixtures.filter((f) => f.status === "finished").sort((a, b) => String(b.date).localeCompare(String(a.date)));
@@ -67,14 +67,14 @@ const creditOf = (match) => CREDITS.find(([edition]) => edition.test(match.editi
 export const fiche_selection = {
   title: "Fiche d'une sélection",
   description:
-    "Une équipe nationale : son bilan de la saison, son rang mondial Vega, ses derniers et prochains matchs, son parcours dans les grands tournois et ses joueurs de la dernière compétition. Accepte le nom de la sélection en français ou en anglais.",
+    "Une équipe nationale : son bilan de la saison, son rang mondial Agonetic, ses derniers et prochains matchs, son parcours dans les grands tournois et ses joueurs de la dernière compétition. Accepte le nom de la sélection en français ou en anglais.",
   input: z.strictObject({ selection: z.string().trim().min(2).max(60).describe("Nom (« Espagne ») ou identifiant (t_…)"), saison: season }),
   async run({ selection, saison }, { read, catalogue, redistributes }) {
     const known = await catalogue(read);
     const { label } = seasonOf(known, saison);
     const listed = await read("/api/nations", { season: label });
     const nation = nationOf(listed.data.nations, selection);
-    if (!nation) throw new ToolRefusal("Sélection inconnue de Vega.");
+    if (!nation) throw new ToolRefusal("Sélection inconnue d'Agonetic.");
     const { data } = await read(`/api/nations/${nation.id}`, { season: label });
     const matches = redistributes ? data.matches.filter((m) => !creditOf(m)) : data.matches;
     const played = matches.filter((m) => m.status === "finished").sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 8);
@@ -86,7 +86,7 @@ export const fiche_selection = {
       nom: nationalTeamLabel(data.name),
       saison: label,
       bilan_saison: data.record?.played ? { joues: data.record.played, victoires: data.record.wins, nuls: data.record.draws, defaites: data.record.losses, buts_pour: data.record.goalsFor, buts_contre: data.record.goalsAgainst } : null,
-      classement_mondial_vega: data.ranking && clean({ rang: data.ranking.rank, sur: data.ranked, elo: round(data.ranking.elo, 0), provisoire: data.ranking.provisional || null }),
+      classement_mondial_agonetic: data.ranking && clean({ rang: data.ranking.rank, sur: data.ranked, elo: round(data.ranking.elo, 0), provisoire: data.ranking.provisional || null }),
       derniers_matchs: played.map(nationMatchOf),
       prochains_matchs: coming.map(nationMatchOf),
       grands_tournois: runs.map((t) => clean({ tournoi: t.label, resultat: t.stage, matchs: t.matches })),

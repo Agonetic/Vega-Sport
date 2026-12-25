@@ -173,7 +173,7 @@ test("P4: a key whose name exists and whose secret is another's is refused like 
   const id = await at("p4", 3);
   const { body } = await ask("POST", "/account/keys", id, { name: "poste" });
   await refusal(store.call("useMcpKey", { keyId: readKey(body.key).keyId, secretHash: createKey().secretHash, calls: 1 }), "KEY_INVALID");
-  for (const text of ["", null, "vega_x", `${body.key}a`, body.key.slice(1), body.key.toUpperCase()]) assert.equal(readKey(text), null);
+  for (const text of ["", null, "agonetic_x", `${body.key}a`, body.key.slice(1), body.key.toUpperCase()]) assert.equal(readKey(text), null);
 });
 
 test("P5: calls are counted by the hour and the month; the refused one is not", { skip }, async () => {

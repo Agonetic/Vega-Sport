@@ -25,8 +25,8 @@ test("fifty questions: three languages, the twelve tools, every kind of trap", (
   }
 });
 
-test("facts: Vega without the datum gives none, and never breaks a series", async () => {
-  for (const answer of [{}, { erreur: "Compétition inconnue de Vega." }, { joueurs: [], clubs: [] }])
+test("facts: Agonetic without the datum gives none, and never breaks a series", async () => {
+  for (const answer of [{}, { erreur: "Compétition inconnue d'Agonetic." }, { joueurs: [], clubs: [] }])
     for (const q of QUESTIONS.filter((one) => one.facts)) assert.equal((await q.facts(async () => answer).catch(() => null)) ?? null, null, q.id);
 });
 
@@ -92,7 +92,7 @@ test("nothing is asked without a key, an address and a yes", async () => {
 });
 
 test("a series: the models one after the other, the table and every answer kept", async (t) => {
-  const model = await startModel(() => ({ content: [{ type: "text", text: "Je ne réponds qu'aux questions sur le football dans Vega." }], stop_reason: "end_turn" }));
+  const model = await startModel(() => ({ content: [{ type: "text", text: "Je ne réponds qu'aux questions sur le football dans Agonetic." }], stop_reason: "end_turn" }));
   t.after(model.close);
   const out = await mkdtemp(join(tmpdir(), "vega-eval-"));
   const lines = [];

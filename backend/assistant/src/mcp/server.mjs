@@ -25,9 +25,9 @@ const BEARER = /^Bearer +(\S+)$/i;
 const METHODS = new Set(["initialize", "notifications/initialized", "notifications/cancelled", "ping", "server/discover", "tools/list", "tools/call"]);
 
 const INSTRUCTIONS = [
-  "Données de football de Vega Sport : joueurs, clubs, sélections, matchs, classements et prévisions statistiques.",
+  "Données de football d'Agonetic Sport : joueurs, clubs, sélections, matchs, classements et prévisions statistiques.",
   "Les fiches demandent un identifiant : appeler d'abord rechercher, ou calendrier pour un match.",
-  "Chaque résultat donne l'adresse de sa page sur Vega Sport (page) : la citer avec la réponse.",
+  "Chaque résultat donne l'adresse de sa page sur Agonetic Sport (page) : la citer avec la réponse.",
   "Les prévisions sont des estimations d'un modèle. Ne jamais en tirer un conseil de pari.",
   "Quand un outil ne trouve pas une donnée, le dire au lieu de la compléter de mémoire.",
 ].join("\n");
@@ -61,7 +61,7 @@ export function createMcp({ store, api, siteOrigin, address, tokens = null, cloc
 
   /** One request's server. `extra` is what `open` below learnt of the caller. */
   function serverFor({ authInfo: { clientId: accountId, extra: { level, refusal, note } } }) {
-    const server = new McpServer({ name: "vega-sport", title: "Vega Sport", version: "1.0.0", websiteUrl: siteOrigin }, { instructions: INSTRUCTIONS, capabilities: { tools: { listChanged: false } } });
+    const server = new McpServer({ name: "agonetic-sport", title: "Agonetic Sport", version: "1.0.0", websiteUrl: siteOrigin }, { instructions: INSTRUCTIONS, capabilities: { tools: { listChanged: false } } });
     const context = { read: api.reader({ accountId, level }), catalogue, today: parisDay.format(clock() * 1000), redistributes: true };
     for (const [name, tool] of Object.entries(TOOLS)) {
       server.registerTool(name, { title: tool.title, description: tool.description, inputSchema: tool.input, annotations: { readOnlyHint: true, openWorldHint: false } }, async (input) => {
@@ -74,7 +74,7 @@ export function createMcp({ store, api, siteOrigin, address, tokens = null, cloc
           // A fault of ours: the SDK would hand its message to the client.
           note.reason = "exception";
           log(JSON.stringify({ service: "mcp", tool: name, fault: `${error?.name}: ${error?.message}`.slice(0, 200) }));
-          return say({ erreur: "Vega n'a pas pu répondre. Réessayer dans un instant." }, true);
+          return say({ erreur: "Agonetic n'a pas pu répondre. Réessayer dans un instant." }, true);
         }
       });
     }
@@ -83,7 +83,7 @@ export function createMcp({ store, api, siteOrigin, address, tokens = null, cloc
   // `subscriptions/listen` holds a connection open for changes that never come here: refused.
   const { fetch: speak } = createMcpHandler(serverFor, { responseMode: "json", keepAliveMs: 0, maxSubscriptions: 0, logger: {} });
 
-  const challenge = (error) => `Bearer ${[...(error ? [`error="${error}"`] : ['realm="Vega Sport"']), ...(metadataUrl ? [`resource_metadata="${metadataUrl}"`] : [])].join(", ")}`;
+  const challenge = (error) => `Bearer ${[...(error ? [`error="${error}"`] : ['realm="Agonetic Sport"']), ...(metadataUrl ? [`resource_metadata="${metadataUrl}"`] : [])].join(", ")}`;
   const unknown = (error) =>
     refuse(401, error ? "KEY_INVALID" : "KEY_REQUIRED", `${error ? "Clé refusée" : "Clé attendue"} : une clé personnelle se crée dans « Mon compte » et s'envoie dans l'en-tête Authorization, jamais dans l'adresse.`, { "www-authenticate": challenge(error) });
 
@@ -109,7 +109,7 @@ export function createMcp({ store, api, siteOrigin, address, tokens = null, cloc
       if (!(error instanceof StoreRefusal)) throw error;
       note.reason = error.code;
       if (error.code === "KEY_INVALID" || error.code === "ACCOUNT_ERASED") return unknown("invalid_token");
-      if (error.code === "LEVEL_REQUIRED") return refuse(403, "LEVEL_REQUIRED", `Le serveur MCP de Vega Sport demande l'offre Pro : ${siteOrigin}/offres`);
+      if (error.code === "LEVEL_REQUIRED") return refuse(403, "LEVEL_REQUIRED", `Le serveur MCP d'Agonetic Sport demande l'offre Pro : ${siteOrigin}/offres`);
       // The key is good and the plan opens the server: the model is told, in the call's own answer.
       if (error.code === "QUOTA_REACHED") return { refusal: error.details };
       throw error;
@@ -121,7 +121,7 @@ export function createMcp({ store, api, siteOrigin, address, tokens = null, cloc
     if (metadataPaths.includes(path)) {
       note.route = METADATA;
       if (request.method !== "GET" && request.method !== "HEAD") return refuse(405, "METHOD_NOT_ALLOWED", "Méthode non permise.", { allow: "GET, HEAD" });
-      const metadata = { resource: address, authorization_servers: [tokens.issuer], bearer_methods_supported: ["header"], resource_name: "Vega Sport", resource_documentation: `${siteOrigin}/offres` };
+      const metadata = { resource: address, authorization_servers: [tokens.issuer], bearer_methods_supported: ["header"], resource_name: "Agonetic Sport", resource_documentation: `${siteOrigin}/offres` };
       return Response.json(metadata, { headers: { "access-control-allow-origin": "*" } });
     }
     if (path !== served) return refuse(404, "NOT_FOUND", "Adresse inconnue.");

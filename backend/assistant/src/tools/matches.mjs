@@ -43,7 +43,7 @@ function meetingsOf(body, home) {
 export const match = {
   title: "Un match",
   description:
-    "Tout sur un match. Terminé : score, buteurs et cartons, statistiques principales, compositions et meilleures notes Vega. À venir : date, stade, confrontations passées et onze probable quand il existe. Pour les chances de victoire, appeler prevision_match.",
+    "Tout sur un match. Terminé : score, buteurs et cartons, statistiques principales, compositions et meilleures notes Agonetic. À venir : date, stade, confrontations passées et onze probable quand il existe. Pour les chances de victoire, appeler prevision_match.",
   input: z.strictObject({ match: matchId }),
   async run({ match: id }, { read }) {
     const { data: m } = await read(`/api/matches/${id}`);
@@ -70,7 +70,7 @@ export const match = {
       return clean({
         ...head,
         confrontations: meetingsOf(meetings, m.home_team),
-        onze_probable: probable?.data && clean({ remarque: "Estimation de Vega, pas la composition officielle", domicile: eleven(probable.data.home), exterieur: eleven(probable.data.away) }),
+        onze_probable: probable?.data && clean({ remarque: "Estimation d'Agonetic, pas la composition officielle", domicile: eleven(probable.data.home), exterieur: eleven(probable.data.away) }),
       });
     }
     const [events, stats, lineups, grades] = await Promise.all([
@@ -90,7 +90,7 @@ export const match = {
         .map((e) => clean({ minute: e.minute_added ? `${e.minute}+${e.minute_added}` : e.minute, type: EVENTS[e.event_type], equipe: sideOf(e.team_id), joueur: e.player?.name, penalty: e.is_penalty || null, contre_son_camp: e.is_own_goal || null })),
       statistiques: statsOf(stats),
       compositions: lineups?.data && clean({ domicile: lineupOf(lineups.data.home), exterieur: lineupOf(lineups.data.away) }),
-      meilleures_notes_vega: (grades?.grades ?? []).slice(0, 6).map((g) => clean({ joueur: g.name, id: g.playerId, equipe: g.team, note: g.grade, minutes: g.minutes, buts: g.goals || null, passes_decisives: g.assists || null })),
+      meilleures_notes_agonetic: (grades?.grades ?? []).slice(0, 6).map((g) => clean({ joueur: g.name, id: g.playerId, equipe: g.team, note: g.grade, minutes: g.minutes, buts: g.goals || null, passes_decisives: g.assists || null })),
     });
   },
 };
@@ -153,7 +153,7 @@ export const calendrier = {
 
 export const prevision_match = {
   title: "Prévision d'un match",
-  description: "Les chances de victoire, de nul et de défaite d'un match à venir selon le modèle de Vega, ses buts attendus et ses scores les plus probables. Ce sont des estimations statistiques, jamais un conseil de pari.",
+  description: "Les chances de victoire, de nul et de défaite d'un match à venir selon le modèle d'Agonetic, ses buts attendus et ses scores les plus probables. Ce sont des estimations statistiques, jamais un conseil de pari.",
   input: z.strictObject({ match: matchId }),
   async run({ match: id }, { read }) {
     const [{ data: m }, body] = await Promise.all([read(`/api/matches/${id}`), optional(read("/api/forecasts/match", { match: id }))]);
@@ -171,7 +171,7 @@ export const prevision_match = {
       buts_attendus: forecast && { domicile: round(forecast.homeGoals, 2), exterieur: round(forecast.awayGoals, 2) },
       score_le_plus_probable: scores.length ? null : forecast?.score?.join("-"),
       scores_probables: scores,
-      remarque: forecast ? (m.status === "finished" ? "Prévision faite avant le match." : null) : "Pas de prévision de Vega pour ce match.",
+      remarque: forecast ? (m.status === "finished" ? "Prévision faite avant le match." : null) : "Pas de prévision d'Agonetic pour ce match.",
       modele: body?.model?.version,
       page: pages.match(id),
     });

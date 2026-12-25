@@ -1,5 +1,5 @@
 /**
- * The tools' one way to Vega's data: the public read API, through CloudFront, with a pass signed at the
+ * The tools' one way to Agonetic's data: the public read API, through CloudFront, with a pass signed at the
  * reader's own level. The gate before the cache (backend/account/src/gate.mjs) therefore refuses a reserved
  * read here exactly as it does in a browser: no tool can open what the plan does not. Failure modes:
  * FAILURE_MODES.md, section 1.

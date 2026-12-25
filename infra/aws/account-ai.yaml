@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  Vega's assistant and MCP server (backend/assistant): two functions outside the VPC, each behind
+  Agonetic's assistant and MCP server (backend/assistant): two functions outside the VPC, each behind
   its Function URL, on the same twelve reading tools. The assistant answers a question asked in the
   site (Neon session, Anthropic key); the MCP server gives the tools to a Pro account's own client
   (personal key). Both count at the account store and hold no database connection. Deployed by

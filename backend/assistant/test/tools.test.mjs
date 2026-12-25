@@ -34,7 +34,7 @@ test("every tool answers, in twenty rows and a few kilobytes at most", async () 
 
 test("what they say is what the reads hold", async () => {
   const player = (await run("fiche_joueur", { joueur: "p_aaaaa1" })).value;
-  assert.deepEqual(player.saison_total, { matchs: 2, titularisations: 1, minutes: 120, buts: 1, passes_decisives: 0, xg: 0.62, xa: 0.2, tirs: 6, note_vega: 57.1 });
+  assert.deepEqual(player.saison_total, { matchs: 2, titularisations: 1, minutes: 120, buts: 1, passes_decisives: 0, xg: 0.62, xa: 0.2, tirs: 6, note_agonetic: 57.1 });
   assert.deepEqual(player.derniers_matchs[0], { match: "m_aaaaa2", date: "2026-11-14", rencontre: "Lille 1-1 Paris", minutes: 30, buts: 0, passes_decisives: 0, page: "/matchs/?id=m_aaaaa2" });
   const club = (await run("fiche_club", { club: "t_aaaaa1" })).value;
   assert.deepEqual(club.competitions[0].bilan, { joues: 2, victoires: 1, nuls: 1, defaites: 0, buts_pour: 3, buts_contre: 1 });
@@ -49,9 +49,9 @@ test("what they say is what the reads hold", async () => {
   const forecast = (await run("prevision_match", { match: "m_aaaaa3" })).value;
   assert.deepEqual(forecast.chances_pourcent, { domicile: 65.5, nul: 20.3, exterieur: 14.2 });
   assert.deepEqual(forecast.scores_probables[0], { score: "1-0", pourcent: 11 });
-  assert.equal((await run("prevision_match", { match: "m_aaaaa1" })).value.remarque, "Pas de prévision de Vega pour ce match.");
+  assert.equal((await run("prevision_match", { match: "m_aaaaa1" })).value.remarque, "Pas de prévision d'Agonetic pour ce match.");
   assert.deepEqual((await run("prevision_saison", { competition: "Ligue 1" })).value.clubs[0].chances_pourcent, { champion: 80, podium: 95, cinq_premiers: 100, trois_derniers: 20 });
-  assert.equal((await run("classement_vega", { liste: "joueurs", poste: "avant_centre" })).value.lignes[0].provisoire, "niveau de son championnat encore mal mesuré");
+  assert.equal((await run("classement_agonetic", { liste: "joueurs", poste: "avant_centre" })).value.lignes[0].provisoire, "niveau de son championnat encore mal mesuré");
 });
 
 test("the next matches start today, the played ones from the latest", async () => {
@@ -90,7 +90,7 @@ test("A1 the pass is signed at the reader's own level, for the account", async (
 
 test("A2 a read the plan does not open is refused, and says so", async () => {
   const closed = (url) => url.pathname === "/api/rankings/level" && json({ error: { code: "PLAN_REQUIRED", minimumLevel: 2 } }, 403);
-  assert.deepEqual(await run("classement_vega", { liste: "joueurs" }, { level: 1, instead: closed }), { ok: false, value: { erreur: "Donnée réservée à l'offre Plus.", reserve: true } });
+  assert.deepEqual(await run("classement_agonetic", { liste: "joueurs" }, { level: 1, instead: closed }), { ok: false, value: { erreur: "Donnée réservée à l'offre Plus.", reserve: true } });
 });
 
 test("A3 a busy base is asked once more, never twice", async () => {
@@ -130,8 +130,8 @@ test("A6 the reads go to one exact origin, with no redirect followed and no path
 });
 
 test("A7 what does not exist is said, not made up", async () => {
-  assert.deepEqual(await run("fiche_joueur", { joueur: "p_zzzzzz" }), { ok: false, value: { erreur: "Vega n'a pas cette donnée." } });
-  assert.deepEqual(await run("fiche_selection", { selection: "Atlantide" }), { ok: false, value: { erreur: "Sélection inconnue de Vega." } });
+  assert.deepEqual(await run("fiche_joueur", { joueur: "p_zzzzzz" }), { ok: false, value: { erreur: "Agonetic n'a pas cette donnée." } });
+  assert.deepEqual(await run("fiche_selection", { selection: "Atlantide" }), { ok: false, value: { erreur: "Sélection inconnue d'Agonetic." } });
   assert.equal((await run("classement", { competition: "Ligue 1", saison: "1998/1999" })).value.saisons.length, 2);
 });
 

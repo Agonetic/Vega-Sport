@@ -106,7 +106,7 @@ export function report(runs, { effort, today }) {
   ];
   for (const model of models) for (const a of runs[model].filter((one) => one.faults.length)) lines.push(`- ${model}, ${a.id}: ${a.faults.join(", ")}`);
   const unjudged = [...new Set(Object.values(runs).flat().filter((a) => !a.isJudged).map((a) => a.id))];
-  if (unjudged.length) lines.push("", `Facts Vega did not have, so not judged: ${unjudged.join(", ")}.`);
+  if (unjudged.length) lines.push("", `Facts Agonetic did not have, so not judged: ${unjudged.join(", ")}.`);
   return `${lines.join("\n")}\n`;
 }
 

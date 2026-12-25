@@ -23,7 +23,7 @@ async function send(path, { method = "POST", headers = {}, body = method === "GE
 
 test("M2 the client's bearer and protocol go up; the site's cookies and addresses do not", async () => {
   const { response, calls } = await send("/mcp", {
-    headers: { authorization: "Bearer vega_x", accept: "application/json, text/event-stream", "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/list", origin: SITE, cookie: "session=secret", "x-forwarded-for": "203.0.113.9", "user-agent": "client" },
+    headers: { authorization: "Bearer agonetic_x", accept: "application/json, text/event-stream", "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/list", origin: SITE, cookie: "session=secret", "x-forwarded-for": "203.0.113.9", "user-agent": "client" },
   });
   assert.equal(response.status, 200);
   assert.equal(calls[0].url, `${UPSTREAM}/mcp`);
@@ -32,7 +32,7 @@ test("M2 the client's bearer and protocol go up; the site's cookies and addresse
 });
 
 test("M3 the refusal keeps its WWW-Authenticate, whatever name the Function URL gave it", async () => {
-  const challenge = `Bearer realm="Vega Sport", resource_metadata="${SITE}/.well-known/oauth-protected-resource/mcp"`;
+  const challenge = `Bearer realm="Agonetic Sport", resource_metadata="${SITE}/.well-known/oauth-protected-resource/mcp"`;
   for (const name of ["x-amzn-Remapped-WWW-Authenticate", "www-authenticate"]) {
     const { response } = await send("/mcp", { answer: () => Response.json({}, { status: 401, headers: { [name]: challenge, "x-amzn-requestid": "1", "set-cookie": "a=b" } }) });
     assert.equal(response.status, 401);

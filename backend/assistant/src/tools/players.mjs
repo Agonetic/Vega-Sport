@@ -41,14 +41,14 @@ function totalsOf(rows) {
     recuperations: sum(played, "recoveries"),
     arrets: sum(played, "saves"),
     // The season grade: that of the minutes-weighted mean z of the matches of 20 minutes or more.
-    note_vega: z === null ? null : round(100 / (1 + 10 ** (-z / 4)), 1),
+    note_agonetic: z === null ? null : round(100 / (1 + 10 ** (-z / 4)), 1),
   });
 }
 
 export const fiche_joueur = {
   title: "Fiche d'un joueur",
   description:
-    "Identité d'un joueur, ses chiffres de la saison au total et par compétition (buts, passes décisives, xG, minutes, note Vega sur 100), ses cinq derniers matchs et son Score Vega avec ses rangs.",
+    "Identité d'un joueur, ses chiffres de la saison au total et par compétition (buts, passes décisives, xG, minutes, note Agonetic sur 100), ses cinq derniers matchs et son Score Agonetic avec ses rangs.",
   input: z.strictObject({ joueur: playerId, saison: season }),
   async run({ joueur, saison }, { read, catalogue }) {
     const known = await catalogue(read);
@@ -84,12 +84,12 @@ export const fiche_joueur = {
           minutes: a.minutes,
           buts: a.goals,
           passes_decisives: a.assists,
-          note_vega: round(a.grade, 1),
+          note_agonetic: round(a.grade, 1),
           page: pages.match(a.matchId),
         });
       }),
-      score_vega: level && clean({ score: level.score, rang_mondial: level.rank, rang_au_poste: level.positionRank, joueurs_au_poste: level.positionCount, provisoire: reasonOf(level) }),
-      remarque: rows.length ? null : `Aucun match de ce joueur en ${label} chez Vega.`,
+      score_agonetic: level && clean({ score: level.score, rang_mondial: level.rank, rang_au_poste: level.positionRank, joueurs_au_poste: level.positionCount, provisoire: reasonOf(level) }),
+      remarque: rows.length ? null : `Aucun match de ce joueur en ${label} chez Agonetic.`,
       page: pages.player(p.id, saison && label !== known.defaultSeason ? label : null),
     });
   },
@@ -120,7 +120,7 @@ const METRICS = {
   buts_evites: "goalsPrevented",
   fautes_commises: "fouls",
   fautes_subies: "wasFouled",
-  note_vega: "grade",
+  note_agonetic: "grade",
   reussite_devant_le_but: "finishingDelta",
 };
 const BASES = { total: "total", par_match: "perMatch", par_90: "per90" };
@@ -170,7 +170,7 @@ export const meilleurs_joueurs = {
     return clean({
       ...scope,
       statistique,
-      base: ["precision_passes", "note_vega"].includes(statistique) ? null : base,
+      base: ["precision_passes", "note_agonetic"].includes(statistique) ? null : base,
       minutes_minimum: minutes_minimum || null,
       joueurs_retenus: pagination?.total,
       joueurs: data.players.slice(0, ROWS_MAX).map((r, i) =>

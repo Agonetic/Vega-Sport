@@ -1,13 +1,13 @@
 # The assistant and the MCP server (25 December 2026, `claude/agent-ia-et-mcp`)
 
 ## Goal
-A reader asks Vega's data in their own words, on the site (assistant) or from their own Claude (MCP server).
+A reader asks Agonetic's data in their own words, on the site (assistant) or from their own Claude (MCP server).
 
 ## Decisions
 - One folder, `backend/assistant`: twelve reading tools shared by two functions, so that the site goes on when either stops.
 - A tool reads the public API with a pass at the reader's own level: the gate refuses it what it refuses a browser.
 - Quotas in one file, `dashboard/shared/assistant-plans.js`: three trials for a free account, 50 questions a month in Plus, 150 in Pro; the MCP server in Pro.
-- No question and no answer is kept by Vega: counts alone. The conversation lives in the browser's tab.
+- No question and no answer is kept by Agonetic: counts alone. The conversation lives in the browser's tab.
 - Left out of every tool: odds, market values, contracts, football-data.co.uk's archives. The MCP server also drops what a licence does not let us redistribute.
 - Off by default: two SSM switches, two site variables. Merging changes nothing for visitors.
 - A personal key works where a client lets one set a header (Claude Code). claude.ai asks for OAuth: written, off until an issuer is set.

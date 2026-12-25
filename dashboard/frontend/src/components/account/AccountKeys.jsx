@@ -110,7 +110,7 @@ export default function AccountKeys() {
   const address = `${location.origin}/mcp`;
   const command =
     made &&
-    `claude mcp add --transport http vega ${address} --header "Authorization: Bearer ${made.key}"`;
+    `claude mcp add --transport http agonetic ${address} --header "Authorization: Bearer ${made.key}"`;
   return (
     <>
       <Line title={tl("mcp.address")} code={address}>

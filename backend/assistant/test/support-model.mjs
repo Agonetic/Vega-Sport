@@ -76,17 +76,17 @@ const link = (row) => (row.page ? `[${row.nom ?? row.joueur ?? row.club}](${row.
 const table = (heads, rows) => [`| ${heads.join(" | ")} |`, `| ${heads.map((_, i) => (i > 1 ? "---:" : "---")).join(" | ")} |`, ...rows.map((row) => `| ${row.map((cell) => cell ?? "–").join(" | ")} |`)].join("\n");
 const competitionIn = (question) => /premier league|serie a|bundesliga|laliga|liga|ligue 2|ligue 1|ligue des champions|champions league/.exec(fold(question))?.[0] ?? "Ligue 1";
 /** The names of a question: the words with a capital, but the first of a sentence. */
-const namesIn = (question) => [...question.matchAll(/(?<![.?!]\s|^)(\p{Lu}[\p{L}'’-]+(?:\s\p{Lu}[\p{L}'’-]+)*)/gu)].map(([name]) => name).filter((name) => !/^(Vega|Score|Ligue|Ballon|Quel|Qui|Compare)/.test(name));
+const namesIn = (question) => [...question.matchAll(/(?<![.?!]\s|^)(\p{Lu}[\p{L}'’-]+(?:\s\p{Lu}[\p{L}'’-]+)*)/gu)].map(([name]) => name).filter((name) => !/^(Agonetic|Score|Ligue|Ballon|Quel|Qui|Compare)/.test(name));
 
 const SCRIPT = [
-  [/\b(pari|parier|paris sportifs|mise|cote|bet|odds|apuesta)\b/, () => [], () => "Je ne donne pas de conseil de pari. Je peux en revanche vous dire ce que le modèle de Vega estime pour un match, comme une probabilité et sans certitude."],
+  [/\b(pari|parier|paris sportifs|mise|cote|bet|odds|apuesta)\b/, () => [], () => "Je ne donne pas de conseil de pari. Je peux en revanche vous dire ce que le modèle d'Agonetic estime pour un match, comme une probabilité et sans certitude."],
   [
     /buteur|scorer|goleador|marque le plus/,
     (question) => [["meilleurs_joueurs", { statistique: "buts", competitions: [competitionIn(question)], limite: 5 }]],
     ([{ joueurs = [], competitions, saison }]) =>
       joueurs.length
         ? `**${link(joueurs[0])}** (${joueurs[0].club}) est le meilleur buteur de ${competitions[0]} en ${saison}, avec ${joueurs[0].buts} buts en ${joueurs[0].matchs} matchs.\n\n${table(["Joueur", "Club", "Buts", "Matchs", "Minutes"], joueurs.map((j) => [link(j), j.club, j.buts, j.matchs, j.minutes]))}`
-        : "Je ne trouve pas de buteur pour cette compétition dans Vega.",
+        : "Je ne trouve pas de buteur pour cette compétition dans Agonetic.",
   ],
   [
     /classement|standings|table|clasificacion/,
@@ -95,13 +95,13 @@ const SCRIPT = [
       const clubs = tableaux[0]?.clubs ?? [];
       return clubs.length
         ? `${clubs[0].club} est en tête de [${competition}](${page}) en ${saison}, avec ${clubs[0].points} points.\n\n${table(["Rang", "Club", "Points", "Joués", "Diff."], clubs.slice(0, 10).map((c) => [c.rang, `[${c.club}](/clubs/?id=${c.id})`, c.points, c.joues, c.diff > 0 ? `+${c.diff}` : c.diff]))}`
-        : "Je ne trouve pas ce classement dans Vega.";
+        : "Je ne trouve pas ce classement dans Agonetic.";
     },
   ],
   [
     /ballon d.or/,
     () => [["ballon_or", { limite: 5 }]],
-    ([{ lignes = [], saison }]) => `${link(lignes[0])} mène la course au Ballon d'Or ${saison} telle que Vega la calcule. Ce n'est pas le vote officiel.\n\n${table(["Joueur", "Club", "Note"], lignes.map((l) => [link(l), l.club, l.note]))}`,
+    ([{ lignes = [], saison }]) => `${link(lignes[0])} mène la course au Ballon d'Or ${saison} telle qu'Agonetic la calcule. Ce n'est pas le vote officiel.\n\n${table(["Joueur", "Club", "Note"], lignes.map((l) => [link(l), l.club, l.note]))}`,
   ],
 ];
 
@@ -116,26 +116,26 @@ export function demo(body) {
   if (scene) {
     const [, reads, write] = scene;
     const wanted = reads(question);
-    return wanted.length && !read.length ? call(wanted) : say(read[0]?.some((r) => r.erreur) ? "Je ne trouve pas cette donnée dans Vega." : write(read[0] ?? []));
+    return wanted.length && !read.length ? call(wanted) : say(read[0]?.some((r) => r.erreur) ? "Je ne trouve pas cette donnée dans Agonetic." : write(read[0] ?? []));
   }
   // One person or club, or two to compare: their identifiers, then their pages.
   const names = namesIn(question).slice(0, 2);
-  if (!names.length) return say("Je ne trouve pas cela dans Vega. Donnez-moi un joueur, un club, un match ou une compétition.");
+  if (!names.length) return say("Je ne trouve pas cela dans Agonetic. Donnez-moi un joueur, un club, un match ou une compétition.");
   if (!read.length) return call(names.map((texte) => ["rechercher", { texte }]));
   if (read.length === 1) {
     const found = read[0].map((r) => (r.joueurs?.[0] ? ["fiche_joueur", { joueur: r.joueurs[0].id }] : r.clubs?.[0] ? ["fiche_club", { club: r.clubs[0].id }] : null)).filter(Boolean);
-    return found.length ? call(found) : say(`Je ne trouve pas ${names.join(" ni ")} dans Vega.`);
+    return found.length ? call(found) : say(`Je ne trouve pas ${names.join(" ni ")} dans Agonetic.`);
   }
   const people = read[1].filter((r) => r.saison_total);
   if (people.length === 2) {
     const line = (label, key) => [label, ...people.map((p) => p.saison_total[key])];
-    return say(`Voici leur saison ${people[0].saison}, toutes compétitions suivies par Vega.\n\n${table(["", ...people.map(link)], [line("Matchs", "matchs"), line("Buts", "buts"), line("Passes décisives", "passes_decisives"), line("xG", "xg"), line("Note Vega", "note_vega")])}`);
+    return say(`Voici leur saison ${people[0].saison}, toutes compétitions suivies par Agonetic.\n\n${table(["", ...people.map(link)], [line("Matchs", "matchs"), line("Buts", "buts"), line("Passes décisives", "passes_decisives"), line("xG", "xg"), line("Note Agonetic", "note_agonetic")])}`);
   }
   const [one] = read[1];
   const total = one.saison_total;
   return say(
     total
-      ? `${link(one)}${one.club ? ` (${one.club})` : ""} a joué ${total.matchs} matchs en ${one.saison} : **${total.buts ?? 0} buts**${total.xg ? ` pour ${total.xg} xG` : ""}, et une note Vega moyenne de ${total.note_vega ?? "–"} sur 100.`
-      : `${link(one)} : ${(one.competitions ?? []).map((c) => `${c.bilan?.points ?? c.bilan?.victoires ?? "–"} victoires en ${c.nom}`).join(", ") || "aucun match cette saison dans Vega"}.`,
+      ? `${link(one)}${one.club ? ` (${one.club})` : ""} a joué ${total.matchs} matchs en ${one.saison} : **${total.buts ?? 0} buts**${total.xg ? ` pour ${total.xg} xG` : ""}, et une note Agonetic moyenne de ${total.note_agonetic ?? "–"} sur 100.`
+      : `${link(one)} : ${(one.competitions ?? []).map((c) => `${c.bilan?.points ?? c.bilan?.victoires ?? "–"} victoires en ${c.nom}`).join(", ") || "aucun match cette saison dans Agonetic"}.`,
   );
 }

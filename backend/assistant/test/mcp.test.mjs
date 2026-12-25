@@ -46,7 +46,7 @@ for (const [mode, version] of [["legacy", "2025-11-25"], [{ pin: "2026-07-28" },
     const { connect, store, logs } = await setup();
     const client = await connect(mode);
     assert.equal(client.getNegotiatedProtocolVersion(), version);
-    assert.equal(client.getServerVersion().name, "vega-sport");
+    assert.equal(client.getServerVersion().name, "agonetic-sport");
     assert.match(client.getInstructions(), /conseil de pari/);
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map((t) => t.name), Object.keys(TOOLS));
@@ -127,7 +127,7 @@ test("M6 the quota is told to the model in the call's answer; the rest goes on",
 
 test("M7 several messages at once: each call counts, and there are not many", async () => {
   const { post, store } = await setup();
-  const out = await post([call(1), call(2, "classement_vega", { liste: "clubs" }), { jsonrpc: "2.0", id: 3, method: "tools/list" }]);
+  const out = await post([call(1), call(2, "classement_agonetic", { liste: "clubs" }), { jsonrpc: "2.0", id: 3, method: "tools/list" }]);
   assert.equal(out.status, 200);
   assert.deepEqual(store.calls.map((c) => c.calls), [2]);
   assert.equal((await post(Array.from({ length: MAX_BATCH + 1 }, (_, i) => call(i)))).status, 400);
@@ -171,7 +171,7 @@ test("M9 an issuer set: its metadata, its tokens, and the keys still", async () 
     assert.deepEqual(metadata.authorization_servers, [ISSUER]);
   }
   const unknown = await post(call(1), { authorization: "" });
-  assert.equal(unknown.headers.get("www-authenticate"), `Bearer realm="Vega Sport", resource_metadata="${SITE}/.well-known/oauth-protected-resource/mcp"`);
+  assert.equal(unknown.headers.get("www-authenticate"), `Bearer realm="Agonetic Sport", resource_metadata="${SITE}/.well-known/oauth-protected-resource/mcp"`);
   const client = await connect("auto", key.token());
   assert.ok(!(await client.callTool({ name: "ballon_or", arguments: {} })).isError);
   assert.ok(store.calls.every((c) => c.command === "useMcp" && c.accountId === "acc-oauth"));
@@ -229,7 +229,7 @@ test("M13 a log line holds no key, token, account, nor what was asked", async ()
   await post({ jsonrpc: "2.0", id: 1, method: "nom cherché" }, { authorization: `Bearer ${token}` });
   await post(call(1), { authorization: `Bearer ${createKey().text}` });
   const text = JSON.stringify(logs);
-  for (const secret of [KEY, token, "vega_", "acc-key", "acc-oauth", "nom cherché"]) assert.ok(!text.includes(secret), secret);
+  for (const secret of [KEY, token, "agonetic_", "acc-key", "acc-oauth", "nom cherché"]) assert.ok(!text.includes(secret), secret);
   assert.equal(logs.length, 4);
   assert.equal(logs[1].tools[0], "?");
   assert.equal(logs[2].rpc, "other");
@@ -272,7 +272,7 @@ test("M17 a wrong input or an unknown name is said to the model, and a fault of 
   assert.equal((await client.callTool({ name: "fiche_joueur", arguments: { joueur: "p_zzzzzz" } })).isError, true);
   const fault = await client.callTool({ name: "ballon_or", arguments: {} });
   assert.equal(fault.isError, true);
-  assert.deepEqual(said(fault), { erreur: "Vega n'a pas pu répondre. Réessayer dans un instant." });
+  assert.deepEqual(said(fault), { erreur: "Agonetic n'a pas pu répondre. Réessayer dans un instant." });
   assert.ok(logs.some((l) => l.fault?.startsWith("TypeError") && l.tool === "ballon_or"));
 });
 

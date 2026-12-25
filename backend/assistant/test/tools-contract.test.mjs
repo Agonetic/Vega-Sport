@@ -36,7 +36,7 @@ function setup(level = 3) {
 /** Each tool, what it is asked, and a field its answer holds on the seeded base. */
 const CALLS = [
   ["rechercher", { texte: "durand" }, (v) => v.joueurs[0].id === "p_aaaab1"],
-  ["fiche_joueur", { joueur: "p_aaaab1" }, (v) => v.saison_total.buts === 2 && v.derniers_matchs.length === 3 && v.score_vega.score > 0],
+  ["fiche_joueur", { joueur: "p_aaaab1" }, (v) => v.saison_total.buts === 2 && v.derniers_matchs.length === 3 && v.score_agonetic.score > 0],
   ["fiche_club", { club: "t_aaaaa1" }, (v) => v.nom === "Olympique Été" && v.competitions[0].bilan.joues === 3 && v.derniers_matchs.length === 3],
   ["match", { match: "m_aaaaa1" }, (v) => v.score === "2-0" && v.evenements.length > 0],
   ["match", { match: "m_aaaaa6" }, (v) => v.statut === "à venir" && !v.score],
@@ -44,9 +44,9 @@ const CALLS = [
   ["calendrier", { club: "t_aaaaa1", statut: "joues" }, (v) => v.matchs.length === 3 && v.matchs[0].date > v.matchs[2].date],
   ["calendrier", { club: "t_aaaaa1", adversaire: "t_aaaaa2" }, (v) => v.matchs[0].score === "2-0"],
   ["classement", { competition: "Ligue 1" }, (v) => v.tableaux[0].clubs[0].rang === 1],
-  ["classement_vega", { liste: "joueurs" }, (v) => v.lignes[0].score > 0],
-  ["classement_vega", { liste: "clubs" }, (v) => v.lignes[0].elo > 0],
-  ["classement_vega", { liste: "selections" }, (v) => v.selections_classees === 0],
+  ["classement_agonetic", { liste: "joueurs" }, (v) => v.lignes[0].score > 0],
+  ["classement_agonetic", { liste: "clubs" }, (v) => v.lignes[0].elo > 0],
+  ["classement_agonetic", { liste: "selections" }, (v) => v.selections_classees === 0],
   ["meilleurs_joueurs", { statistique: "buts", competitions: ["ligue 1"] }, (v) => v.joueurs[0].buts === 3 && v.joueurs[0].minutes > 0],
   ["meilleurs_joueurs", { statistique: "forme" }, (v) => v.saison === "2025/2026"],
   ["prevision_match", { match: "m_aaaaa6" }, (v) => Math.abs(v.chances_pourcent.domicile + v.chances_pourcent.nul + v.chances_pourcent.exterieur - 100) < 0.2],
@@ -74,9 +74,9 @@ test("every statistic, base and position the schema offers is one the API ranks"
     assert.ok(ok, `${JSON.stringify(input)}: ${JSON.stringify(value)}`);
     assert.deepEqual(refused, [], JSON.stringify(input));
   }
-  for (const position of TOOLS.classement_vega.input.shape.poste.unwrap().options) {
+  for (const position of TOOLS.classement_agonetic.input.shape.poste.unwrap().options) {
     const { refused, context: with_ } = setup();
-    await runTool("classement_vega", { liste: "joueurs", poste: position }, with_);
+    await runTool("classement_agonetic", { liste: "joueurs", poste: position }, with_);
     // 404: a position the API knows, held by nobody in the seeded base.
     assert.deepEqual(refused.filter((line) => !line.startsWith("404")), [], position);
   }

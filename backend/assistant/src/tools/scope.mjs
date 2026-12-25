@@ -1,6 +1,6 @@
 /**
  * What a question names, turned into what the read API takes: a season, a competition, a national team.
- * People and models write « Ligue 1 », « 2026 » or « Espagne »; the reads take ids and Vega's season labels.
+ * People and models write « Ligue 1 », « 2026 » or « Espagne »; the reads take ids and Agonetic's season labels.
  */
 import { sameNationalTeam } from "../../../../dashboard/frontend/src/services/national-flags.js";
 
@@ -71,7 +71,7 @@ export function competitionOf({ competitions }, text) {
   if (exact.length === 1) return exact[0];
   const near = exact.length ? exact : competitions.filter((c) => wanted && (fold(c.name).includes(wanted) || wanted.includes(fold(c.name))));
   if (near.length === 1) return near[0];
-  throw new ToolRefusal(near.length ? "Plusieurs compétitions portent ce nom : reprendre avec l'identifiant de la bonne." : "Compétition inconnue de Vega.", {
+  throw new ToolRefusal(near.length ? "Plusieurs compétitions portent ce nom : reprendre avec l'identifiant de la bonne." : "Compétition inconnue d'Agonetic.", {
     competitions: (near.length ? near : competitions).slice(0, 60).map(describe),
   });
 }
@@ -79,7 +79,7 @@ export function competitionOf({ competitions }, text) {
 const SEASON = /^(\d{4})(?:[/-](\d{4}|\d{2}))?$/;
 
 /**
- * The season asked for, in Vega's label (« 2026/2027 »; a calendar year of a league is the season that starts in
+ * The season asked for, in Agonetic's label (« 2026/2027 »; a calendar year of a league is the season that starts in
  * it), and its two spellings for the reads that take either. Without one: the current season.
  */
 export function seasonOf({ defaultSeason, seasons }, text, competition = null) {
@@ -99,11 +99,11 @@ export function seasonOf({ defaultSeason, seasons }, text, competition = null) {
   return { label, year: String(year) };
 }
 
-/** The edition of a competition for a season, in that competition's own label, or a refusal naming those Vega holds. */
+/** The edition of a competition for a season, in that competition's own label, or a refusal naming those Agonetic holds. */
 export function editionOf(competition, season) {
   const label = competition.seasons.find((s) => s === season.label || s === season.year);
   if (label) return label;
-  throw new ToolRefusal(`Vega n'a pas la saison ${season.label} de cette compétition.`, { competition: competition.name, saisons: competition.seasons });
+  throw new ToolRefusal(`Agonetic n'a pas la saison ${season.label} de cette compétition.`, { competition: competition.name, saisons: competition.seasons });
 }
 
 const TEAM_ID = /^t_(?:[A-Za-z0-9]{6}|v\d{7})$/;

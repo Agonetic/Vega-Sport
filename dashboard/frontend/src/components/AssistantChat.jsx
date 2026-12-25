@@ -1,6 +1,6 @@
 "use client";
 // /assistant: the question, then its answer as it is written. The texts come from the server (i18n/assistant-server.js);
-// the conversation lives in this tab alone (services/assistant-client.js), and Vega keeps only how many were asked.
+// the conversation lives in this tab alone (services/assistant-client.js), and Agonetic keeps only how many were asked.
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {

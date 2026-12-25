@@ -7,7 +7,7 @@ const COPY = {
   fr: {
     title: "Assistant",
     metaDescription:
-      "Posez vos questions de football : l’assistant répond avec les données de Vega Sport.",
+      "Posez vos questions de football : l’assistant répond avec les données d’Agonetic Sport.",
     question: "Votre question",
     send: "Envoyer",
     stop: "Arrêter",
@@ -23,7 +23,7 @@ const COPY = {
       "Les essais gratuits du jour sont tous pris. Les prochains : {date}.",
     day: "Vos questions du jour sont utilisées. La prochaine : {date}.",
     month: "Vos questions du mois sont utilisées. La prochaine : {date}.",
-    made: "Réponses d’une IA, données de Vega Sport",
+    made: "Réponses d’une IA, données d’Agonetic Sport",
     thinking: "Réflexion",
     ready: "Réponse prête",
     failed: "La réponse n’est pas arrivée.",
@@ -44,7 +44,7 @@ const COPY = {
       match: "Le match",
       calendrier: "Calendrier",
       classement: "Classement",
-      classement_vega: "Power Ranking",
+      classement_agonetic: "Power Ranking",
       meilleurs_joueurs: "Meilleurs joueurs",
       prevision_match: "Pronostic du match",
       prevision_saison: "Projection de la saison",
@@ -54,7 +54,7 @@ const COPY = {
       group: "Assistants",
       assistant: ["Assistant", "Des réponses tirées des données du site"],
       mcp: [
-        "Vega dans votre assistant",
+        "Agonetic dans votre assistant",
         "Les données dans Claude Code et les applications compatibles MCP",
       ],
       trial: "{count} d’essai",
@@ -64,7 +64,7 @@ const COPY = {
   en: {
     title: "Assistant",
     metaDescription:
-      "Ask your football questions: the assistant answers with Vega Sport’s data.",
+      "Ask your football questions: the assistant answers with Agonetic Sport’s data.",
     question: "Your question",
     send: "Send",
     stop: "Stop",
@@ -79,7 +79,7 @@ const COPY = {
     trials: "Today’s free trials are all taken. The next ones: {date}.",
     day: "Today’s questions are used up. The next one: {date}.",
     month: "This month’s questions are used up. The next one: {date}.",
-    made: "Answers by an AI, data by Vega Sport",
+    made: "Answers by an AI, data by Agonetic Sport",
     thinking: "Thinking",
     ready: "Answer ready",
     failed: "The answer did not arrive.",
@@ -100,7 +100,7 @@ const COPY = {
       match: "The match",
       calendrier: "Fixtures",
       classement: "Table",
-      classement_vega: "Power Ranking",
+      classement_agonetic: "Power Ranking",
       meilleurs_joueurs: "Top players",
       prevision_match: "Match forecast",
       prevision_saison: "Season projection",
@@ -110,7 +110,7 @@ const COPY = {
       group: "Assistants",
       assistant: ["Assistant", "Answers drawn from the site’s data"],
       mcp: [
-        "Vega in your own assistant",
+        "Agonetic in your own assistant",
         "The data in Claude Code and MCP-compatible apps",
       ],
       trial: "{count} trial",
@@ -120,7 +120,7 @@ const COPY = {
   es: {
     title: "Asistente",
     metaDescription:
-      "Haz tus preguntas de fútbol: el asistente responde con los datos de Vega Sport.",
+      "Haz tus preguntas de fútbol: el asistente responde con los datos de Agonetic Sport.",
     question: "Tu pregunta",
     send: "Enviar",
     stop: "Detener",
@@ -136,7 +136,7 @@ const COPY = {
       "Las pruebas gratuitas de hoy están agotadas. Las próximas: {date}.",
     day: "Has usado tus preguntas de hoy. La próxima: {date}.",
     month: "Has usado tus preguntas del mes. La próxima: {date}.",
-    made: "Respuestas de una IA, datos de Vega Sport",
+    made: "Respuestas de una IA, datos de Agonetic Sport",
     thinking: "Pensando",
     ready: "Respuesta lista",
     failed: "La respuesta no ha llegado.",
@@ -157,7 +157,7 @@ const COPY = {
       match: "El partido",
       calendrier: "Calendario",
       classement: "Clasificación",
-      classement_vega: "Power Ranking",
+      classement_agonetic: "Power Ranking",
       meilleurs_joueurs: "Mejores jugadores",
       prevision_match: "Pronóstico del partido",
       prevision_saison: "Proyección de la temporada",
@@ -167,7 +167,7 @@ const COPY = {
       group: "Asistentes",
       assistant: ["Asistente", "Respuestas sacadas de los datos del sitio"],
       mcp: [
-        "Vega en tu asistente",
+        "Agonetic en tu asistente",
         "Los datos en Claude Code y en las aplicaciones compatibles con MCP",
       ],
       trial: "{count} de prueba",
@@ -177,7 +177,7 @@ const COPY = {
   de: {
     title: "Assistent",
     metaDescription:
-      "Stellen Sie Ihre Fußballfragen: Der Assistent antwortet mit den Daten von Vega Sport.",
+      "Stellen Sie Ihre Fußballfragen: Der Assistent antwortet mit den Daten von Agonetic Sport.",
     question: "Ihre Frage",
     send: "Senden",
     stop: "Stoppen",
@@ -194,7 +194,7 @@ const COPY = {
     day: "Ihre Fragen für heute sind aufgebraucht. Die nächste: {date}.",
     month:
       "Ihre Fragen für diesen Monat sind aufgebraucht. Die nächste: {date}.",
-    made: "Antworten einer KI, Daten von Vega Sport",
+    made: "Antworten einer KI, Daten von Agonetic Sport",
     thinking: "Denkt nach",
     ready: "Antwort fertig",
     failed: "Die Antwort ist nicht angekommen.",
@@ -215,7 +215,7 @@ const COPY = {
       match: "Das Spiel",
       calendrier: "Spielplan",
       classement: "Tabelle",
-      classement_vega: "Power Ranking",
+      classement_agonetic: "Power Ranking",
       meilleurs_joueurs: "Beste Spieler",
       prevision_match: "Spielprognose",
       prevision_saison: "Saisonprognose",
@@ -225,7 +225,7 @@ const COPY = {
       group: "Assistenten",
       assistant: ["Assistent", "Antworten aus den Daten der Website"],
       mcp: [
-        "Vega in Ihrem Assistenten",
+        "Agonetic in Ihrem Assistenten",
         "Die Daten in Claude Code und MCP-fähigen Apps",
       ],
       trial: "{count} Test",
@@ -235,7 +235,7 @@ const COPY = {
   it: {
     title: "Assistente",
     metaDescription:
-      "Fai le tue domande di calcio: l’assistente risponde con i dati di Vega Sport.",
+      "Fai le tue domande di calcio: l’assistente risponde con i dati di Agonetic Sport.",
     question: "La tua domanda",
     send: "Invia",
     stop: "Ferma",
@@ -250,7 +250,7 @@ const COPY = {
     trials: "Le prove gratuite di oggi sono esaurite. Le prossime: {date}.",
     day: "Hai usato le domande di oggi. La prossima: {date}.",
     month: "Hai usato le domande del mese. La prossima: {date}.",
-    made: "Risposte di un’IA, dati di Vega Sport",
+    made: "Risposte di un’IA, dati di Agonetic Sport",
     thinking: "Riflessione",
     ready: "Risposta pronta",
     failed: "La risposta non è arrivata.",
@@ -271,7 +271,7 @@ const COPY = {
       match: "La partita",
       calendrier: "Calendario",
       classement: "Classifica",
-      classement_vega: "Power Ranking",
+      classement_agonetic: "Power Ranking",
       meilleurs_joueurs: "Migliori giocatori",
       prevision_match: "Pronostico della partita",
       prevision_saison: "Proiezione della stagione",
@@ -281,7 +281,7 @@ const COPY = {
       group: "Assistenti",
       assistant: ["Assistente", "Risposte tratte dai dati del sito"],
       mcp: [
-        "Vega nel tuo assistente",
+        "Agonetic nel tuo assistente",
         "I dati in Claude Code e nelle app compatibili con MCP",
       ],
       trial: "{count} di prova",
@@ -291,7 +291,7 @@ const COPY = {
   nl: {
     title: "Assistent",
     metaDescription:
-      "Stel je voetbalvragen: de assistent antwoordt met de gegevens van Vega Sport.",
+      "Stel je voetbalvragen: de assistent antwoordt met de gegevens van Agonetic Sport.",
     question: "Je vraag",
     send: "Versturen",
     stop: "Stoppen",
@@ -306,7 +306,7 @@ const COPY = {
     trials: "De gratis proefvragen van vandaag zijn op. De volgende: {date}.",
     day: "Je vragen van vandaag zijn op. De volgende: {date}.",
     month: "Je vragen van deze maand zijn op. De volgende: {date}.",
-    made: "Antwoorden van een AI, data van Vega Sport",
+    made: "Antwoorden van een AI, data van Agonetic Sport",
     thinking: "Denkt na",
     ready: "Antwoord klaar",
     failed: "Het antwoord is niet aangekomen.",
@@ -327,7 +327,7 @@ const COPY = {
       match: "De wedstrijd",
       calendrier: "Kalender",
       classement: "Stand",
-      classement_vega: "Power Ranking",
+      classement_agonetic: "Power Ranking",
       meilleurs_joueurs: "Beste spelers",
       prevision_match: "Wedstrijdprognose",
       prevision_saison: "Seizoensprognose",
@@ -337,7 +337,7 @@ const COPY = {
       group: "Assistenten",
       assistant: ["Assistent", "Antwoorden uit de gegevens van de site"],
       mcp: [
-        "Vega in je eigen assistent",
+        "Agonetic in je eigen assistent",
         "De gegevens in Claude Code en apps die met MCP werken",
       ],
       trial: "{count} op proef",
@@ -347,7 +347,7 @@ const COPY = {
   pt: {
     title: "Assistente",
     metaDescription:
-      "Faça suas perguntas de futebol: o assistente responde com os dados do Vega Sport.",
+      "Faça suas perguntas de futebol: o assistente responde com os dados do Agonetic Sport.",
     question: "Sua pergunta",
     send: "Enviar",
     stop: "Parar",
@@ -362,7 +362,7 @@ const COPY = {
     trials: "Os testes gratuitos de hoje acabaram. Os próximos: {date}.",
     day: "Suas perguntas de hoje acabaram. A próxima: {date}.",
     month: "Suas perguntas do mês acabaram. A próxima: {date}.",
-    made: "Respostas de uma IA, dados do Vega Sport",
+    made: "Respostas de uma IA, dados do Agonetic Sport",
     thinking: "Pensando",
     ready: "Resposta pronta",
     failed: "A resposta não chegou.",
@@ -383,7 +383,7 @@ const COPY = {
       match: "A partida",
       calendrier: "Calendário",
       classement: "Classificação",
-      classement_vega: "Power Ranking",
+      classement_agonetic: "Power Ranking",
       meilleurs_joueurs: "Melhores jogadores",
       prevision_match: "Prognóstico da partida",
       prevision_saison: "Projeção da temporada",
@@ -393,7 +393,7 @@ const COPY = {
       group: "Assistentes",
       assistant: ["Assistente", "Respostas tiradas dos dados do site"],
       mcp: [
-        "Vega no seu assistente",
+        "Agonetic no seu assistente",
         "Os dados no Claude Code e nos aplicativos compatíveis com MCP",
       ],
       trial: "{count} de teste",
@@ -403,7 +403,7 @@ const COPY = {
   ru: {
     title: "Ассистент",
     metaDescription:
-      "Задавайте вопросы о футболе: ассистент отвечает по данным Vega Sport.",
+      "Задавайте вопросы о футболе: ассистент отвечает по данным Agonetic Sport.",
     question: "Ваш вопрос",
     send: "Отправить",
     stop: "Остановить",
@@ -418,7 +418,7 @@ const COPY = {
     trials: "Бесплатные пробы на сегодня закончились. Следующие: {date}.",
     day: "Вопросы на сегодня закончились. Следующий: {date}.",
     month: "Вопросы на этот месяц закончились. Следующий: {date}.",
-    made: "Ответы ИИ, данные Vega Sport",
+    made: "Ответы ИИ, данные Agonetic Sport",
     thinking: "Обдумывание",
     ready: "Ответ готов",
     failed: "Ответ не пришёл.",
@@ -439,7 +439,7 @@ const COPY = {
       match: "Матч",
       calendrier: "Календарь",
       classement: "Таблица",
-      classement_vega: "Рейтинг силы",
+      classement_agonetic: "Рейтинг силы",
       meilleurs_joueurs: "Лучшие игроки",
       prevision_match: "Прогноз матча",
       prevision_saison: "Прогноз сезона",
@@ -449,7 +449,7 @@ const COPY = {
       group: "Ассистенты",
       assistant: ["Ассистент", "Ответы по данным сайта"],
       mcp: [
-        "Vega в вашем ассистенте",
+        "Agonetic в вашем ассистенте",
         "Данные в Claude Code и приложениях с поддержкой MCP",
       ],
       trial: "{count} пробных",

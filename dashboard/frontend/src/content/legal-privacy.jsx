@@ -339,7 +339,7 @@ export const privacy = {
                 votre nom, ni votre adresse e-mail, ni votre identifiant.
               </p>
               <p>
-                Vega Sport ne garde ni vos questions ni les réponses. La
+                Agonetic Sport ne garde ni vos questions ni les réponses. La
                 conversation reste dans l'onglet ouvert de votre navigateur.
                 Anthropic efface ce qu'elle reçoit sous 30 jours, sauf si la loi
                 ou la lutte contre les abus lui demande de le garder plus
@@ -379,7 +379,7 @@ export const privacy = {
           {mcpOn() && (
             <p>
               Avec une clé, c'est l'application que vous avez choisie qui
-              interroge Vega Sport : ce que vous lui écrivez relève de ses
+              interroge Agonetic Sport : ce que vous lui écrivez relève de ses
               propres règles.
             </p>
           )}
