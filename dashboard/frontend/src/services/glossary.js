@@ -19,8 +19,6 @@ const TERMS = {
   "note agonetic":
     "Note moyenne sur 10 sur ses matchs de la saison (20 minutes ou plus) : 5,0 correspond à un match ordinaire.",
   note: "Note sur 10 du match : 5,0 correspond à un match ordinaire.",
-  "note agonetic du match":
-    "Note sur 10 de son match : 5,0 correspond à un match ordinaire.",
   "tirs (cadrés)": "Tirs tentés, et entre parenthèses ceux qui étaient cadrés.",
   touches: "Ballons touchés.",
   cadrés: "Tirs qui allaient au but (arrêtés ou marqués).",
@@ -102,8 +100,6 @@ const TERMS = {
   /* ---------------------------------------------------- player profile */
   "profil statistique":
     "Ses centiles par 90 minutes face aux joueurs du même poste.",
-  "indice agonetic par rôle":
-    "Sa note sur 100 dans chaque rôle de son poste, d'après les statistiques qui comptent pour ce rôle.",
   "scores par compétence":
     "Moyenne sur 100 de ses centiles dans chaque famille de statistiques.",
   finition: "Ses tirs et ses buts, et ce qu'il en fait face aux occasions.",
@@ -122,11 +118,9 @@ const TERMS = {
   "défense de surface":
     "Rôle de défenseur central : dégagements, duels aériens, tirs bloqués.",
   "points forts": "Ses statistiques aux centiles les plus élevés.",
-  "points faibles": "Ses statistiques aux centiles les plus bas.",
   "forme récente": "Sa note sur 10 lors de ses derniers matchs.",
   "profil de jeu":
     "Où il joue et comment il frappe, d'après ses actions et ses tirs.",
-  "contexte d'équipe": "Le style de son club dans son championnat.",
 
   /* ---------------------------------------------------------- physical */
   "distance parcourue": "Distance courue par 90 minutes.",
@@ -279,11 +273,6 @@ const TERMS = {
     "Minutes jouées en moyenne pour chaque but ou passe décisive : plus c'est bas, plus il est décisif.",
   médiane:
     "Valeur du milieu : la moitié des comparés fait mieux, l'autre moins bien.",
-  "médiane / 90": "Valeur du joueur médian du même poste, par 90 minutes.",
-  "médiane / 90 ou %":
-    "Valeur du joueur médian du même poste, par 90 minutes ou en pourcentage.",
-  "valeur / 90 ou %":
-    "Sa valeur par 90 minutes, ou en pourcentage pour un taux.",
   "centile au poste":
     "Part des joueurs du même poste qu'il dépasse : à 90, il fait mieux que 90 % d'entre eux.",
   "position dans la cohorte": "Où il se situe parmi les joueurs du même poste.",
@@ -299,7 +288,6 @@ const TERMS = {
   "rang européen": "Place parmi les clubs européens.",
   coefficient:
     "Points gagnés en coupes d'Europe, qui fixent les places européennes.",
-  "indice / 100": "Score Agonetic sur 100.",
   contribution: "Ce que le match a apporté à son score Agonetic.",
   importance: "Enjeu du match : un match décisif compte davantage.",
   "xg + xa": "Buts attendus et passes décisives attendues réunis.",
@@ -316,9 +304,7 @@ const TERMS = {
   participation:
     "Part du temps de jeu de son équipe où il était sur le terrain.",
   pairs: "Joueurs du même poste pris en compte dans la comparaison.",
-  poids: "Poids de la statistique dans l'indice du rôle.",
   "total club": "Somme avec ses clubs.",
-  variation: "Évolution depuis le calcul précédent.",
 
   /* ----------------------------------------------------- match figures */
   "possession moyenne (%)":
