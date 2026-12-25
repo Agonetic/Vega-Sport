@@ -68,7 +68,7 @@ async function open(env = {}) {
     { invoke, fetchJwks: jwksServer(() => [signer]).fetch, clock: whole, stripeFetch, neon: { deleteUser: async () => ({ ok: !broken.neon, retry: true }) }, log: (line) => logs.push(line) },
   );
   const ask = async (method, path, body) =>
-    (await handler(event(method, path, { headers: { "X-Vega-Session": token(signer, { sub: id, email, iat: whole() - 10, exp: whole() + 890 }), "Content-Type": "application/json" }, ...(body && { body: JSON.stringify(body) }) }))).statusCode;
+    (await handler(event(method, path, { headers: { "X-Vega-Session": token(signer, { sub: id, email, iat: whole() - 10, exp: whole() + 890 }), "Content-Type": "application/json" }, ...(body && { body: typeof body === "string" ? body : JSON.stringify(body) }) }))).statusCode;
   const hook = async ({ body, signature }) => (await handler(event("POST", "/account/stripe", { headers: { "Stripe-Signature": signature }, body }))).statusCode;
   const daily = () => handler({ version: "0", source: "aws.events", "detail-type": "Scheduled Event" });
   const act = async (work, expected) => {
@@ -181,6 +181,20 @@ test("B4, A6: what works, and what is refused for good reason, is not a failure"
   await quiet(() => s.ask("GET", "/account/stripe"), 404);
   assert.ok(lines.length >= 8);
   assert.deepEqual(lines.filter((line) => count(PAYS, [line]) + count(UNDONE, [line])), []);
+});
+
+test("A6, A8: nothing a visitor sends makes the front fail, which AWS would count as a 5xx", async () => {
+  const s = await open(), nested = (levels) => "[".repeat(levels) + "]".repeat(levels);
+  const refused = [
+    ["PUT", "/account/preferences", `{"v":1,"a":${nested(5_000)}}`],
+    ["PUT", "/account/preferences", `{"v":1,"a":${nested(1_000_000)}}`],
+    ["PUT", "/account/preferences", '{"v":1,"a":"\\ud800"}'],
+    ["PUT", "/account/preferences", "{"],
+    ["POST", "/account/checkout", `{"plan":${nested(100_000)},"interval":"month","locale":"fr","terms":"eu"}`],
+    ["POST", "/account/checkout", '{"plan":"__proto__","interval":"constructor","locale":"fr","terms":"toString"}'],
+    ["POST", "/account/portal", nested(100_000)],
+  ];
+  for (const [method, path, body] of refused) assert.equal(await s.ask(method, path, body), 400, `${method} ${path} ${body.slice(0, 40)}`);
 });
 
 test("D1, D5: the daily run's last line, and nothing else, says it finished", async () => {

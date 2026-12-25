@@ -22,6 +22,7 @@ line of ours is needed, so an answer that leaves no line counts too.
 | A5 | an outage of several hours, with quiet moments | one e-mail and its end, not one an hour |
 | A6 | an expired session, a refused body, a stranger's request (4xx) | never counted |
 | A7 | payments are closed here while the site still offers them: 503 at each click on a plan | five in an hour: an e-mail, for the site should not offer them |
+| A8 | somebody signed in sends preferences nested 5,000 levels deep: writing them back as text overflowed the stack, and the call ended in a 502 | refused as invalid (400): 64 levels at most (`backend/account/src/contract.mjs`), ten times what the site writes |
 
 ## B. `vega-v2-account-payments`: payments fail
 
