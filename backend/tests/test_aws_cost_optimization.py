@@ -1,7 +1,9 @@
 """Red-first tests for December 2026 AWS cost optimizations (FM-COST-1..4)."""
 from __future__ import annotations
 
+import contextlib
 import sys
+import types
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -170,8 +172,12 @@ class TestAwsCostOptimization(unittest.TestCase):
                 return self._resps.pop(0)
 
         class FakeWorker:
-            conn = None
-            calc_conn = None
+            conn = types.SimpleNamespace(execute=lambda sql: types.SimpleNamespace(fetchone=lambda: None))
+            _calc_conn = conn
+            source_get = None
+
+            def _scoped_calc_conn(self):
+                return contextlib.nullcontext(self._calc_conn)
 
             def clock(self):
                 return datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
@@ -479,8 +485,12 @@ class TestAwsCostOptimization(unittest.TestCase):
                 return {"tasks": [{"taskArn": "arn:ondemand-after-exc"}], "failures": []}
 
         class FakeWorker:
-            conn = None
-            calc_conn = None
+            conn = types.SimpleNamespace(execute=lambda sql: types.SimpleNamespace(fetchone=lambda: None))
+            _calc_conn = conn
+            source_get = None
+
+            def _scoped_calc_conn(self):
+                return contextlib.nullcontext(self._calc_conn)
 
             def clock(self):
                 return datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)

@@ -66,6 +66,7 @@ class PerfBackendStaticTests(unittest.TestCase):
         class FakeWorker:
             conn = FakeConn()
             calc_conn = FakeConn()
+            schedule_windows = False
 
             def clock(self):
                 return datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)

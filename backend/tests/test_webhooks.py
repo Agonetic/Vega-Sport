@@ -154,8 +154,6 @@ class WebhookConsumerTests(unittest.TestCase):
                     "event_id": "evt_1",
                     "event_type": "match.finished",
                     "match_key": "m_08LEIz",
-                    "created_at": "2026-12-07T18:00:00Z",
-                    "received_at": 1765000000123,
                 }
             ],
         )

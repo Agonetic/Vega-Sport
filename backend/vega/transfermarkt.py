@@ -26,8 +26,8 @@ Links (core.provider_ids, how each was made in ops.provider_links):
 - the snapshot of 6 July 2026 (player_fact_snapshot.py), as it stands;
 - a club: the club of our players' valuations falling inside their spans at one of our teams
   (30 days either side), at least CLUB_VOTES players, at least CLUB_SHARE of the club's and of
-  the team's votes, a reserve side never to a first team; two claims make a conflict for a
-  person (ops.provider_link_conflicts), never a link;
+  the team's votes, a reserve side never to a first team; a side already
+  linked to another makes a conflict for a person (ops.provider_link_conflicts), never a link;
 - a club no vote reaches (its players are not in the snapshot): searched by its name, the
   first SEARCH_CANDIDATES clubs found read with their squad of our club's last season (or the
   year before); linked when one alone has at least SEARCH_MATCHES members whose exact name is
@@ -65,16 +65,13 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-try:
-    from psycopg.errors import DataError, IntegrityError
-    WRITE_REFUSED = (DataError, IntegrityError)  # 59aq: what the base refuses of a unit's write, never a dead reader
-except ImportError:  # the parsers alone, without a base
-    WRITE_REFUSED = ()
+from psycopg.errors import DataError, IntegrityError
 
 from . import match_reports, planner
 from .sources import normalize
 from .sources.tm_history import LEAGUES as TM_LEAGUES
 
+WRITE_REFUSED = (DataError, IntegrityError)  # 59aq: what the base refuses of a unit's write, never a dead reader
 BASE = "https://tmapi.transfermarkt.technology"
 PROVIDER = "transfermarkt"
 AGENT = "football-facts-reader/1.0"
@@ -546,9 +543,6 @@ def pick_clubs(votes, names, team_names, linked_clubs, linked_teams):
         if linked_clubs.get(club, team) != team or linked_teams.get(team, club) != club:
             conflicts.append((club, team, "already_linked"))
             continue
-        if club in links or team in {t for t, _ in links.values()}:
-            conflicts.append((club, team, "two_claims"))
-            continue
         links[club] = (team, n)
     return links, conflicts
 
@@ -623,10 +617,6 @@ def pick_search(ours, candidates):
 # The reader -------------------------------------------------------------------
 
 
-def _utc(clock=None):
-    return clock() if clock else datetime.now(timezone.utc)
-
-
 class Reader:
     def __init__(self, conn, fetch=None, *, interval=INTERVAL, jitter=JITTER, sleep=time.sleep, clock=None, monotonic=time.monotonic, log=print):
         self.conn, self.fetch = conn, fetch or fetcher()
@@ -640,7 +630,7 @@ class Reader:
         self.counts = Counter()
 
     def now(self):
-        return _utc(self.clock)
+        return self.clock() if self.clock else datetime.now(timezone.utc)
 
     # Requests -------------------------------------------------------------
 
@@ -1472,7 +1462,7 @@ class Reader:
             values)
         return 1
 
-    def observe(self, p, today, *, search_priority=None, player=...):
+    def observe(self, p, today, *, player, search_priority=None):
         """One /players record, from a profile read or a club search (search_priority, the search
         unit's): what changed since the provider's row is compared first (club, start or expiry:
         the transfers are due now; value: the values), then the row is written, then, for a player
@@ -1491,8 +1481,6 @@ class Reader:
                     (key, search_priority))
             if not p["complete"]:
                 return written
-        if player is ...:
-            player = self.player_of(key)
         if player is None:
             return written
         if before is not None and (before[0], before[1]) != (p["value"], p["value_on"]):
@@ -1509,7 +1497,6 @@ class Reader:
             raise Failed("SCHEMA_CHANGED")
         today = self.now().date()
         players = {p["key"]: p for p in (parse_player(r) for r in data) if p}
-        priorities = dict(units)
         written = 0
         # PN-85: Process linked players in strictly ascending core.players.id order so FK FOR KEY SHARE
         # and transfermarkt.contracts advisory locks match panna & Store.references lock order.
@@ -1527,7 +1514,7 @@ class Reader:
             if p["contract_issue"]:
                 self.failed("profile", [(key, priority)], Failed(p["contract_issue"], 200))
             else:
-                self.done("profile", key, priorities[key], 1)
+                self.done("profile", key, priority, 1)
         return written
 
     def contract(self, player, p, today):
