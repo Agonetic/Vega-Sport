@@ -29,3 +29,11 @@ test("a blocked shot is not on target: each player's count is the source's", asy
   }
   assert.ok(blocked > 0, "the match holds blocked shots marked as on target");
 });
+
+test("a second yellow card and its red card are one dismissal", async () => {
+  const { playerMoments } = await load({});
+  const card = (event_type, minute, id = "p") => ({ event_type, minute, period: "SecondHalf", player: { id }, team_id: "t" });
+  const kinds = (...events) => playerMoments(events, "p").map((m) => [m.kind, m.at]);
+  assert.deepEqual(kinds(card("yellowcard", 50), card("secondyellow", 70), card("redcard", 70)), [["yellow", "50′"], ["red", "70′"]]);
+  assert.deepEqual(kinds(card("redcard", 60, "other"), card("redcard", 80)), [["red", "80′"]]);
+});

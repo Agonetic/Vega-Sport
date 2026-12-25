@@ -34,6 +34,9 @@ export function playerMoments(events, playerId, td, t) {
     const minute = e.minute == null ? null : clockOf(e);
     const at = minute == null ? "" : `${minuteOf(e)}′`;
     if (e.event_type === "goal" && placeOf(e) === "penalties") continue;
+    // Sent off once: the source can add a red card to the second yellow one.
+    if (CARDS[e.event_type] === "red" && out.some((m) => m.kind === "red"))
+      continue;
     if (e.event_type === "goal" && e.player?.id === playerId)
       out.push({
         minute,
