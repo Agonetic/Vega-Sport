@@ -898,6 +898,20 @@ class RefreshTest(RefreshBase):
         self.assertFalse(self.run_step(datetime(2026, 11, 26, 0, 5, tzinfo=timezone.utc))["skipped"])
         self.assertEqual(self.absent(), [])
 
+    def test_61aq_a_sheet_confirmed_late_is_computed_again(self):
+        """Nothing but `confirmed` moves: neither the match's revision nor a line of the sheet. The skip must see it, both ways."""
+        p = probable()
+        self.scenario()
+        p.reset_refresh_cache()
+        self.addCleanup(p.reset_refresh_cache)
+        last = lambda: self.db.execute("SELECT basis_to FROM agg.match_probable_lineups WHERE match_id = %s AND team_id = %s", (TARGET, PSG)).fetchone()[0].day
+        self.assertFalse(self.run_step()["skipped"])
+        self.assertTrue(self.run_step(NOW + timedelta(minutes=15))["skipped"])
+        self.assertEqual(last(), 22)
+        for n, confirmed, day in ((30, True, 24), (45, False, 22), (60, True, 24), (75, None, 22)):
+            self.db.execute("UPDATE core.lineups SET confirmed = %s WHERE match_id = 1014 AND team_id = %s", (confirmed, PSG))
+            self.assertEqual((self.run_step(NOW + timedelta(minutes=n))["skipped"], last()), (False, day), confirmed)
+
     def test_61d_the_read_views(self):
         self.scenario()
         self.run_step()

@@ -148,6 +148,32 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(evidence(), names)
         self.assertLessEqual(len(name_queries), 1)
 
+    def test_a_finished_match_queues_its_edition_for_a_score_and_not_for_a_referee(self):
+        x = self.db.execute
+        self.store.save_references(self.normalize("league", {
+            "id": "l_123456", "name": "League", "country_code": "FRA", "season": "2025/2026",
+        }))
+        edition = x("SELECT id FROM core.competition_seasons").fetchone()[0]
+
+        def save(**cells):
+            """The queue and the versions that saving the match again moves."""
+            x("DELETE FROM ops.dirty_scopes")
+            x("DELETE FROM ops.resource_versions")
+            match = {"id": "m_123456", "home_team": {"id": "t_123456", "name": "Home"}, "away_team": {"id": "t_abcdef", "name": "Away"},
+                     "status": "finished", "date": "2026-01-01", "score_home": 1, "score_away": 0, **cells}
+            self.store.save_matches(self.normalize("summary", match, match_id="m_123456"), edition)
+            return (sorted(kind for (kind,) in x("SELECT scope_kind::text FROM ops.dirty_scopes")),
+                    sorted(kind for (kind,) in x("SELECT resource_kind::text FROM ops.resource_versions")))
+
+        queued, bumped = ["competition_season", "team_season", "team_season"], ["competition_season", "home", "match", "team", "team"]
+        self.assertEqual(save(), (queued, bumped))
+        # No aggregate reads a referee or a stadium: the match page has them at once, and the edition is not computed again.
+        self.assertEqual(save(referee="R. One"), ([], bumped))
+        self.assertEqual(save(referee="R. One"), ([], []))
+        self.assertEqual(save(referee="R. One", stadium="Ground"), ([], bumped))
+        self.assertEqual(save(referee="R. Two", stadium="Ground", score_home=2), (queued, bumped))
+        self.assertEqual(x("SELECT referee_id IS NOT NULL, venue_id IS NOT NULL, home_score FROM core.matches").fetchone(), (True, True, 2))
+
     def test_transactional_lifecycle(self):
         from vega.store import StoreError
 

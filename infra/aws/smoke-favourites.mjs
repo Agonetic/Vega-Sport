@@ -7,6 +7,8 @@
 //
 // - The manifest and the home answer 200 with JSON of their form; another status, a body that is not JSON, another form,
 //   the network after one more try: exit 1, the read and the reason named.
+// - A home served from its last kept copy because its live read failed (X-Vega-Home: late, FAILURE_MODES_HOME_READ.md, D5)
+//   says nothing good of the release: exit 1 too.
 // - The only skip (exit 0): a manifest naming no season, confirmed by /api/health (never kept by the edge), which answers
 //   503 "pending" while the base holds no edition: a base created and not yet filled.
 // - Whom it follows: the pair given; else the home's player of the week and the team of his match; else the top of the
@@ -97,7 +99,8 @@ async function main() {
   const read = (path) => get(options.base, path);
   const bootstrap = async (what, path, form, shape) => {
     const r = await read(path);
-    const why = unusable(r) ?? (form(r.json) ? null : `not its form (${shape})`);
+    const late = r.status === 200 && r.headers.get("x-vega-home") === "late";
+    const why = late ? "its live read failed, an older home was served" : (unusable(r) ?? (form(r.json) ? null : `not its form (${shape})`));
     if (why) fail(`${what}: ${why}`);
     return r.json;
   };

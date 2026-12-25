@@ -446,6 +446,15 @@ class GH418PostgresE2ETest(unittest.TestCase):
                ) VALUES (2026, %s, %s, 2026, %s, 'FW', 90, 1.80, 1.75, %s)""",
             (m_r12_live, p_star, t_dup, run_id),
         )
+        # The live match's Opta actions, already counted by the worker for the dup (265).
+        self.db.execute(
+            """INSERT INTO core.match_actions(season_id, match_id, ordinal, team_id, player_id, type_code, period_code, outcome_code, x, y)
+               SELECT 2026, %s, i, CASE WHEN i %% 4 = 0 THEN %s ELSE %s END, %s, 1, 1, 1, 30, 50 FROM generate_series(1, 20) i""",
+            (m_r12_live, t_opp2, t_dup, p_star),
+        )
+        self.db.execute("SELECT agg.refresh_opta_pass_links(10)")
+        counts = "SELECT team_id, actions_n FROM agg.match_action_sums WHERE match_id=%s ORDER BY actions_n"
+        self.assertEqual(self.db.execute(counts, (m_r12_live,)).fetchall(), [(t_opp2, 5), (t_dup, 15)])
 
         # 1) Dry-run reports 2 overlapping fixtures & performs ZERO writes!
         dry = rotate_team_key(self.db, canon_id=t_canon, dup_id=t_dup, dry_run=True)
@@ -546,6 +555,11 @@ class GH418PostgresE2ETest(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT count(*) FROM agg.team_elo WHERE team_id=%s", (t_dup,)).fetchone()[0], 0)
         self.assertEqual(self.db.execute("SELECT count(*) FROM agg.team_power WHERE team_id=%s", (t_dup,)).fetchone()[0], 0)
         self.assertEqual(self.db.execute("SELECT count(*) FROM agg.lineup_usuals WHERE team_id=%s", (t_dup,)).fetchone()[0], 0)
+        # The kept counts leave the dup, are not served, then come back under t_canon.
+        self.assertEqual(self.db.execute(counts, (m_r12_live,)).fetchall(), [(t_opp2, 5)])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM agg.match_action_sums_ready WHERE match_id=%s", (m_r12_live,)).fetchone()[0], 0)
+        self.db.execute("SELECT agg.refresh_opta_pass_links(10)")
+        self.assertEqual(self.db.execute(counts, (m_r12_live,)).fetchall(), [(t_opp2, 5), (t_canon, 15)])
 
     def test_pn109_and_pn110_prevention_review_guards_e2e(self):
         from vega.normalize import EntityRef, NormalizedFamily

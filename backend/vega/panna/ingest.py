@@ -2,14 +2,20 @@
 
 from collections import Counter, defaultdict
 from datetime import timedelta
+from functools import wraps
 import json
 import os
 from pathlib import Path
+import random
 import re
+import sys
 import tempfile
+import time
 import uuid
 
-from psycopg import sql
+from psycopg import errors, sql
+import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from ..sources import normalize
@@ -34,7 +40,7 @@ from .catalog import (
     safe_str,
 )
 from .extra_time import settle_extra_time
-from .halves import ACTIONS, KeptHalves, Row, credit_own_goals
+from .halves import ACTIONS, KeptHalves, Row, credit_own_goals, order_halves
 from .reconcile import (
     _in_transaction,
     _name_keys,
@@ -64,6 +70,16 @@ def _table_columns(conn, schema: str, table: str) -> list[str]:
     ]
 
 
+def _only_matches(batch, wanted):
+    """The rows of `batch` whose match `wanted(key)` accepts, in their order. The consolidated files hold every match since
+    2021 (9.7 million rows, 293 columns at most): a row must be known to be of use before it becomes Python objects."""
+    keys = batch.column("match_id")
+    if pa.types.is_dictionary(keys.type):
+        keys = keys.dictionary_decode()
+    kept = [key for key in pc.unique(keys).to_pylist() if wanted(safe_str(key))]
+    return batch.filter(pc.is_in(keys, value_set=pa.array(kept, type=keys.type)))
+
+
 def _copy_upsert(
     conn,
     target_table: str,
@@ -74,10 +90,13 @@ def _copy_upsert(
     coalesce_update: bool = False,
     preserve_cols: set[str] | frozenset[str] | None = None,
     return_rowcount: bool = False,
-    returning_col: str | None = None,
+    returning_col: str | tuple[str, ...] | None = None,
     changed_out: set | None = None,
 ) -> int:
-    """Fast bulk upsert using a transaction-local TEMP staging table and psycopg3 COPY."""
+    """Fast bulk upsert using a transaction-local TEMP staging table and psycopg3 COPY.
+
+    `changed_out` receives `returning_col` of the rows really inserted or changed (tuples when it names several columns).
+    A changed row says when: the calculations read `updated_at` (arrival_grades, probable)."""
     if not rows:
         return 0
     stage = "_panna_stage"
@@ -116,6 +135,8 @@ def _copy_upsert(
             exprs.append(sql.SQL("{c} = {v}").format(c=sql.Identifier(c), v=v_expr))
             target_refs.append(t_col)
             value_refs.append(v_expr)
+        if "updated_at" not in cols and "updated_at" in _table_columns(conn, "core", target_table):
+            exprs.append(sql.SQL("updated_at = now()"))
         action = sql.SQL("DO UPDATE SET {sets} WHERE ({lhs}) IS DISTINCT FROM ({rhs})").format(
             sets=sql.SQL(", ").join(exprs),
             lhs=sql.SQL(", ").join(target_refs),
@@ -126,7 +147,7 @@ def _copy_upsert(
     # PN-83 / F17: Deterministic DISTINCT ON keeping LAST input row via _stage_ord DESC!
     conflict_ids = sql.SQL(", ").join(map(sql.Identifier, conflict_cols))
     ret_sql = (
-        sql.SQL(" RETURNING {rc}").format(rc=sql.Identifier(returning_col))
+        sql.SQL(" RETURNING {rc}").format(rc=sql.SQL(", ").join(map(sql.Identifier, [returning_col] if isinstance(returning_col, str) else returning_col)))
         if returning_col
         else sql.SQL("")
     )
@@ -145,11 +166,49 @@ def _copy_upsert(
         )
     )
     if returning_col:
-        ret_vals = [r[0] for r in res.fetchall() if r[0] is not None]
+        ret_vals = [r[0] if isinstance(returning_col, str) else tuple(r) for r in res.fetchall() if r[0] is not None]
         if changed_out is not None:
             changed_out.update(ret_vals)
         return len(ret_vals) if return_rowcount else len(rows)
     return int(res.rowcount or 0) if return_rowcount else len(rows)
+
+
+def _replace_matches(conn, target_table: str, cols: list[str], rows: list[tuple]) -> tuple[int, set[tuple[int, int]]]:
+    """Give each (season, match) of `rows` exactly these rows, and leave alone a match that has them already.
+
+    `cols` begins with season_id, match_id and the number of the row in the match. Returns the rows written and the
+    matches changed. Every column but `updated_at` is compared, those that `rows` do not give (NULL) included."""
+    rows = list({r[:3]: r for r in rows}.values())  # the last of two rows of one number, as an upsert keeps
+    if not rows:
+        return 0, set()
+    table, stage = sql.Identifier("core", target_table), sql.Identifier("pg_temp", "_panna_matches")
+    compared = [c for c in _table_columns(conn, "core", target_table) if c != "updated_at"]
+    names = dict(t=table, s=stage, cols=sql.SQL(", ").join(map(sql.Identifier, cols)), no=sql.Identifier(cols[2]),
+                 stored=sql.SQL(", ").join(sql.Identifier("t", c) for c in compared),
+                 given=sql.SQL(", ").join(sql.Identifier("s", c) for c in compared))
+    conn.execute(sql.SQL("DROP TABLE IF EXISTS {s}").format(**names))
+    conn.execute(sql.SQL("CREATE TEMP TABLE _panna_matches (LIKE {t} INCLUDING DEFAULTS) ON COMMIT DROP").format(**names))
+    with conn.cursor() as cur, cur.copy(sql.SQL("COPY {s} ({cols}) FROM STDIN").format(**names)) as copy:
+        for r in rows:
+            copy.write_row(r)
+    changed: set[tuple[int, int]] = set()
+    written = 0
+    for sid in sorted({r[0] for r in rows}):
+        mids = [mid for mid, in conn.execute(sql.SQL(
+            """SELECT n.match_id FROM (
+                 SELECT s.match_id, count(*) AS given, count(*) FILTER (WHERE ({stored}) IS NOT DISTINCT FROM ({given})) AS same
+                 FROM {s} s LEFT JOIN {t} t ON t.season_id = %(sid)s AND t.match_id = s.match_id AND t.{no} = s.{no}
+                 WHERE s.season_id = %(sid)s GROUP BY s.match_id) n
+               WHERE n.same <> n.given
+                  OR n.given <> (SELECT count(*) FROM {t} t WHERE t.season_id = %(sid)s AND t.match_id = n.match_id)
+               ORDER BY n.match_id""").format(**names), {"sid": sid}).fetchall()]
+        if mids:
+            _bulk_delete_by_season_match(conn, target_table, [(sid, mid) for mid in mids])
+            written += conn.execute(sql.SQL(
+                "INSERT INTO {t} ({cols}) SELECT {cols} FROM {s} WHERE season_id = %s AND match_id = ANY(%s) ORDER BY match_id, {no}"
+            ).format(**names), (sid, mids)).rowcount
+            changed.update((sid, mid) for mid in mids)
+    return written, changed
 
 
 def _opta_match_map_with_status(conn) -> tuple[dict[str, tuple[int, int]], set[str]]:
@@ -262,23 +321,34 @@ def _opta_player_map(conn) -> dict[str, int]:
     return out
 
 
-def _mark_family_opta(conn, match_season_pairs: set[tuple[int, int]], families: tuple[str, ...]):
+def _mark_family_opta(conn, match_season_pairs: set[tuple[int, int]], families: tuple[str, ...]) -> set[tuple[int, int]]:
+    """The families of these (match, season) come from Opta. Returns the (season, match) this was news for: their coverage
+    or their provider moved, which the site shows and counts (agg.editions) even where every row was already the same."""
+    changed: set[tuple[int, int]] = set()
     if not match_season_pairs:
-        return
+        return changed
+    season_of = dict(match_season_pairs)
     mids = sorted({m for m, _ in match_season_pairs})
+    by_sid: dict[int, list[int]] = defaultdict(list)
+    for mid, sid in sorted(match_season_pairs):
+        by_sid[sid].append(mid)
     for fam in families:
-        conn.execute(
-            sql.SQL("UPDATE core.match_coverage SET {} = 'ok', updated_at = now() WHERE match_id = ANY(%s)").format(
-                sql.Identifier(fam)
-            ),
-            (mids,),
-        )
-        conn.execute(
+        for sid, season_mids in by_sid.items():
+            changed.update(conn.execute(
+                sql.SQL("""UPDATE core.match_coverage SET {f} = 'ok', updated_at = now()
+                           WHERE season_id = %s AND match_id = ANY(%s) AND {f} <> 'ok' RETURNING season_id, match_id""").format(
+                    f=sql.Identifier(fam)
+                ),
+                (sid, season_mids),
+            ).fetchall())
+        changed.update((season_of[mid], mid) for mid, in conn.execute(
             """INSERT INTO ops.family_provenance(match_id, family, provider, updated_at)
                SELECT m, %s::ops.fetch_family, 'opta'::core.provider, now() FROM unnest(%s::integer[]) AS m
-               ON CONFLICT (match_id, family) DO UPDATE SET provider='opta', updated_at=now()""",
+               ON CONFLICT (match_id, family) DO UPDATE SET provider='opta', updated_at=now()
+               WHERE ops.family_provenance.provider IS DISTINCT FROM 'opta'
+               RETURNING match_id""",
             (fam, mids),
-        )
+        ).fetchall())
         # PN-83 / P1-11: Clear PitchAPI's stale ops.family_state.fingerprint on Opta takeover so a future
         # PitchAPI rollback/re-ingest always detects the change and rewrites rows cleanly.
         conn.execute(
@@ -287,6 +357,37 @@ def _mark_family_opta(conn, match_season_pairs: set[tuple[int, int]], families: 
                WHERE match_id = ANY(%s) AND family = %s::ops.fetch_family AND fingerprint IS NOT NULL""",
             (mids, fam),
         )
+    return changed
+
+
+def _crowded_matches(conn, pairs: set[tuple[int, int]]) -> set[tuple[int, int]]:
+    """The (season, match) of `pairs` where a team has more than eleven starters: the only ones the corrections of the
+    starters look at."""
+    by_sid: dict[int, list[int]] = defaultdict(list)
+    for sid, mid in sorted(pairs):
+        by_sid[sid].append(mid)
+    return {(sid, mid) for sid, mids in by_sid.items() for mid, in conn.execute(
+        """SELECT match_id FROM core.lineup_players WHERE season_id = %s AND match_id = ANY(%s) AND is_starter
+           GROUP BY match_id, team_id HAVING count(*) > 11""", (sid, mids)).fetchall()}
+
+
+def _again_after_deadlock(load):
+    """`load` again from its first row when another writer and one of its transactions blocked each other: the matches
+    already written are found equal and left alone. For the loaders whose transactions are not played again one by one."""
+
+    @wraps(load)
+    def loader(conn, *args, **how):
+        for wait in (0.1, 0.5, 2.0):
+            try:
+                return load(conn, *args, **how)
+            except (errors.DeadlockDetected, errors.SerializationFailure) as error:
+                if conn.closed:
+                    raise
+                print(json.dumps({"event": "panna_loader_again", "loader": load.__name__, "error": type(error).__name__}), file=sys.stderr, flush=True)
+                time.sleep(wait * random.uniform(0.5, 1.5))
+        return load(conn, *args, **how)
+
+    return loader
 
 
 def _bulk_delete_by_season_match(conn, table: str, pairs: list[tuple[int, int]]):
@@ -781,6 +882,7 @@ def _reconcile_players_two_pass(
     linked_seen: set[str] = set()
 
     for batch in pf.iter_batches(batch_size=BATCH_SIZE, columns=scan_cols):
+        batch = _only_matches(batch, match_map.__contains__)
         cols = batch.to_pydict()
         n = batch.num_rows
         has_name = "player_name" in cols
@@ -947,9 +1049,10 @@ def load_lineups(
     coach_cache: dict[str, int] = {}
 
     for batch in pf.iter_batches(batch_size=BATCH_SIZE):
+        total_rows += batch.num_rows
+        batch = _only_matches(batch, match_map.__contains__)
         cols = batch.to_pydict()
         n = batch.num_rows
-        total_rows += n
         obs = []
         for i in range(n):
             omid = safe_str(cols["match_id"][i])
@@ -1043,13 +1146,15 @@ def load_lineups(
                 det_rows.append((*base_det, r["player_id"]) if has_opta_player_key else base_det)
             if not lp_rows:
                 return 0, attempt_coaches
-            _mark_family_opta(conn, touched, ("lineups",))
+            changed = _mark_family_opta(conn, touched, ("lineups",))
             _copy_upsert(
                 conn, "lineups",
                 ["season_id", "match_id", "team_id", "side", "confirmed", "coach_id", "formation"],
                 list(lineups_rows.values()),
                 ["season_id", "match_id", "team_id"],
                 coalesce_update=True,
+                returning_col=("season_id", "match_id"),
+                changed_out=changed,
             )
             # PN-38: Preserve PitchAPI fine-grained tactical position_id (and pitch_x/pitch_y).
             _copy_upsert(
@@ -1059,6 +1164,8 @@ def load_lineups(
                 ["season_id", "match_id", "player_id"],
                 coalesce_update=True,
                 preserve_cols={"position_id"},
+                returning_col=("season_id", "match_id"),
+                changed_out=changed,
             )
             det_cols = [
                 "season_id", "match_id", "team_id", "player_id", "position", "position_side", "sub_position",
@@ -1071,13 +1178,16 @@ def load_lineups(
                 det_cols,
                 det_rows,
                 ["season_id", "match_id", "player_id"],
+                returning_col=("season_id", "match_id"),
+                changed_out=changed,
             )
             # P1-8 + PN-92B: Handle teams split across batch boundaries AND prune stale pre-match PitchAPI forecast
             # rows lacking opta_lineup_details (when zero facts) + normalize all remaining non-XI rows via LEFT JOIN!
             touched_keys = sorted(lineups_rows.keys())
             if touched_keys:
                 tk_params = ([k[0] for k in touched_keys], [k[1] for k in touched_keys], [k[2] for k in touched_keys])
-                conn.execute(
+                crowded = _crowded_matches(conn, {(k[0], k[1]) for k in touched_keys})
+                corrected = conn.execute(
                     """WITH RECURSIVE chk AS (
                          SELECT lp.season_id, lp.match_id, lp.team_id
                          FROM unnest(%s::smallint[], %s::integer[], %s::integer[]) AS u(sid, mid, tid)
@@ -1183,8 +1293,8 @@ def load_lineups(
                            WHERE pmh.season_id = lp.season_id AND pmh.match_id = lp.match_id AND pmh.player_id = lp.player_id
                          )""",
                     tk_params,
-                )
-                conn.execute(
+                ).rowcount
+                corrected += conn.execute(
                     """WITH chk AS (
                          SELECT lp.season_id, lp.match_id, lp.team_id
                          FROM unnest(%s::smallint[], %s::integer[], %s::integer[]) AS u(sid, mid, tid)
@@ -1227,7 +1337,10 @@ def load_lineups(
                          AND lp.player_id = desired.player_id
                          AND lp.is_starter IS DISTINCT FROM desired.want_starter""",
                     tk_params,
-                )
+                ).rowcount
+                if corrected:
+                    changed |= crowded
+            _publish_matches_tx(conn, changed)
             return len(lp_rows), attempt_coaches
 
         batch_written, committed_coaches = _run_tx_with_retry(
@@ -1395,6 +1508,7 @@ def _with_kept_halves(evs: list[tuple], kept: KeptHalves, vmid: int, sort_key) -
     return [(*r[:2], team, *r[3:5], half, *r[6:8], own, *r[9:]) for r, (half, team, own) in order]
 
 
+@_again_after_deadlock
 def load_events(
     conn,
     path: Path,
@@ -1415,9 +1529,10 @@ def load_events(
     by_match_retired: dict[tuple[int, int], list[tuple[str, tuple]]] = defaultdict(list)
 
     for batch in pf.iter_batches(batch_size=BATCH_SIZE):
+        total_rows += batch.num_rows
+        batch = _only_matches(batch, match_map.__contains__)
         cols = batch.to_pydict()
         n = batch.num_rows
-        total_rows += n
         has_ev_id = "event_id" in cols
         for i in range(n):
             omid = safe_str(cols["match_id"][i])
@@ -1551,12 +1666,10 @@ def load_events(
 
             kept = KeptHalves(conn, [(s, m) for s, m, o in cur_entries if (o, m) in live_cur_pairs]
                               + [(s, m) for s, m, _items in retired_entries], "match_events")
-            verified_to_replace: list[tuple[int, int]] = []
             for sid, vmid, omid, is_ret, payload in chunk:
                 if not is_ret:
                     if (omid, vmid) not in live_cur_pairs:
                         continue
-                    verified_to_replace.append((sid, vmid))
                     evs = _with_kept_halves(payload, kept, vmid, _ev_sort_key)
                 else:
                     if (sid, vmid) in blocked_retired:
@@ -1590,28 +1703,27 @@ def load_events(
                 for seq, (_, _, vtid, ev_type, minute, period, pid, rel, is_og, is_pen, _ev_id) in enumerate(evs, start=1):
                     if seq > 32767:
                         break
-                    rows.append((sid, vmid, vtid, seq, ev_type, minute, period, pid, rel, is_og, is_pen))
+                    rows.append((sid, vmid, seq, vtid, ev_type, minute, period, pid, rel, is_og, is_pen))
             if rows:
-                _mark_family_opta(conn, touched, ("events",))
-                if verified_to_replace:
-                    _bulk_delete_by_season_match(conn, "match_events", verified_to_replace)
-                written += _copy_upsert(
+                marked = _mark_family_opta(conn, touched, ("events",))
+                count, changed = _replace_matches(
                     conn, "match_events",
-                    ["season_id", "match_id", "team_id", "seq", "event_type", "minute", "period",
+                    ["season_id", "match_id", "seq", "team_id", "event_type", "minute", "period",
                      "player_id", "related_player_id", "is_own_goal", "is_penalty"],
                     rows,
-                    ["season_id", "match_id", "seq"],
-                    return_rowcount=True,
                 )
+                written += count
+                changed |= marked
                 # The goals say what extra time added to the file's 90-minute score (PN-150).
-                settle_extra_time(conn, {(sid_t, mid_t) for mid_t, sid_t in touched})
+                settle_extra_time(conn, {(sid_t, mid_t) for mid_t, sid_t in touched}, changed_out=changed)
                 # PN-92B / PN-94: On Opta-owned >11 teams lacking formation_place, flip substitution ev.related_player_id
                 # (subbed-on players) to is_starter=false automatically when remaining starters stay >= 11!
                 # Check over11_teams FIRST from core.lineup_players so 99.9% of daily matches skip scanning match_events (P2 #3),
                 # respect PitchAPI provenance & dual-match opta_lineup_details guard + e.team_id scoping (P1 #6)!
                 touched_ev_m = sorted(touched)
                 if touched_ev_m:
-                    conn.execute(
+                    crowded = _crowded_matches(conn, {(s, m) for m, s in touched_ev_m})
+                    if conn.execute(
                         """WITH touched_m(mid, sid) AS (
                              SELECT * FROM unnest(%s::integer[], %s::smallint[])
                            ),
@@ -1694,7 +1806,9 @@ def load_events(
                              AND (NOT tk.has_pitch OR d.player_id IS NOT NULL)
                              AND (d.formation_place IS NULL OR d.formation_place NOT BETWEEN 1 AND 11)""",
                         ([m for m, _s in touched_ev_m], [s for _m, s in touched_ev_m]),
-                    )
+                    ).rowcount:
+                        changed |= crowded
+                _publish_matches_tx(conn, changed)
     return total_rows, written
 
 
@@ -1951,6 +2065,24 @@ def _bump_matches_tx(conn, changed: set[int], *, calculate: set[int], players: s
     )
 
 
+def _publish_matches_tx(conn, changed: set[tuple[int, int]]) -> None:
+    """What a loader has really changed in the (season, match) of `changed`: the matches, their editions, their teams to
+    calculate again, and all their players. A file that rewrites its last 60 days every night publishes only what moved."""
+    if not changed:
+        return
+    players: set[int] = set()
+    by_sid: dict[int, list[int]] = defaultdict(list)
+    for sid, mid in sorted(changed):
+        by_sid[sid].append(mid)
+    for sid, mids in by_sid.items():
+        players.update(p for p, in conn.execute(
+            """SELECT player_id FROM core.player_match_stats WHERE season_id = %(sid)s AND match_id = ANY(%(mids)s)
+               UNION SELECT player_id FROM core.lineup_players WHERE season_id = %(sid)s AND match_id = ANY(%(mids)s)""",
+            {"sid": sid, "mids": mids}).fetchall())
+    mids = {mid for _sid, mid in changed}
+    _bump_matches_tx(conn, mids, calculate=mids, players=players)
+
+
 def _map_body_part(raw: str | None) -> str | None:
     s = (raw or "").strip().lower().replace("_", "").replace(" ", "")
     if not s:
@@ -2015,9 +2147,10 @@ def load_shot_events(
     by_match_retired: dict[tuple[int, int], list[tuple[str, tuple]]] = defaultdict(list)
 
     for batch in pf.iter_batches(batch_size=BATCH_SIZE):
+        total_rows += batch.num_rows
+        batch = _only_matches(batch, match_map.__contains__)
         cols = batch.to_pydict()
         n = batch.num_rows
-        total_rows += n
         for i in range(n):
             omid = safe_str(cols["match_id"][i])
             if not omid or omid not in match_map:
@@ -2157,13 +2290,16 @@ def load_shot_events(
 
             kept = KeptHalves(conn, [(s, m) for s, m, o in cur_entries if (o, m) in live_cur_pairs]
                               + [(s, m) for s, m, _items in retired_entries], "shots")
-            verified_to_replace: list[tuple[int, int]] = []
             for sid, vmid, omid, is_ret, payload in chunk_:
+                told = {}
                 if not is_ret:
                     if (omid, vmid) not in live_cur_pairs:
                         continue
-                    verified_to_replace.append((sid, vmid))
                     shots = payload
+                    if vmid not in kept.attested:
+                        # What settle_shots_by_order adds to these rows (PN-182), before they are compared with the base.
+                        told = order_halves([(s[2], s[5], s[1]) for s in shots])
+                        told.pop(None, None)  # shots without an id
                 else:
                     if (sid, vmid) in blocked_retired:
                         continue
@@ -2194,26 +2330,26 @@ def load_shot_events(
                 for shot_no, s in enumerate(shots, start=1):
                     if shot_no > 32767:
                         break
-                    rows.append((sid, vmid, s[3], shot_no, s[2], s[4], s[5], s[6], s[7], s[8], s[9], s[10], s[11], s[12], s[13], s[14], s[15], s[16], s[17], s[18]))
+                    rows.append((sid, vmid, shot_no, s[3], s[2], s[4] or told.get(s[2]), s[5], s[6], s[7], s[8], s[9], s[10], s[11], s[12], s[13], s[14], s[15], s[16], s[17], s[18]))
             if not rows:
                 return 0
-            _mark_family_opta(conn, touched, ("shots",))
-            if verified_to_replace:
-                _bulk_delete_by_season_match(conn, "shots", verified_to_replace)
-            cnt = _copy_upsert(
+            marked = _mark_family_opta(conn, touched, ("shots",))
+            cnt, changed = _replace_matches(
                 conn, "shots",
-                ["season_id", "match_id", "team_id", "shot_no", "provider_shot_key", "period", "minute",
+                ["season_id", "match_id", "shot_no", "team_id", "provider_shot_key", "period", "minute",
                  "player_id", "x", "y", "xg", "xgot", "is_on_target", "goal_crossed_y", "goal_crossed_z",
                  "outcome", "situation", "body_part", "is_blocked", "is_own_goal"],
                 rows,
-                ["season_id", "match_id", "shot_no"],
-                return_rowcount=True,
             )
             # The events were written first: the shots now name their own goals (PN-144), before and after the 90th minute.
-            settle_extra_time(conn, {(sid_t, mid_t) for mid_t, sid_t in touched})
-            credit_own_goals(conn, {(sid_t, mid_t) for mid_t, sid_t in touched})
-            # PN-80 / OP-03: Bump core.matches.revision, queue ops.dirty_scopes, and journal agg.shot_xg purge!
-            _bump_shots_invalidation_tx(conn, [(sid_t, mid_t) for mid_t, sid_t in touched], asset_prefix="load_shots")
+            scored: set[tuple[int, int]] = set()
+            settle_extra_time(conn, {(sid_t, mid_t) for mid_t, sid_t in touched}, changed_out=scored)
+            credited = credit_own_goals(conn, {(sid_t, mid_t) for mid_t, sid_t in touched})
+            # PN-80 / OP-03: Bump core.matches.revision, queue ops.dirty_scopes, and journal agg.shot_xg purge, of the
+            # matches whose shots, score or own goals moved: the file rewrites its last 60 days every day.
+            _publish_matches_tx(conn, changed | marked | scored | {(sid_t, mid_t) for mid_t, sid_t in touched if mid_t in credited})
+            if changed:
+                _journal_shots_agg_tx(conn, sorted(changed), asset_prefix="load_shots")
             return cnt
 
         written += _run_tx_with_retry(conn, _write_shots_chunk, label=f"load_shot_events:{chunk_start}")
@@ -2872,7 +3008,8 @@ def load_shot_aggregates(
             _probe_batch_settled_presence(conn, "opta_shot_aggregates", raw_mids, match_map, candidate_settled, checked_present)
             if not any((omid := safe_str(m)) and omid in match_map and not checked_present.get(match_map[omid][0]) for m in raw_mids):
                 continue
-        cols = batch.to_pydict()
+        batch = _only_matches(batch, lambda key: key in match_map and not checked_present.get(match_map[key][0]))
+        cols, n = batch.to_pydict(), batch.num_rows
         raw_rows = []
         for i in range(n):
             omid = safe_str(cols["match_id"][i])
@@ -2888,18 +3025,24 @@ def load_shot_aggregates(
             vals = [safe_smallint(cols[c][i]) if c in cols else None for c in stat_cols]
             raw_rows.append((omid, (sid, vmid, vtid, vpid, *vals)))
         if raw_rows:
-            with conn.transaction():
+            def _write_aggregates_batch(raw_rows=raw_rows):
                 live_pairs = _lock_and_verify_current_opta_matches(
                     conn, {(omid, r[1]) for omid, r in raw_rows},
                 )
                 rows = [r for omid, r in raw_rows if (omid, r[1]) in live_pairs]
-                if rows:
-                    written += _copy_upsert(
-                        conn, "opta_shot_aggregates",
-                        ["season_id", "match_id", "team_id", "player_id", *stat_cols],
-                        rows,
-                        ["season_id", "match_id", "player_id"],
-                    )
+                changed: set[tuple[int, int]] = set()
+                count = _copy_upsert(
+                    conn, "opta_shot_aggregates",
+                    ["season_id", "match_id", "team_id", "player_id", *stat_cols],
+                    rows,
+                    ["season_id", "match_id", "player_id"],
+                    returning_col=("season_id", "match_id"),
+                    changed_out=changed,
+                )
+                _publish_matches_tx(conn, changed)
+                return count
+
+            written += _run_tx_with_retry(conn, _write_aggregates_batch, label=f"load_shot_aggregates:{total_rows}")
     return total_rows, written
 
 
@@ -3036,7 +3179,8 @@ def load_player_stats(
             raw_mids = batch.column("match_id").to_pylist()
             if not any((omid := safe_str(m)) and omid in match_map for m in raw_mids):
                 continue
-        cols = batch.to_pydict()
+        batch = _only_matches(batch, match_map.__contains__)
+        cols, n = batch.to_pydict(), batch.num_rows
         eligible_idx = []
         for i in range(n):
             omid = safe_str(cols["match_id"][i])
@@ -3258,11 +3402,14 @@ def load_player_stats(
             if not pms_rows:
                 return 0, batch_team_agg, batch_team_agg_omids, batch_team_formations
             # PN-38 + PC-3 (GH #401): Preserve PitchAPI fine-grained tactical position_id and calibrated passes_into_final_third
+            changed: set[tuple[int, int]] = set()
             _copy_upsert(
                 conn, "player_match_stats", pms_target_cols, pms_rows,
                 ["season_id", "match_id", "player_id"],
                 coalesce_update=True,
                 preserve_cols={"position_id", "passes_into_final_third"},
+                returning_col=("season_id", "match_id"),
+                changed_out=changed,
             )
             # Codex PR#405-T2: Allow Opta re-ingestion to refresh passes_into_final_third on Opta-only matches
             # (where no current PitchAPI match link exists) so inferred zeros are not frozen forever.
@@ -3277,7 +3424,7 @@ def load_player_stats(
                     if row[f3_idx] is not None
                 ]
                 if f3_updates:
-                    conn.execute(
+                    changed.update(conn.execute(
                         """UPDATE core.player_match_stats s
                            SET passes_into_final_third = u.val,
                                updated_at = now()
@@ -3290,18 +3437,19 @@ def load_player_stats(
                                SELECT 1 FROM core.provider_ids pa
                                WHERE pa.entity_type = 'match' AND pa.provider = 'pitchapi'
                                  AND pa.is_current AND pa.entity_id = s.match_id
-                             )""",
+                             )
+                           RETURNING s.season_id, s.match_id""",
                         (
                             [u[0] for u in f3_updates],
                             [u[1] for u in f3_updates],
                             [u[2] for u in f3_updates],
                             [u[3] for u in f3_updates],
                         ),
-                    )
+                    ).fetchall())
             # GH #379: Self-heal any pre-existing polluted GK columns on Opta-owned non-GK rows during re-runs.
             if non_gk_keys:
                 sorted_ngk = sorted(non_gk_keys)
-                conn.execute(
+                changed.update(conn.execute(
                     """UPDATE core.player_match_stats s
                        SET saves = NULL,
                            saves_inside_box = NULL,
@@ -3344,57 +3492,52 @@ def load_player_stats(
                            OR s.punches IS NOT NULL
                            OR s.sweeper_actions IS NOT NULL
                            OR s.penalties_saved IS NOT NULL
-                         )""",
+                         )
+                       RETURNING s.season_id, s.match_id""",
                     (
                         [k[0] for k in sorted_ngk],
                         [k[1] for k in sorted_ngk],
                         [k[2] for k in sorted_ngk],
                     ),
-                )
+                ).fetchall())
             if extra_pairs and extra_rows:
                 _copy_upsert(
                     conn, "opta_player_match_extra",
                     ["season_id", "match_id", "team_id", "player_id", *(sn for _, sn in extra_pairs)],
                     extra_rows,
                     ["season_id", "match_id", "player_id"],
+                    returning_col=("season_id", "match_id"),
+                    changed_out=changed,
                 )
             if adv_rows:
-                _copy_upsert(conn, "player_match_advanced", adv_target_cols, adv_rows, ["season_id", "match_id", "player_id"], coalesce_update=True)
-            _mark_family_opta(conn, pms_touched, ("player_stats",))
+                _copy_upsert(conn, "player_match_advanced", adv_target_cols, adv_rows, ["season_id", "match_id", "player_id"],
+                             coalesce_update=True, returning_col=("season_id", "match_id"), changed_out=changed)
+            changed |= _mark_family_opta(conn, pms_touched, ("player_stats",))
             if adv_touched:
-                _mark_family_opta(conn, adv_touched, ("advanced_players",))
+                changed |= _mark_family_opta(conn, adv_touched, ("advanced_players",))
             # PN-91 (P1 #6): Synchronize opta_lineup_details.minutes_played STRICTLY from rows in THIS Opta batch
             # that affirmatively had minsPlayed > 0 (NEVER joining unrelated teammates' pre-existing phantom PMS rows!)
             if pms_pos_mins:
                 pos_items = sorted(pms_pos_mins.items())
-                conn.execute(
+                changed.update(conn.execute(
                     """UPDATE core.opta_lineup_details o
                        SET minutes_played = u.mins, updated_at = now()
                        FROM unnest(%s::smallint[], %s::integer[], %s::integer[], %s::smallint[]) AS u(sid, mid, pid, mins)
                        WHERE o.season_id = u.sid
                          AND o.match_id = u.mid
                          AND o.player_id = u.pid
-                         AND o.minutes_played = 0""",
+                         AND o.minutes_played = 0
+                       RETURNING o.season_id, o.match_id""",
                     (
                         [k[0] for k, _m in pos_items],
                         [k[1] for k, _m in pos_items],
                         [k[2] for k, _m in pos_items],
                         [m for _k, m in pos_items],
                     ),
-                )
-            # Astra P2: Bump ops.resource_versions('player', pid) + ('home', 1) inside write tx so conditional
+                ).fetchall())
+            # Astra P2: Bump the versions of the changed matches, their players and home inside write tx so conditional
             # scouting GETs never serve stale 304 ETags after real daily stats ingest!
-            written_pids = sorted({int(r[3]) for r in pms_rows if r[3] is not None})
-            if written_pids:
-                ver_kinds = ["home"] + ["player"] * len(written_pids)
-                ver_ids = [1] + written_pids
-                conn.execute(
-                    """INSERT INTO ops.resource_versions(resource_kind, resource_id)
-                       SELECT k::ops.resource_kind, i FROM unnest(%s::text[], %s::integer[]) AS t(k, i)
-                       ON CONFLICT (resource_kind, resource_id) DO UPDATE
-                       SET version = ops.resource_versions.version + 1, updated_at = now()""",
-                    (ver_kinds, ver_ids),
-                )
+            _publish_matches_tx(conn, changed)
             return len(pms_rows), batch_team_agg, batch_team_agg_omids, batch_team_formations
 
         batch_writ, b_team_agg, b_team_omids, b_team_fms = _run_tx_with_retry(
@@ -3455,10 +3598,12 @@ def load_player_stats(
                     if fm:
                         live_formations.append(((sid, vmid, vtid), fm))
                 if tms_rows:
-                    _copy_upsert(conn, "team_match_stats", tms_cols, tms_rows, ["season_id", "match_id", "team_id", "period"], coalesce_update=True)
+                    changed: set[tuple[int, int]] = set()
+                    _copy_upsert(conn, "team_match_stats", tms_cols, tms_rows, ["season_id", "match_id", "team_id", "period"],
+                                 coalesce_update=True, returning_col=("season_id", "match_id"), changed_out=changed)
                     if live_formations:
                         # PN-81 / OP-04: Never clobber PitchAPI's formation while claiming only team_stats!
-                        conn.execute(
+                        changed.update(conn.execute(
                             """UPDATE core.lineups AS l
                                SET formation = coalesce(v.fm, l.formation), updated_at = now()
                                FROM unnest(%s::smallint[], %s::integer[], %s::integer[], %s::text[]) AS v(sid, mid, tid, fm)
@@ -3470,21 +3615,24 @@ def load_player_stats(
                                      WHERE fp.match_id = l.match_id AND fp.family = 'lineups' AND fp.provider = 'opta'
                                    )
                                  )
-                                 AND l.formation IS DISTINCT FROM coalesce(v.fm, l.formation)""",
+                                 AND l.formation IS DISTINCT FROM coalesce(v.fm, l.formation)
+                               RETURNING l.season_id, l.match_id""",
                             (
                                 [k[0] for k, _ in live_formations],
                                 [k[1] for k, _ in live_formations],
                                 [k[2] for k, _ in live_formations],
                                 [fm for _, fm in live_formations],
                             ),
-                        )
-                    _mark_family_opta(conn, touched_teams, ("team_stats",))
+                        ).fetchall())
+                    changed |= _mark_family_opta(conn, touched_teams, ("team_stats",))
+                    _publish_matches_tx(conn, changed)
 
             _run_tx_with_retry(conn, _write_tms_chunk, label=f"load_player_stats_tms:{chunk_start}")
 
     return total_rows, written
 
 
+@_again_after_deadlock
 def load_xmetrics(
     conn,
     path: Path,
@@ -3531,7 +3679,8 @@ def load_xmetrics(
             _probe_batch_settled_presence(conn, "opta_player_xmetrics", raw_mids, match_map, candidate_settled, checked_present)
             if not any((omid := safe_str(m)) and omid in match_map and not checked_present.get(match_map[omid][0]) for m in raw_mids):
                 continue
-        cols = batch.to_pydict()
+        batch = _only_matches(batch, lambda key: key in match_map and not checked_present.get(match_map[key][0]))
+        cols, n = batch.to_pydict(), batch.num_rows
         raw_xm = []
         for i in range(n):
             omid = safe_str(cols["match_id"][i])
@@ -3578,11 +3727,14 @@ def load_xmetrics(
                         player_xm_contrib.pop((sid_, vmid_, vpid_), None)
                 if not xm_rows:
                     continue
+                changed: set[tuple[int, int]] = set()
                 written += _copy_upsert(
                     conn, "opta_player_xmetrics",
                     ["season_id", "match_id", "team_id", "player_id", *(c for c, _ in xm_cols)],
                     xm_rows,
                     ["season_id", "match_id", "player_id"],
+                    returning_col=("season_id", "match_id"),
+                    changed_out=changed,
                 )
                 # PN-39: UPDATE ONLY existing played core.player_match_stats rows (never insert phantom bench rows,
                 # and preserve calibrated non-NULL PitchAPI xg/xa values).
@@ -3610,6 +3762,21 @@ def load_xmetrics(
                     # PN-39 + Codex #310 + GH #379: UPDATE ONLY existing played core.player_match_stats rows (never insert phantom bench rows).
                     # Refresh revised Opta metrics on Opta-owned matches; preserve calibrated non-NULL PitchAPI metrics on PitchAPI matches.
                     # Never write Opta's 0.0 goals_prevented / xgot_faced sentinels onto outfield players.
+                    # The matches where a played player's figures are about to move: what follows writes them all, equal or not.
+                    # (An outfield player's 0.0 that becomes NULL shows nothing, and is not counted.)
+                    changed.update(cur.execute(
+                        """SELECT DISTINCT t.season_id, t.match_id
+                           FROM (SELECT DISTINCT ON (season_id, match_id, player_id) * FROM pg_temp._panna_xm_pms
+                                 ORDER BY season_id, match_id, player_id, _stage_ord DESC) v
+                           JOIN core.player_match_stats t ON t.season_id = v.season_id AND t.match_id = v.match_id AND t.player_id = v.player_id
+                           CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM ops.family_provenance fp WHERE fp.match_id = v.match_id
+                                                                AND fp.family = 'player_stats' AND fp.provider = 'opta')
+                                               AND NOT EXISTS (SELECT 1 FROM core.provider_ids pa WHERE pa.entity_type = 'match' AND pa.provider = 'pitchapi'
+                                                                 AND pa.is_current AND pa.entity_id = v.match_id) AS opta) o
+                           CROSS JOIN LATERAL (VALUES (v.xg, t.xg), (v.npxg, t.npxg), (v.xgot, t.xgot), (v.xa, t.xa),
+                                                      (nullif(v.goals_prevented, 0), t.goals_prevented), (nullif(v.xgot_faced, 0), t.xgot_faced)) x(given, stored)
+                           WHERE t.minutes_played > 0 AND x.given IS NOT NULL AND x.given IS DISTINCT FROM x.stored AND (o.opta OR x.stored IS NULL)"""
+                    ).fetchall())
                     cur.execute(
                         """UPDATE core.player_match_stats t
                            SET xg = CASE WHEN v.opta_owned THEN coalesce(v.xg, t.xg) ELSE coalesce(t.xg, v.xg) END,
@@ -3722,6 +3889,7 @@ def load_xmetrics(
                              AND t.player_id = v.player_id
                              AND t.minutes_played > 0"""
                     )
+                _publish_matches_tx(conn, changed)
 
     team_xg: dict[tuple[int, int, int], list[float | None]] = {}
     for (sid_, vmid_, _vpid_), (vtid_, xg_, npxg_, xgot_) in player_xm_contrib.items():
@@ -3941,6 +4109,40 @@ def load_xmetrics(
 # BLOC C: Full Opta Event-Stream Actions (events_<competition>.parquet)
 # ---------------------------------------------------------------------------
 
+_ACTION_COLS = ("event_id", "match_id", "ordinal", "team_id", "player_id", "x", "y", "end_x", "end_y", "season_id", "type_code",
+                "period_code", "minute", "second", "outcome_code", "qualifiers", "source_team_key", "source_player_key")
+
+
+def _copy_actions(conn, table: str, rows: list[tuple]) -> None:
+    with conn.cursor() as cur, cur.copy(f"COPY {table} ({', '.join(_ACTION_COLS)}) FROM STDIN") as copy:
+        for r in rows:
+            copy.write_row(r)
+
+
+def _same_actions(conn, rows: list[tuple], pairs: set[tuple[int, int]]) -> set[tuple[int, int]]:
+    """Of the matches `pairs` of (season, match), those whose actions among `rows` are all stored as they are."""
+    by_sid: dict[int, set[int]] = defaultdict(set)
+    for sid, mid in pairs:
+        by_sid[sid].add(mid)
+    stored: dict[int, bool] = {}
+    _mark_present_in_partitioned_table(conn, "match_actions", by_sid, stored)
+    known = {(sid, mid) for sid, mid in pairs if stored.get(mid)}
+    if not known:
+        return set()
+    conn.execute("DROP TABLE IF EXISTS pg_temp._panna_actions")
+    conn.execute("CREATE TEMP TABLE _panna_actions (LIKE core.match_actions) ON COMMIT DROP")
+    _copy_actions(conn, "pg_temp._panna_actions", [r for r in rows if (r[9], r[1]) in known])
+    same = set()
+    names = [", ".join(f"{t}.{c}" for c in _ACTION_COLS) for t in ("t", "s")]
+    for sid in sorted({sid for sid, _mid in known}):
+        same.update((sid, mid) for mid, in conn.execute(
+            f"""SELECT s.match_id FROM pg_temp._panna_actions s
+                LEFT JOIN core.match_actions t ON t.season_id = %(sid)s AND t.match_id = s.match_id AND t.ordinal = s.ordinal
+                WHERE s.season_id = %(sid)s
+                GROUP BY s.match_id HAVING bool_and(({names[0]}) IS NOT DISTINCT FROM ({names[1]}))""", {"sid": sid}).fetchall())
+    return same
+
+
 def load_match_actions(
     conn,
     path: Path,
@@ -3950,7 +4152,11 @@ def load_match_actions(
     sync_started_at=None,
     halves=None,
 ) -> tuple[int, int]:
-    """`halves`, a defaultdict of RawHalves, receives the periods of the matches loaded (halves.settle_opta_halves)."""
+    """`halves`, a defaultdict of RawHalves, receives the periods of the matches loaded (halves.settle_opta_halves).
+
+    A match whose stored actions are the file's is left as it is: rewriting it would empty its pass links (the triggers of
+    core.match_actions) and its caches. A match may be cut between two batches: from the first batch that differs, its
+    stored actions are replaced; those after the file's last one go at the end."""
     match_map, retired_match_keys = _opta_match_map_with_status(conn)
     candidate_settled = _settled_historical_matches(conn, recent_days, sync_started_at=sync_started_at)
     checked_present: dict[int, bool] = {}
@@ -3961,6 +4167,8 @@ def load_match_actions(
     written = 0
     ordinals: dict[int, int] = defaultdict(int)
     cleared_matches: set[tuple[int, int]] = set()
+    kept_matches: set[tuple[int, int]] = set()  # every batch so far is what the base holds
+    appended_matches: set[tuple[int, int]] = set()  # another match's or a retired key's rows were added to them
     current_key_matches_seen: set[tuple[int, int]] = set()
 
     def _null_action_sig(team_id, player_id, type_code, period_code, minute, second, outcome_code, x, y):
@@ -3984,8 +4192,10 @@ def load_match_actions(
             _probe_batch_settled_presence(conn, "match_actions", raw_mids, match_map, candidate_settled, checked_present)
             if not any((omid := safe_str(m)) and omid in match_map and not checked_present.get(match_map[omid][0]) for m in raw_mids):
                 continue
-        cols = batch.to_pydict()
+        batch = _only_matches(batch, lambda key: key in match_map and not checked_present.get(match_map[key][0]))
+        cols, n = batch.to_pydict(), batch.num_rows
         rows = []
+        starts: dict[tuple[int, int], int] = {}
         row_is_retired: list[bool] = []
         batch_matches: set[tuple[int, int]] = set()
         current_key_matches: set[tuple[int, int]] = set()
@@ -4001,6 +4211,7 @@ def load_match_actions(
                 continue
             ord_no = ordinals[vmid]
             ordinals[vmid] = ord_no + 1
+            starts.setdefault((sid, vmid), ord_no)
             batch_matches.add((sid, vmid))
             if not is_ret:
                 current_key_matches.add((sid, vmid))
@@ -4035,15 +4246,17 @@ def load_match_actions(
         if not rows:
             continue
 
-        to_clear = current_key_matches - cleared_matches
-        with conn.transaction():
-            # Lock target matches FOR KEY SHARE in ascending ID order so concurrent match merges
-            # (which lock FOR NO KEY UPDATE/FOR UPDATE before deleting and inserting core.match_redirects) serialize cleanly!
+        def _write_actions_batch(rows=rows, to_clear=current_key_matches - cleared_matches, numbers=ordinals,
+                                 kept=kept_matches, cleared=cleared_matches, mixed=appended_matches):
+            """Works on copies: a batch played again after a deadlock starts from the state before it."""
+            ordinals, kept_matches, cleared_matches, appended_matches = defaultdict(int, numbers), set(kept), set(cleared), set(mixed)
+            # Lock target matches FOR NO KEY UPDATE in ascending ID order, as the other loaders: concurrent match merges
+            # serialize cleanly, and a changed match is published in this transaction.
             batch_mids = sorted({m for _s, m in batch_matches})
             live_mids = {
                 r[0]
                 for r in conn.execute(
-                    "SELECT id FROM core.matches WHERE id = ANY(%s) ORDER BY id FOR KEY SHARE",
+                    "SELECT id FROM core.matches WHERE id = ANY(%s) ORDER BY id FOR NO KEY UPDATE",
                     (batch_mids,),
                 ).fetchall()
             }
@@ -4063,7 +4276,7 @@ def load_match_actions(
                         live_targets = {
                             r[0]
                             for r in conn.execute(
-                                "SELECT id FROM core.matches WHERE id = ANY(%s) ORDER BY id FOR KEY SHARE",
+                                "SELECT id FROM core.matches WHERE id = ANY(%s) ORDER BY id FOR NO KEY UPDATE",
                                 (canon_targets,),
                             ).fetchall()
                         }
@@ -4074,24 +4287,31 @@ def load_match_actions(
             # Any match receiving redirected OR retired-only rows MUST append distinct actions rather than wiping existing history!
             # When a match ALREADY has current-key rows in this file, drop retired-key rows completely so streams never double-count.
             append_targets: set[tuple[int, int]] = set()
-            has_mixed_retired = False
+            dropped_from: set[tuple[int, int]] = set()
             for r, is_ret in zip(rows, row_is_retired):
                 m = r[1]
                 sid_r = r[9]
                 if m in remap:
                     if is_ret and (sid_r, remap[m]) in current_key_matches_seen:
-                        has_mixed_retired = True
+                        dropped_from.add((sid_r, remap[m]))
                     else:
                         append_targets.add((sid_r, remap[m]))
                 elif is_ret and m in live_mids:
                     if (sid_r, m) in current_key_matches_seen:
-                        has_mixed_retired = True
+                        dropped_from.add((sid_r, m))
                     else:
                         append_targets.add((sid_r, m))
 
-            if missing_mids or append_targets or has_mixed_retired:
+            if missing_mids or append_targets or dropped_from:
                 # NEVER clear an append target (preserves existing canonical actions like event_id 90001!)
                 eff_clear = {(s, m) for s, m in to_clear if m in live_mids and (s, m) not in append_targets}
+                # Two keys in one match: its numbers no longer follow the base's. What it holds from here on goes, as if the
+                # match had been rewritten from its first batch.
+                for sid_t, mid_t in kept_matches & (append_targets | dropped_from):
+                    conn.execute("DELETE FROM core.match_actions WHERE season_id = %s AND match_id = %s AND ordinal >= %s",
+                                 (sid_t, mid_t, starts.get((sid_t, mid_t), ordinals[mid_t])))
+                    kept_matches.discard((sid_t, mid_t))
+                    cleared_matches.add((sid_t, mid_t))
                 append_ord: dict[tuple[int, int], int] = {}
                 append_evids: dict[tuple[int, int], set[int]] = {}
                 append_null_sigs: dict[tuple[int, int], set[tuple]] = {}
@@ -4161,28 +4381,43 @@ def load_match_actions(
                             eff_rows.append(r)
                 rows = eff_rows
                 to_clear = eff_clear
+                appended_matches |= append_targets
 
-            if not rows:
-                continue
-            if to_clear:
-                _bulk_delete_by_season_match(conn, "match_actions", sorted(to_clear))
-                cleared_matches.update(to_clear)
-            with conn.cursor() as cur:
-                with cur.copy(
-                    """COPY core.match_actions (
-                         event_id, match_id, ordinal, team_id, player_id, x, y, end_x, end_y,
-                         season_id, type_code, period_code, minute, second, outcome_code,
-                         qualifiers, source_team_key, source_player_key
-                       ) FROM STDIN"""
-                ) as copy:
-                    for r in rows:
-                        copy.write_row(r)
-            written += len(rows)
+            # A match an earlier batch added to under another key is not cut, it is mixed: it is replaced whole.
+            same = _same_actions(conn, rows, to_clear - appended_matches - dropped_from) if rows and to_clear else set()
+            kept_matches |= same
+            rewritten = to_clear - same if rows else set()
+            for sid_t, mid_t in sorted(rewritten):
+                conn.execute("DELETE FROM core.match_actions WHERE season_id = %s AND match_id = %s AND ordinal >= %s",
+                             (sid_t, mid_t, 0 if (sid_t, mid_t) in appended_matches else starts[(sid_t, mid_t)]))
+            kept_matches -= rewritten
+            cleared_matches |= rewritten
+            new_rows = [r for r in rows if (r[9], r[1]) not in same]
+            if new_rows:
+                _copy_actions(conn, "core.match_actions", new_rows)
+            _publish_matches_tx(conn, rewritten | {(r[9], r[1]) for r in new_rows})
+            return rows, len(new_rows), ordinals, kept_matches, cleared_matches, appended_matches
+
+        rows, count, ordinals, kept_matches, cleared_matches, appended_matches = _run_tx_with_retry(
+            conn, _write_actions_batch, label=f"load_match_actions:{total_rows}")
+        written += count
         if halves is not None:
             for r in rows:
                 if r[10] in ACTIONS:
                     halves[(r[9], r[1])].add(r[10], r[0], r[3], r[4], r[12], r[11])
 
+    by_sid: dict[int, list[int]] = defaultdict(list)
+    for sid, mid in sorted(kept_matches):
+        by_sid[sid].append(mid)
+    for sid, mids in by_sid.items():
+        def _drop_tails(sid=sid, mids=mids):
+            conn.execute("SELECT id FROM core.matches WHERE id = ANY(%s) ORDER BY id FOR NO KEY UPDATE", (mids,))
+            _publish_matches_tx(conn, {(sid, mid) for mid, in conn.execute(
+                """DELETE FROM core.match_actions a USING unnest(%s::integer[], %s::integer[]) AS n(mid, rows)
+                   WHERE a.season_id = %s AND a.match_id = n.mid AND a.ordinal >= n.rows RETURNING a.match_id""",
+                (mids, [ordinals[mid] for mid in mids], sid)).fetchall()})
+
+        _run_tx_with_retry(conn, _drop_tails, label=f"load_match_actions:tails:{sid}")
     return total_rows, written
 
 

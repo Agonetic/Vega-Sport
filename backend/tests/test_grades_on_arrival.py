@@ -73,6 +73,31 @@ def edition(x, cid, season, label, key, *, cup=False):
         x("INSERT INTO core.competition_seasons(id,competition_id,season_id,native_label) VALUES(%s,%s,%s,%s)", (cid, cid, season, label))
 
 
+# The due matches as the step asked for them until 25 Dec 2026: the reference of 69m.
+FORMER_DUE = """
+WITH runs AS (
+  SELECT DISTINCT ON (season_id) season_id AS award_season, id AS run_id, started_at, finished_at FROM agg.power_runs
+  WHERE kind = 'players' AND status = 'published' ORDER BY season_id, started_at DESC)
+SELECT m.season_id, m.id, y.award_season, r.run_id, r.started_at, max(s.updated_at) AS stats_at
+FROM core.matches m
+JOIN core.competition_seasons cs ON cs.id = m.competition_season_id AND cs.archive_key IS NULL AND cs.cup_key IS NULL
+JOIN core.match_coverage mc ON mc.season_id = m.season_id AND mc.match_id = m.id AND mc.player_stats = 'ok'
+CROSS JOIN LATERAL (SELECT extract(year FROM m.match_date - interval '7 months')::smallint AS award_season) y
+JOIN runs r ON r.award_season = y.award_season
+JOIN core.player_match_stats s ON s.season_id = m.season_id AND s.match_id = m.id
+LEFT JOIN agg.match_grade_arrivals a ON a.season_id = m.season_id AND a.match_id = m.id
+WHERE m.status = 'finished'
+  AND coalesce(m.kickoff_at, m.match_date::timestamp AT TIME ZONE 'UTC') > %(now)s - %(window)s
+  AND coalesce(m.kickoff_at, m.match_date::timestamp AT TIME ZONE 'UTC') <= %(now)s
+  AND m.season_id IN (y.award_season, y.award_season + 1)
+  AND EXISTS (SELECT 1 FROM agg.player_contribution_refs k WHERE k.award_season = y.award_season AND k.run_id = r.run_id)
+GROUP BY m.season_id, m.id, y.award_season, r.run_id, r.started_at, r.finished_at, a.match_id, a.stats_at, a.graded_at
+HAVING max(s.updated_at) > r.started_at
+   AND (a.match_id IS NULL OR a.stats_at < max(s.updated_at) OR a.graded_at < r.finished_at)
+ORDER BY max(s.updated_at), m.id
+LIMIT %(limit)s"""
+
+
 def pairs():
     return [(h, a) for h in TEAMS for a in TEAMS if h != a]
 
@@ -219,6 +244,28 @@ class GradesOnArrivalTest(unittest.TestCase):
         self.assertEqual(done["players"], len(self.graded))
         self.assertRunGrades(self.grades(self.M))
         self.assertEqual(self.grades(self.M)[self.home * 100][5], self.year_run[0])
+
+    def test_69m_the_due_matches_are_the_former_query_s_found_by_index(self):
+        x = self.db.execute
+        with self.db.transaction(force_rollback=True):
+            x("UPDATE core.player_match_stats SET updated_at = clock_timestamp() + make_interval(secs => match_id) WHERE match_id % 3 <> 0")
+            x("UPDATE core.matches SET kickoff_at = NULL WHERE id % 4 = 1")
+            x("UPDATE core.matches SET match_date = match_date - 200 WHERE id % 11 = 3")  # another award year than its season's
+            x("""INSERT INTO agg.match_grade_arrivals(season_id, match_id, run_id, players, stats_at, graded_at)
+                 SELECT season_id, id, %s, 1, now() + make_interval(secs => id - 2020), now() + make_interval(days => id %% 3 - 1)
+                 FROM core.matches WHERE id %% 5 = 0""", (self.year_run[0],))
+            found = 0
+            for hours in range(0, 24 * 380, 7):
+                for limit in (3, 1000):
+                    args = {"now": NOW - timedelta(hours=hours), "window": self.step.WINDOW * (1 + hours % 2), "limit": limit}
+                    due = x(self.step.DUE, args).fetchall()
+                    self.assertEqual(due, x(FORMER_DUE, args).fetchall(), args)
+                    found += len(due)
+            self.assertGreater(found, 200)
+            x("SET LOCAL enable_seqscan = off")
+            plan = "\n".join(r[0] for r in x("EXPLAIN " + self.step.DUE, args))
+        self.assertIn("matches_finished_kickoff", plan)
+        self.assertNotIn("matches_id_season_id_key", plan)
 
     def test_69b_without_the_match_s_elo_the_teams_last_ratings_give_the_same_grades(self):
         saved = self.db.execute("SELECT * FROM agg.team_elo WHERE match_id=%s", (self.M,)).fetchall()

@@ -12,7 +12,9 @@
 // match is still read when it is asked by its id.
 import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import pg from "pg";
+import { resolveDirectoryState } from "../src/routes/players.mjs";
 import { get, skip } from "./context.mjs";
 
 const players = "/api/read/players?season=2025/2026&leagues=all&minutes=0";
@@ -54,15 +56,24 @@ before(async () => {
     );
   for (const match of [1, 3, 9201, 9202])
     await x("INSERT INTO core.lineup_players(season_id,match_id,team_id,player_id,is_starter,position_id) VALUES (2025,$1,1,120,true,91)", [match]);
+  // 2026-12-25 K1: six goals and no xG at all, blank or written 0; and six goals for 0.8 xG.
+  for (const [id, key, name, xg] of [[121, "p_aaab21", "Sans Mesure", null], [122, "p_aaab22", "Zero Mesure", 0], [123, "p_aaab23", "Efficace Test", 0.4]]) {
+    await x("INSERT INTO core.players(id,name) VALUES ($1,$2)", [id, name]);
+    await x("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('player','pitchapi',$1,$2)", [key, id]);
+    for (const match of [1, 3]) {
+      await x("INSERT INTO core.player_match_stats(season_id,match_id,team_id,player_id,minutes_played,goals,xg,total_shots,touches) VALUES (2025,$1,1,$2,90,3,$3,3,40)", [match, id, xg]);
+      await x("INSERT INTO core.lineup_players(season_id,match_id,team_id,player_id,is_starter,position_id) VALUES (2025,$1,1,$2,true,91)", [match, id]);
+    }
+  }
   // What the calculator does after a collected match of the edition.
   await x("SELECT agg.refresh_player_list(1)");
 });
 after(() => owner?.end());
 
-const find = async (query) => {
+const find = async (query, id = ID) => {
   const { response, body } = await get(players + query);
   assert.equal(response.status, 200, query);
-  return body.data.players.find((p) => p.id === ID) || null;
+  return body.data.players.find((p) => p.id === id) || null;
 };
 const close = (actual, expected, label) => assert.ok(Math.abs(actual - expected) < 1e-9, `${label}: ${actual} != ${expected}`);
 
@@ -98,6 +109,25 @@ test("the clinical ranking reads the paired support", { skip }, async () => {
     const { body } = await get(`${players}&ranking=clinical&basis=${basis}`);
     assert.equal(body.data.players.some((p) => p.id === ID), false, basis);
   }
+});
+
+// docs/audits/2026-12-25/FAILURE_MODES_ENTITY_READS.md, K1-K2: nobody is « Efficace » for goals whose xG was never measured.
+for (const [label, query] of [["rollup", ""], ["appearances", "&from=2025-08-01"]])
+  test(`the clinical ranking leaves out a total of 0 xG (${label})`, { skip }, async () => {
+    for (const basis of ["total", "perMatch", "per90"]) {
+      const { body } = await get(`${players}&ranking=clinical&basis=${basis}${query}`), ids = body.data.players.map((p) => p.id);
+      assert.deepEqual([ids.includes("p_aaab21"), ids.includes("p_aaab22"), ids.includes("p_aaab23")], [false, false, true], basis);
+    }
+    // Any other list still has him.
+    assert.equal((await find(`&q=zero mesure${query}`, "p_aaab22")).goals > 0, true);
+  });
+
+// K3: the answers kept under the former rule: the state of the season has not moved, the list has.
+test("K3: a list kept before the clinical rule changed is not said unchanged", async () => {
+  const state = { season_id: 2025, ids: [1], editions: [[1, 5]], list: [3, 9, 700, 0], grade_runs: [2], level_run: 4 }, now = Date.parse("2025-09-06T12:00:00Z");
+  const { version } = await resolveDirectoryState(async () => [state], { season: "2025/2026", leagueIds: null }, now);
+  const under = (shape) => createHash("sha256").update(JSON.stringify([`players-dir-${shape}`, ...Object.values(state), Math.floor(now / 86_400_000)])).digest("hex").slice(0, 16);
+  assert.ok(Array.from({ length: 50 }, (_, i) => under(i + 4)).includes(version), "a later shape than 3, of the same state");
 });
 
 // BC: one match asked by its id is read as it is, whatever its status.

@@ -4,7 +4,8 @@
 // whose drift test compares them with main), the weights and the week SQL functions.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { context, get, skip } from "./context.mjs";
+import pg from "pg";
+import { context, counting, get, skip, vacuum } from "./context.mjs";
 
 const home = "/api/read/home?season=2025/2026&leagues=all";
 const favourites = "/api/read/home-favourites?season=2025/2026&leagues=all";
@@ -137,3 +138,61 @@ test("home: the latest played week stays while the new week has no result", { sk
     context.now = saved;
   }
 });
+
+// docs/audits/2026-12-25/FAILURE_MODES_HOME_READ.md, section A.
+const HEAVY = "/api/read/home?season=2025/2026&leagues=l_3FJFUl";
+async function asOwner(run) {
+  const client = new pg.Client({ connectionString: process.env.VEGA_V2_API_NODE_TEST_DSN });
+  await client.connect();
+  try {
+    return await run(client);
+  } finally {
+    await client.end();
+  }
+}
+/** The home's main statement, as the route sends it. */
+async function sentStatement(path) {
+  const ask = counting(),
+    { status, statements } = await ask(path);
+  assert.equal(status, 200);
+  return statements.find((sql) => sql.startsWith("/*vega:v2:home*/"));
+}
+
+test("HR-A3 the weekly grades are read from their covering index alone", { skip }, () =>
+  asOwner(async (client) => {
+    await vacuum(client, "agg.player_match_grades");
+    await client.query("SET enable_seqscan=off; SET enable_bitmapscan=off; SET ROLE vega_read");
+    const { rows } = await client.query("EXPLAIN (FORMAT JSON) SELECT h.player_id,h.grade_z FROM api.home_weekly_grades h WHERE h.season_id=2025::smallint AND h.match_id=1");
+    const read = [];
+    (function walk(node) {
+      if (node["Relation Name"]) read.push([node["Relation Name"], node["Node Type"], node["Index Name"]]);
+      for (const child of node.Plans || []) walk(child);
+    })(rows[0]["QUERY PLAN"][0].Plan);
+    assert.deepEqual(read.find(([relation]) => relation === "player_match_grades"), ["player_match_grades", "Index Only Scan", "player_match_grades_match_z"]);
+  }));
+
+test("HR-A4 api.fixtures, 18 relations, is planned once for the matches the page shows", { skip }, async () => {
+  for (const path of [home, HEAVY, `${home}&archive=1`]) {
+    const sql = await sentStatement(path);
+    // The other reference is the table of an edition being recomputed (league_sides), which reads its own matches.
+    assert.equal(sql.split(/\bapi\.fixtures\b/).length - 1, 2, path);
+    assert.match(sql, /shown_fixtures AS MATERIALIZED \(/);
+  }
+});
+
+test("HR-A6 a scorer whose source measures no xG is not a clinical finisher", { skip }, () =>
+  asOwner(async (client) => {
+    const edition = "WHERE season_id=2025 AND competition_season_id=1 AND player_id=";
+    const { rows: before } = await client.query(`SELECT * FROM agg.player_list_editions ${edition}ANY('{101,104}')`);
+    assert.equal(before.length, 2);
+    const set = (player, goals, xg, count = 5) =>
+      client.query(`UPDATE agg.player_list_editions SET finishing_goals=$2,finishing_xg=$3,finishing_count=$4 ${edition}$1`, [player, goals, xg, count]);
+    try {
+      await set(104, 6, 0);
+      await set(101, 4, 0.1);
+      const { clinical } = (await get(HEAVY)).body.data.leaders;
+      assert.deepEqual(clinical.map((p) => [p.playerId, p.goals, p.xg]), [["p_aaaab1", 4, 0.1]]);
+    } finally {
+      for (const row of before) await set(row.player_id, row.finishing_goals, row.finishing_xg, row.finishing_count);
+    }
+  }));

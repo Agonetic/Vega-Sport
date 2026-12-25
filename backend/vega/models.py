@@ -11,6 +11,8 @@ Each published result carries the agg.calc_runs row that produced it.
 """
 
 from bisect import bisect_right
+from contextlib import contextmanager
+from contextvars import ContextVar
 from math import ceil
 import re
 
@@ -320,13 +322,30 @@ def _ranked_insert(table, entity_column, value_column, covered_column, direction
                                                         CASE WHEN d.dir <> -1 THEN u.value END DESC NULLS LAST) AS rnk
   FROM u JOIN d USING (key)
 )
-INSERT INTO {table}(cohort_id, {entity_column}, metric_key, {value_column}, {covered_column}, percentile, rank)
-SELECT %(cohort)s, entity, key, value, covered,
-  CASE WHEN eligible_rank AND n >= {min_n} THEN
-    CASE WHEN dir = -1 THEN 100 - round(100.0 * ((lo - 1) + 0.5 * ties) / n)
-         ELSE round(100.0 * ((lo - 1) + 0.5 * ties) / n) END END,
-  CASE WHEN eligible_rank THEN rnk END
-FROM r WHERE value IS NOT NULL
+, fresh AS MATERIALIZED (
+  SELECT entity, key, value::real AS value, covered,
+    CASE WHEN eligible_rank AND n >= {min_n} THEN
+      CASE WHEN dir = -1 THEN 100 - round(100.0 * ((lo - 1) + 0.5 * ties) / n)
+           ELSE round(100.0 * ((lo - 1) + 0.5 * ties) / n) END END::smallint AS percentile,
+    CASE WHEN eligible_rank THEN rnk END::integer AS rank
+  FROM r WHERE value IS NOT NULL
+)
+-- Only what moved is written (W2): most of a recalculation is its rows' keys and indexes, and a cohort is queued after
+-- any pass over one of its editions, changed or not.
+, gone AS (
+  DELETE FROM {table} t USING (
+    SELECT {entity_column} AS entity, metric_key AS key FROM {table} WHERE cohort_id = %(cohort)s
+    EXCEPT SELECT entity, key FROM fresh) x
+  WHERE t.cohort_id = %(cohort)s AND t.{entity_column} = x.entity AND t.metric_key = x.key
+)
+INSERT INTO {table} AS t (cohort_id, {entity_column}, metric_key, {value_column}, {covered_column}, percentile, rank)
+SELECT %(cohort)s, x.* FROM (
+  SELECT * FROM fresh
+  EXCEPT SELECT {entity_column}, metric_key, {value_column}, {covered_column}, percentile, rank FROM {table} WHERE cohort_id = %(cohort)s) x
+ON CONFLICT (cohort_id, {entity_column}, metric_key) DO UPDATE SET {value_column} = EXCLUDED.{value_column},
+  {covered_column} = EXCLUDED.{covered_column}, percentile = EXCLUDED.percentile, rank = EXCLUDED.rank
+WHERE (t.{value_column}, t.{covered_column}, t.percentile, t.rank)
+  IS DISTINCT FROM (EXCLUDED.{value_column}, EXCLUDED.{covered_column}, EXCLUDED.percentile, EXCLUDED.rank)
 """
 
 
@@ -371,6 +390,63 @@ WITH t AS (
 )"""
 
 
+# Each player's group over a cohort's editions: the one he played the most minutes in. Both lists are read by match and
+# hashed: joined row by row, the line-up of every player-match was searched on its own (380,000 blocks for Europe).
+PLAYER_GROUPS = """
+WITH picked AS MATERIALIZED (
+  SELECT id FROM core.matches
+  -- The group reads the matches the statistics read: finished ones (VI-23 stage 5, §14.2).
+  WHERE competition_season_id = ANY(%(editions)s) AND season_id = %(season)s AND status = 'finished'
+), s AS MATERIALIZED (
+  SELECT match_id, player_id, position_id, minutes_played FROM core.player_match_stats
+  WHERE season_id = %(season)s AND match_id = ANY(ARRAY(SELECT id FROM picked))
+), lp AS MATERIALIZED (
+  -- The line-up carries the position: the statistics rows of PitchAPI have none.
+  SELECT match_id, player_id, position_id FROM core.lineup_players
+  WHERE season_id = %(season)s AND match_id = ANY(ARRAY(SELECT id FROM picked))
+)
+SELECT DISTINCT ON (player_id) player_id, g FROM (
+  SELECT s.player_id, core.position_group(coalesce(s.position_id, lp.position_id)) AS g, sum(s.minutes_played) AS minutes
+  FROM s LEFT JOIN lp ON lp.match_id = s.match_id AND lp.player_id = s.player_id
+  WHERE core.position_group(coalesce(s.position_id, lp.position_id)) IS NOT NULL
+  GROUP BY 1, 2) x
+ORDER BY player_id, minutes DESC NULLS LAST, g"""
+
+# The groups already read in the current pass: {(season, editions): (version, {group: players})}. An edition's four cohorts are
+# due together and read the same matches. Each write to a match moves its edition's version, so a group read at another version
+# is read again: a cohort never gets the groups of an older match than its statistics.
+_PASS_GROUPS = ContextVar("pass_groups", default=None)
+
+
+@contextmanager
+def _shared_groups():
+    token = _PASS_GROUPS.set({})
+    try:
+        yield
+    finally:
+        _PASS_GROUPS.reset(token)
+
+
+def _player_group(conn, c):
+    known = _PASS_GROUPS.get()
+    key = (c["season"], tuple(c["editions"]))
+    version = None
+    if known is not None:
+        # Asked before the groups: a match written in between leaves a version that the next cohort finds changed.
+        version = conn.execute(
+            "SELECT array_agg(version ORDER BY resource_id) FROM ops.resource_versions WHERE resource_kind = 'competition_season' AND resource_id = ANY(%s)",
+            (c["editions"],),
+        ).fetchone()[0]
+        if key in known and known[key][0] == version:
+            return known[key][1].get(c["group"], [])
+    groups = {}
+    for player, group in conn.execute(PLAYER_GROUPS, {"season": c["season"], "editions": c["editions"]}):
+        groups.setdefault(group, []).append(player)
+    if known is not None:
+        known[key] = (version, groups)
+    return groups.get(c["group"], [])
+
+
 def _player_values_sql():
     items = []
     for key, (_, _, _, _, ratio) in PLAYER_RANKED.items():
@@ -390,24 +466,12 @@ def _player_values_sql():
         parts = ("num", "den", "n") if ratio else ("sum", "n", "min")
         sums += [f"sum(s.{key}_{p})::double precision AS {key}_{p}" for p in parts]
     return f"""
-WITH grp AS (
-  SELECT DISTINCT ON (player_id) player_id, g FROM (
-    SELECT s.player_id, core.position_group(coalesce(s.position_id, lp.position_id)) AS g, sum(s.minutes_played) AS minutes
-    FROM core.player_match_stats s JOIN core.matches mt ON mt.id = s.match_id AND mt.season_id = s.season_id
-    -- The line-up carries the position: the statistics rows of PitchAPI have none.
-    LEFT JOIN core.lineup_players lp ON lp.season_id = s.season_id AND lp.match_id = s.match_id AND lp.player_id = s.player_id
-    WHERE mt.competition_season_id = ANY(%(editions)s) AND s.season_id = %(season)s
-      -- The group reads the matches the statistics read: finished ones (VI-23 stage 5, §14.2).
-      AND mt.status = 'finished'
-      AND core.position_group(coalesce(s.position_id, lp.position_id)) IS NOT NULL
-    GROUP BY 1, 2) x
-  ORDER BY player_id, minutes DESC NULLS LAST, g
-), m AS (
+WITH m AS (
   SELECT s.player_id, {", ".join(sums)}
   FROM agg.player_season_stats s
   WHERE s.competition_season_id = ANY(%(editions)s)
     AND s.player_id IN (SELECT player_id FROM agg.player_season_stats WHERE competition_season_id = ANY(%(members)s))
-    AND s.player_id IN (SELECT player_id FROM grp WHERE g = %(group)s)
+    AND s.player_id = ANY(%(players)s)
   GROUP BY s.player_id
   HAVING sum(s.minutes) >= %(min_minutes)s
 ), u AS (
@@ -439,7 +503,6 @@ def refresh_cohort(conn, cohort):
         params = {"cohort": cohort, "editions": c["editions"], "members": c["members"], "season": c["season"],
                   "group": c["group"], "min_minutes": c["min_minutes"] or 0}
         if c["entity"] == "team":
-            conn.execute("DELETE FROM agg.team_percentiles WHERE cohort_id=%s", (cohort,))
             directions = {k: v[2] for k, v in TEAM_INDICATORS.items()}
             conn.execute(
                 _team_values_sql(conn) + _ranked_insert("agg.team_percentiles", "team_id", "value", "covered_matches", directions, MIN_TEAMS, min_covered=MIN_COVERED_MATCHES),
@@ -448,11 +511,10 @@ def refresh_cohort(conn, cohort):
             _distributions(conn, cohort, "agg.team_percentiles", "value")
             size = conn.execute("SELECT count(DISTINCT team_id) FROM agg.team_percentiles WHERE cohort_id=%s", (cohort,)).fetchone()[0]
         else:
-            conn.execute("DELETE FROM agg.player_percentiles WHERE cohort_id=%s", (cohort,))
             directions = {k: v[2] for k, v in PLAYER_RANKED.items()}
             conn.execute(
                 _player_values_sql() + _ranked_insert("agg.player_percentiles", "player_id", "value_p90", "covered_minutes", directions, MIN_PLAYERS),
-                params,
+                {**params, "players": _player_group(conn, c)},
             )
             _distributions(conn, cohort, "agg.player_percentiles", "value_p90")
             size = conn.execute("SELECT count(DISTINCT player_id) FROM agg.player_percentiles WHERE cohort_id=%s", (cohort,)).fetchone()[0]
@@ -641,8 +703,11 @@ def refresh_player_index(conn, season):
                ),
                upserted AS (
                  INSERT INTO agg.player_index(player_id, season_id, vega_index, calc_run_id)
+                 -- A row that did not move is left out here: refused below, it would still be locked, a write.
                  SELECT w.player_id, w.season_id, w.score, %(run)s
-                 FROM winners w
+                 FROM (SELECT player_id, season_id, score, NULL::smallint AS potential, NULL::text AS career_stage FROM winners
+                       EXCEPT SELECT player_id, season_id, vega_index, potential, career_stage
+                       FROM agg.player_index WHERE season_id = %(season)s) w
                  ON CONFLICT (player_id, season_id) DO UPDATE SET
                    vega_index = EXCLUDED.vega_index,
                    potential = NULL,
@@ -811,20 +876,21 @@ def process_cohorts(conn, *, limit=50, min_age_seconds=600, max_wait_seconds=COH
         {"delay": min_age_seconds, "wait": max_wait_seconds, "limit": limit},
     ).fetchall()
     seasons = set()
-    for ident, cohort, revision, claimed_at in claimed:
-        c = refresh_cohort(conn, cohort)
-        if c.get("entity") != "team":
-            seasons.add(c["season"])
-        if not conn.execute("DELETE FROM ops.dirty_scopes WHERE id=%s AND revision=%s", (ident, revision)).rowcount:
-            # Marked again while it was recalculated: the recalculation read every change made
-            # before the claim, so the wait starts again from there.
-            conn.execute("UPDATE ops.dirty_scopes SET first_queued_at=%s WHERE id=%s", (claimed_at, ident))
-        conn.execute(
-            """INSERT INTO ops.resource_versions(resource_kind, resource_id, published_at) VALUES ('cohort', %s, now())
-               ON CONFLICT (resource_kind, resource_id) DO UPDATE SET version = ops.resource_versions.version + 1,
-                 published_at = now(), updated_at = now()""",
-            (cohort,),
-        )
+    with _shared_groups():
+        for ident, cohort, revision, claimed_at in claimed:
+            c = refresh_cohort(conn, cohort)
+            if c.get("entity") != "team":
+                seasons.add(c["season"])
+            if not conn.execute("DELETE FROM ops.dirty_scopes WHERE id=%s AND revision=%s", (ident, revision)).rowcount:
+                # Marked again while it was recalculated: the recalculation read every change made
+                # before the claim, so the wait starts again from there.
+                conn.execute("UPDATE ops.dirty_scopes SET first_queued_at=%s WHERE id=%s", (claimed_at, ident))
+            conn.execute(
+                """INSERT INTO ops.resource_versions(resource_kind, resource_id, published_at) VALUES ('cohort', %s, now())
+                   ON CONFLICT (resource_kind, resource_id) DO UPDATE SET version = ops.resource_versions.version + 1,
+                     published_at = now(), updated_at = now()""",
+                (cohort,),
+            )
     for season in sorted(seasons):
         refresh_player_index(conn, season)
     return len(claimed)
@@ -932,8 +998,9 @@ def refresh_season(conn, season):
             "SELECT DISTINCT competition_season_id FROM agg.team_season_stats WHERE season_id=%s ORDER BY 1", (season,)
         )]
         cohorts = sorted({c for e in editions for c in ensure_cohorts(conn, e)})
-    for cohort in cohorts:
-        refresh_cohort(conn, cohort)
+    with _shared_groups():
+        for cohort in cohorts:
+            refresh_cohort(conn, cohort)
     refresh_player_index(conn, season)
     refresh_daily(conn, season)
     return cohorts

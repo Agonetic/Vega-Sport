@@ -105,6 +105,29 @@ def figures_file(path, rows):
         ("touches", num), ("goals", num), ("ownGoals", num), ("competition", text), ("season", text)])
 
 
+def lineups_file(path, rows):
+    """rows: (match, team, player, starter, place, minutes)."""
+    text, num = pa.string(), pa.float64()
+    return write(path, [
+        {"match_id": m, "team_id": team, "player_id": player, "player_name": player, "team_position": "home" if team == H else "away",
+         "position": "Defender" if starter else "Substitute", "formation_place": place, "shirt_number": 5.0, "is_starter": starter,
+         "minutes_played": minutes, "captain": False, "competition": "Ligue_1", "season": "2026-2027"}
+        for m, team, player, starter, place, minutes in rows
+    ], [("match_id", text), ("team_id", text), ("player_id", text), ("player_name", text), ("team_position", text), ("position", text),
+        ("formation_place", num), ("shirt_number", num), ("is_starter", pa.bool_()), ("minutes_played", num), ("captain", pa.bool_()),
+        ("competition", text), ("season", text)])
+
+
+def xmetrics_file(path, rows):
+    """rows: (match, team, player, xG, xA)."""
+    text, num = pa.string(), pa.float64()
+    return write(path, [
+        {"match_id": m, "team_id": team, "player_id": player, "player_name": player, "minutes": 90.0, "xg": xg, "npxg": xg, "xa": xa,
+         "competition": "Ligue_1", "season": "2026-2027"} for m, team, player, xg, xa in rows
+    ], [("match_id", text), ("team_id", text), ("player_id", text), ("player_name", text), ("minutes", num), ("xg", num), ("npxg", num),
+        ("xa", num), ("competition", text), ("season", text)])
+
+
 @unittest.skipUnless(DSN and psycopg and pq, "VEGA_V2_PANNADATA_E2E_DSN not set")
 class OptaFilesCase(unittest.TestCase):
     """A base with two clubs and their players, and one nightly sync of made files (also test_panna_own_goals_e2e)."""
@@ -160,13 +183,14 @@ class OptaFilesCase(unittest.TestCase):
         out = self.dir / f"run{self.run}"
         out.mkdir()
         made = {"opta_fixtures.parquet": (fixtures_file, files.get("fixtures")), "opta_events.parquet": (events_file, files.get("events")), "opta_shot_events.parquet": (shots_file, files.get("shots")),
-                "opta_player_stats.parquet": (figures_file, files.get("figures")), "events_Ligue_1.parquet": (raw_file, files.get("raw"))}
+                "opta_player_stats.parquet": (figures_file, files.get("figures")), "events_Ligue_1.parquet": (raw_file, files.get("raw")),
+                "opta_lineups.parquet": (lineups_file, files.get("lineups")), "opta_xmetrics_bymatch.parquet": (xmetrics_file, files.get("xmetrics"))}
         assets = []
         for name, (make, rows) in made.items():
             if rows is not None:
                 p = make(out / name, rows)
                 assets.append({"release_tag": "opta-latest", "name": name, "path": str(p), "size": p.stat().st_size,
-                               "sha256": None, "updated_at": f"2026-12-{self.run:02d}T00:00:00Z"})
+                               "sha256": None, "updated_at": f"{date(2026, 12, 1) + timedelta(days=self.run - 1)}T00:00:00Z"})
         done = run_sync(self.db, assets=assets, scratch_dir=self.dir / f"scratch{self.run}", recent_days=60)
         self.assertEqual((done["status"], done["errors"]), ("ok", 0), done)
         return done
@@ -316,11 +340,14 @@ class OptaHalvesTest(OptaFilesCase):
         self.assertEqual(self.state(mid, bare, clean), again)
 
     def test_only_a_goal_or_the_shoot_out_queues_a_calculation(self):
-        """PN-130: a card that changes half moves no total."""
-        self.match("om")
-        self.sync(events=[("om", "yellow_card", 52, 0, H, "h3", None)])
+        """PN-130: a card that changes half moves no total. New raw actions do: possession and PPDA read them."""
+        mid = self.match("om")
+        raw = [("om", 1, CARD, 1, 52, 0, H, "h3")]
+        self.sync(events=[("om", "yellow_card", 52, 0, H, "h3", None)], raw=raw)
+        self.db.execute("UPDATE core.match_events SET period = 'second_half'")
         self.db.execute("DELETE FROM ops.dirty_scopes")
-        self.sync(raw=[("om", 1, CARD, 1, 52, 0, H, "h3")])
+        self.sync(raw=raw)
+        self.assertEqual([p for _t, _m, p, _w in self.events(mid)], ["first_half"])
         self.assertEqual(self.db.execute("SELECT count(*) FROM ops.dirty_scopes").fetchone()[0], 0)
         self.sync(events=[("om", "goal", 52, 0, H, "h3", None)])
         self.sync(raw=[("om", 1, GOAL, 1, 52, 0, H, "h3")])

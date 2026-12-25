@@ -26,11 +26,14 @@
  *   `detailCollected: false` until the details arrive;
  * - Champions League rounds come from the matches' rounds (legacy: the matchdays
  *   catalogue);
- * - no projection table nor process cache: the read is computed per request and cached
- *   by CloudFront (doc "Accueil": no table of its own);
+ * - no process cache: the read is computed per request and cached by CloudFront. The four homes everyone opens are also
+ *   kept ready, one row each (agg.home_snapshots, home-snapshots.mjs): the first table of its own the home has. Every
+ *   other home, and one whose row is not current, is read live;
  * - appearance and match records are those of performance.mjs and match-record.mjs.
  */
-import { reject, validateParams } from "../http.mjs";
+import { createHash } from "node:crypto";
+import { REPRESENTATION } from "../data-versions.mjs";
+import { matchesEtag, reject, validateParams } from "../http.mjs";
 import { EUROPE_FOCUS, EUROPE_FOCUS_IDS } from "../../../../dashboard/shared/competition-scope.js";
 import { sprintOf } from "../../../../dashboard/shared/sprint-seasons.js";
 import { assembleMatch, matchRecordColumns } from "../match-record.mjs";
@@ -66,6 +69,18 @@ export const UPCOMING_OFFERED = 12;
 // The common read: fresh for 120–300 s (dynamic from next_change), then served stale for 5 minutes while CloudFront
 // computes it again, and for 30 minutes if that fails (avoiding multi-hour/24h stale standings on matchdays).
 export const HOME_STALE = { revalidate: 300, error: 1800 };
+// The homes kept ready (docs/audits/2026-12-25/FAILURE_MODES_HOME_READ.md, B and C). How long a home may be served once its
+// version has changed: 0, never. The setting of api.yaml, in milliseconds, 30 minutes at most; a choice of the site's owner.
+export const HOME_SNAPSHOT_GRACE_MS = Math.min(Math.max(Number(process.env.HOME_SNAPSHOT_GRACE_MS) || 0, 0), HOME_STALE.error * 1000);
+// What the version does not count (a player's name, an image, a season grade computed again) waits an hour at most: the body
+// is read again (home-snapshots.mjs). Past two hours nobody renews it any more, and the home is read live.
+export const HOME_SNAPSHOT_RENEW_MS = 3_600_000;
+const HOME_SNAPSHOT_MAX_AGE_MS = 7_200_000;
+// An answer served because the live read failed: asked again soon.
+const LATE_TTL = 30;
+/** Which kept home an answer is, for the logs and the check of a Deploy: `kept`, current; `late`, the live read failed. */
+export const HOME_KEPT_HEADER = "x-vega-home";
+export const HOME_MAX_BYTES = 1024 * 1024;
 // Keep the latest played week of the season when the current week has no result yet (no 14-day blanking).
 const LATEST_WEEK_LOOKBACK_DAYS = 3650;
 // Agonetic grade >= 70 (GRADE_HIGH, top ~7% of full matches: 100 / (1 + 10^(-z/4)) >= 70).
@@ -128,7 +143,8 @@ const windowJson = (relation) => `(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER B
 const BOARDS = [
   ["goals", "goals>0", "goals DESC,coalesce(xg,0) DESC,player_id", 10],
   ["assists", "assists>0", "assists DESC,coalesce(xa,0) DESC,player_id", 10],
-  ["clinical", "finishing_goals>=4 AND finishing_xg IS NOT NULL AND finishing_count>0", "finishing_goals-finishing_xg DESC,player_id", 8],
+  // Four goals never come from 0.0 xG: a total of zero is a source that does not measure it, not a finisher (FAILURE_MODES_HOME_READ.md, A6).
+  ["clinical", "finishing_goals>=4 AND finishing_xg>0 AND finishing_count>0", "finishing_goals-finishing_xg DESC,player_id", 8],
   ["wasteful", "finishing_xg>=3 AND finishing_goals IS NOT NULL AND finishing_count>0", "finishing_goals-finishing_xg,player_id", 8],
   ["grade", "grade IS NOT NULL AND grade_minutes>=(SELECT graded_min FROM grade_minimum)", "grade DESC,player_id", 10],
 ];
@@ -203,16 +219,23 @@ export function seasonAhead({ season, leagueIds }, now, { archive = false, every
 // matches alone, the planner took every appearance of those matches (480 rows for 12
 // matches) and compared them to every edition once per fixture: 6.9 s of the 8.2 s the
 // Premier League home of 2026/2027 took on 10 November 2026.
-const appearanceJson = (keys, pin) => `WITH picked AS MATERIALIZED (
-  SELECT a.* FROM api.player_appearances a
+// Over two seasons (`perKey`, seasonAhead), one key at a time (OFFSET 0), each by its primary key: from the lists, the
+// planner read every line-up and statistics row of those players.
+const appearanceJson = (keys, pin, perKey) => `WITH picked AS MATERIALIZED (
+  ${
+    perKey
+      ? `SELECT a.* FROM (${keys}) k CROSS JOIN LATERAL (
+   SELECT x.* FROM api.player_appearances x
+   WHERE ${pin("x")} AND x.season_id=k.season_id AND x.match_id=k.match_id AND x.player_id=k.player_id OFFSET 0) a`
+      : `SELECT a.* FROM api.player_appearances a
   WHERE ${pin("a")} AND a.match_id=ANY(ARRAY(SELECT k.match_id FROM (${keys}) k)) AND a.player_id=ANY(ARRAY(SELECT k.player_id FROM (${keys}) k))
-  AND (a.season_id,a.match_id,a.player_id) IN (${keys}))
-  SELECT a.*,fx.id AS match_key,fx.id||':'||coalesce(pi.player_id,'p_v'||lpad(a.player_id::text,7,'0')) AS appearance_id,
+  AND (a.season_id,a.match_id,a.player_id) IN (${keys})`
+  })
+  SELECT a.*,mk.public_id AS match_key,mk.public_id||':'||coalesce(pi.player_id,'p_v'||lpad(a.player_id::text,7,'0')) AS appearance_id,
   coalesce(pi.player_id,'p_v'||lpad(a.player_id::text,7,'0')) AS player_key,ti.team_id AS team_key
-  FROM picked a JOIN api.fixtures fx ON fx.season_id=a.season_id AND fx.match_id=a.match_id
+  FROM picked a JOIN api.match_keys mk ON mk.match_id=a.match_id
   LEFT JOIN api.player_identities pi ON pi.player_key=a.player_id
-  LEFT JOIN api.team_identities ti ON ti.team_key=a.team_id
-  WHERE ${pin("fx")} AND fx.match_id=ANY(ARRAY(SELECT p.match_id FROM picked p))`;
+  LEFT JOIN api.team_identities ti ON ti.team_key=a.team_id`;
 
 // GH #374: /api/read/home never materializes a full season of api.fixtures (22,000+ rows on leagues=all).
 // last_finished reads api.season_finished_matches, windowed blocks read only the period/live UTC-day match IDs
@@ -229,6 +252,7 @@ export function homeReadQuery(filters, params, now, editions) {
   const season = b(ahead ? [editions.seasonId, ahead.seasonId] : editions.seasonId),
     ids = b(ahead ? [...editions.ids, ...ahead.ids] : editions.ids),
     inProgress = ahead ? b(ahead.inProgress) : ids,
+    seasonIds = ahead ? [b(editions.seasonId), b(ahead.seasonId)] : [season],
     ofSeason = ahead ? ` AND se.competition_season_id=ANY(${inProgress}::int[])` : "",
     recordSeason = ahead ? "f.season_id" : `${season}::smallint`,
     seasonPin = (alias) => (ahead ? `${alias}.season_id=ANY(${season}::smallint[])` : `${alias}.season_id=${season}::smallint`),
@@ -287,9 +311,11 @@ prestige_scope AS MATERIALIZED (
  SELECT EXISTS(SELECT 1 FROM scope_editions se WHERE se.league_id=ANY(${topFive}||${uefa})) has_prestige
 ),`}
 last_finished AS (
- SELECT m.kickoff FROM api.season_finished_matches m
- WHERE ${inScope("m")}${fence} AND m.kickoff<=${instant}
- ORDER BY m.kickoff DESC,m.match_id LIMIT 1
+ -- One season at a time: with both bound together, the order of matches_finished_season_kickoff (season, then kick-off) is
+ -- lost and every result of the two seasons is read to keep one.
+ SELECT f.kickoff FROM (${seasonIds.map((id) => `(SELECT m.kickoff FROM api.season_finished_matches m
+ WHERE m.season_id=${id}::smallint AND m.competition_season_id=ANY(${ids}::int[])${fence} AND m.kickoff<=${instant}
+ ORDER BY m.kickoff DESC,m.match_id LIMIT 1)`).join(" UNION ALL ")}) f ORDER BY f.kickoff DESC LIMIT 1
 ), period AS MATERIALIZED (
  SELECT p.* FROM api.home_period(${instant},(SELECT kickoff FROM last_finished),${filters.archive},${LATEST_WEEK_LOOKBACK_DAYS}) p
 ), window_bounds AS MATERIALIZED (
@@ -499,17 +525,23 @@ dirty AS MATERIALIZED (
  LEFT JOIN finishing_stats fs ON fs.player_id=sp.player_id
 ), grade_minimum AS (SELECT greatest(450,round(coalesce(max(minutes),0)*0.4)) graded_min FROM season_stats),
 grade_leaders AS (
- SELECT e.player_id FROM api.player_grade_editions e WHERE ${seasonPin("e")} AND e.competition_season_id=ANY(${inProgress}::int[])
+ -- OFFSET 0: the index of the scope's editions (player_grade_editions_home_leaders), not the one in the order of the players, whose
+ -- 54 000 rows are then read one by one in the table.
+ SELECT e.player_id FROM (
+  SELECT g.player_id,g.grade_minutes,g.grade_zm FROM api.player_grade_editions g WHERE ${seasonPin("g")} AND g.competition_season_id=ANY(${inProgress}::int[]) OFFSET 0
+ ) e
  GROUP BY e.player_id
  HAVING sum(e.grade_minutes)>=(SELECT graded_min FROM grade_minimum)
  AND EXISTS(SELECT 1 FROM season_stats sp WHERE sp.player_id=e.player_id)
  ORDER BY (100/(1+power(10,-(sum(e.grade_zm)/sum(e.grade_minutes))/4.0))) DESC,e.player_id LIMIT 10
 ), week_apps AS MATERIALIZED (
- -- Covering Index-Only Scan on agg.player_match_grades (api.home_weekly_grades + player_match_grades_home_week, 201):
- -- avoids wide core.player_match_stats heap lookups across all weekly appearances; goals & names join only on shortlist.
+ -- Covering Index-Only Scans on agg.player_match_grades and core.player_match_stats (api.home_weekly_grades, 201), a match at a
+ -- time (OFFSET 0): joined on the whole week at once, the planner looked each of the week's 14 000 grades up one by one.
  SELECT g.season_id,g.match_id,g.player_id,w.league_id,w.day,w.kickoff_at,g.grade_z
- FROM api.home_weekly_grades g JOIN weekly w ON w.season_id=g.season_id AND w.match_id=g.match_id
- WHERE ${seasonPin("g")} AND g.match_id=ANY(ARRAY(SELECT match_id FROM weekly))
+ FROM weekly w CROSS JOIN LATERAL (
+  SELECT h.season_id,h.match_id,h.player_id,h.grade_z FROM api.home_weekly_grades h
+  WHERE ${seasonPin("h")} AND h.season_id=w.season_id AND h.match_id=w.match_id OFFSET 0
+ ) g
 ), weekly_performances AS (
  SELECT DISTINCT ON(a.player_id) a.* FROM week_apps a
  ORDER BY a.player_id,a.grade_z DESC,a.league_id,a.day NULLS LAST,a.kickoff_at NULLS LAST,a.match_id
@@ -651,11 +683,14 @@ grade_leaders AS (
 ), biggest_win AS MATERIALIZED (
  SELECT * FROM biggest_win_curr UNION ALL SELECT * FROM biggest_win_prev
 ), prev_week_apps AS MATERIALIZED (
+ -- A match at a time, as week_apps.
  SELECT g.season_id,g.match_id,g.player_id,w.league_id,w.day,w.kickoff_at,g.grade_z
  FROM prev_need pn
  JOIN prev_weekly w ON pn.need_potw
- JOIN api.home_weekly_grades g ON ${seasonPin("g")} AND g.season_id=w.season_id AND g.match_id=w.match_id
- WHERE g.match_id=ANY(ARRAY(SELECT match_id FROM prev_weekly WHERE (SELECT need_potw FROM prev_need)))
+ CROSS JOIN LATERAL (
+  SELECT h.season_id,h.match_id,h.player_id,h.grade_z FROM api.home_weekly_grades h
+  WHERE ${seasonPin("h")} AND h.season_id=w.season_id AND h.match_id=w.match_id OFFSET 0
+ ) g
 ), prev_weekly_performances AS (
  SELECT DISTINCT ON(a.player_id) a.* FROM prev_week_apps a
  ORDER BY a.player_id,a.grade_z DESC,a.league_id,a.day NULLS LAST,a.kickoff_at NULLS LAST,a.match_id
@@ -720,10 +755,13 @@ grade_leaders AS (
 ), leader_apps AS MATERIALIZED (
  -- Covering Index-Only Scan on matches_season_id_meta_cover (218) joined to materialized scope_editions.
  SELECT a.season_id,a.player_id,m.day AS date,m.kickoff_at,a.match_id,a.team_id,se.league_id
+ -- One season at a time, as last_finished: the covering index begins with the season.
  FROM leader_raw a
- JOIN api.home_match_dates m ON m.season_id=a.season_id AND m.match_id=a.match_id
+ JOIN (${seasonIds.map((id) => `SELECT d.season_id,d.match_id,d.competition_season_id,d.day,d.kickoff_at FROM api.home_match_dates d
+  WHERE d.season_id=${id}::smallint AND d.competition_season_id=ANY(${ids}::int[])${fence}
+  AND d.match_id=ANY(ARRAY(SELECT DISTINCT match_id FROM leader_raw WHERE season_id=${id}::smallint))`).join(" UNION ALL ")}) m
+  ON m.season_id=a.season_id AND m.match_id=a.match_id
  JOIN scope_editions se ON se.competition_season_id=m.competition_season_id
- WHERE ${inScope("m")}${fence} AND m.match_id=ANY(ARRAY(SELECT DISTINCT match_id FROM leader_raw))
 ), recent_performances AS MATERIALIZED (
  SELECT r.*,row_number() OVER(ORDER BY r.date NULLS LAST,r.kickoff_at NULLS LAST,r.match_id) source_order FROM (
   SELECT a.season_id,a.match_id,a.player_id,ga.grade,a.date,a.kickoff_at
@@ -749,7 +787,7 @@ grade_leaders AS (
  i.player_key,i.name,i.image_url,i.team_id,i.team_key,i.team,i.date,i.last_match_id,i.last_match_key
  FROM season_stats p JOIN identities i USING(player_id) LEFT JOIN leader_grades g USING(player_id)
 ), selected_appearances AS MATERIALIZED (${appearanceJson(`SELECT season_id,match_id,player_id FROM potw UNION SELECT season_id,match_id,player_id FROM other_performances
-   UNION SELECT season_id,match_id,player_id FROM best_featured UNION SELECT season_id,match_id,player_id FROM recent_performances`, seasonPin)}
+   UNION SELECT season_id,match_id,player_id FROM best_featured UNION SELECT season_id,match_id,player_id FROM recent_performances`, seasonPin, Boolean(ahead))}
 ), upcoming_candidates AS MATERIALIZED (
  -- The big matches of the next days in the scope, by editorial weight; the favourites'
  -- matches come from the personal read.
@@ -791,12 +829,19 @@ grade_leaders AS (
   SELECT r.*,row_number() OVER(PARTITION BY r.local_day ORDER BY r.importance DESC NULLS LAST,r.kickoff,api.public_id('match',r.match_id)) daily_number
   FROM billboard_ranked r WHERE r.daily_rank<=(SELECT billboard_per_day FROM rules2)
  ) p WHERE p.daily_number<=(SELECT billboard_per_day FROM rules2)
+), record_keys AS MATERIALIZED (
+ SELECT season_id,match_id FROM results UNION SELECT season_id,match_id FROM featured UNION SELECT season_id,match_id FROM biggest_win
+ UNION SELECT season_id,match_id FROM potw UNION SELECT season_id,match_id FROM other_performances
+), shown_fixtures AS MATERIALIZED (
+ -- api.fixtures (18 relations) once, for every match the page shows, ~100 at most (GH374-5): each more reference to the
+ -- view costs a connection about 4 MB while the statement is planned.
+ SELECT f.* FROM api.fixtures f
+ WHERE ${seasonPin("f")} AND f.match_id=ANY(ARRAY(SELECT match_id FROM upcoming_picked UNION SELECT match_id FROM billboard_picked UNION SELECT match_id FROM record_keys))
 ), display_fixtures AS MATERIALIZED (
- -- Full api.fixtures join ONLY on the ~25-35 final displayed upcoming + billboard matches (GH374-5).
  SELECT f.*,f.kickoff_at explicit_time,coalesce(f.kickoff_at,(f.day+time '12:00') AT TIME ZONE 'UTC') kickoff,
  coalesce((f.kickoff_at AT TIME ZONE 'Europe/Paris')::date,f.day) local_day
- FROM api.fixtures f
- WHERE ${seasonPin("f")} AND f.match_id=ANY(ARRAY(SELECT match_id FROM upcoming_picked UNION SELECT match_id FROM billboard_picked))
+ FROM shown_fixtures f
+ WHERE f.match_id=ANY(ARRAY(SELECT match_id FROM upcoming_picked UNION SELECT match_id FROM billboard_picked))
 ), billboard AS MATERIALIZED (
  SELECT f.*,b.importance,extract(epoch FROM f.kickoff)*1000 time_ms,${liveForecastSql("f", "b.forecast")} forecast,b.daily_number
  FROM billboard_picked b JOIN display_fixtures f ON f.match_id=b.match_id
@@ -810,22 +855,23 @@ grade_leaders AS (
  SELECT DISTINCT ON(team_id) * FROM defence_candidates ORDER BY team_id,per_game,clean_sheets DESC,league_id,rank
 ), defences AS (SELECT * FROM distinct_defences ORDER BY per_game,clean_sheets DESC,league_id,rank LIMIT 3),
 champions_stages AS (
+ -- An edition at a time (OFFSET 0): given as a list, its size was guessed and the whole season's matches and rounds were read.
  SELECT btrim(regexp_replace(regexp_replace(${normalizedSql("m.round_name")},'[-–—]',' ','g'),'[[:space:]]+',' ','g')) stage,
- (m.status='finished') finished FROM api.home_match_meta m
- WHERE ${seasonPin("m")}${fence}
- AND m.competition_season_id=ANY(ARRAY(SELECT se.competition_season_id FROM scope_editions se WHERE se.league_id='l_0bfbkO'${ofSeason}))
-), record_keys AS MATERIALIZED (
- SELECT season_id,match_id FROM results UNION SELECT season_id,match_id FROM featured UNION SELECT season_id,match_id FROM biggest_win
- UNION SELECT season_id,match_id FROM potw UNION SELECT season_id,match_id FROM other_performances
+ (m.status='finished') finished
+ FROM scope_editions se CROSS JOIN LATERAL (
+  SELECT x.round_name,x.status FROM api.home_match_meta x
+  WHERE ${seasonPin("x")}${fence} AND x.competition_season_id=se.competition_season_id OFFSET 0
+ ) m
+ WHERE se.league_id='l_0bfbkO'${ofSeason}
 ), records AS (
  -- The cards show a match's sides and state; the featured match alone its shots,
  -- statistics and coverage (homeReadRecord).
- SELECT f.id,${matchRecordColumns({ shots: false, players: false, teamStats: false, season: recordSeason })} FROM api.fixtures f
- WHERE ${seasonPin("f")} AND f.match_id=ANY(ARRAY(SELECT match_id FROM record_keys)) AND (f.season_id,f.match_id) IN (SELECT season_id,match_id FROM record_keys)
+ SELECT f.id,${matchRecordColumns({ shots: false, players: false, teamStats: false, season: recordSeason })} FROM shown_fixtures f
+ WHERE f.match_id=ANY(ARRAY(SELECT match_id FROM record_keys))
  AND f.match_id IS DISTINCT FROM (SELECT match_id FROM featured)
  UNION ALL
- SELECT f.id,${matchRecordColumns({ shots: true, season: recordSeason })} FROM api.fixtures f
- WHERE ${seasonPin("f")} AND f.match_id=(SELECT match_id FROM featured)
+ SELECT f.id,${matchRecordColumns({ shots: true, season: recordSeason })} FROM shown_fixtures f
+ WHERE f.match_id=(SELECT match_id FROM featured)
 )
 SELECT publication.*,
  (SELECT min(change_at) FROM (
@@ -989,7 +1035,7 @@ export function twoSeasons(rows, ahead) {
  * `pinned`: the read names a publication; the same statement gives the current one's generation, compared before the
  * home is planned (backend/AGENTS.md A3: two statements at most on a cold miss, so no statement of its own).
  */
-async function homeVersion(read, filters, now, { pinned = false } = {}) {
+export async function homeVersion(read, filters, now, { pinned = false, snapshot = false } = {}) {
   const instant = "$3::timestamptz";
   const parisDay = parisToday(instant);
   const ahead = seasonAhead(filters.scope, now, filters);
@@ -1032,11 +1078,16 @@ async function homeVersion(read, filters, now, { pinned = false } = {}) {
     }
   )`;
   const params = [hasBoundSeason ? cached.seasonId : filters.scope.season, ahead ? ahead.leagueIds : filters.scope.leagueIds, new Date(now).toISOString()];
+  if (ahead) params.push(ahead.before, ahead.seasonId, ahead.season);
+  // The scope's kept home, without its body: in this statement, so that a cold home stays two statements.
+  const held = snapshot
+    ? `,(SELECT json_build_object('version',h.version,'read',h.read_at,'at',h.validated_at) FROM api.home_snapshots h WHERE h.scope_key=${bindValue(params, homeScopeKey(filters))} AND h.form=${bindValue(params, REPRESENTATION)}) AS kept`
+    : "";
   const { version, row } = await editionsVersion(
     read,
     [`home-v4:${filters.archive ? 1 : 0}`, filters.scope.season],
     ahead ? `${editionSource} UNION ALL ${aheadSource}` : editionSource,
-    ahead ? [...params, ahead.before, ahead.seasonId, ahead.season] : params,
+    params,
     now,
     {
       extra,
@@ -1044,21 +1095,63 @@ async function homeVersion(read, filters, now, { pinned = false } = {}) {
         ahead
           ? `coalesce(json_agg(json_build_array(e.season_id,e.league_id,e.id,coalesce(p.finished_count,0)>0) ORDER BY e.id),'[]'::json) AS seasons`
           : `${seasonId} AS season_id, coalesce(array_agg(DISTINCT e.id ORDER BY e.id), '{}') AS ids`
-      }${pinned ? `,(${GENERATION_SQL}) AS generation` : ""}`,
+      }${pinned ? `,(${GENERATION_SQL}) AS generation` : ""}${held}`,
     },
   );
-  const generation = row?.generation ?? null;
-  if (ahead) return { version, editions: twoSeasons(row?.seasons || [], ahead), generation };
+  const generation = row?.generation ?? null,
+    kept = row?.kept ?? null;
+  if (ahead) return { version, editions: twoSeasons(row?.seasons || [], ahead), generation, kept };
   const editions = { seasonId: row?.season_id ?? null, ids: (row?.ids || []).map(Number) };
   rememberEditions(read, filters.scope, editions, { now: () => now });
-  return { version, editions, generation };
+  return { version, editions, generation, kept };
 }
 
-export function createHomeReadRoute(read, clock = Date.now) {
+/** The key of a home's scope: the season, the competitions (sorted, parseReadScope; null, all) and the archive flag. */
+export const homeScopeKey = ({ scope, archive }) =>
+  createHash("sha256").update(JSON.stringify([scope.season, scope.leagueIds, Boolean(archive)])).digest("hex");
+
+/** The home read live: its publication's columns and its data, before the envelope. */
+export async function composeHome(read, filters, params, now, editions) {
+  const { sql, values } = homeReadQuery(filters, params, now, editions);
+  const [snapshot] = await read(sql, values);
+  checkReadGeneration(params, snapshot?.generation);
+  const raw = homeReadRecord(snapshot);
+  if (raw.period) raw.period = { ...raw.period, asOf: now };
+  return { snapshot, data: presentHome(raw) };
+}
+
+/** The scope's kept home: its version and what composeHome gave. Null without one, and when it cannot be read: a kept home
+ * saves a live read, it never costs an answer. */
+async function keptHome(read, filters) {
+  try {
+    const [row] = await read("SELECT h.version,h.body FROM api.home_snapshots h WHERE h.scope_key=$1 AND h.form=$2", [homeScopeKey(filters), REPRESENTATION]);
+    if (!row) return null;
+    const { meta, data } = JSON.parse(row.body);
+    return { version: row.version, snapshot: meta, data };
+  } catch (error) {
+    console.error("kept home unreadable", error.code || error.name);
+    return null;
+  }
+}
+
+export function createHomeReadRoute(read, clock = Date.now, { graceMs = HOME_SNAPSHOT_GRACE_MS } = {}) {
   // Process-local singleflight coalescing (GH #394 SP-4): coalesces concurrent cold misses
   // within a long-lived Node handler (SSR/dev/container); on single-concurrency AWS Lambda,
   // CloudFront origin shielding and stale-while-revalidate protect RDS across sandboxes.
   const inFlight = new Map();
+  const live = (params, filters, now, editions, version) => {
+    const flightKey = `${version}|${filters.scope.season}|${filters.scope.leagueIds === null ? "*" : filters.scope.leagueIds.join(",")}|${filters.archive ? 1 : 0}`;
+    let pending = inFlight.get(flightKey);
+    if (!pending) {
+      pending = composeHome(read, filters, params, now, editions).finally(() => inFlight.delete(flightKey));
+      inFlight.set(flightKey, pending);
+    }
+    return pending;
+  };
+  const marked = (response, source) => {
+    if (source) response.headers.set(HOME_KEPT_HEADER, source);
+    return response;
+  };
   return async (req, path, params) => {
     if (path !== "/api/read/home") return null;
     if (!["GET", "HEAD"].includes(req.method)) reject(405, "Méthode non autorisée.");
@@ -1069,51 +1162,76 @@ export function createHomeReadRoute(read, clock = Date.now) {
     // Both versioned and generation-pinned homes use the semantic version so kickoffs and
     // horizon crossings invalidate conditional ETags immediately without 5-min polling churn.
     const pinned = params.has("generation");
-    const { version: semVersion, editions, generation } = await homeVersion(read, filters, now, { pinned });
+    const { version: semVersion, editions, generation, kept } = await homeVersion(read, filters, now, { pinned, snapshot: !pinned });
     // Pinned to another publication: refused on the generation the version read gave, before the home is planned
     // (publication.mjs, currentGeneration).
     if (pinned) checkReadGeneration(params, generation);
     const periodKey = versioned ? parisDateKey(now) : semVersion;
-    const gate = versioned
-      ? versionGate(req, params, semVersion, {
-          ttl: baseTtl,
-          stale: HOME_STALE,
-        })
-      : null;
+    const gateOf = (version, ttl = baseTtl, stale = HOME_STALE) => versionGate(req, params, version, { ttl, stale });
+    // An older home may answer a request that holds nothing, or that same home. One that holds another, a newer one most often (the
+    // distribution's copy, read live since), is never sent back in time.
+    const holds = req.headers.get("if-none-match"),
+      mayBeOlder = (version) => !holds || matchesEtag(holds, gateOf(version).etag);
+    // The kept home serves while its version is the current one, the rule of every 304 of this route, or within the grace.
+    // A page's `v` names the current version: it is never answered by an older one.
+    const since = (instant) => now - Date.parse(instant),
+      usable = kept && since(kept.read) < HOME_SNAPSHOT_MAX_AGE_MS ? kept : null;
+    let ready = usable && (usable.version === semVersion || (!params.has("v") && since(usable.at) < graceMs && mayBeOlder(usable.version))) ? usable : null;
+    let gate = versioned ? gateOf(ready ? ready.version : semVersion) : null;
     if (gate?.unchanged) return gate.unchanged;
     const validated = versioned ? null : await readValidator(req, params, filters.scope, read, { periodKey, ttl: baseTtl, stale: HOME_STALE });
     if (validated) return validated;
-    const flightKey = `${versioned ? gate.version : `${params.get("generation") || ""}:${semVersion}`}|${filters.scope.season}|${filters.scope.leagueIds === null ? "*" : filters.scope.leagueIds.join(",")}|${filters.archive ? 1 : 0}|${periodKey}`;
-    let pending = inFlight.get(flightKey);
-    if (!pending) {
-      pending = (async () => {
-        try {
-          const { sql, values } = homeReadQuery(filters, params, now, editions);
-          const [snapshot] = await read(sql, values);
-          checkReadGeneration(params, snapshot?.generation);
-          const raw = homeReadRecord(snapshot);
-          if (raw.period) raw.period = { ...raw.period, asOf: now };
-          const data = presentHome(raw);
-          return { snapshot, data };
-        } finally {
-          inFlight.delete(flightKey);
-        }
-      })();
-      inFlight.set(flightKey, pending);
+    let answered = null,
+      source = null,
+      late = null;
+    if (ready) {
+      const held = await keptHome(read, filters);
+      if (held?.version === ready.version) [answered, source] = [held, "kept"];
+      else {
+        // Replaced between the two statements, or unreadable: the home of now, under its own version.
+        ready = null;
+        gate = gateOf(semVersion);
+        if (gate.unchanged) return gate.unchanged;
+      }
     }
-    const { snapshot, data: shared } = await pending;
+    if (!answered) {
+      try {
+        answered = await live(params, filters, now, editions, `${versioned ? gate.version : `${params.get("generation") || ""}:${semVersion}`}|${periodKey}`);
+      } catch (error) {
+        // The live read failed (its time limit, the base refusing): the last home kept, found current less than 30 minutes ago,
+        // what the distribution itself allows on an error (HOME_STALE), under its own version; else the error, on which the
+        // distribution serves the copy it holds.
+        const left = usable ? Math.floor(HOME_STALE.error - since(usable.at) / 1000) : 0;
+        answered = versioned && !params.has("v") && left > 0 && !(error.status < 500) ? await keptHome(read, filters) : null;
+        if (!answered || !mayBeOlder(answered.version)) throw error;
+        // Said as the handler says every failed read, for the logs and their alarms: the visitor alone does not see it.
+        console.error("read failed", error.code || error.name, path, "(the last home kept is served)");
+        source = "late";
+        // The copies of it end with the thirty minutes: fresh, served while asked again, or on the next error.
+        const ttl = Math.min(LATE_TTL, left);
+        late = { ttl, stale: { revalidate: Math.min(LATE_TTL, left - ttl), error: left - ttl } };
+        gate = gateOf(answered.version, late.ttl, late.stale);
+        if (gate.unchanged) return marked(gate.unchanged, source);
+      }
+    }
+    const { snapshot, data: shared } = answered;
     checkReadGeneration(params, snapshot?.generation);
-    const data = shared?.period && shared.period.asOf !== now ? { ...shared, period: { ...shared.period, asOf: now } } : shared;
+    // The home of now says so, kept or live; an older one keeps the instant it was read at, which its week goes with.
+    const older = late || (ready && ready.version !== semVersion);
+    const data = shared?.period && shared.period.asOf !== now && !older ? { ...shared, period: { ...shared.period, asOf: now } } : shared;
     const deltaSec = snapshot?.next_change ? Math.floor((Date.parse(snapshot.next_change) - now) / 1000) : 300;
-    const ttl = filters.archive ? 3600 : Math.max(120, Math.min(300, Number.isFinite(deltaSec) ? deltaSec : 300));
+    const ttl = late ? late.ttl : filters.archive ? 3600 : Math.max(120, Math.min(300, Number.isFinite(deltaSec) ? deltaSec : 300));
     // A slightly old home rather than an error: served stale while computed again.
-    return readResponse(req, params, snapshot, data, {
-      periodKey,
-      maxBytes: 1024 * 1024,
-      ttl,
-      stale: HOME_STALE,
-      ...(gate && { version: gate.version, etag: gate.etag }),
-    });
+    return marked(
+      readResponse(req, params, snapshot, data, {
+        periodKey,
+        maxBytes: HOME_MAX_BYTES,
+        ttl,
+        stale: late?.stale ?? HOME_STALE,
+        ...(gate && { version: gate.version, etag: gate.etag }),
+      }),
+      source,
+    );
   };
 }
 
@@ -1149,7 +1267,7 @@ export function homeFavouritesQuery(filters, params, now, editions) {
     players = `${b(filters.personalPlayers)}::text[]`;
   // The followed players' ids, given to each read of their appearances as an array (FAILURE_MODES_OPTIMISATIONS.md,
   // GH220): both branches of api.player_appearances (statistics rows, line-up rows without them) take it at their tables
-  // (player_match_stats_player_id_season_id, lineup_players_player_id). Only joined to the list, the line-up branch (an
+  // (player_match_stats_player_season_match, lineup_players_player_season). Only joined to the list, the line-up branch (an
   // anti-join) could not take the id: the view was computed for whole seasons before the join, 14.7 million buffers for
   // one player on a base of 240 000 appearances a season, and 503 after 8 s in production (GH #220). The keys become ids
   // in this statement (followed_players): the ids and the appearances are read in one snapshot.

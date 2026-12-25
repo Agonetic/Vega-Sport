@@ -97,6 +97,78 @@ class MaintenanceEntriesTest(unittest.TestCase):
         self.assertIn("STATE_BEFORE_PANNA_SCHEDULE=''", rel.stdout)
         self.assertIsNone(self.doc()["before"])
 
+    # --- What is in service, and whether its checks passed (docs/audits/2026-12-25/FAILURE_MODES_CI_AND_DEPLOY_STATE.md A) ---
+
+    def test_DC1_checks_are_kept_apart_from_what_is_deployed(self):
+        owner, sha = "gh-5553-1", "a" * 40
+        # A7: a state written before `checks` existed recorded `deployed` after them: nothing says they failed.
+        self.held(owner, deployed={"all": sha, "api": sha})
+        legacy = self.run_state("acquire", "--owner", owner)
+        self.assertEqual(legacy.returncode, 0, legacy.stderr)
+        self.assertIn("STATE_CHECKS_COMMIT=''\n", legacy.stdout)
+        self.assertIn("STATE_CHECKS_PASSED=true\n", legacy.stdout + "\n")
+        # A1: published, not checked: one write.
+        self.held(owner)
+        done = self.run_state("set", "--owner", owner, "--etag", '"held"', f"deployed.api={sha}", f"checks.commit={sha}", "checks.passed=false")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(f"STATE_CHECKS_COMMIT={sha}\n", done.stdout)
+        self.assertIn("STATE_CHECKS_PASSED=false\n", done.stdout + "\n")
+        saved = self.doc()
+        self.assertEqual((saved["deployed"], saved["checks"]), ({"api": sha}, {"commit": sha, "passed": False}))
+        # A red run releases the state as idle: the two stay. A6: the checks pass, the commit stays named.
+        self.held(owner, deployed=saved["deployed"], checks=saved["checks"])
+        self.assertEqual(self.run_state("release", "--owner", owner, "--etag", '"held"', "--done").returncode, 0)
+        self.assertEqual(self.doc()["checks"], {"commit": sha, "passed": False})
+        self.held(owner, deployed=saved["deployed"], checks=saved["checks"])
+        self.assertEqual(self.run_state("release", "--owner", owner, "--etag", '"held"', "--done", "checks.passed=true").returncode, 0)
+        self.assertEqual(self.doc()["checks"], {"commit": sha, "passed": True})
+        # Any other value is refused, and nothing is written.
+        self.held(owner)
+        for bad in ("checks.passed=maybe", "checks.passed=", "checks.other=1"):
+            with self.subTest(bad):
+                self.assertEqual(self.run_state("set", "--owner", owner, "--etag", '"held"', bad).returncode, 1)
+                self.assertNotIn("checks", self.doc())
+
+    def test_DC1_auto_deploys_again_a_read_api_whose_checks_have_not_passed(self):
+        script = str(ROOT / "infra/aws/deploy_components.py")
+        repo = self.tmp / "repo"
+        (repo / "backend/vega").mkdir(parents=True)
+        (repo / "backend/api/src/routes").mkdir(parents=True)
+        (repo / "infra/aws").mkdir(parents=True)
+        (repo / "backend/Dockerfile.dockerignore").write_text("*\n!backend/vega/**\n")
+        git = ["git", "-c", "init.defaultBranch=main", "-c", "user.name=T", "-c", "user.email=t@e.invalid", "-c", "commit.gpgsign=false"]
+
+        def commit(path, text):
+            (repo / path).write_text(text)
+            subprocess.run([*git, "add", "."], cwd=repo, check=True)
+            subprocess.run([*git, "commit", "-q", "-m", path], cwd=repo, check=True)
+            return subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+        subprocess.run([*git, "init", "-q"], cwd=repo, check=True)
+        base = commit("backend/api/src/routes/sample.mjs", "// 1\n")
+        live = subprocess.run([sys.executable, script, "live-digest"], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+        def decided(deployed, target, *flags):
+            done = subprocess.run([sys.executable, script, "decide", "--git-dir", str(repo / ".git"), "--target", target, "--deployed-all", deployed,
+                                   "--deployed-api", deployed, "--deployed-worker", deployed, "--deployed-alerts", deployed,
+                                   "--deployed-live-sha", live, "--deploy-grants", "3", *flags], cwd=repo, capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return done.stdout.splitlines()[0].partition("=")[2], done.stdout
+
+        self.assertEqual(decided(base, base)[0], "none")
+        component, said = decided(base, base, "--api-unchecked")  # B1
+        self.assertEqual(component, "api")
+        self.assertIn("checks have not passed", said)
+        edited = commit("backend/api/src/routes/sample.mjs", "// 2\n")
+        self.assertEqual(decided(base, edited, "--api-unchecked")[0], "api")  # B2
+        self.assertEqual(decided(edited, base, "--api-unchecked")[0], "api")  # B4
+        for path in ("backend/vega/sample_worker.py", "infra/aws/alerts.yaml"):  # B3
+            with self.subTest(path):
+                head = commit(path, "# 1\n")
+                before = subprocess.run(["git", "rev-parse", "HEAD~1"], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+                self.assertIn(decided(before, head)[0], ("worker", "alerts"))
+                self.assertEqual(decided(before, head, "--api-unchecked")[0], "all")
+
     def test_GH157_ac_abandon_refuses_what_the_deploy_can_check(self):
         self.held("gh-5551-1")
         done = self.run_state("abandon", "--holder", "gh-5551-1", "--reason", "test")

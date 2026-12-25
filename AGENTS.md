@@ -10,7 +10,7 @@ Football analytics dashboard (Next.js), Node Read/Account APIs, Python worker, a
 
 ## Verification
 - Site tests: `node --test tests/*.test.mjs`
-- Site build: `(cd dashboard && bun run build)`. CI then enforces the gzip budgets in the `Next.js bundle size budgets` step of `.github/workflows/ci.yml`. Compare chunk sizes before pushing frontend changes.
+- Site build: `(cd dashboard && bun run build)`. CI then enforces the gzip budgets of `tests/support/bundle_budget.py`. Run it on your build before pushing frontend changes: `python3 tests/support/bundle_budget.py dashboard/frontend/.next`.
 - Changed frontend files: `dashboard/node_modules/.bin/prettier --check <files>`
 - API check: `node --test backend/api/test/route-neutrality.test.mjs`
 - Python tests (no DB): `PYTHONPATH=backend:backend/tests python3 -m unittest backend/tests/test_ci_zones.py backend/tests/test_db_guardrails.py`
