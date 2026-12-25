@@ -89,7 +89,9 @@ const config = {
         ],
       },
       {
-        source: "/branding/vega/:path*",
+        // The logos of every page (agonetic) and the sign-in scene (vega): a new drawing under the same name is seen
+        // within a week.
+        source: "/branding/:path*",
         headers: [
           {
             key: "Cache-Control",
