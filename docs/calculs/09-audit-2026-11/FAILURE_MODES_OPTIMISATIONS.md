@@ -1604,7 +1604,7 @@ an answer unchanged after its forecasts changed.
   same two statements. The club's form becomes `club-3`. Another club's forecast changes nothing. The league, player
   and pool-match versions are computed as before.
 - **Pinned reads.** A read named by its publication (`generation`) takes the same projection, read in its answer's
-  statement, into its tag (`periodKey`, as `/api/read/presence` and `/api/read/discipline`): a forecast changed under
+  statement, into its tag (`periodKey`, as `/api/read/presence`): a forecast changed under
   the same publication gives another tag, never a 304. The publication's checks are unchanged (409 for another one).
   Trade-off: a conditional or HEAD pinned club read runs its two statements (the club's ids, the answer) where a held
   tag took the publication's one; a changed one took three. The site's `media=1` reads already ran the answer.
@@ -1712,7 +1712,7 @@ Written on 29 Nov 2026 before the tests and before the fixes, covering the five 
 | GH178-a | #178 (B8) | Monthly `ops.fetch_log_YYYYMM` partitions older than 3 months + repeated `Store.log_fetch` calls | `ops.purge_old_fetch_log(3)` drops partitions older than 3 months and preserves recent ones; `Store.log_fetch` memoizes `ensure_fetch_log_partition` per UTC month per connection |
 | GH180-a | #180 (B10) | `api.competitions`, `api.team_countries`, `api.editions` view definitions and lookup plans | Views resolve public ids via `LEFT JOIN core.provider_ids` instead of per-row `SECURITY DEFINER` `api.public_id()`, returning identical rows and grants while allowing index lookup on `provider_key` |
 | GH183-a | #183 (B13) | Migration in `store.migrate()` encountering an active table lock | `store.migrate()` sets `SET LOCAL lock_timeout = '3s'` per file transaction so blocked migrations fail fast with `LockNotAvailable` rather than queueing API reads indefinitely |
-| GH184-a | #184 (B-mineurs) | `/api/read/presence`, `/api/read/discipline`, and `agg.refresh_archive_seasons()` | `presence.mjs` and `discipline.mjs` use `resolveEditions()` + `idScopeWhere()` (binding `season_id::smallint` for plan-time partition pruning); `agg.refresh_archive_seasons()` dynamically prunes `core.match_events` via `e.season_id = ANY(archive_seasons)` and `m.season_id = e.season_id` (preserving post-2020 archive goal counts) |
+| GH184-a | #184 (B-mineurs) | `/api/read/presence` and `agg.refresh_archive_seasons()` | `presence.mjs` uses `resolveEditions()` + `idScopeWhere()` (binding `season_id::smallint` for plan-time partition pruning); `agg.refresh_archive_seasons()` dynamically prunes `core.match_events` via `e.season_id = ANY(archive_seasons)` and `m.season_id = e.season_id` (preserving post-2020 archive goal counts) |
 
 ## GH305. Page Joueurs : identifiants natifs Vega (`l_v`/`p_v`/`t_v`/`m_v`) et timeout Remplaçant (`/api/players/{id}/similar`) (GH #305, VI-182; 29 Nov 2026)
 
