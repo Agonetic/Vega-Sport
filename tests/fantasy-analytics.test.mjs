@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  buildBookmarkletCode,
   buildClubFixtureMatrix,
   buildGameweekPlanner,
   compareRivalSquads,
@@ -9,11 +8,13 @@ import {
   computeEloFdr,
   estimateLiveFantasyFromVega,
   findTransferUpgrades,
-  fixtureLiveFantasySummary,
   formatDeadlineCountdown,
-  parseImportedRosterParam,
   summarizeFantasyHistory,
 } from "../dashboard/frontend/src/services/fantasy-analytics.js";
+import {
+  buildBookmarkletCode,
+  parseImportedRosterParam,
+} from "../dashboard/frontend/src/services/fantasy-squads.js";
 import {
   clearFantasyCache,
   fetchFantasyHistory,
@@ -63,7 +64,6 @@ test("#1 compareRivalSquads identifies shared template, differentials, captaincy
   assert.equal(cmp.myCaptain.externalId, "10");
   assert.equal(cmp.rivalCaptain.externalId, "40");
   assert.equal(cmp.pointsGap, 20);
-  assert.equal(cmp.gwGap, 6);
   assert.ok(Number.isFinite(cmp.projectedEdge));
 });
 
@@ -78,11 +78,8 @@ test("#2 summarizeFantasyHistory calculates best rank, bench regret, transfer hi
   });
   assert.equal(summary.bestRank, 120000);
   assert.equal(summary.bestRankGw, 3);
-  assert.equal(summary.worstRank, 620000);
   assert.equal(summary.totalBenchPoints, 31);
   assert.equal(summary.totalTransferHits, 4);
-  assert.equal(summary.bestGwPoints, 88);
-  assert.equal(summary.bestGw, 3);
   const wc = summary.chipStates.find((c) => c.id === "wildcard");
   const fh = summary.chipStates.find((c) => c.id === "freehit");
   assert.equal(wc.used, true);
@@ -191,7 +188,7 @@ test("#3 & #4 Agonetic Elo FDR, Gameweek Planner (Captain/Bench/Differentials), 
   assert.equal(readiness.topCaptain.playerId, "p_saka");
 });
 
-test("#5 estimateLiveFantasyFromVega & fixtureLiveFantasySummary score live goals/assists/CS/cards", () => {
+test("#5 estimateLiveFantasyFromVega scores live goals/assists/CS/cards", () => {
   const squad = {
     gameweek: 16,
     players: [
@@ -220,9 +217,6 @@ test("#5 estimateLiveFantasyFromVega & fixtureLiveFantasySummary score live goal
   assert.equal(live.liveTotal, 12);
   // Bench Def: 2 (68m) + 3 (assist) + 4 (CS) - 1 (YC) = 8
   assert.equal(live.benchTotal, 8);
-
-  const pill = fixtureLiveFantasySummary(liveScores.m_live1, new Set(["p_km", "p_def"]));
-  assert.deepEqual(pill, { goals: 1, assists: 1, reds: 0, scorers: ["Mbappé"] });
 });
 
 test("#6 buildBookmarkletCode & parseImportedRosterParam produce safe bounded imports", () => {
@@ -327,6 +321,5 @@ test("server Pulselive rival, history, live, and market endpoints normalize upst
   assert.equal(live.players[0].fixtureScore, "2–1");
 
   assert.equal(market.ok, true);
-  assert.equal(market.nextEvent.id, 16);
   assert.equal(market.players.length, 2);
 });

@@ -81,7 +81,6 @@ const CLUB_ALIASES = Object.freeze({
   newcastle: "newcastle united",
   brighton: "brighton hove albion",
   bournemouth: "afc bournemouth",
-  "crystal palace": "crystal palace",
   psg: "paris saint germain",
   om: "olympique marseille",
   ol: "olympique lyonnais",
@@ -89,7 +88,6 @@ const CLUB_ALIASES = Object.freeze({
   barca: "barcelona",
   inter: "internazionale",
   "ac milan": "milan",
-  "inter miami": "inter miami",
   lafc: "los angeles fc",
   nycfc: "new york city",
   "ny red bulls": "new york red bulls",
@@ -173,11 +171,7 @@ async function mapConcurrent(items, limit, fn) {
 
 async function fetchJson(
   url,
-  {
-    fetchImpl = globalThis.fetch,
-    timeoutMs = UPSTREAM_TIMEOUT_MS,
-    headers = {},
-  } = {},
+  { fetchImpl = globalThis.fetch, timeoutMs = UPSTREAM_TIMEOUT_MS } = {},
 ) {
   const controller = new AbortController();
   const timer = setTimeout(
@@ -189,7 +183,6 @@ async function fetchJson(
       headers: {
         accept: "application/json",
         "user-agent": `VegaSport/1.0 (+${SITE_URL})`,
-        ...headers,
       },
       cache: "no-store",
       signal: controller.signal,
@@ -375,7 +368,6 @@ async function resolveOnePlayer(player, season, deps) {
       vegaPlayerId: "",
       vegaPlayerName: player.name,
       vegaImageUrl: "",
-      vegaTeamId: "",
       matched: false,
     };
   }
@@ -387,7 +379,6 @@ async function resolveOnePlayer(player, season, deps) {
     vegaPlayerName: best.name,
     vegaImageUrl: best.imageUrl || "",
     vegaTeamName: best.meta || "",
-    vegaTeamId: "",
     matched: true,
   };
 }
@@ -469,7 +460,6 @@ async function getPulseliveBootstrap(provider, deps) {
     elements,
     teams,
     currentEvent: currentEventObj?.id || 1,
-    currentEventFinished: currentEventObj?.finished === true,
     nextEvent: nextEventObj
       ? {
           id: Number(nextEventObj.id) || null,
@@ -1118,7 +1108,6 @@ export async function fetchFantasyLeagueStandings(
     providerId,
     leagueId: cleanId,
     leagueName: String(res.data.league?.name || ""),
-    hasNext: Boolean(res.data.standings.has_next),
     rows,
   };
   cacheSet(cacheKey, payload, 5 * 60 * 1000);
@@ -1241,7 +1230,6 @@ export async function fetchFantasyRivalSquad(
     totalPoints: entry.summary_overall_points ?? null,
     overallRank: entry.summary_overall_rank ?? null,
     eventPoints: entry.summary_event_points ?? null,
-    activeChip: picksRes.data.active_chip || "",
     players,
   };
   cacheSet(cacheKey, payload, 5 * 60 * 1000);
@@ -1312,21 +1300,12 @@ export async function fetchFantasyHistory(
     }),
   );
 
-  const pastSeasons = (Array.isArray(res.data.past) ? res.data.past : [])
-    .slice(-5)
-    .map((p) => ({
-      season: String(p.season_name || "").slice(0, 16),
-      totalPoints: Number(p.total_points) || 0,
-      rank: Number(p.rank) > 0 ? Number(p.rank) : null,
-    }));
-
   const payload = {
     ok: true,
     providerId,
     teamId: cleanId,
     rounds,
     chips,
-    pastSeasons,
   };
   cacheSet(cacheKey, payload, 10 * 60 * 1000);
   return payload;
@@ -1547,7 +1526,6 @@ export async function fetchFantasyLiveGameweek(
     providerId,
     teamId: cleanId,
     gameweek: gw,
-    activeChip,
     isLive: anyLive,
     liveTotal,
     benchTotal,
@@ -1609,7 +1587,6 @@ export async function fetchFantasyMarket({ providerId } = {}, deps = {}) {
           el.web_name,
         webName: el.web_name || "",
         clubName: club?.name || "",
-        clubShort: club?.short_name || "",
         position: PULSELIVE_POS[el.element_type] || "",
         price: Number.isFinite(Number(el.now_cost))
           ? Number(el.now_cost) / 10
@@ -1638,8 +1615,6 @@ export async function fetchFantasyMarket({ providerId } = {}, deps = {}) {
   const payload = {
     ok: true,
     providerId,
-    currentEvent: boot.currentEvent,
-    nextEvent: boot.nextEvent,
     players,
   };
   cacheSet(cacheKey, payload, CACHE_TTL_MS);

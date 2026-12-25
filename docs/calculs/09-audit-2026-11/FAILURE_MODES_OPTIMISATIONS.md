@@ -1622,7 +1622,7 @@ an answer unchanged after its forecasts changed.
 | GH139-f | « Prochains matchs »: six matches whose fixtures carry the field, home and away, one `null` | each row's V/N/D from the field, oriented to the club, the text `/api/forecasts/match` gave; no match's own read; nothing for the `null` one |
 | GH139-g | The same matches without the field, or some with it | the own read for the fixtures without it only, shown as before |
 | GH139-h | Report, a read whose fixtures carry the field (one `null`) | the three next matches' shares from it; no `/api/forecasts/match`; null shares for the `null` one |
-| GH139-i | Report, a read without the field, or mixed | `/api/forecasts/match` for the fixtures without it only, as before |
+| GH139-i | Report, a read without the field, or mixed | removed on 25 Dec 2026: every read carries the field |
 | GH139-j | The dossier's pages carry the field | the next six matches keep it, in the 413 fallback too |
 | GH139-k | Browser, PSG 2026/2027 (coordinator) | before: six `/api/forecasts/match` for the dossier; after: none, the same V/N/D labels |
 

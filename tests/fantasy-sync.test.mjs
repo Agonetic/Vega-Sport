@@ -22,7 +22,7 @@ test("Pulselive live sync (FPL & Liga Portugal) matches players and resolves Ago
     const u = String(url);
     if (u.includes("fantasy.premierleague.com/api/bootstrap-static/")) {
       return mockJsonResponse({
-        events: [{ id: 14, is_current: true }],
+        events: [{ id: 14, is_current: true }, { id: 15, is_next: true, deadline_time: "2026-12-05T11:00:00Z" }],
         teams: [
           { id: 1, name: "Arsenal" },
           { id: 2, name: "Brighton" },
@@ -90,6 +90,7 @@ test("Pulselive live sync (FPL & Liga Portugal) matches players and resolves Ago
   assert.equal(out.ok, true);
   assert.equal(out.teamName, "North London XI");
   assert.equal(out.gameweek, 14);
+  assert.deepEqual([out.nextGameweek, out.nextDeadline], [15, "2026-12-05T11:00:00Z"]);
   assert.equal(out.totalPoints, 912);
   assert.equal(out.matchedCount, 2);
   assert.equal(out.players[0].vegaPlayerId, "p_402hSM");
