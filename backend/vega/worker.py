@@ -2141,7 +2141,10 @@ def daily_work_due(conn, calc_conn, now, *, check_sources=True, schedule_windows
         if (award_entry[0] if award_entry else None) != today and not blocked("award due"):
             from . import award
 
-            due_awards = award.due(calc_conn)
+            # award.due() reads for seconds, and only tells here whether every year it lists waits for a retry: while no
+            # `award <year>` waits (`award due` is not one), the reason stands whatever it answers, so it is not asked.
+            waiting = any(name.removeprefix("award ").isdigit() and blocked(name) for name in steps)
+            due_awards = award.due(calc_conn) if waiting else []
             if not due_awards or any(not blocked(f"award {season}") for season in due_awards):
                 reasons.append("award due")
 

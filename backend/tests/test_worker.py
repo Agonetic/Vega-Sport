@@ -2148,6 +2148,49 @@ class W11WorkerDispatchTest(unittest.TestCase):
                 worker_mod.daily_work_due(conn, conn, now + timedelta(minutes=35), check_sources=False),
             )
 
+    def test_W11_award_due_is_asked_only_while_an_award_year_waits_and_the_reasons_stay_the_same(self):
+        from itertools import product
+        from unittest.mock import patch
+        from vega import worker as worker_mod
+
+        now = datetime(2026, 12, 1, 2, 0, tzinfo=timezone.utc)
+        waiting, elapsed = now + timedelta(minutes=30), now - timedelta(minutes=1)
+        done = [(step, now.date(), now, None) for step in worker_mod.DAILY_ONCE_STEPS]
+        asked = []
+
+        def reasons(award_steps, due):
+            """What daily_work_due answers with these rows of ops.daily_steps, and whether it asked award.due()."""
+            rows = done + [(step, None, None, retry_at) for step, retry_at in award_steps.items()]
+            conn = types.SimpleNamespace(execute=lambda sql, params=None: types.SimpleNamespace(
+                fetchall=lambda: list(rows) if "ops.daily_steps" in str(sql) else []))
+            asked.clear()
+            with patch("vega.award.due", side_effect=lambda conn: asked.append(True) or list(due)):
+                return worker_mod.daily_work_due(conn, conn, now, check_sources=False), bool(asked)
+
+        with patch.object(worker_mod, "due_seasons", return_value=[]), \
+             patch.object(worker_mod, "elo_due", return_value=False), \
+             patch.object(worker_mod, "rounds_due", return_value=[]), \
+             patch.object(worker_mod, "projections_due", return_value=[]), \
+             patch("vega.actions.pending", return_value=[]), \
+             patch("vega.lineup.usuals_due", return_value=[]), \
+             patch("vega.power.stale_rankings", return_value=[]):
+            # The reasons of a check that always asks award.due(): the pass is due unless every year listed waits.
+            retries = (None, elapsed, waiting)
+            for r2025, r2026, upgrade, due in product(retries, retries, retries, ([], [2025], [2026], [2025, 2026])):
+                steps = {"award 2025": r2025, "award 2026": r2026,
+                         "award upgrade": upgrade, "award upgrade 2025": upgrade}
+                blocked = {2025: r2025 == waiting, 2026: r2026 == waiting}
+                expected = [] if due and all(blocked[season] for season in due) else ["award due"]
+                with self.subTest(steps=steps, due=due):
+                    self.assertEqual(reasons(steps, due), (expected, any(blocked.values())))
+
+            # The same years due, with and without one that waits: only the first case needs the query.
+            self.assertEqual(reasons({"award 2025": waiting}, [2025]), ([], True))
+            self.assertEqual(reasons({}, [2025]), (["award due"], False))
+            # `award due` is no year: its own retry holds the pass back, and once elapsed does not ask either.
+            self.assertEqual(reasons({"award due": waiting}, [2025]), ([], False))
+            self.assertEqual(reasons({"award due": elapsed}, [2025]), (["award due"], False))
+
     def test_W11_cli_modes_and_env_validation(self):
         from unittest.mock import patch
         from vega import worker as worker_mod
