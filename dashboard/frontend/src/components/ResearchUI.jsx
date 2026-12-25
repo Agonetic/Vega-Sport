@@ -112,11 +112,19 @@ export function ResearchTabs({
     const row = list.current,
       active = refs.current[selectedIndex];
     if (!row || !active) return;
-    const box = row.getBoundingClientRect(),
-      { left, right } = active.getBoundingClientRect(),
-      edge = parseFloat(getComputedStyle(row).paddingInlineEnd) || 0;
-    if (left < box.left + edge) row.scrollLeft += left - box.left - edge;
-    if (right > box.right - edge) row.scrollLeft += right - box.right + edge;
+    const reveal = () => {
+      const box = row.getBoundingClientRect(),
+        { left, right } = active.getBoundingClientRect(),
+        edge = parseFloat(getComputedStyle(row).paddingInlineEnd) || 0;
+      if (left < box.left + edge) row.scrollLeft += left - box.left - edge;
+      if (right > box.right - edge) row.scrollLeft += right - box.right + edge;
+    };
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    // Again when a tab grows: its lock comes with the account, after the first paint.
+    const observer = new ResizeObserver(reveal);
+    for (const tab of row.children) observer.observe(tab);
+    return () => observer.disconnect();
   }, [selectedIndex, items.length]);
   return (
     <div

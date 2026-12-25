@@ -16,6 +16,7 @@ export default {
   "nav.powerRanking": "Power Ranking",
   "nav.playerRanking": "Corrida pela Bola de Ouro",
   "nav.finds": "Joias escondidas",
+  "nav.transfer": "Se assinar lá",
   "nav.styles": "Estilos de jogo",
   "nav.calendar": "Calendário",
   "nav.matches": "Jogos",

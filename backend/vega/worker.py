@@ -98,7 +98,7 @@ SIDE_MEDIA_EVERY = 300
 # DailyTask runs, exponential backoff for ECS dispatch errors, and once-per-UTC-day housekeeping step names.
 DAILY_LOCK_NAME = "vega_v2_daily_pass"
 DAILY_DISPATCH_BACKOFF = (60, 3600)
-DAILY_ONCE_STEPS = ("scope", "archive twins", "analyze", "fetch log purge", "archives", "lineups")
+DAILY_ONCE_STEPS = ("scope", "archive twins", "analyze", "fetch log purge", "archives", "lineups", "signings")
 
 
 def emit_metric(step, ms, *, outcome="ok", lane=None, lag_seconds=None, jobs_done=None):
@@ -463,6 +463,7 @@ class Worker:
         self._award = None  # UTC day of the last award.due() (§60, 60x)
         self._award_due = set()  # the years it listed that are still to read again
         self._lineups = None  # UTC day of the last look at the line-up model (lineup.refresh)
+        self._signings = None  # UTC day of the last look at the players' chances elsewhere (signing.daily)
         self._lineup_seen = {}  # matches whose line-ups gave no forecast: lineup.forecast_matches
         self._probable = None  # when our probable elevens were last computed (probable.refresh, §61)
         self._highlights = None  # when official YouTube highlights were last polled (highlights.refresh)
@@ -530,6 +531,7 @@ class Worker:
             "fetch log purge": "_fetch_log_purged",
             "archives": "_archives",
             "lineups": "_lineups",
+            "signings": "_signings",
             "award due": "_award",
         }
         for name, last_on, last_at, retry_at in rows:
@@ -1116,6 +1118,15 @@ class Worker:
                 from . import power
 
                 self._daily_step(("elo",), now, lambda: power.refresh_elo(self.calc_conn))
+            if self._signings != now.date() and not stop():
+                # A player's chance at another club (signing.py): the model once in a while, the players and the
+                # clubs as they stand once a day. After the Elo it reads, before the seasons' models.
+                from . import signing
+
+                ok, counts = self._daily_step(("signings",), now, lambda: signing.daily(self.calc_conn, now.date()), persist_success=True)
+                if ok:
+                    self._signings = now.date()
+                    print(f"signings arrivals={counts[0]} players={counts[1]} clubs={counts[2]}", flush=True)
             for season in seasons:
                 if stop():
                     return seasons

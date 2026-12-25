@@ -18,6 +18,7 @@ import {
   House,
   Medal,
   Shield,
+  Signature,
   Trophy,
   Users,
 } from "lucide-react";
@@ -52,6 +53,7 @@ const ITEM_LABEL_KEYS = {
   "player-ranking": "nav.playerRanking",
   finds: "nav.finds",
   compare: "research.compare",
+  transfer: "nav.transfer",
   styles: "nav.styles",
 };
 export function translateNavSection(section, t) {
@@ -75,6 +77,7 @@ const ICONS = {
   calendar: CalendarDays,
   finds: Gem,
   compare: GitCompareArrows,
+  transfer: Signature,
   styles: Compass,
 };
 export function NavIcon({ name, size = 18 }) {

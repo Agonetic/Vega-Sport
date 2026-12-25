@@ -16,6 +16,7 @@ export default {
   "nav.powerRanking": "Power Ranking",
   "nav.playerRanking": "Ballon d’Or Race",
   "nav.finds": "Hidden gems",
+  "nav.transfer": "If he signs there",
   "nav.styles": "Playing styles",
   "nav.calendar": "Schedule",
   "nav.matches": "Matches",

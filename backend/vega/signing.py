@@ -16,7 +16,7 @@ bars « announced, then happened » and the past windows' largest transfers all 
 model that had seen the answer.
 
 The API works a pair (player, club) out from the pieces written here (backend/api/src/signing.mjs, the same formulas:
-`vector`, `translate`, held equal by a test). Measures: docs/calculs/05-joueurs/14-s-il-signe-la.md; failure modes:
+`vector`, `translate`, held equal by a test). Measures: docs/calculs/05-joueurs/15-s-il-signe-la.md; failure modes:
 docs/FAILURE_MODES_SIGNING.md.
 """
 
@@ -645,6 +645,12 @@ def refresh_today(conn, today):
         conn.execute("DELETE FROM agg.signing_runs")
         conn.execute("INSERT INTO agg.signing_runs(as_of, players, clubs) VALUES (%s, %s, %s)", (today, len(players), len(clubs)))
     return len(players), len(clubs)
+
+
+def daily(conn, today):
+    """The worker's daily look: the model when it is due, then today's players and clubs. Returns (arrivals fitted on,
+    players, clubs), None for what was not due."""
+    return (refresh(conn, today), *(refresh_today(conn, today) or (None, None)))
 
 
 def is_winter(day):

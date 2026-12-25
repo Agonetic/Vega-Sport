@@ -3,9 +3,9 @@
  *
  * GET /api/forecasts/signing?player= — a player at each club of the five big leagues but his own: the logit of his chance of
  *   being a regular there (`z`, before the fee: `fee` moves it), what he would do per 90 minutes (`to`: expected, low, high,
- *   in the order of `stats`), what he does today (`now`), how the past forecasts turned out (`record`) and the largest past
- *   transfers with what was said before them (`past`). `player` null when he has not played enough league football in a
- *   year, or keeps goal.
+ *   in the order of `stats`), what he does today (`now`), the strongest club where he would start at his value (`best`), how
+ *   the past forecasts turned out (`record`) and the largest past transfers with what was said before them (`past`).
+ *   `player` null when he has not played enough league football in a year, or keeps goal. `ideas`: whom to look at next.
  * GET /api/forecasts/signing?player=&club= — one of these transfers: the past ones nearest to it (`near`), and the hundred
  *   playing shares of each chance its price can give (`dots`).
  * GET /api/forecasts/signing-example[?club=] — the same two for one player the site chooses: the dearest who plays outside the
@@ -24,6 +24,7 @@ const SHOWN = {
   D: ["passes", "final_third_passes", "tackles", "interceptions", "key_passes", "goals"],
 };
 export const TOP_FEE = 80; // the dearest price the page offers, in millions of euros
+const USUAL_FEE = 15;
 const NEAREST = 7, PAST = 8;
 const put = (o, k, v) => (v === null || v === undefined ? o : ((o[k] = v), o));
 const round = (v, d) => Math.round(v * 10 ** d) / 10 ** d;
@@ -33,8 +34,13 @@ const READS = ["api.signing_models", "api.signing_runs", "api.signing_players", 
 const SPEC = { family: "signing", reads: [...READS, "api.internal_id"], ttl: 600 };
 
 const PLAYER_ROW = `SELECT p.* FROM api.signing_players p WHERE p.player_key = api.internal_id('player', $1)`;
-const EXAMPLE_ROW = `SELECT p.* FROM api.signing_players p WHERE NOT p.data->'league' <@ (SELECT jsonb_agg(DISTINCT c.data->'league') FROM api.signing_clubs c)
-  ORDER BY p.market_value_eur DESC NULLS LAST, (p.data->>'elo')::float8 DESC, p.player_key LIMIT 1`;
+/** The dearest player of each club outside the five leagues, the dearest of them first: he is the example. */
+const IDEAS = 9;
+const IDEA_ROWS = `SELECT x.* FROM (
+    SELECT DISTINCT ON (p.team_key) p.* FROM api.signing_players p
+    WHERE NOT p.data->'league' <@ (SELECT jsonb_agg(DISTINCT c.data->'league') FROM api.signing_clubs c)
+    ORDER BY p.team_key, p.market_value_eur DESC NULLS LAST, p.player_key) x
+  ORDER BY x.market_value_eur DESC NULLS LAST, (x.data->>'elo')::float8 DESC, x.player_key LIMIT ${IDEAS}`;
 const MODEL = `SELECT m.id, m.payload, r.as_of FROM api.signing_models m CROSS JOIN api.signing_runs r ORDER BY m.id DESC LIMIT 1`;
 
 const person = (r) => put({ id: r.player_id, name: r.name }, "imageUrl", r.image_url);
@@ -61,28 +67,47 @@ async function wanted(read, params, example) {
   validateParams(params, example ? ["club"] : ["player", "club"]);
   const id = params.get("player"), to = params.get("club");
   if ((!example && !PLAYER.test(id ?? "")) || (to !== null && !TEAM.test(to))) reject(400, "Paramètre invalide.");
-  const [[model], [row]] = await Promise.all([read(MODEL), example ? read(EXAMPLE_ROW) : read(PLAYER_ROW, [id])]);
+  const [[model], ideas, [asked]] = await Promise.all([read(MODEL), example || to === null ? read(IDEA_ROWS) : [], example ? [] : read(PLAYER_ROW, [id])]);
   if (!model) reject(404, "Donnée indisponible.");
-  return { model, row, to };
+  return { model, row: example ? ideas[0] : asked, ideas, to };
 }
 
-async function everyClub(read, { model, row }) {
+/** The leagues, the strongest first by their clubs' mean. */
+function leaguesOf(clubs) {
+  const leagues = new Map();
+  for (const c of clubs) {
+    const one = leagues.get(c.competition_id) ?? { id: c.competition_id, name: c.competition, elos: [] };
+    leagues.set(one.id, one).get(one.id).elos.push(c.data.elo);
+  }
+  const mean = ({ elos }) => elos.reduce((a, b) => a + b, 0) / elos.length;
+  return [...leagues.values()].sort((a, b) => mean(b) - mean(a)).map(({ id, name }) => ({ id, name }));
+}
+
+/** The price the page opens on: his value, by steps of five; without one, a usual price. */
+const opening = (value) => (value > 0 ? Math.min(TOP_FEE, 5 * Math.round(value / 5e6)) : USUAL_FEE);
+
+async function everyClub(read, { model, row, ideas }) {
   const winter = isWinter(model.as_of), { payload } = model;
-  const answer = { asOf: model.as_of, winter, player: null };
+  const answer = { asOf: model.as_of, winter, player: null,
+    ideas: ideas.filter((r) => r.player_id !== row?.player_id).slice(0, IDEAS - 1).map((r) => ({ ...person(r), team: r.team })) };
   if (!row) return answer;
   const [clubs, past] = await Promise.all([read(`SELECT c.* FROM api.signing_clubs c WHERE c.team_key <> $1 ORDER BY c.name`, [row.team_key]), read(PAST_SQL, [model.id])]);
-  const { data } = row;
+  const { data } = row, millions = opening(row.market_value_eur);
+  const chances = new Map(clubs.map((c) => [c, logit(payload, data, c.data, winter)]));
+  const likely = (c) => Math.min(50, percent(chances.get(c) + price(payload.fee, millions)));
+  const [best] = [...clubs].sort((a, b) => likely(b) - likely(a) || b.data.elo - a.data.elo);
   // A stat both his league and every club's publish.
   const stats = SHOWN[data.line].filter((s) => clubs.every((c) => translate(payload, data, c.data, STATS.indexOf(s), winter)));
   return {
     ...answer,
-    player: { ...person(row), role: data.role, ...(row.birth_date && { age: Math.floor(data.age) }), minutes: data.minutes, share: share(data.share),
+    player: { ...person(row), role: data.role, ...(row.birth_date && { age: Math.floor(data.age) }), share: share(data.share), price: millions,
       team: club(row.team_id, row.team, row.team_image_url) },
     stats,
     now: stats.map((s) => round(data.rates[STATS.indexOf(s)][0], 3)),
-    clubs: clubs.map((c) => ({ ...club(c.team_id, c.name, c.image_url), league: c.competition_id, z: round(logit(payload, data, c.data, winter), 3),
+    clubs: clubs.map((c) => ({ ...club(c.team_id, c.name, c.image_url), league: c.competition_id, z: round(chances.get(c), 3),
       to: stats.map((s) => translate(payload, data, c.data, STATS.indexOf(s), winter).map((v) => round(v, 3))) })),
-    leagues: [...new Map(clubs.map((c) => [c.competition_id, c.competition]))].map(([id, name]) => ({ id, name })),
+    leagues: leaguesOf(clubs),
+    best: best?.team_id,
     fee: [payload.fee[0], payload.fee[2], payload.fee[3]].map((v) => round(v, 4)),
     record: { arrivals: payload.judged, since: payload.since, bars: payload.bars },
     past: past.map(arrival),
@@ -96,7 +121,7 @@ async function oneClub(read, { model, row, to }) {
   const winter = isWinter(model.as_of), { payload } = model, { data } = row;
   const z = logit(payload, data, there.data, winter);
   // The neighbours are looked for at a usual price; the player himself is no neighbour of his.
-  const found = await read(NEAR_SQL, [model.id, data.line, z + price(payload.fee, 15), data.share, data.age, (there.data.elo - data.elo) / 100, winter]);
+  const found = await read(NEAR_SQL, [model.id, data.line, z + price(payload.fee, USUAL_FEE), data.share, data.age, (there.data.elo - data.elo) / 100, winter]);
   const seen = new Set([row.player_id]);
   const near = found.filter((r) => !seen.has(r.player_id) && seen.add(r.player_id)).slice(0, NEAREST);
   const low = percent(z + price(payload.fee, 0)), high = percent(z + price(payload.fee, TOP_FEE)), dots = {};
