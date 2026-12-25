@@ -85,3 +85,19 @@ test("a match's summary: its date under the score", async () => {
   assert.equal(await venue("Asia/Tokyo", { timeUtc: EVENING }), "Parc · 21 déc. 2026");
   assert.equal(await venue("Pacific/Auckland", {}), "Parc · 20 déc. 2026");
 });
+
+test("before the match: its day and those of the clubs' last results", async () => {
+  const club = { matches: 1, wins: 1, draws: 0, losses: 0, forms: [{ side: "home", result: "V", scoreFor: 2, scoreAgainst: 0, match: { id: "m_0vZDSj", date: "2026-08-16", timeUtc: "2026-08-16T23:00:00Z", home: { name: "CF América" }, away: { name: "Atlético de San Luis" } } }] };
+  const days = async (zone) => {
+    const { default: MatchContext } = await compile("components/MatchContext.jsx", {
+      ...stubs(zone), "../services/resources.js": { useResource: () => ({ value: { data: {}, season: "2026/2027", fixtures: [] } }) },
+      "../services/match-resources.js": { matchResourceKey: () => "context" }, "../services/scouting-history.js": {}, "../season_data.js": {}, "../services/compact-reads.js": {}, "../services/head-to-head.js": await src("services/head-to-head.js"),
+      "../services/club-analysis.js": { clubSummary: (data, id) => ({ ...club, id, name: id }), clubSquad: () => ({ profiles: [] }), clubMetric: () => ({ value: null }), beforeMatch: () => true },
+      "./UI.jsx": { AsyncState: ({ resource, children }) => children(resource.value), Card: ({ children }) => children, Empty: () => null, Media: () => null }, "./MatchLink.jsx": {}, "./StatRows.jsx": { StatRows: () => null },
+    });
+    const html = renderToStaticMarkup(e(MatchContext, { match: { id: "m_1", leagueId: "l_3v84VE", season: "2026/2027", date: "2026-08-22", timeUtc: "2026-08-22T23:00:00Z", home: { id: "h" }, away: { id: "a" } } }));
+    return [html.match(/research-context"><strong>(.*?)</)[1], html.match(/context-date">(.*?)</)[1]];
+  };
+  assert.deepEqual(await days(null), ["Avant le 23 août 2026", "17 août 2026"]);
+  assert.deepEqual(await days("America/Mexico_City"), ["Avant le 22 août 2026", "16 août 2026"]);
+});

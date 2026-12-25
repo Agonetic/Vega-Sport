@@ -38,6 +38,7 @@ import {
   localizeHeadToHeadNote,
   localizeResultLetter,
   localizeResultWord,
+  useVisitorTimeZone,
 } from "../i18n/details-client.js";
 
 async function contextData(f, match, { signal } = {}) {
@@ -103,6 +104,7 @@ function restDays(club, match) {
 function TeamForm({ club, match, side }) {
   const f = useFootballData();
   const { t, td, lang, locale } = useI18n();
+  const timeZone = useVisitorTimeZone();
   const rest = restDays(club, match);
   return (
     <section className={`context-team context-team--${side}`}>
@@ -136,7 +138,11 @@ function TeamForm({ club, match, side }) {
                   title={`${localizeResultWord(form.result, t)} · ${form.match.league || ""}`}
                 >
                   <span className="context-date">
-                    {formatShortDate(form.match.date, locale)}
+                    {formatShortDate(
+                      form.match.timeUtc || form.match.date,
+                      locale,
+                      timeZone,
+                    )}
                   </span>
                   <span className="context-venue">
                     {form.side === "home"
@@ -250,6 +256,7 @@ function Kickoff({ match, point }) {
 function Content({ match, value, kickoff }) {
   const f = useFootballData();
   const { t, td, locale } = useI18n();
+  const timeZone = useVisitorTimeZone();
   const rawHome = clubSummary(value.data, match.home.id, { before: match }),
     rawAway = clubSummary(value.data, match.away.id, { before: match });
   const home =
@@ -292,7 +299,11 @@ function Content({ match, value, kickoff }) {
       <div className="research-context">
         <strong>
           {td("match.beforeDate", {
-            date: formatShortDate(match.timeUtc || match.date, locale),
+            date: formatShortDate(
+              match.timeUtc || match.date,
+              locale,
+              timeZone,
+            ),
           })}
         </strong>
         <span>{td("match.contextBanner", { season: value.season })}</span>
