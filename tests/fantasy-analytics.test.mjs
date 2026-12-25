@@ -4,6 +4,7 @@ import {
   buildBookmarkletCode,
   buildClubFixtureMatrix,
   buildGameweekPlanner,
+  buildMarketIndex,
   compareRivalSquads,
   computeDeadlineReadiness,
   computeEloFdr,
@@ -329,4 +330,26 @@ test("server Pulselive rival, history, live, and market endpoints normalize upst
   assert.equal(market.ok, true);
   assert.equal(market.nextEvent.id, 16);
   assert.equal(market.players.length, 2);
+});
+
+const inMarket = (market) => (name, club) => buildMarketIndex(market).lookup(name, club)?.name;
+
+test("the market finds a player whose name is written without ł, ı or đ", () => {
+  const found = inMarket([
+    { name: "Lukasz Fabianski", webName: "Lukasz", clubName: "West Ham" },
+    { name: "Altay Bayindir", webName: "Bayindir", clubName: "Man Utd" },
+    { name: "Dorde Petrovic", webName: "Dorde", clubName: "Bournemouth" },
+  ]);
+  assert.equal(found("Łukasz", "West Ham United"), "Lukasz Fabianski");
+  assert.equal(found("Altay Bayındır", "Manchester United"), "Altay Bayindir");
+  assert.equal(found("Đorđe", "AFC Bournemouth"), "Dorde Petrovic");
+});
+
+test("the market tells two namesakes apart by their club, Nott'm Forest included", () => {
+  const found = inMarket([
+    { name: "Elliot Anderson", webName: "Anderson", clubName: "Nott'm Forest" },
+    { name: "Mikael Anderson", webName: "Anderson", clubName: "Fulham" },
+  ]);
+  assert.equal(found("E. Anderson", "Nottingham Forest"), "Elliot Anderson");
+  assert.equal(found("M. Anderson", "Fulham"), "Mikael Anderson");
 });

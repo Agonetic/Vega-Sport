@@ -14,8 +14,8 @@ import {
   seedDetails as seedRegisteredDetails,
 } from "./details-registry.js";
 import {
+  DEFAULT_TIME_ZONE,
   normalizeSpaces,
-  getDateFormatter,
   formatNumberCached,
   formatLocalizedNumber,
   formatClock,
@@ -81,6 +81,7 @@ const MATCH_STAT_T_KEYS = Object.freeze({
   "Passes longues réussies": "metrics.src.accurateLongBalls",
   "Centres réussis": "metrics.src.accurateCrosses",
   "Ballons dans la surface adverse": "metrics.src.touchesOppBox",
+  "Touches dans la surface": "metrics.touchesBox",
   Corners: "metrics.src.corners",
   "Duels gagnés": "metrics.duelsWon",
   "Duels au sol gagnés": "metrics.src.groundDuelsWon",
@@ -355,21 +356,34 @@ export function localizeRoundLabel(raw, td, locale = "fr-FR") {
   return localizeSingleStage(s, td, locale);
 }
 
-export function localizeMatchdaySummary(group, td, locale = "fr-FR") {
+export function localizeMatchdaySummary(
+  group,
+  td,
+  locale = "fr-FR",
+  timeZone = DEFAULT_TIME_ZONE,
+) {
   const matches = group?.matches || [];
   if (!matches.length) return "";
-  const times = matches
-    .map((m) => Date.parse(m.time_utc || m.timeUtc || m.date || ""))
-    .filter((time) => Number.isFinite(time));
+  // A date without its time is the same day everywhere.
+  const dated = matches
+    .map((m) => {
+      const kickoff = m.time_utc || m.timeUtc;
+      return {
+        time: Date.parse(kickoff || m.date || ""),
+        zone: kickoff ? timeZone : "UTC",
+      };
+    })
+    .filter(({ time }) => Number.isFinite(time))
+    .sort((a, b) => a.time - b.time);
   let days = "";
-  if (times.length) {
-    const fmt = getDateFormatter(locale, {
-      timeZone: "Europe/Paris",
-      day: "numeric",
-      month: "short",
-    });
-    const first = normalizeSpaces(fmt.format(new Date(Math.min(...times))));
-    const last = normalizeSpaces(fmt.format(new Date(Math.max(...times))));
+  if (dated.length) {
+    const [first, last] = [dated[0], dated.at(-1)].map(({ time, zone }) =>
+      formatLocalizedDate(new Date(time), locale, {
+        day: "numeric",
+        month: "short",
+        timeZone: zone,
+      }),
+    );
     days = first === last ? first : `${first} – ${last}`;
   }
   const n = matches.length;

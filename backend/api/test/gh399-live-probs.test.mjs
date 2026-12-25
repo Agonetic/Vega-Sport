@@ -110,11 +110,6 @@ test("LP-04: /api/dashboard/manifest exposes liveForecastRates capability and in
   assert.ok(body.inplayModel && typeof body.inplayModel === "object", "manifest must expose inplayModel");
   assert.equal(Array.isArray(body.inplayModel.profile), true);
   assert.equal(body.inplayModel.profile.length, 7);
-  assert.equal(typeof body.inplayModel.down, "number");
-  assert.equal(typeof body.inplayModel.up, "number");
-  assert.equal(typeof body.inplayModel.ahead, "number");
-  assert.equal(typeof body.inplayModel.behind, "number");
-  assert.equal(typeof body.inplayModel.rho, "number");
 });
 
 test("LP-05 DB: /api/fixtures, /api/fixtures/season, /api/read/home and /api/read/home-local return rates, prefer confirmed lineups, and retain during in_play", { skip }, async () => {

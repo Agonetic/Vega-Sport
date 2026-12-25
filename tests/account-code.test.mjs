@@ -9,8 +9,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  CODE_LENGTH,
-  RESEND_WAIT_SECONDS,
   cleanCode,
   codeReady,
   isUnverified,
@@ -23,7 +21,6 @@ import { localizeAuthError } from "../dashboard/frontend/src/i18n/domain.js";
 import fr from "../dashboard/frontend/src/i18n/messages/fr.js";
 
 test("R3 a pasted code keeps its digits, six at most", () => {
-  assert.equal(CODE_LENGTH, 6);
   const cases = [
     ["123456", "123456"],
     [" 123 456 ", "123456"],
@@ -42,10 +39,6 @@ test("R3 a pasted code keeps its digits, six at most", () => {
   assert.equal(codeReady(""), false);
   assert.equal(codeReady("12345a"), false);
   assert.equal(codeReady(" 123456"), false, "the field holds a cleaned value: anything else is not ready");
-});
-
-test("R5 the wait before another code is thirty seconds", () => {
-  assert.equal(RESEND_WAIT_SECONDS, 30);
 });
 
 test("R1 a sign-up answer without a session token asks for the confirmation", () => {

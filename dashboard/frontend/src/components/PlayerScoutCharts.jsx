@@ -1550,13 +1550,14 @@ export function SegmentBar({ items, format }) {
 
 /* ---------------------------------------------------------------- gauge */
 
+/** `value` null: not measured, a dash on an empty dial. */
 export function Gauge({ value, label, size = 180 }) {
   const { td } = useI18n();
   const c = size / 2,
     r = size * 0.4;
   const a0 = Math.PI * 0.8,
     a1 = Math.PI * 2.2;
-  const at = a0 + ((a1 - a0) * value) / 100;
+  const at = a0 + ((a1 - a0) * (value ?? 0)) / 100;
   const arc = (from, to) => {
     const [x0, y0] = polar(c, c, r, from);
     const [x1, y1] = polar(c, c, r, to);
@@ -1566,7 +1567,11 @@ export function Gauge({ value, label, size = 180 }) {
     <svg
       viewBox={`0 0 ${size} ${size * 0.86}`}
       role="img"
-      aria-label={td("player.chart.gaugeAria", { label, value })}
+      aria-label={
+        value == null
+          ? `${label} : —`
+          : td("player.chart.gaugeAria", { label, value })
+      }
       style={{ display: "block", width: "100%", height: "auto" }}
     >
       <path
@@ -1582,7 +1587,7 @@ export function Gauge({ value, label, size = 180 }) {
         strokeWidth="10"
       />
       <text x={c} y={c + 8} textAnchor="middle" className={s.gaugeValue}>
-        {value}
+        {value ?? "—"}
       </text>
       <text x={c} y={c + 28} textAnchor="middle" className={s.gaugeLabel}>
         {label}

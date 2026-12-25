@@ -621,7 +621,3 @@ export function useMatchOdds(matchId, enabled = true) {
   );
   return on && !resource.error ? (resource.value ?? null) : null;
 }
-
-/** Odds as the site writes them: two decimals with a comma; "—" for none. */
-export const oddsText = (value) =>
-  Number.isFinite(value) ? value.toFixed(2).replace(".", ",") : "—";

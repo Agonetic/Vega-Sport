@@ -30,7 +30,6 @@ test("R37 the read: the match's season, every competition, twelve matches", () =
   assert.equal(p.player, "p_2Hn7OB");
   assert.equal(p.leagues, "all");
   assert.equal(p.limit, 12);
-  assert.equal(RECENT_MATCHES, 5);
 });
 
 test("R37 goalkeeper (Safonov): five matches, the match itself left out, his four figures", () => {

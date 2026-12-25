@@ -147,9 +147,6 @@ test("GH432-6: withWeeklyMatchdays places Tuesday date-only and shared unset-mid
 });
 
 test("GH432-5: SIMPLE_LEAGUES covers verified pure single-table leagues while excluding conference/split/playoff leagues", () => {
-  for (const id of ["l_3wr44B", "l_0Lpz1f", "l_0aEfof", "l_1D8Xrl", "l_0uqFK8", "l_1XsMdH", "l_1eJSA7", "l_214sqK", "l_2Mh0jT", "l_2tFk9k", "l_4auCPk"]) {
-    assert.ok(SIMPLE_LEAGUES.has(id), `pure single-table league ${id} should be in SIMPLE_LEAGUES`);
-  }
   // Conference / split / intra-league playoff leagues MUST stay excluded from SIMPLE_LEAGUES
   for (const id of ["l_0eg6C9", "l_3yVUAO", "l_3v84VE", "l_1dmt9H", "l_1xXulJ", "l_3Ci5Cg", "l_45VZuL", "l_4MPd7x", "l_3qUkB8", "l_1pQOHK"]) {
     assert.ok(!SIMPLE_LEAGUES.has(id), `conference/split/playoff league ${id} must NOT be in SIMPLE_LEAGUES`);

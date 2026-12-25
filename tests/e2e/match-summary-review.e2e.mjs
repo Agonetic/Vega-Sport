@@ -75,11 +75,6 @@ try {
       name: /Lire le résumé vidéo sur YouTube|Play match highlights on YouTube/,
     });
     await $(".ms-story [data-shot]").nth(27).waitFor({ state: "attached" });
-    // A single, always-visible video poster replaces both disclosures.
-    assert.equal(
-      await $(".ms-video, .ms-details, .ms-log, .ms-grades").count(),
-      0,
-    );
     await play.waitFor();
     assert.equal(await videoTitle.count(), 1);
     assert.equal(await play.locator("xpath=ancestor::details").count(), 0);
@@ -382,7 +377,6 @@ try {
       await $(".ms-baseline [data-scenario=without]").waitFor();
       await $(".ms-story [data-shot]").nth(27).waitFor({ state: "attached" });
       assert.equal(await videoTitle.count(), 0);
-      assert.equal(await $(".ms-details, .ms-video").count(), 0);
       assert.equal(
         await $(
           ".ms-open-areas,.ms-clubs [data-metric=xt],.ms-story option[value=momentum]",

@@ -123,9 +123,9 @@ test("B1, B2: with every other condition, the player as the same request gives h
   for (const more of [`teams=${clubs}&minutes=0`, `venue=home&teams=${clubs}`, `from=2025-07-01&to=2025-12-31&teams=${clubs}&minutes=0`, `leagues=l_wideAA,l_wideBB&venue=home&teams=${clubs}`, "minutes=0", "venue=home", "venue=away&minutes=0", "from=2025-07-01&to=2025-08-10", "result=win&minutes=0", "role=starter&minutes=0", "league=l_wideAA&minutes=0", "leagues=l_wideAA,l_wideBB",
     "league=l_wideBB&venue=home&minutes=0", `match=${match.id}`, "group=D&minutes=0", "venue=home&group=O&minutes=0", "stats=goals:0", "sort=goals&basis=total", "venue=home&sort=goals&basis=total",
     "sort=name&direction=asc", "ranking=score", "venue=home&sort=score"]) {
-    // Whole pages: everyone of the selection, then the search in it.
-    const everyone = [];
-    for (let page = 1, total = 1; everyone.length < total; page += 1) {
+    // Whole pages of the selection until both are met, or to its end; then the search in it.
+    const everyone = [], met = (person) => everyone.some((p) => p.id === key[person]);
+    for (let page = 1, total = 1; everyone.length < total && !(met("jude") && met("saka")); page += 1) {
       const answer = await ask(null, `${more}&whole=1&page=${page}`);
       total = answer.total;
       if (!answer.players.length) break;

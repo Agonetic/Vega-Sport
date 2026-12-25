@@ -1,6 +1,7 @@
 import React from "react";
 import { Empty } from "./UI.jsx";
 import { number, isNumber } from "../services/format.js";
+import { matchGrade10 } from "../services/grades.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { t as translateActive } from "../i18n/engine.js";
 
@@ -73,13 +74,15 @@ const LABEL_KEYS = {
   "Last man tackle": "metrics.src.lastManTackle",
   "Line breaking passes": "metrics.src.lineBreakingPasses",
   "Minutes played": "metrics.src.minutesPlayed",
+  "Missed penalty": "metrics.src.missedPenalty",
   Offsides: "metrics.src.offsides",
   "Own goal": "metrics.src.ownGoal",
   "Passes into final third": "metrics.passesFinalThird",
+  "Penalties saved": "metrics.src.penaltiesSaved",
   "Penalties won": "metrics.src.penaltiesWon",
   Punches: "metrics.src.punches",
   Rating: "metrics.src.rating",
-  "Vega grade": "home.colVegaGrade",
+  "Vega grade": "common.matchGrade",
   Recoveries: "metrics.recoveries",
   Saves: "metrics.saves",
   "Saves inside box": "metrics.src.savesInsideBox",
@@ -163,7 +166,10 @@ export default function PlayerMetrics({ row, showMissing = false }) {
             </h3>
             <dl className="performance-stat-list">
               {entries.map(([label, item]) => {
-                const value = display(item.stat, showMissing, t);
+                const value =
+                  item.key === "vega_grade"
+                    ? { text: number(matchGrade10(item.stat.value), 1) }
+                    : display(item.stat, showMissing, t);
                 return (
                   <div key={label} data-metric-key={item.key || label}>
                     <dt>{LABEL_KEYS[label] ? t(LABEL_KEYS[label]) : label}</dt>

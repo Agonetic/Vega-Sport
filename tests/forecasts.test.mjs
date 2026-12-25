@@ -240,3 +240,23 @@ test("R33 the reading carries each eleven's words and tone, and the forecast wit
   assert.equal(both.without, forecast);
   assert.equal(matchForecastReading({ forecast, lineups: { forecast: read, home: { deviation: 0.3 }, away: { deviation: 0 } } }, "A", "B").elevens[0].tone, "up");
 });
+
+test("a coming match's odds are written in the page's language", async () => {
+  const [{ React, compile, renderToStaticMarkup, src }, { setActiveLocale }] = await Promise.all([import("./support/render-component.mjs"), import("../dashboard/frontend/src/i18n/engine.js")]);
+  const three = (home, draw, away) => ({ home, draw, away });
+  const odds = { bookmakers: [{ key: "b", name: "B", ...three(2.1, 3.456, 4), opening: three(2.25, 3.4, null) }], best: three(2.1, 3.456, 4), market: three(0.45, 0.3, 0.25), vega: { ...three(0.5, 0.3, 0.2), fair: three(2, 3.33, 5) } };
+  const { default: MatchOdds } = await compile("components/MatchOdds.jsx", {
+    "../services/forecasts.js": { ...(await src("services/forecasts.js")), useMatchOdds: () => odds }, "../services/format.js": await src("services/format.js"),
+    "./UI.jsx": { Card: ({ children }) => children }, "./Hint.jsx": { Term: ({ children }) => children },
+  });
+  const cells = (lang) => {
+    setActiveLocale(lang);
+    try {
+      return [...renderToStaticMarkup(React.createElement(MatchOdds, { match: { id: "m_1" } })).matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(([, text]) => text);
+    } finally {
+      setActiveLocale("fr");
+    }
+  };
+  assert.deepEqual(cells("en"), ["2.10", "3.46", "4.00", "2.00", "3.33", "5.00"]);
+  assert.deepEqual(cells("fr"), ["2,10", "3,46", "4,00", "2,00", "3,33", "5,00"]);
+});

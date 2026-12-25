@@ -723,10 +723,14 @@ export function filterFantasyProviders(
       provider.country,
       localized,
     ]
-      .join(" ")
+      .join("\n")
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase();
-    return haystack.includes(needle);
+    // « la liga » is « LaLiga »: within one name, the spaces do not count.
+    return (
+      haystack.replace(/\n/g, " ").includes(needle) ||
+      haystack.replace(/ /g, "").includes(needle.replace(/\s+/g, ""))
+    );
   });
 }

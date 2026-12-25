@@ -51,3 +51,19 @@ test("the whole race, 20 a page: the page asked for, kept inside the race", asyn
   assert.deepEqual(racePage([], 1), { page: 1, pages: 1, rows: [] });
   assert.deepEqual(racePage(undefined, 2), { page: 1, pages: 1, rows: [] });
 });
+
+test("a round that could not be read says so in both cards, and is asked again", async () => {
+  const { React, compile, renderToStaticMarkup, src } = await import("./support/render-component.mjs");
+  const cards = async (round) => {
+    const { default: LeagueRoundCards } = await compile("components/LeagueRoundCards.jsx", {
+      "../services/league-rounds.js": { ...(await src("services/league-rounds.js")), useLeagueRounds: () => ({ loading: false, value: { latest: "11", rounds: [{ key: "11", label: "11" }] } }), useLeagueRound: () => round },
+      "../services/format.js": { number: String }, "../hooks/FootballContext.jsx": { useFootballData: () => ({}) }, "next/link": () => null, "./Icon.jsx": () => null, "./SelectPill.jsx": () => null,
+      "./UI.jsx": { Card: ({ title, children }) => React.createElement("section", { title }, children), Grade: () => null, Media: () => null, Missing: ({ read }) => (read === round ? `${read.error}, again` : null) },
+    });
+    return [...renderToStaticMarkup(React.createElement(LeagueRoundCards, { competition: "l_1", season: "2026/2027" })).matchAll(/<section[^>]*>(.*?)<\/section>/g)].map(([, card]) => card.replace(/<[^>]*>/g, ""));
+  };
+  assert.deepEqual(await cards({ loading: false, error: "HTTP 503", retry() {} }), ["HTTP 503, again", "HTTP 503, again"]);
+  const early = await cards({ loading: false, value: { round: { label: "1" }, race: [], team: null } });
+  assert.match(early[0], /Pas encore assez de matchs/);
+  assert.doesNotMatch(early.join(), /again/);
+});

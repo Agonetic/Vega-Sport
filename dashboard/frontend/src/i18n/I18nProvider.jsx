@@ -232,6 +232,11 @@ export function I18nProvider({
           : Promise.resolve(getCachedDetails(normalized)),
       ]);
       if (!mountedRef.current || seq !== switchSeqRef.current) return;
+      // Its texts did not come: the page keeps the language it is written in, and the next choice asks again.
+      if (!messages) {
+        setState((prev) => ({ ...prev, loading: false }));
+        return;
+      }
       setActiveLocale(normalized, messages);
       if (persist) applyLanguage(normalized, { emit: false });
       else if (typeof document !== "undefined")

@@ -3,10 +3,10 @@ import React from "react";
 import { Card } from "./UI.jsx";
 import {
   isUpcomingForOdds,
-  oddsText,
   share,
   useMatchOdds,
 } from "../services/forecasts.js";
+import { number } from "../services/format.js";
 import { Term } from "./Hint.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 
@@ -48,10 +48,10 @@ export default function MatchOdds({ match }) {
                     key={side}
                     data-best={b[side] === odds.best[side] || undefined}
                     title={td("match.oddsOpening", {
-                      value: oddsText(b.opening[side]),
+                      value: number(b.opening[side], 2),
                     })}
                   >
-                    {oddsText(b[side])}
+                    {number(b[side], 2)}
                   </td>
                 ))}
               </tr>
@@ -71,7 +71,7 @@ export default function MatchOdds({ match }) {
                       market: share(odds.market[side]),
                     })}
                   >
-                    {oddsText(odds.vega.fair[side])}
+                    {number(odds.vega.fair[side], 2)}
                   </td>
                 ))}
               </tr>

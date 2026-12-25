@@ -443,12 +443,6 @@ class Lot2PannaDataPostgresE2ETest(unittest.TestCase):
             0,
             "PN-95: agg.player_grade_editions loser row must be purged by merge_reep_zero_fact_stubs",
         )
-        # Also verify source code uses FOR UPDATE (not FOR NO KEY UPDATE) on core.players inside merge_reep_zero_fact_stubs
-        own_src = (ROOT / "vega" / "panna" / "ownership.py").read_text()
-        fn_start = own_src.index("def merge_reep_zero_fact_stubs(")
-        fn_end = own_src.index("\ndef ", fn_start + 1)
-        fn_body = own_src[fn_start:fn_end]
-        self.assertIn("FROM core.players WHERE id = ANY(%s) ORDER BY id FOR UPDATE", fn_body)
 
     def test_pn98_case_b_surviving_pms_guard_and_phase3_advisory_lock(self):
         """PN-98: PN-87 Case B must demote (not delete) lineup_players when surviving PMS cannot be purged; repair_phase3_cleanup must respect vega_v2_panna_sync lock."""

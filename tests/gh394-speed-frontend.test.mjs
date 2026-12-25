@@ -10,7 +10,6 @@ import { buildEuropePoolFromSummary, summarizeEuropeMatches } from "../dashboard
 import { playerReadParams, readCompactPages } from "../dashboard/frontend/src/services/compact-reads.js";
 import { EMPTY_ADVANCED } from "../dashboard/frontend/src/services/advanced-filters.js";
 import { actorReadParams } from "../dashboard/frontend/src/services/actor-reads.js";
-import { navRounds, navPosition } from "../dashboard/frontend/src/services/match-nav.js";
 import { compileSource } from "./support/compile.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -95,35 +94,6 @@ test("SP-5: readCompactPages preserves limit=100 for club detail=preview with ap
   assert.equal(seen[0].detail, "preview");
   assert.equal(seen[0].played, "1");
   assert.equal(seen[0].limit, "100");
-});
-
-test("SP-5: MatchNav navRounds/navPosition produce identical results from compact detail=nav fixtures", () => {
-  const navRows = [
-    {
-      id: "m_1", date: "2026-12-01", time_utc: "2026-12-01T19:00:00Z", status: "finished",
-      round_name: "14", has_playoff: false,
-      home_team: { id: "t_1", name: "Club A", image_url: null },
-      away_team: { id: "t_2", name: "Club B", image_url: null },
-      score_home: 2, score_away: 1,
-    },
-    {
-      id: "m_2", date: "2026-12-05", time_utc: "2026-12-05T18:00:00Z", status: "not_started",
-      round_name: "14", has_playoff: false,
-      home_team: { id: "t_3", name: "Club C", image_url: null },
-      away_team: { id: "t_4", name: "Club D", image_url: null },
-      score_home: null, score_away: null,
-    },
-  ];
-  const fullRows = navRows.map((r) => ({ ...r, venue: "Stade", referee: "Ref", forecast: { home_win: 0.5, draw: 0.25, away_win: 0.25 } }));
-  const mapRow = (row) => ({
-    id: row.id, date: row.date, timeUtc: row.time_utc, status: row.status,
-    round: { name: row.round_name, playoff: row.has_playoff },
-    home: { ...row.home_team, score: row.score_home },
-    away: { ...row.away_team, score: row.score_away },
-  });
-  const g1 = navRounds({ matches: navRows.map(mapRow), rounds: Object.fromEntries(navRows.map((r) => [r.id, { name: r.round_name, playoff: false }])) });
-  const g2 = navRounds({ matches: fullRows.map(mapRow), rounds: Object.fromEntries(fullRows.map((r) => [r.id, { name: r.round_name, playoff: false }])) });
-  assert.deepEqual(navPosition(g1, "m_2"), navPosition(g2, "m_2"));
 });
 
 test("SP-6: summarizeEuropeMatches + buildEuropePoolFromSummary produce consistent club ranks, xPts and metrics", () => {

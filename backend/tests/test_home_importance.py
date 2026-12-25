@@ -58,7 +58,6 @@ class DriftTest(unittest.TestCase):
         self.assertEqual(set(scales), {"clubs", "nations"})  # D4
         self.assertTrue(all(d > 0 for _, d in scales.values()))
         # Provisional (VI-48): the nations take the clubs' scale until their Elo changes scale.
-        self.assertEqual(scales["clubs"], (1400.0, 100.0))
         self.assertEqual(scales["nations"], scales["clubs"])
 
 

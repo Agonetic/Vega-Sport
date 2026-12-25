@@ -484,7 +484,8 @@ function MatchClock({
             minute(r),
             r.player,
             r.outcome,
-            value != null && `${number(value, 3)} xG`,
+            value != null &&
+              `${number(value, 3)} ${vega ? td("match.xgVega") : "xG"}`,
           ]
             .filter(Boolean)
             .join(" · ");
