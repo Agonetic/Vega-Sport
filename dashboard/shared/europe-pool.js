@@ -16,9 +16,7 @@ export const EUROPE_STATS = {
   shots: "total_shots",
   sot: "ShotsOnTarget",
   shotsIn: "shots_inside_box",
-  shotsOut: "shots_outside_box",
   bigChances: "big_chance",
-  bigMissed: "big_chance_missed_title",
   possession: "BallPossesion",
   passes: "passes",
   passesAccurate: "accurate_passes",
@@ -27,20 +25,14 @@ export const EUROPE_STATS = {
   longBalls: "long_balls_accurate",
   crosses: "accurate_crosses",
   touchesBox: "touches_opp_box",
-  dribbles: "dribbles_succeeded",
   duels: "duel_won",
-  groundDuels: "ground_duels_won",
   aerials: "aerials_won",
   tackles: "matchstats.headers.tackles",
   interceptions: "interceptions",
-  clearances: "clearances",
-  blocks: "shot_blocks",
   fouls: "fouls",
   yellow: "yellow_cards",
   red: "red_cards",
   corners: "corners",
-  offsides: "Offsides",
-  saves: "keeper_saves",
   distance: "physical_metrics_distance_covered",
   running: "physical_metrics_running",
   sprinting: "physical_metrics_sprinting",
@@ -676,8 +668,8 @@ function cohortMember(member, league, agg) {
 }
 
 /**
- * Client-side pool builder from GET /api/clubs/europe/summary: produces the exact shape of
- * buildEuropePool(data) (strength map, leaguePosition, leagueXptsPosition, club cohorts, levels).
+ * Client-side pool builder from GET /api/clubs/europe/summary: strength map, leaguePosition,
+ * leagueXptsPosition, club cohorts, levels.
  */
 export function buildEuropePoolFromSummary(summary) {
   const strength = new Map();

@@ -146,29 +146,29 @@ test("SP-6: summarizeEuropeMatches + buildEuropePoolFromSummary produce consiste
       ],
     },
   ];
-  const { buildEuropePool } = loadClubScout();
+  const { METRICS, teamRows } = loadClubScout();
   const summaryPayload = summarizeEuropeMatches({ season: "2026/2027", builtAt: "2026-12-05T00:00:00Z", leagues, uefa, clubs, levels: { t_1: 1700, t_2: 1600 }, matches });
   const fastPool = buildEuropePoolFromSummary(summaryPayload);
-  const fullPool = buildEuropePool({ season: "2026/2027", builtAt: "2026-12-05T00:00:00Z", leagues, uefa, clubs, levels: { t_1: 1700, t_2: 1600 }, matches });
-  assert.equal(fastPool.clubs.length, fullPool.clubs.length);
-  for (const fullClub of fullPool.clubs) {
-    const fastClub = fastPool.clubs.find((c) => c.id === fullClub.id);
-    assert.ok(fastClub, `Missing club ${fullClub.id}`);
-    assert.equal(fastClub.leaguePosition, fullClub.leaguePosition);
-    assert.equal(fastClub.leagueXptsPosition, fullClub.leagueXptsPosition);
-    assert.equal(fastClub.strength, fullClub.strength);
-    assert.equal(fastClub.xptsTotal, fullClub.xptsTotal);
-    assert.deepEqual(fastClub.record, fullClub.record);
-    assert.deepEqual(fastClub.values, fullClub.values);
-    assert.deepEqual(fastClub.coverage, fullClub.coverage);
-    assert.equal(fastClub.cleanSheetsCount, fullClub.rows.filter((r) => r.ga === 0).length);
-    assert.deepEqual(fastClub.matchIds, fullClub.rows.map((r) => r.match.id));
+  // The API's figures are those the club's own page works out from the matches (club-scout.js).
+  assert.deepEqual(fastPool.clubs.map((c) => c.id).sort(), ["t_1", "t_2"]);
+  for (const fastClub of fastPool.clubs) {
+    const rows = teamRows(matches, fastClub.id);
+    const measured = (what) => Object.fromEntries(Object.entries(METRICS).map(([key, metric]) => [key, metric[what](rows)]));
+    assert.deepEqual(fastClub.values, measured("get"));
+    assert.deepEqual(fastClub.coverage, measured("count"));
+    assert.equal(fastClub.xptsTotal, rows.reduce((total, row) => total + row.xpts, 0));
+    assert.equal(fastClub.cleanSheetsCount, rows.filter((r) => r.ga === 0).length);
+    assert.deepEqual(fastClub.matchIds, rows.map((r) => r.match.id));
   }
   const alpha = fastPool.clubs.find((c) => c.id === "t_1");
   const beta = fastPool.clubs.find((c) => c.id === "t_2");
   assert.equal(alpha.leaguePosition, 1);
   assert.equal(beta.leaguePosition, 2);
+  assert.deepEqual([alpha.leagueXptsPosition, beta.leagueXptsPosition], [1, 2]);
+  assert.deepEqual(alpha.record, { matches: 1, w: 1, d: 0, l: 0, gf: 2, ga: 1, points: 3 });
+  assert.deepEqual(beta.record, { matches: 1, w: 0, d: 0, l: 1, gf: 1, ga: 2, points: 0 });
   assert.equal(alpha.strength, 1700);
+  assert.equal(beta.strength, 1600);
   assert.equal(alpha.values.ppm, 3);
   assert.equal(beta.values.ppm, 0);
   assert.ok(alpha.values.xpts > beta.values.xpts);
