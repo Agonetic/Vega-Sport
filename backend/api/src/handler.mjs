@@ -127,8 +127,8 @@ export function createHandler({ read: query, mediaBase = null, clock = Date.now,
     // (`conditional`). The path alone, never the query; its route (`other` for a path no
     // route serves), which alerts.yaml's rule counts the 5xx answers by (GH204).
     // GH140 records each connection opened for the request, including openings on retry.
-    // `kept`: the home answered from its kept copy, or, `late`, from the last one because its live read failed, which
-    // alerts.yaml counts as the 5xx it would have been.
+    // `kept`: the home, or the big clubs' summary, answered from its kept copy; `late`: the home from the last one because
+    // its live read failed, which alerts.yaml counts as the 5xx it would have been.
     try {
       const path = pathOf(req),
         kept = response.headers.get(HOME_KEPT_HEADER);
