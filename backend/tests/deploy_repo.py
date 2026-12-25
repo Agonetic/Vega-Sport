@@ -6,12 +6,14 @@ temporary git repository of them, so that the real deploy.sh exports a real comm
 VEGA_DEPLOY_TREE names another git tree to deploy instead (its files as git would export them; the tests and their
 stand-ins stay this checkout's): the product files before a change, to show the tests red against them.
 """
+import atexit
 import hashlib
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path(os.environ.get("VEGA_DEPLOY_TREE") or ROOT)
@@ -59,15 +61,34 @@ def git(cwd, *args, env=None):
     return done.stdout.strip()
 
 
+_ORIGINAL = []
+
+
+def original():
+    """This tree committed once per process; every Repo is a clone of it (2 000 files are copied and hashed once)."""
+    if not _ORIGINAL:
+        tmp = Path(tempfile.mkdtemp(prefix="vega-deploy-tree-"))
+        atexit.register(shutil.rmtree, tmp, ignore_errors=True)
+        copy_tree(tmp / "tree", SOURCE)
+        git(tmp / "tree", "init", "-q", "-b", "main")
+        git(tmp / "tree", "add", "-A")
+        git(tmp / "tree", "commit", "-q", "-m", "this tree")
+        _ORIGINAL.append(tmp / "tree")
+    return _ORIGINAL[0]
+
+
 class Repo:
-    """A temporary repository holding this tree; `commit` records the files as they are and gives the commit."""
+    """A temporary repository holding this tree; `commit` records the files as they are and gives the commit.
+
+    Its first commit is the process's (`original`), whose objects it borrows (--shared): its own commits stay its own."""
 
     def __init__(self, path):
         self.path = Path(path)
-        self.path.mkdir(parents=True, exist_ok=True)
-        copy_tree(self.path, SOURCE)
-        git(self.path, "init", "-q", "-b", "main")
-        self.head = self.commit("this tree")
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        source = original()
+        git(self.path.parent, "clone", "-q", "--shared", str(source), str(self.path))
+        git(self.path, "remote", "remove", "origin")
+        self.head = git(self.path, "rev-parse", "HEAD")
 
     def write(self, rel, text, mode=None):
         target = self.path / rel
