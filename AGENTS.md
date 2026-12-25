@@ -17,8 +17,8 @@ Football analytics dashboard (Next.js), Node Read/Account APIs, Python worker, a
 - Python lint: `uvx ruff check --select E9,F63,F7,F82 backend/ infra/aws/*.py`
 
 ## Waiting
-- CI of a pull request: `gh pr checks <number> --watch --fail-fast --interval 10`, as a background command. It ends at the first failed job, or when the last one passes. Then read a failed job's log at once, the run still going: `gh api --allow-escape-sequences 'repos/{owner}/{repo}/actions/jobs/<job id>/logs'` (`gh run view --log` waits for the whole run). Skip it when your app already watches the pull request.
-- A Deploy or a run of main: `gh run watch <run id> --exit-status --interval 10`, as a background command.
+- CI of a pull request: `python3 backend/ci/wait_ci.py <number>`, as a background command. It ends at the first failed job, with its log, or when all have passed: 0 passed, 1 failed, 2 unknown. Skip it when your app already watches the pull request. Not `gh pr checks --watch`: a network error ends it with the code of a failed check.
+- A Deploy or a run of main: `python3 backend/ci/wait_ci.py --run <run id>`, the same way.
 - Anything else longer than a minute (a suite, a build): a background command whose own end wakes you.
 - Never a fixed `sleep` (command or tool) before looking, nor a loop that greps a log. A sleep is for a time of day: a scheduled import, a kick-off.
 
