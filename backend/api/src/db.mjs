@@ -190,6 +190,11 @@ export function createReader(connectionString, { max = 4, timeoutMs = 8000, role
  * 3.0 s instead of 10.0 on 25 December 2026, the players in form 2.8 instead of 18.4
  * (docs/audits/2026-12-25/FAILURE_MODES_COLD_READS.md, F).
  *
+ * bitmapReads: no walk through an index, one page after the other. The big clubs' summary
+ * reads the rows of 1,600 matches in each of its tables, and the planner expects those of ten:
+ * a walk looked cheaper, even at groupedReads' price. With nothing in memory, on a disk of
+ * 0.6 ms a read, 1.0 s instead of 1.9 (docs/audits/2026-12-25/FAILURE_MODES_EUROPE_SUMMARY.md).
+ *
  * sortMemory: 16 MB for a sort, not 4: grouped rows come unsorted, and sorting a season's
  * would otherwise write temporary files.
  */
@@ -197,5 +202,6 @@ export const PLANNER_SETTINGS = {
   hashJoins: "enable_nestloop = off",
   searchTimeout: "statement_timeout = 3000",
   groupedReads: "random_page_cost = 4",
+  bitmapReads: "enable_indexscan = off",
   sortMemory: "work_mem = '16MB'",
 };

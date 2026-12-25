@@ -86,7 +86,7 @@ test("a statement with planner settings of its own runs alone in a transaction t
   assert.deepEqual(state.sent, [["BEGIN"], ["SET LOCAL enable_nestloop = off"], ["SELECT $1::int AS n", [1]], ["COMMIT"]]);
   assert.deepEqual(state.released, [null]);
   // The settings have names: nothing else reaches the base.
-  assert.deepEqual(Object.keys(PLANNER_SETTINGS), ["hashJoins", "searchTimeout", "groupedReads", "sortMemory"]);
+  assert.deepEqual(Object.keys(PLANNER_SETTINGS), ["hashJoins", "searchTimeout", "groupedReads", "bitmapReads", "sortMemory"]);
   await assert.rejects(reader.read("SELECT 1", [], { plan: ["enable_seqscan = off"] }), /unknown planner setting/);
   assert.equal(state.sent.length, 4);
   // Without any, the statement is sent as before.
