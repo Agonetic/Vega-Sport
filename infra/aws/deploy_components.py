@@ -24,7 +24,7 @@ import sys
 
 SQL_ROOTS = ("backend/sql", "backend/account/sql", "backend/panna/sql")
 MIGRATE_ENTRY = "backend/vega/migrate.py"
-ONLINE_RE = re.compile(r"^-- vega:online[ \t]*$", re.M)
+ONLINE_RE = re.compile(r"^-- vega:(?:online|brief-lock)[ \t]*$", re.M)
 
 # Files that always require a full Deploy (shared infrastructure, migrations, DB, live, account, deploy machinery).
 FORCE_ALL_EXACT = {
@@ -385,8 +385,8 @@ def migrate_plan(args):
         if not ONLINE_RE.search(p.read_text(encoding="utf-8")):
             blocking.append(p.name)
     if blocking:
-        return "offline", f"{len(blocking)} pending migration(s) without '-- vega:online': {', '.join(blocking)}"
-    return "online", f"{len(added_core)} pending migration(s) marked '-- vega:online'"
+        return "offline", f"{len(blocking)} pending migration(s) without '-- vega:online' or '-- vega:brief-lock': {', '.join(blocking)}"
+    return "online", f"{len(added_core)} pending migration(s) marked '-- vega:online' or '-- vega:brief-lock'"
 
 
 def main(argv):

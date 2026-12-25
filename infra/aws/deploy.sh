@@ -1452,7 +1452,7 @@ elif [ "$FRESH" = false ] && [ "$STATE_PHASE" != stopped ] && [ "$can_online_tem
     --git-dir "${VEGA_V2_DEPLOY_GIT_DIR:-}" --deployed-all "$PRIOR_DEPLOYED_ALL" --target "$TAG" \
     --prior-sql-sha "$PRIOR_SQL_SHA" --vector "${V2_VECTOR:-}") && eval "$mp_out"
   if [ "$MIGRATE_PLAN" = offline ]; then
-    echo "a pending migration is not marked '-- vega:online' ($MIGRATE_PLAN_REASON): the worker and the backfill stop for it"
+    echo "a pending migration cannot apply while the worker runs ($MIGRATE_PLAN_REASON): the worker and the backfill stop for it"
   else
     # Keep the deployed template, TemplateDigest, and services untouched until online migrations succeed (GH157-g / DEP-8):
     # only TaskImageTag (and already-present Account/Panna switches) change via --use-previous-template. If migrate --online
@@ -1463,7 +1463,7 @@ elif [ "$FRESH" = false ] && [ "$STATE_PHASE" != stopped ] && [ "$can_online_tem
     migrate_task --online
     case "$MIGRATE_CODE" in
       0) STOP=false; echo "migrations applied while the worker and the backfill run" ;;
-      3) echo "a pending migration is not marked '-- vega:online': the worker and the backfill stop for it" ;;
+      3) echo "a pending migration cannot apply while the worker runs (the migrate task's log says which and why): the worker and the backfill stop for it" ;;
       4) echo "deploy: the base holds a migration this image does not know (an older commit than the base): nothing is stopped, nothing applied" >&2; exit 1 ;;
       *) echo "deploy: the online migrations failed (exit $MIGRATE_CODE): the worker and the backfill were never stopped; a migration marked online keeps their code working" >&2; exit 1 ;;
     esac

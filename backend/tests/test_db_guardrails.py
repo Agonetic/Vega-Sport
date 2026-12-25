@@ -224,6 +224,98 @@ LANGUAGE plpgsql AS $$ BEGIN ALTER TABLE core.matches ADD COLUMN unused int; END
         good_offline = "SET LOCAL lock_timeout = '3s';\nCREATE INDEX idx_matches_test ON core.matches(season_id, id);\n"
         self.assertEqual(db_guardrails.check_migration_text("backend/sql/225_offline.sql", good_offline), [])
 
+    def test_04b_m2_brief_lock_takes_only_what_lasts_an_instant(self):
+        """docs/audits/2026-12-25/FAILURE_MODES_BRIEF_LOCK.md, BL8 and BL9."""
+        head = "-- vega:brief-lock\nSET LOCAL lock_timeout = '3s';\n"
+
+        def rules(sql):
+            return {v.rule for v in db_guardrails.check_migration_text("backend/sql/999_brief.sql", sql)}
+
+        for good in (
+            "ALTER TABLE agg.team_power ADD COLUMN women boolean NOT NULL DEFAULT false;",
+            "ALTER TABLE agg.level_runs ADD COLUMN digest text;",
+            "ALTER TABLE agg.level_runs ADD COLUMN IF NOT EXISTS a numeric(6, 2) DEFAULT -1.5, ADD b text NOT NULL DEFAULT 'none'::text;",
+            "ALTER TABLE agg.player_season_stats SET (autovacuum_vacuum_max_threshold = 500, vacuum_index_cleanup = on);",
+            "ALTER TABLE agg.player_season_stats RESET (vacuum_index_cleanup);",
+            "CREATE INDEX IF NOT EXISTS player_role_scores_cohort_2 ON agg.player_role_scores (cohort_id);",
+            "DROP INDEX agg.player_match_grades_match_z;",
+            "CREATE TRIGGER t AFTER INSERT ON agg.player_level FOR EACH ROW EXECUTE FUNCTION ops.f();",
+            "CREATE TABLE agg.child (match_id integer PRIMARY KEY REFERENCES core.matches(id));",
+            "CREATE TABLE agg.fresh (id integer);\nALTER TABLE agg.fresh ADD CONSTRAINT fresh_id CHECK (id > 0);\n"
+            "CREATE UNIQUE INDEX fresh_u ON agg.fresh (id);\nINSERT INTO agg.fresh SELECT 1;\nREVOKE ALL ON agg.fresh FROM vega_collect;",
+            "CREATE TABLE agg.fresh (id integer) PARTITION BY LIST (id);\nCREATE TABLE agg.fresh_1 PARTITION OF agg.fresh FOR VALUES IN (1);",
+            "ALTER TABLE agg.level_runs ADD COLUMN digest text;\nCREATE FUNCTION ops.f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN UPDATE agg.level_runs SET digest = NULL; RETURN NULL; END $$;\n"
+            "REVOKE ALL ON FUNCTION ops.f() FROM PUBLIC;\nGRANT EXECUTE ON FUNCTION ops.f() TO vega_calc;\nCREATE TRIGGER t AFTER INSERT ON agg.player_level FOR EACH STATEMENT EXECUTE FUNCTION ops.f();",
+            "DROP INDEX agg.player_match_grades_match_z;\nCREATE INDEX player_match_grades_match_z2 ON agg.player_match_grades (match_id);\nCOMMENT ON TABLE agg.player_match_grades IS 'x';",
+            "ALTER TABLE agg.player_season_stats SET (fillfactor = 90);\nALTER TABLE agg.player_list_editions SET (fillfactor = 90);\nCREATE OR REPLACE VIEW api.x AS SELECT 1 AS a;",
+        ):
+            with self.subTest(good):
+                self.assertEqual(rules(head + good), set())
+        for bad in (
+            "ALTER TABLE agg.team_power DROP COLUMN women;",
+            "ALTER TABLE agg.team_power ADD COLUMN a integer, DROP COLUMN women;",
+            "ALTER TABLE ops.dirty_editions DROP CONSTRAINT dirty_editions_pkey;",
+            "ALTER TABLE ops.transfermarkt_reads ADD CONSTRAINT kind_check CHECK (kind <> '');",
+            "ALTER TABLE agg.team_power ALTER COLUMN rank TYPE bigint;",
+            "ALTER TABLE agg.team_power ALTER COLUMN rank SET NOT NULL;",
+            "ALTER TABLE agg.team_power RENAME COLUMN rank TO place;",
+            "ALTER TABLE agg.team_power RENAME TO team_strength;",
+            "ALTER TABLE agg.team_power ADD COLUMN a integer NOT NULL;",
+            "ALTER TABLE agg.team_power ADD COLUMN a uuid DEFAULT gen_random_uuid();",
+            "ALTER TABLE agg.team_power ADD COLUMN a timestamptz DEFAULT clock_timestamp();",
+            "ALTER TABLE agg.team_power ADD COLUMN a integer GENERATED ALWAYS AS (rank + 1) STORED;",
+            "ALTER TABLE agg.team_power ADD COLUMN a bigserial;",
+            "ALTER TABLE agg.team_power ADD COLUMN a integer UNIQUE;",
+            "ALTER TABLE agg.team_power ADD COLUMN a integer REFERENCES core.matches(id);",
+            "ALTER TABLE agg.team_power ADD COLUMN a integer CHECK (a > 0);",
+            "CREATE UNIQUE INDEX u ON agg.team_power (rank);",
+            "DROP INDEX agg.dated_player_facts_narrow;",  # unique (257): an ON CONFLICT of the previous code may need it
+            "DROP INDEX agg.player_match_grades_match_z, agg.dated_player_facts_narrow;",
+            "DROP TRIGGER level_digest_insert ON agg.player_level;",
+            "DROP TABLE agg.player_index;",
+            "TRUNCATE agg.player_index;",
+            "CREATE TABLE core.shots_2099 PARTITION OF core.shots FOR VALUES IN (2099);",
+            "SET LOCAL transaction_timeout = 0;\nALTER TABLE agg.level_runs ADD COLUMN digest text;",
+            "SELECT set_config('transaction_timeout', '0', true);\nALTER TABLE agg.level_runs ADD COLUMN digest text;",
+            "-- vega:online\nALTER TABLE agg.level_runs ADD COLUMN digest text;",
+            # What a review of 25 December 2026 passed through a list of refusals: only listed statements are taken now.
+            "DROP INDEX agg.dated_player_facts_narrow CASCADE;",
+            "DROP INDEX agg.player_match_grades_match_z CASCADE;",
+            "COMMIT;\nBEGIN;\nALTER TABLE agg.level_runs ADD COLUMN digest text;",
+            "BEGIN;\nALTER TABLE agg.level_runs ADD COLUMN digest text;\nCOMMIT;",
+            "ROLLBACK;\nALTER TABLE agg.level_runs ADD COLUMN digest text;",
+            "RESET ALL;\nALTER TABLE agg.level_runs ADD COLUMN digest text;",
+            "RESET lock_timeout;\nALTER TABLE agg.level_runs ADD COLUMN digest text;",
+            "SET LOCAL lock_timeout = '10s';\nALTER TABLE agg.level_runs ADD COLUMN digest text;",
+            "SET LOCAL lock_timeout = 0;\nALTER TABLE agg.level_runs ADD COLUMN digest text;",
+            "ALTER TABLE agg.level_runs ADD COLUMN digest text;\nUPDATE agg.level_runs SET digest = 'x';",
+            "DELETE FROM core.shots;",
+            "INSERT INTO agg.level_runs (id) VALUES (1);",
+            "CREATE OR REPLACE TRIGGER level_digest_insert AFTER INSERT ON agg.player_level FOR EACH ROW EXECUTE FUNCTION ops.f();",
+            "DROP VIEW api.power_clubs;",
+            "DROP FUNCTION ops.f();",
+            "DROP SCHEMA agg CASCADE;",
+            "ALTER VIEW api.power_clubs RENAME COLUMN rank TO place;",
+            "REVOKE SELECT ON agg.team_power FROM vega_calc;",
+            "CREATE TABLE agg.fresh (id integer);\nREVOKE ALL ON agg.fresh, agg.team_power FROM vega_calc;",
+            "LOCK TABLE core.matches IN ACCESS EXCLUSIVE MODE;",
+            "REINDEX TABLE core.matches;",
+            "CLUSTER core.matches;",
+            "REFRESH MATERIALIZED VIEW agg.m;",
+            "DO $$ BEGIN EXECUTE 'DROP TABLE core.matches'; END $$;",
+            "CREATE TABLE agg.p (id int) PARTITION BY LIST(id);\nALTER TABLE agg.p ATTACH PARTITION core.team_seasons FOR VALUES IN (1);",
+            "ALTER TABLE agg.player_season_stats SET (user_catalog_table = true);",
+            # A reader holds one while it waits for the other: PostgreSQL cancels it (40P01).
+            "ALTER TABLE agg.team_power ADD COLUMN women boolean NOT NULL DEFAULT false;\nCREATE OR REPLACE VIEW api.power_clubs AS SELECT women FROM agg.team_power;",
+            "CREATE OR REPLACE VIEW api.power_clubs AS SELECT 1 AS a;\nDROP INDEX agg.player_match_grades_match_z;",
+            "ALTER TABLE agg.team_power ADD COLUMN a integer;\nALTER TABLE agg.level_runs ADD COLUMN a integer;",
+            "DROP INDEX agg.a_plain_index, agg.another_plain_index;",
+        ):
+            with self.subTest(bad):
+                self.assertIn("M2", rules(head + bad))
+        # The other rules hold for it too.
+        self.assertIn("M1", rules("-- vega:brief-lock\nALTER TABLE agg.level_runs ADD COLUMN digest text;"))
+
     def test_05_m3_security_definer_requires_safe_search_path_revoke_and_grant(self):
         for label, bad_sql in (
             (

@@ -420,6 +420,31 @@ class DeployFlowTest(unittest.TestCase):
         self.assertTrue(all(desired == 1 for _, desired, _ in worker["timeline"][len(before["timeline"]):]))
         self.assertEqual(run.state.get("resets", []), [])
 
+    def test_BL1_a_brief_lock_applies_while_the_worker_runs(self):
+        """docs/audits/2026-12-25/FAILURE_MODES_BRIEF_LOCK.md."""
+        first = self.deployed()
+        self.repo.write("backend/sql/180_brief_probe.sql", "-- vega:brief-lock\nSET LOCAL lock_timeout = '3s';\nALTER TABLE core.seasons ADD COLUMN brief_probe boolean NOT NULL DEFAULT false;\n")
+        self.repo.commit("a migration that locks for an instant")
+        run = self.deploy(first.state)
+        self.assert_done(run)
+        self.assertEqual(run.tasks(), [(["--online"], 0)])
+        self.assertIn("180_brief_probe.sql", self.applied())
+        worker, before = run.state["services"]["worker"], first.state["services"]["worker"]
+        self.assertEqual((worker["stops"], worker["replacements"]), (before["stops"], before["replacements"] + 1))
+
+    def test_BL4_a_brief_lock_that_lasts_stops_the_services_once(self):
+        first = self.deployed()
+        self.repo.write("backend/sql/180_brief_probe.sql", "-- vega:brief-lock\nSET LOCAL lock_timeout = '3s';\nALTER TABLE core.seasons ADD COLUMN brief_probe integer;\nSELECT pg_sleep(7);\n")
+        self.repo.commit("a migration that locks for longer")
+        run = self.deploy(first.state)
+        self.assert_done(run)
+        self.assertEqual(run.tasks(), [(["--online"], 3), ([], 0)])
+        self.assertIn("the worker and the backfill stop for it", run.out)
+        self.assertIn("180_brief_probe.sql", self.applied())
+        worker, before = run.state["services"]["worker"], first.state["services"]["worker"]
+        self.assertEqual((worker["stops"], worker["starts"], worker["desired"]), (before["stops"] + 1, before["starts"] + 1, 1))
+        self.assert_released(run)
+
     def test_GH157_f_an_unmarked_migration_stops_the_services_once(self):
         first = self.deployed()
         self.repo.write("backend/sql/180_offline_probe.sql", "-- A probe of GH157-f (not marked).\nCREATE TABLE ops.offline_probe (id integer);\n")
