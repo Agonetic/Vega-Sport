@@ -18,3 +18,5 @@ searched by. No table was added: a ready row per player would save the sum alone
 - **PL5. One word in four leagues or more** (the directory opens on eleven). The players who have it are found first, as over every competition since
   25 December. Several words, one or two letters, a club or fewer leagues: as before. Several words were tried: with nothing known of the tables, « club large
   31012 » had a step of 856,000 rows for 6,000 players. A word that nearly every player has costs up to twice as much as before.
+  A position asked: as before too. Positions are worked out for whole leagues at once; with a score, the planner did it again for each player found
+  (« liga », eleven leagues, a position, by score: 0.13 s became 6.5 s, and some reads passed the limit).

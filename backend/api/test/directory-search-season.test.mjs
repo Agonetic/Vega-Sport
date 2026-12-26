@@ -151,7 +151,14 @@ test("2026-12-26 PL5: a text in many leagues: the same answer as in the two that
       assert.deepEqual(bare(await ask(`${FOUR}&${query}`)), bare(await ask(`${TWO}&${query}`)), query);
     }
   const league = Number((await owner.query("SELECT count(*) n FROM api.player_list_editions WHERE competition_season_id IN(31000,31001)")).rows[0].n);
-  for (const query of ["q=egal&group=O&ranking=goals", "q=egal%207", "q=31012&ranking=score", "q=ligue&gmin=20", "q=club%20large%2031012&gmin=20"]) for (const known of ["", UNKNOWN]) {
+  // A position is worked out for whole leagues at once: with the players found first, the planner took them for one and did it again for
+  // each of them (0.13 s became 6.5 s on a varied base, with a score). Such a search compares the texts, as before.
+  const roles = ["q=egal&pos=D&ranking=score", "q=egal&group=O&sort=score", "q=ligue&pos=A&smin=1"];
+  for (const [query, first] of [...roles.map((q) => [q, false]), ["q=egal&ranking=score", true]]) {
+    const { statements } = await ask(`${FOUR}&${query}&limit=${LIMIT}`), { sql } = statements.find((s) => /players:rollup/.test(s.sql));
+    assert.equal(/\bcandidates AS\b/.test(sql), first, `${query}: the players found ${first ? "first" : "by their text"}`);
+  }
+  for (const query of [...roles, "q=egal&group=O&ranking=goals", "q=egal%207", "q=31012&ranking=score", "q=ligue&gmin=20", "q=club%20large%2031012&gmin=20"]) for (const known of ["", UNKNOWN]) {
     const { nodes, temp } = await plan(`${FOUR}&${query}&limit=${LIMIT}`, "4MB", /players:rollup/, known), name = `${query}, ${known ? "nothing known" : "known"}`;
     const most = Math.max(...nodes.map((n) => n["Actual Loops"] * (n["Actual Rows"] + (n["Rows Removed by Filter"] ?? 0) + (n["Rows Removed by Join Filter"] ?? 0))));
     assert.equal(temp, 0, name);

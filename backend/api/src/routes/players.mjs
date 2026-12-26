@@ -865,11 +865,13 @@ const hashedRollup = (filters) => Boolean(filters.q) && !foundFirst(filters);
  * Whether the season's rows are searched by finding the players first (searchCtes): always over every competition. In chosen ones,
  * for one word of three letters, which the indexes of the names answer and whose players need no text built, from this many of them
  * (the directory opens on eleven): below, the texts of a few leagues' players cost less than everyone's names. Several words
- * can each have a whole league: their texts are compared, and those clubs are not to be worked out once per player.
+ * can each have a whole league: their texts are compared, and those clubs are not to be worked out once per player. Nor are the
+ * positions, when one is asked: "liga" in eleven leagues, a position and the score took 6.5 s that way, 0.13 s this one.
  */
 const FOUND_FIRST_LEAGUES = 4;
 const foundFirst = (filters) => filters.scope.leagueIds === null
-  || (filters.scope.leagueIds.length >= FOUND_FIRST_LEAGUES && !filters.whole && !filters.teamIds.length && /^[^ ·\\%_]{3,}$/u.test(likeText(filters.q)));
+  || (filters.scope.leagueIds.length >= FOUND_FIRST_LEAGUES && !filters.whole && !filters.teamIds.length && !filters.positions.length && !filters.groups.length
+    && /^[^ ·\\%_]{3,}$/u.test(likeText(filters.q)));
 
 /**
  * The read on the season's rows (one per player and edition, kept by the calculator):
