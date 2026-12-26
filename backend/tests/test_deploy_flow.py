@@ -482,6 +482,121 @@ class DeployFlowTest(unittest.TestCase):
         self.assertEqual(run.state["services"]["worker"]["desired"], 1)
         self.assertIsNone(run.deploy_state()["migrate"], "the task is settled")
 
+    # --- The Deploy goes on while AWS replaces the worker (docs/audits/2026-12-26/FAILURE_MODES_WORKER_STEP.md) --------
+
+    @staticmethod
+    def stack_calls(run, name):
+        """Where each change set of a stack is made, and each read of its status."""
+        made = [i for i, c in enumerate(run.calls) if c["tool"] == "aws" and c["argv"][:2] == ["cloudformation", "deploy"]
+                and c["argv"][c["argv"].index("--stack-name") + 1] == name]
+        read = [i for i, c in enumerate(run.calls) if c["tool"] == "cfn-status" and c["argv"] == [name]]
+        return made, read
+
+    def worker_code_changed(self):
+        self.repo.write("backend/vega/worker_step_probe.py", "PROBE = 1\n")
+        self.repo.commit("the worker's code")
+
+    def test_WS1_the_other_stacks_are_updated_while_the_worker_is_replaced(self):
+        first = self.deployed()
+        self.worker_code_changed()
+        state = first.state
+        state["faults"]["updating_until"] = {"vega-v2-worker": "vega-v2-alerts"}
+        run = self.deploy(state)
+        self.assert_done(run)
+        made, read = self.stack_calls(run, "vega-v2-worker")
+        for other in ("vega-v2-live", "vega-v2-api", "vega-v2-alerts"):
+            self.assertTrue(made[-1] < self.stack_calls(run, other)[0][-1] < read[-1], f"{other} waited for the worker")
+        checks = run.index(lambda c: c["tool"] == "node" and c["argv"][:1] == ["infra/aws/verify-deploy.mjs"])
+        self.assertLess(read[-1], checks, "the final checks wait for the worker")
+        self.assertEqual(run.out.count("Successfully created/updated stack - vega-v2-worker"), 1)
+        self.assertEqual(run.state["services"]["worker"]["image"], run.identity())
+        self.assert_released(run)
+
+    def test_WS2_a_worker_update_that_rolls_back_fails_the_deploy(self):
+        first = self.deployed()
+        self.worker_code_changed()
+        state = first.state
+        state["faults"]["deploy"] = {"vega-v2-worker": "fail"}
+        run = self.deploy(state)
+        self.assertNotEqual(run.code, 0, run.log)
+        self.assertNotIn("\ndone", run.out)
+        self.assertIn("the stack vega-v2-worker could not be created or updated: it is UPDATE_ROLLBACK_COMPLETE", run.err)
+        self.assertIn("FAILED the worker's update of step 5", run.err)
+        # The others are in service: updated, checked and recorded as after an `api` Deploy.
+        self.assertTrue(self.stack_calls(run, "vega-v2-api")[0])
+        checks = [c["argv"] for c in run.calls if c["tool"] == "node"]
+        self.assertEqual([a[0] for a in checks if "--services" in a], [])
+        self.assertEqual({a[0] for a in checks}, {f"infra/aws/{n}.mjs" for n in ("verify-deploy", "smoke-public-reads", "smoke-favourites")})
+        doc = run.deploy_state()
+        self.assertEqual((doc["deployed"]["api"], doc["deployed"]["all"], doc["checks"]["passed"]), (self.repo.head, "dirty", True))
+        worker = run.state["services"]["worker"]
+        self.assertEqual((worker["desired"], worker["image"]), (1, first.identity()))
+        self.assert_released(run)
+        state = run.state
+        state["faults"].pop("deploy")
+        retry = self.deploy(state)
+        self.assert_done(retry)
+        self.assertEqual(retry.state["services"]["worker"]["image"], retry.identity())
+
+    def test_WS3_another_step_that_fails_says_that_the_worker_update_goes_on(self):
+        first = self.deployed()
+        self.worker_code_changed()
+        state = first.state
+        state["faults"]["updating_until"] = {"vega-v2-worker": "never"}
+        state["faults"]["deploy"] = {"vega-v2-live": "fail"}
+        run = self.deploy(state)
+        self.assertNotEqual(run.code, 0, run.log)
+        self.assertIn("the worker's update goes on in CloudFormation", run.log)
+        self.assert_released(run)
+        state = run.state
+        state["faults"].pop("deploy")
+        state["updating"]["vega-v2-worker"]["reads"] = 2990  # CloudFormation ends it during the next Deploy
+        retry = self.deploy(state)
+        self.assert_done(retry)
+        self.assertIn("vega-v2-worker is UPDATE_IN_PROGRESS", retry.log)
+
+    def test_WS3_a_worker_update_that_failed_too_is_said(self):
+        first = self.deployed()
+        self.worker_code_changed()
+        state = first.state
+        state["faults"]["deploy"] = {"vega-v2-worker": "fail", "vega-v2-live": "fail"}
+        run = self.deploy(state)
+        self.assertNotEqual(run.code, 0, run.log)
+        self.assertIn("the stack vega-v2-worker could not be created or updated: it is UPDATE_ROLLBACK_COMPLETE", run.err)
+        self.assertIn("the worker's update had failed too", run.err)
+        self.assertNotIn("goes on in CloudFormation", run.log)
+        self.assert_released(run)
+
+    def test_WS8_WS9_a_count_or_the_template_changed_one_step_after_the_other(self):
+        first = self.deployed()
+        self.worker_code_changed()
+        state = json.loads(json.dumps(first.state))
+        state["faults"]["deploy"] = {"vega-v2-worker": "fail"}
+        run = self.deploy(state, {"WORKER_DESIRED_COUNT": "0"})
+        self.assertNotEqual(run.code, 0, run.log)
+        for other in ("vega-v2-live", "vega-v2-api", "vega-v2-alerts"):
+            self.assertEqual(self.stack_calls(run, other)[0], [], f"{other} changed before the worker's count was true")
+        template = self.repo.path / "infra/aws/worker.yaml"
+        self.repo.write("infra/aws/worker.yaml", template.read_text() + "# WS9\n")
+        self.repo.commit("the worker's template")
+        run = self.deploy(first.state)
+        self.assert_done(run)
+        self.assertNotIn("replaced in the background", run.out)
+
+    def test_WS4_after_a_stop_the_worker_runs_before_anything_else_is_updated(self):
+        first = self.deployed()
+        self.repo.write("backend/sql/180_offline_probe.sql", "CREATE TABLE ops.offline_probe (id integer);\n")
+        self.repo.commit("an unmarked migration")
+        run = self.deploy(first.state)
+        self.assert_done(run)
+        made, read = self.stack_calls(run, "vega-v2-worker")
+        phases = [(i, json.loads(c["body"])["phase"]) for i, c in enumerate(run.calls) if c["tool"] == "s3-body"]
+        stopped = max(i for i, phase in phases if phase == "stopped")
+        cleared = min(i for i, phase in phases if i > stopped and phase == "running")
+        live = self.stack_calls(run, "vega-v2-live")[0]
+        self.assertLess(read[-1], cleared, "the counts are cleared once the services run")
+        self.assertLess(cleared, min(i for i in live if i > made[-1]), "nothing else is updated before")
+
     def test_GH157_g_an_older_image_never_runs_on_a_newer_base(self):
         first = self.deployed()
         older = self.repo.head

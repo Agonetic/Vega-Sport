@@ -48,6 +48,11 @@ export AWS_REGION=${AWS_REGION:-us-east-2}
 # Track parallel subshells (reconcile, SSM revisions, Wave 1, Wave 2, smoke tail) and drain/terminate them BEFORE releasing the Deploy state lock (DEP-6 / DEP-W2-3).
 BG_PIDS=()
 BG_TMPDIR=
+# The worker's update of step 5 while steps 6 to 11 go on (update_worker, join_worker): apart from BG_PIDS, which each
+# wave empties.
+WORKER_PID=
+WORKER_DIR=
+WORKER_FAILED=false
 kill_tree() {
   local parent=$1 child
   if command -v pgrep >/dev/null 2>&1; then
@@ -68,9 +73,29 @@ stop_bg_jobs() {
     done
     BG_PIDS=()
   fi
+  if [ -n "$WORKER_PID" ]; then
+    [ -e "$WORKER_DIR/rc" ] || kill_tree "$WORKER_PID"
+    wait "$WORKER_PID" 2>/dev/null || true
+    WORKER_PID=
+    cat "$WORKER_DIR/out" 2>/dev/null || true
+    cat "$WORKER_DIR/err" >&2 2>/dev/null || true
+    case "$(cat "$WORKER_DIR/rc" 2>/dev/null || true)" in
+      0) echo "deploy: the worker's update had ended well" ;;
+      "") if grep -q "^Waiting for stack create/update to complete" "$WORKER_DIR/out" 2>/dev/null; then
+            echo "deploy: the worker's update goes on in CloudFormation (stack vega-v2-worker): the next Deploy awaits its end before any change"
+          else
+            echo "deploy: the worker's update was stopped before CloudFormation was seen to take it (stack vega-v2-worker)"
+          fi ;;
+      *) echo "deploy: the worker's update had failed too (above)" >&2 ;;
+    esac
+  fi
   if [ -n "$BG_TMPDIR" ]; then
     rm -rf "$BG_TMPDIR"
     BG_TMPDIR=
+  fi
+  if [ -n "$WORKER_DIR" ]; then
+    rm -rf "$WORKER_DIR"
+    WORKER_DIR=
   fi
 }
 # A call whose error matters (GH157): its output in AWS_OUT; failed, the error's code (the CLI's « An error occurred
@@ -308,6 +333,7 @@ stack() {
   fi
   # The CLI's own request: the role's right is given by stack, and an update that fails rolls back.
   aws cloudformation execute-change-set --stack-name "$name" --change-set-name "$change" --no-disable-rollback ${region[@]+"${region[@]}"} || return 1
+  echo "Waiting for stack create/update to complete - $name"
   wait_stack "$name" ${region[@]+"${region[@]}"} || return 1
   echo "Successfully created/updated stack - $name"
 }
@@ -1793,10 +1819,47 @@ if [ "$STOP" = true ]; then
 fi
 echo "== 5. Worker: $COUNT task(s); backfill: $BACKFILL task(s); panna schedule: $PANNA_SCHEDULE, on image $IMAGE"
 hold_state
-stack vega-v2-worker worker.yaml --capabilities CAPABILITY_IAM \
-  --parameter-overrides ImageTag="$IMAGE" TaskImageTag="$IMAGE" DesiredCount="$COUNT" BackfillDesiredCount="$BACKFILL" ${panna_sched_target[@]+"${panna_sched_target[@]}"} "${worker[@]}"
-set_state phase=running before= changed=false unsafe=false
+update_worker() {
+  stack vega-v2-worker worker.yaml --capabilities CAPABILITY_IAM \
+    --parameter-overrides ImageTag="$IMAGE" TaskImageTag="$IMAGE" DesiredCount="$COUNT" BackfillDesiredCount="$BACKFILL" ${panna_sched_target[@]+"${panna_sched_target[@]}"} "${worker[@]}"
+}
+# ECS takes some 2 minutes and a half to call the worker replaced, and nothing of steps 6 to 11 reads its stack: they go on
+# meanwhile (docs/audits/2026-12-26/FAILURE_MODES_WORKER_STEP.md). One after the other when the services were stopped, when
+# an earlier run left a change unsettled, on a first install, and for the archive import, whose task this update defines;
+# also when its template changes (another stack may import what it exports) or a count or the schedule does (the alarms of
+# step 10 follow them: they must be true first).
+if [ "$STOP" = false ] && [ "$FRESH" = false ] && [ "$STATE_PHASE" != stopped ] && [ "$STATE_CHANGED" = false ] \
+   && [ "$STATE_UNSAFE" = false ] && [ "${IMPORT_ARCHIVES:-false}" != true ] && [ "$CUR_DIGEST" = "$DIGEST" ] \
+   && [ "$COUNT" = "$CUR_COUNT" ] && [ "$BACKFILL" = "$CUR_BACKFILL" ] \
+   && [ "${PANNA_SCHEDULE:-DISABLED}" = "${CUR_PANNA_SCHEDULE:-DISABLED}" ]; then
+  WORKER_DIR=$(mktemp -d)
+  (
+    trap - EXIT INT TERM HUP
+    rc=0
+    update_worker || rc=$?
+    echo "$rc" >"$WORKER_DIR/rc"
+    exit "$rc"
+  ) >"$WORKER_DIR/out" 2>"$WORKER_DIR/err" &
+  WORKER_PID=$!
+  echo "the worker is replaced in the background: steps 6 to 11 go on"
+else
+  update_worker
+  set_state phase=running before= changed=false unsafe=false
 fi
+fi
+# The end of the worker's update started at step 5, before anything is checked. Failed, the read API and the other stacks
+# are in service all the same: their checks run as after an `api` Deploy, then the run fails.
+join_worker() {
+  local rc=0
+  [ -n "$WORKER_PID" ] || return 0
+  wait "$WORKER_PID" || rc=$?
+  WORKER_PID=
+  cat "$WORKER_DIR/out"
+  cat "$WORKER_DIR/err" >&2
+  rm -rf "$WORKER_DIR"
+  WORKER_DIR=
+  if [ "$rc" = 0 ]; then set_state phase=running before= changed=false unsafe=false; else WORKER_FAILED=true; fi
+}
 deploy_live_stack() {
   local live_zip live_key now_epoch live_expires expires live_image existing_live_image
   local prev_live_provider prev_live_td live_running new_live_td rollover_at pass1_rollover_at
@@ -2445,9 +2508,12 @@ fi
 # Once 11b has seen the release and the services in service, the state records them as deployed, their checks not passed:
 # what is in service stays known whatever 11c and 12 say, and only the three together mark the checks as passed.
 # Tracked in BG_PIDS/BG_TMPDIR so stop_bg_jobs() drains them before lock release on SIGTERM/SIGHUP.
+join_worker
+CHECKED=$COMPONENTS
+if [ "$WORKER_FAILED" = true ]; then CHECKED=api; fi
 release=${key#releases/v2-api/}; release=${release%.zip}
 services_arg=
-if [ "$COMPONENTS" != api ]; then
+if [ "$CHECKED" != api ]; then
   services_arg="vega-v2-worker=$COUNT@$(output vega-v2-worker WorkerTaskDefinition),vega-v2-backfill=$BACKFILL@$(output vega-v2-worker BackfillTaskDefinition)"
 fi
 smoke_dir=$(mktemp -d)
@@ -2455,7 +2521,7 @@ BG_TMPDIR=$smoke_dir
 BG_PIDS=()
 (
   trap - EXIT INT TERM HUP
-  if [ "$COMPONENTS" = api ]; then
+  if [ "$CHECKED" = api ]; then
     node infra/aws/verify-deploy.mjs "$media" --release "$release"
   else
     node infra/aws/verify-deploy.mjs "$media" --release "$release" --services "$services_arg"
@@ -2479,7 +2545,7 @@ rc_11b=0; wait "$pid_11b" || rc_11b=$?
 BG_PIDS=("$pid_11c" "$pid_12")
 if [ "$rc_11b" = 0 ]; then
   published=(deployed.api="$TAG")
-  if [ "$COMPONENTS" != api ]; then
+  if [ "$CHECKED" != api ]; then
     sql_sha=$(python3 infra/aws/deploy_components.py sql-digest)
     live_sha=$(python3 infra/aws/deploy_components.py live-digest \
       --live-provider "${LIVE_PROVIDER:-}" --live-exposure "${LIVE_EXPOSURE:-}" \
@@ -2493,7 +2559,7 @@ fi
 rc_11c=0; wait "$pid_11c" || rc_11c=$?
 rc_12=0; wait "$pid_12" || rc_12=$?
 BG_PIDS=()
-if [ "$COMPONENTS" = api ]; then
+if [ "$CHECKED" = api ]; then
   echo "== 11b. The deployment as served: the read API's release and /api/health"
 else
   echo "== 11b. The deployment as served: the read API's release, /api/health, the worker and the backfill"
@@ -2512,6 +2578,10 @@ failed_checks=
 [ "$rc_11b" != 0 ] && failed_checks=11b
 [ "$rc_11c" != 0 ] && failed_checks="${failed_checks:+$failed_checks and }11c"
 [ "$rc_12" != 0 ] && failed_checks="${failed_checks:+$failed_checks and }12"
+if [ "$WORKER_FAILED" = true ]; then
+  echo "deploy: FAILED the worker's update of step 5 (above): the read API and the other stacks are at $TAG, the worker is not; deploy again once it is understood" >&2
+  if [ -z "$failed_checks" ]; then set_state checks.passed=true; exit 1; fi
+fi
 if [ "$rc_11b" != 0 ]; then
   echo "deploy: FAILED the checks of step $failed_checks above: the stacks are updated, but the release or the services were not seen in service: nothing is recorded as deployed; the run ends without done" >&2
   exit 1

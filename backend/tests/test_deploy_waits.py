@@ -223,6 +223,31 @@ class TaskTest(Scripted):
         self.assertIn("${MIGRATE_POLL:-3}", functions("wait_task"))
 
 
+class StoppedRunTest(unittest.TestCase):
+    def test_WS6_a_stopped_run_leaves_no_process_of_the_workers_update(self):
+        """docs/audits/2026-12-26/FAILURE_MODES_WORKER_STEP.md."""
+        body = """set -euo pipefail
+VEGA_V2_SOURCE_HELPERS=1 source infra/aws/deploy.sh
+WORKER_DIR=$(mktemp -d)
+echo "Waiting for stack create/update to complete - vega-v2-worker" >"$WORKER_DIR/out"
+( trap - EXIT INT TERM HUP; sleep 300 ) & WORKER_PID=$!
+sleep 0.3
+child=$(pgrep -P "$WORKER_PID" || echo "$WORKER_PID"); pid=$WORKER_PID dir=$WORKER_DIR
+trap stop_bg_jobs EXIT
+trap 'exit 130' TERM
+kill -TERM $$
+sleep 5
+"""
+        script = body.replace("trap stop_bg_jobs EXIT", """trap 'stop_bg_jobs; for p in $pid $child; do kill -0 $p 2>/dev/null && echo "alive $p"; done; [ -e "$dir" ] && echo "left $dir"; true' EXIT""")
+        started = time.monotonic()
+        done = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 130, done.stdout + done.stderr)
+        self.assertIn("the worker's update goes on in CloudFormation", done.stdout)
+        self.assertNotIn("alive", done.stdout)
+        self.assertNotIn("left", done.stdout)
+        self.assertLess(time.monotonic() - started, 30)
+
+
 class CloudFormation(http.server.BaseHTTPRequestHandler):
     """The few answers the CLI's `deploy` needs, in the service's own words."""
     asked, empty, statuses, executed = [], False, [], []
