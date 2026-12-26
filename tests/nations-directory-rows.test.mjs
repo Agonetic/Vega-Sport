@@ -53,6 +53,7 @@ const { NationIndex } = await compile("components/NationPages.jsx", {
   "../hooks/ResearchContext.jsx": { useResearch: () => null },
   "../hooks/useTabParam.js": {},
   "../services/format.js": format,
+  "../services/fixtures.js": {},
   "../services/preference-effects.js": { nationsOpeningScope: () => "ranked" },
   "../services/nations.js": {
     nationName: String,

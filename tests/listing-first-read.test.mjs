@@ -1,4 +1,4 @@
-// docs/FAILURE_MODES_SITE_SPEED.md, OP-1 to OP-9: the page of one nation or one league brings what it opens on in its
+// docs/FAILURE_MODES_SITE_SPEED.md, OP-1 to OP-10: the page of one nation or one league brings what it opens on in its
 // HTML. On main the page held a skeleton, and asked for its data once all its code had started (OP-1, OP-5, OP-6, OP-7 fail).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -554,4 +554,46 @@ test("OP-9: a league's table opens on the columns it ends on", async () => {
     assert.ok(seasonBoard({ matches, official, projection }).every((row) => row.xpts != null));
     assert.deepEqual(head({ awaiting: { chart: true, next: true, final } }), head({ matches, projection }));
   }
+});
+
+test("OP-10: a nation's page made last year hydrates as it was made, then says the year of its matches", async (t) => {
+  const team = (id, name) => ({ id, name });
+  const last = {
+    id: "m_1", date: "2026-11-15", status: "finished", homeScore: 2, awayScore: 0, neutral: false,
+    home: team(NATION, "France"), away: team("t_aaaaaa", "Italie"), competition: { name: "Nations League" },
+  };
+  const value = {
+    id: NATION, name: "France", season: SEASON, matches: [last], record: { played: 1 }, elo: [], tournaments: [],
+  };
+  const load = tree({
+    "next/link": { __esModule: true, default: ({ children }) => React.createElement("a", null, children) },
+    "i18n/I18nProvider.jsx": { useI18n: () => defaultI18nContext },
+    "hooks/FootballContext.jsx": { useFootballData: () => ({ season: SEASON, href: (path) => path }) },
+    "hooks/ResearchContext.jsx": { useResearch: () => ({}) },
+    "hooks/useTabParam.js": { useTabParam: () => ["matches", () => {}] },
+    "services/nations.js": { ...tree()("services/nations.js"), useNation: () => ({ value }) },
+    "components/TeamHero.jsx": { __esModule: true, default: () => null },
+    "components/TopBarDetailActions.jsx": { __esModule: true, default: () => null },
+  });
+  const { NationProfile } = load("components/NationPages.jsx");
+  const { StaticRenderContext } = load("hooks/useStaticRender.js");
+  const at = (now, renderedAt) => {
+    t.mock.timers.setTime(Date.parse(now));
+    return renderToStaticMarkup(
+      React.createElement(
+        StaticRenderContext.Provider,
+        { value: renderedAt && { renderedAt: Date.parse(renderedAt) } },
+        React.createElement(NationProfile, { id: NATION }),
+      ),
+    );
+  };
+  t.mock.timers.enable({ apis: ["Date"] });
+  const made = "2026-12-31T22:30:00Z";
+  const html = at(made, made);
+  assert.match(html, /Italie/);
+  assert.doesNotMatch(html, /<small>2026<\/small>/);
+  assert.equal(at("2027-01-02T10:00:00Z", made), html);
+  assert.match(at("2027-01-02T10:00:00Z", null), /<small>2026<\/small>/);
+  // The hosting's clock is UTC, the site's day is the one of Paris: one year for both.
+  assert.match(at("2026-12-31T23:30:00Z", "2026-12-31T23:30:00Z"), /<small>2026<\/small>/);
 });

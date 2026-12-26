@@ -48,6 +48,8 @@ import { absenceView, useTeamAbsences } from "../services/team-absences.js";
 import { Term } from "./Hint.jsx";
 import { useTabParam } from "../hooks/useTabParam.js";
 import { useFootballData } from "../hooks/FootballContext.jsx";
+import { useStaticTime } from "../hooks/useStaticRender.js";
+import { parisDay } from "../services/fixtures.js";
 import { normalizeText, number } from "../services/format.js";
 import {
   competitionLabel,
@@ -578,15 +580,16 @@ const RECENT_ELO = 16;
 /** Rows of the column beside the Elo chart: the coming matches, then the latest results. */
 const MATCH_ROWS = 6;
 
-/** A match's day, with its year under it when it is not this year's. */
+/** A match's day, with its year under it when it is not this year's (the page's HTML may be of last year). */
 function MatchDate({ date }) {
   const { locale } = useI18n();
+  const now = useStaticTime(Date.now());
   if (!date) return <span className={s.date}>—</span>;
   const year = date.slice(0, 4);
   return (
     <span className={s.date}>
       {dateShort(date, locale)}
-      {year !== String(new Date().getFullYear()) && <small>{year}</small>}
+      {year !== parisDay(now).slice(0, 4) && <small>{year}</small>}
     </span>
   );
 }
