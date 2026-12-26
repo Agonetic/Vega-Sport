@@ -13,8 +13,10 @@ fi
 tree=$(git worktree list --porcelain | awk -v b="branch refs/heads/$branch" '/^worktree /{w=substr($0,10)} $0==b{print w}')
 if [ -n "$tree" ] && [ -n "$(git -C "$tree" status --porcelain)" ]; then echo "Kept the local branch: uncommitted changes in $tree."
 elif git show-ref -q "refs/heads/$branch"; then
-  if [ "$tree" = "$(git rev-parse --show-toplevel)" ]; then git switch -q main && git merge -q --ff-only origin/main; elif [ -n "$tree" ]; then git worktree remove "$tree"; fi
+  if [ "$tree" = "$(git rev-parse --show-toplevel)" ]; then git switch -q main 2>/dev/null && git merge -q --ff-only origin/main || git switch -q --detach origin/main; elif [ -n "$tree" ]; then git worktree remove "$tree"; fi
   git branch -q -D "$branch" && echo "Deleted the local branch $branch."
 fi
-if grep -qE '^(backend|infra)/' <<<"$files"; then echo "NOT LIVE YET: this PR changes the backend ($(grep -E '^(backend|infra)/' <<<"$files" | head -3 | paste -sd' ' -)). It needs a Deploy, which the owner must ask for. Say so."
-else echo "Site only: Vercel publishes main by itself in a few minutes."; fi
+served=$(grep -E '^(backend|infra)/' <<<"$files" | grep -vE '^backend/(ci|tests|[a-z]+/test)/|\.md$')   # CI's own code, tests and notes run nowhere
+if [ -n "$served" ]; then echo "NOT LIVE YET: this PR changes the backend ($(head -3 <<<"$served" | paste -sd' ' -)). It needs a Deploy, which the owner must ask for. Say so."
+elif grep -q '^dashboard/' <<<"$files"; then echo "Site only: Vercel publishes main by itself in a few minutes."
+else echo "Nothing to put live: no file of the site or of the backend's running code changed."; fi
