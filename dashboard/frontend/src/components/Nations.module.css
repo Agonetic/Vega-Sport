@@ -127,6 +127,13 @@
     flex: 1 1 auto;
   }
 }
+/* The page's HTML draws the chart before the phone's shape of it is known (EloCard): its height is kept, so that nothing
+   under it moves. */
+@media (max-width: 500px) {
+  .fill :global(.fill-chart:has(svg)) {
+    aspect-ratio: 360 / 200;
+  }
+}
 .matches {
   display: grid;
 }

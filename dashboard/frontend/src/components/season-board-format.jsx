@@ -26,11 +26,12 @@ export function percent(p, digits = 1) {
   if (p < 1 && p > 1 - edge) return ">" + fmt(100 - step, digits) + "%";
   return fmt(100 * p, digits) + "%";
 }
-export const Crest = ({ club }) => (
+export const Crest = ({ club, ...props }) => (
   <Media
     className="crest"
     name={club.name}
     url={club.imageUrl || club.image_url}
+    {...props}
   />
 );
 

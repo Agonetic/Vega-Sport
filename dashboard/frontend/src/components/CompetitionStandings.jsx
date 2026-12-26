@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { Empty, Media, Skeleton } from "./UI.jsx";
@@ -34,6 +34,7 @@ import {
   localizeStandingsStage,
   plainLeagueTable,
   resultDerived,
+  standingsKey,
   standingsOfSeason,
   standingsFromFixtures,
   standingsPhaseGroups,
@@ -488,6 +489,7 @@ function SportscoreTable({
                       name={row.name}
                       url={row.imageUrl}
                       fallbackUrl={club?.image_url || club?.imageUrl}
+                      afterCode
                     />
                   )}
                   <span>{row.name}</span>
@@ -560,15 +562,8 @@ function usePublishedStandings(competition, season, served) {
     historicUefa ||
     (current && Boolean(SPORTSCORE_LEAGUES[competition.id])) ||
     servedSeason;
-  const resource = useResource(
-    "sportscore-standings:" +
-      competition.id +
-      ":" +
-      season +
-      ":" +
-      (f.manifest?.publicationVersion ||
-        f.manifest?.scouting?.sourceDigest ||
-        ""),
+  const read = useResource(
+    standingsKey(competition.id, season, f.manifest),
     () => {
       const url =
         "/api/standings?competition=" +
@@ -582,6 +577,16 @@ function usePublishedStandings(competition, season, served) {
     },
     enabled,
   );
+  // A new publication asks again under another key: the table drawn stays until its answer comes.
+  const scope = `${competition.id}:${season}`;
+  const drawn = useRef(null);
+  useEffect(() => {
+    if (read.value) drawn.current = { scope, value: read.value };
+  }, [scope, read.value]);
+  const resource =
+    enabled && read.loading && !read.value && drawn.current?.scope === scope
+      ? { ...read, loading: false, value: drawn.current.value }
+      : read;
   const external = cup
     ? resource
     : { ...resource, value: standingsOfSeason(resource.value, season) };

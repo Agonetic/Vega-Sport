@@ -6,7 +6,12 @@ import { PAGE_SIZE } from "../services/directory-report.js";
 import { API_ORIGIN } from "../api-origin.js";
 import { edgeKeyHeaders } from "./api-edge-key.js";
 import { runWithDeadline } from "./bootstrap-deadline.js";
-import { KEPT_GRACE_MS, pageReader, pageReads } from "./page-read.js";
+import {
+  KEPT_GRACE_MS,
+  pageReader,
+  pageReads,
+  readBeside,
+} from "./page-read.js";
 import { currentSeason } from "./report-data.js";
 import {
   calendarPlace,
@@ -28,6 +33,17 @@ import {
   playerDirectoryRanking,
 } from "../services/player-leaderboard.js";
 import { slimBootstrapManifest } from "../services/bootstrap-manifest.js";
+import {
+  FEATURED_EUROPE_IDS,
+  openingSeason,
+} from "../services/competition-selector.js";
+import {
+  SIMPLE_LEAGUES,
+  standingsKey,
+  standingsOfSeason,
+} from "../services/competition-standings.js";
+import { WORLD_CUP_ID } from "../services/cup-catalog.js";
+import { SPORTSCORE_LEAGUES } from "../services/sportscore-standings.js";
 
 const breakoutEntries = (body) =>
   (body?.rows || []).map((row) => ({ ...row, score: row.percentile }));
@@ -69,6 +85,46 @@ const serverJson = pageReader({
 
 const quiet = (promise) => promise.catch(() => null);
 
+/* What the page of one nation (/nations?id=) or of one league (/competitions?id=) opens on. */
+// What a page made for the first time waits for it, from the start of its reads; the API gives up a read after 8 s.
+const OWN_READ = Object.freeze({ waitMs: 200, budgetMs: 8000, keptS: 86_400 });
+// Twice the largest nation of December 2026 (France, 200,000 characters).
+const OWN_LARGEST = 400_000;
+
+/** Only the leagues whose page opens on a table: a cup's page reads another body under the same key. */
+function ownPath(kind, id, season) {
+  if (kind === "nations")
+    return `/api/nations/${id}?${new URLSearchParams({ season })}`;
+  const league =
+    kind === "competitions" &&
+    (SPORTSCORE_LEAGUES[id] || SIMPLE_LEAGUES.has(id)) &&
+    id !== WORLD_CUP_ID &&
+    !FEATURED_EUROPE_IDS.includes(id);
+  return league ? `/api/standings?competition=${id}` : null;
+}
+
+/** The body as the page's component keeps it, or null when it is not what that component would show. */
+function ownResource(kind, id, body, { manifest, season, asked, now }) {
+  if (kind === "nations") {
+    const nation = body?.data;
+    return season === asked &&
+      nation?.id === id &&
+      nation.season === season &&
+      nation.matches?.length &&
+      JSON.stringify(nation).length <= OWN_LARGEST
+      ? [`nation:${id}:${season}`, nation]
+      : null;
+  }
+  const league = manifest.competitions?.find((item) => item.id === id);
+  // The page reads a season other than the latest at another address.
+  const latest = league?.seasons?.[0];
+  return latest &&
+    openingSeason(league, manifest, season, parisDay(now)) === latest &&
+    standingsOfSeason(body, latest)?.tables?.some((table) => table.rows?.length)
+    ? [standingsKey(id, latest, manifest), body]
+    : null;
+}
+
 async function readCalendarWeekServer(filters, fetchJson, signal) {
   if (!filters) return null;
   const matches = [];
@@ -105,7 +161,8 @@ export async function prepareDirectoryBootstrap(
   fetchJson = serverJson,
   now = Date.now(),
   // `rows: false`: the season and its competitions, without what the directory lists (a tool's page).
-  { timeoutMs, rows = true } = {},
+  // `id`: the nation or the competition whose own page this is.
+  { timeoutMs, rows = true, id = "" } = {},
 ) {
   const page = ROUTE_PATH[kind];
   if (!page) return null;
@@ -127,6 +184,8 @@ export async function prepareDirectoryBootstrap(
           revalidate: 60,
           signal,
         });
+        const path = id && ownPath(kind, id, optimisticSeason);
+        const own = path && readBeside(fetchJson, path, OWN_READ);
         let speculative = null;
         if (canSpeculate) {
           if (kind === "power-ranking") {
@@ -445,8 +504,19 @@ export async function prepareDirectoryBootstrap(
           }
         }
 
+        const seeded =
+          own &&
+          ownResource(kind, id, await own(), {
+            manifest,
+            season,
+            asked: optimisticSeason,
+            now,
+          });
+        if (seeded) resources[seeded[0]] = seeded[1];
         return {
           resources,
+          // Never new: the browser asks again as its code starts, as it did, and shows nothing older than before.
+          ...(seeded && { resourceTimes: { [seeded[0]]: 0 } }),
           state: { page, season },
         };
       },

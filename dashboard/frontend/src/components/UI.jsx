@@ -32,6 +32,19 @@ function NearbyImage({ children, className, size }) {
   );
 }
 
+/** The image's place in the page's HTML, the image once React runs there. */
+function ImageAfterCode({ children, className, size }) {
+  return useHydrated() ? (
+    children
+  ) : (
+    <span
+      aria-hidden="true"
+      className={className}
+      style={size ? { width: size, height: size, flex: "none" } : undefined}
+    />
+  );
+}
+
 const MEDIA_CLASS = { player: "player-avatar", club: "crest" };
 /**
  * A crest or portrait (dashboard/frontend/AGENTS.md, « Images »). `kind`: "player" (round,
@@ -39,6 +52,8 @@ const MEDIA_CLASS = { player: "player-avatar", club: "crest" };
  * decides as before. `size`: a side of MEDIA_SIZES, else the CSS of its place sets it.
  * `label`: the name for screen readers when it is not written beside the image (true = `name`).
  * Order: the image, then `fallbackUrl`, then initials; while an image loads, the shell only.
+ * `afterCode`: for the many rows of a table in the page's HTML. On a slow line their images come before the page's code,
+ * which then answers a tap later: they wait for it.
  */
 export function Media({
   name = "",
@@ -51,6 +66,7 @@ export function Media({
   initials = true,
   priority = false,
   defer = false,
+  afterCode = false,
 }) {
   const person =
     kind === "player" ||
@@ -77,10 +93,11 @@ export function Media({
       priority={priority}
     />
   );
-  return defer && !priority && !label ? (
-    <NearbyImage className={classes} size={size}>
+  const Wait = defer ? NearbyImage : afterCode ? ImageAfterCode : null;
+  return Wait && !priority && !label ? (
+    <Wait className={classes} size={size}>
       {image}
-    </NearbyImage>
+    </Wait>
   ) : (
     image
   );

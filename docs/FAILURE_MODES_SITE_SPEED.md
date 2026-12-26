@@ -31,6 +31,20 @@ The pages the server draws (the home, the lists, a match, a club, a player, a co
 - **SL-6. The calendar's week.** Read by pages of 100, the API's largest, instead of 50, each page waiting for the one before it. Same limits: 400 matches for a week, 1,000 for a day, 200 in the page the server draws. The server and the browser ask the same question, or the server's answer would not be used. Tests: `tests/calendar-week.test.mjs`, `tests/site-optimizations-lot5.test.mjs`.
 - **SL-7. Goals without an xG.** The list « Efficaces » ranked first a player with six goals beside a season's xG of 0: goals whose xG was not measured. The list asks for an xG above 0, as the API does. He keeps his goals everywhere else. Not covered: an xG measured on a part of the matches only. Tests: `tests/audit-player-support.test.mjs`.
 
+## What a nation's and a league's page opens on (OP)
+
+`/nations?id=` and `/competitions?id=` had a skeleton in their HTML, and asked for the nation or the table once all their code had started. The server reads it with the page (`server/directory-bootstrap.js`) and the HTML holds it.
+
+- **OP-1. An old nation, an old table.** The page is kept by the hosting and can be old when it is served. Its data is given with no age: the browser reads it again as its code starts, as it did, and what it shows then is never older than before.
+- **OP-2. Another answer than the page's.** An error, an empty body, another id, another season, a nation without a match, one above 400,000 characters (the largest has 200,000): the page is made without it, as before.
+- **OP-3. A competition of another kind.** The cups read another body under the same key, and their page is unchanged. So is a league's that opens on another season than its latest.
+- **OP-4. A slow answer.** A large nation takes seconds when nothing is kept. A page made for the first time waits 0.2 s at most, counted from the start of its reads; past that it is sent as before, the read ends behind it, and the next making has it. A page already kept is made again behind the visitor.
+- **OP-5. A slow or refused answer, after a first good one.** The last answer kept is used, for a day at most.
+- **OP-6. A publication between the HTML and the browser's read.** The table's key changes with it: the table drawn stays until the new one comes, instead of a skeleton.
+- **OP-7. The crests before the code.** The table's crests weigh as much as a quarter of the code: asked for by the HTML, they made the page answer a tap 0.7 s later on a slow line. Their place is kept, and they are asked for once the code runs (`afterCode`, `Media`), sooner than before.
+
+A visitor whose saved season is another one sees the season in progress until the code starts, as on the lists. Test: `tests/listing-first-read.test.mjs`.
+
 ## What a page weighs (WG)
 
 - **WG-1. The sign-in client.** `@neon/auth` brings two whole packages to the browser for four error helpers and one check of two fields. The browser gets the package's own file of errors, and a small check of ours (`services/auth-token-schema.js`), by an alias of the build that leaves the server as it was. Risk: a new version of `@neon/auth` that asks for more would break the sign-in page only in the browser. The test reads the installed package and fails first. Test: `tests/auth-client-weight.test.mjs`.

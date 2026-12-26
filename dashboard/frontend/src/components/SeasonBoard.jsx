@@ -552,7 +552,7 @@ function Table({
                     >
                       {r.rank}
                     </span>
-                    <Crest club={r} />
+                    <Crest club={r} afterCode />
                     <button
                       type="button"
                       className="sb-pick"
