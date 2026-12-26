@@ -70,6 +70,11 @@ def _read_core_snapshot(conn, match_id):
     }
 
 
+def core_mark(view):
+    """What moves when core has something new for the hand-over; REFRESH_TRACKED_SQL reads the same every minute."""
+    return (view["status"], view["core_revision"], view["events_status"], view["stats_status"])
+
+
 def _require_idle_connection(conn):
     info = getattr(conn, "info", None)
     if info is not None:

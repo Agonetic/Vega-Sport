@@ -2352,6 +2352,67 @@ class PitchApiLivePostgresE2ETest(unittest.TestCase):
         self.assertEqual(funnel_day2["total_resolved"], 0, funnel_day2)
         adapter.close()
 
+    def _after_the_whistle(self, moves, minutes):
+        """A match over in the live feed (1-0), core silent for 40 minutes, then `moves`: [(second, SQL)]. Returns [(second, families told)]."""
+        from vega.live.broadcast import MemoryPublisher
+        from vega.live.ingestor import Ingestor
+        from vega.live.pitchapi_adapter import PitchApiLiveAdapter
+        from vega.live.store import MemoryStore
+        from vega.pitchapi import PitchClient
+
+        self._insert_match(61, "m_over61", status="in_play")
+        start = KICKOFF + timedelta(hours=2)
+        now_box, store, pub = {"t": start}, MemoryStore(), MemoryPublisher()
+        store.put_state({
+            "match": "m_over61", "match_id": 61, "provider": "pitchapi", "provider_match": "m_over61", "home_name": "OL", "away_name": "PSG",
+            "home_team": "t_lyon01", "away_team": "t_psg001", "kickoff_at": _iso(KICKOFF), "status": "finished", "live_finalized": True,
+            "home_score": 1, "away_score": 0, "revision": 2, "generation": 1, "core_families": [],
+            "expires_at": int((KICKOFF + timedelta(hours=72)).timestamp()),
+        })
+        adapter = PitchApiLiveAdapter(
+            client=PitchClient("pk_test_123456", interval=0, retries=0, transport=lambda *_: (200, {}, b'{"data":{}}')),
+            conn=self.db, store=store, clock=lambda: now_box["t"], daily_budget=0, stream_mode="off", log=lambda *_: None,
+        )
+        self.addCleanup(adapter.close)
+        ing = Ingestor(self.db, adapter, store, pub, clock=lambda: now_box["t"], owner="o-over", log=lambda *_: None)
+        told, sent, moves = [], 0, list(moves)
+        for second in (*range(-2400, 0, 60), *range(0, minutes * 60, 15)):
+            while moves and moves[0][0] <= second:
+                self.db.execute(moves.pop(0)[1])
+            now_box["t"] = start + timedelta(seconds=2400 + second)
+            ing.step()
+            told += [(second, m["families"]) for _, messages in pub.sent[sent:] for m in messages if "families" in m]
+            sent = len(pub.sent)
+        return told
+
+    SCORE = "UPDATE core.matches SET status='finished', home_score={}, away_score=0, revision=revision+1 WHERE id=61"
+    DETAILS = "UPDATE core.match_coverage SET events='ok', team_stats='{}' WHERE match_id=61"
+
+    def test_a_result_already_in_core_is_told_within_a_minute(self):
+        """The hand-over's back-off is 10 minutes by then: what the tracking reads in core each minute ends it."""
+        [(second, families)] = self._after_the_whistle([(20, self.SCORE.format(1)), (20, self.DETAILS.format("ok"))], 12)
+        self.assertEqual(families, ["score", "events", "stats"])
+        self.assertLessEqual(second, 20 + 75)
+
+    def test_the_score_waits_for_its_details(self):
+        """Told of the score alone, an open page left its live view for an empty one: the three families come together."""
+        [(second, families)] = self._after_the_whistle([(20, self.SCORE.format(1)), (320, self.DETAILS.format("ok"))], 12)
+        self.assertEqual(families, ["score", "events", "stats"])
+        self.assertTrue(320 <= second <= 320 + 75, second)
+
+    def test_the_score_is_told_alone_when_the_details_do_not_come(self):
+        """After ten minutes, as before; then each family as it comes."""
+        told = self._after_the_whistle([(20, self.SCORE.format(1)), (1200, self.DETAILS.format("ok"))], 24)
+        self.assertEqual([families for _, families in told], [["score"], ["score", "events", "stats"]])
+        self.assertTrue(20 + 600 <= told[0][0] <= 20 + 600 + 135, told)
+        self.assertTrue(1200 <= told[1][0] <= 1200 + 75, told)
+
+    def test_another_score_or_an_unavailable_family_does_not_wait(self):
+        told = self._after_the_whistle([(20, self.SCORE.format(2)), (500, self.DETAILS.format("unavailable"))], 12)
+        self.assertEqual([families for _, families in told], [["score"], ["score", "events"]])
+        self.assertLessEqual(told[0][0], 20 + 75)
+        self.assertLessEqual(told[1][0], 500 + 75)
+
 
 class Lot1LiveHardeningContractTest(unittest.TestCase):
     def test_pl56_leased_matches_pruned_and_bounded_release_before_ingestor_lease(self):

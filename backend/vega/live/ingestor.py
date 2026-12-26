@@ -61,6 +61,7 @@ HANDOFF_CHECK_INTERVAL = 30.0  # fast initial handoff cadence for newly finished
 SETTLED_HANDOFF_CHECK_INTERVAL = 1800.0  # 30-min audit cadence once core_complete_at is set and clean (60x less idle DDB/SQL)
 UNSETTLED_HANDOFF_FAST_CHECKS = 10  # keep 30s cadence for first ~5 min after finish, then back off to 10 min
 UNSETTLED_HANDOFF_MAX_INTERVAL = 600.0
+HANDOFF_DETAILS_WAIT = timedelta(minutes=10)  # core's score waits this long at most for its events and statistics
 LEASE = timedelta(seconds=60)  # renewed every 20 s on a fresh clock
 LEASE_RENEW_INTERVAL = 20.0
 TRACK_INTERVAL = 60.0
@@ -478,6 +479,8 @@ class Ingestor:
         self._stats_cache = {}
         self._absence_frames = {}  # (match, seq) -> set of distinct fetched_at ISO strings
         self._handoff_next_check = {}  # match -> datetime for P2-13 settled-match throttling
+        self._handoff_seen = {}  # match -> handoff.core_mark of the last check
+        self._handoff_details_since = {}  # match -> when core's score was first seen without its details
         self._last_lease_at = None
         self._last_state_refresh = None
         self._last_views_refresh = None
@@ -1276,6 +1279,8 @@ class Ingestor:
                         state["core_status"] = core_status
                     self._migrate_rotated_partition(state, new_key, now, states)
                     continue
+
+                self._recall_hand_over(state, row, now)
 
                 # Compute proposed updates on a copy so a failed match lease NEVER mutates in-memory state (Fable P2-2)!
                 candidate = dict(state)
@@ -3252,6 +3257,38 @@ class Ingestor:
         if int(fresh.get("revision", 0) or 0) != expected_rev or int(fresh.get("generation", 0) or 0) != expected_gen:
             raise MatchFenceError("match revision or generation superseded during handoff")
 
+    def _recall_hand_over(self, state, row, now):
+        """Core has moved since the last check, or the wait for the details is over: hand_over() reads it this round.
+
+        Its back-off alone left an open page up to 10 minutes without a result that core already had."""
+        match = state["match"]
+        entry, seen = self._handoff_next_check.get(match), self._handoff_seen.get(match)
+        if entry is None or seen is None or state.get("core_complete_at"):
+            return
+        since = self._handoff_details_since.get(match)
+        if row.get("core_mark") not in (None, seen) or (since is not None and now >= since + HANDOFF_DETAILS_WAIT):
+            self._handoff_next_check[match] = (now, *entry[1:])
+
+    def _awaits_details(self, state, view, families, settled, now):
+        """True while core has a finished match's score without its events or statistics, for HANDOFF_DETAILS_WAIT at most.
+
+        Told of the score alone, an open page leaves its live view with neither events nor statistics to show. A result
+        that differs from the live one is told at once."""
+        match = state["match"]
+        shown = (state.get("home_score"), state.get("away_score"))
+        pens = view.get("penalty_score") if view is not None else None
+        if (
+            settled
+            or "score" not in families
+            or "score" in (state.get("core_families") or [])
+            or view["status"] != "finished"
+            or view["score"] != shown
+            or (pens is not None and None not in pens and pens != (state.get("home_penalty_score"), state.get("away_penalty_score")))
+        ):
+            self._handoff_details_since.pop(match, None)
+            return False
+        return now < self._handoff_details_since.setdefault(match, now) + HANDOFF_DETAILS_WAIT
+
     def hand_over(self, state, now):
         # Never finalize or touch an interrupted staged snapshot or rotated alias row (P1-11, P2-08).
         if state.get("staging") is True or state.get("replaced_by") or self._should_stop(now):
@@ -3350,6 +3387,11 @@ class Ingestor:
         except _StopWriteError:
             self._evict_match(match)
             return
+
+        if view is not None:
+            self._handoff_seen[match] = handoff.core_mark(view)
+        if self._awaits_details(state, view, families, settled, now):
+            families = list(state.get("core_families") or [])
 
         # 2. Checkpoint DynamoDB StateTable ONLY AFTER Postgres commit succeeds & match lease is held (Fable P2-2)!
         families_changed = families != state.get("core_families")

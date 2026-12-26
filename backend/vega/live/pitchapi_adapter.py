@@ -213,8 +213,12 @@ SELECT m.id,
        comp.tier,
        comp.kind::text,
        comp.country_code,
-       pc.provider_key
+       pc.provider_key,
+       m.revision,
+       mc.events::text,
+       mc.team_stats::text
 FROM core.matches m
+LEFT JOIN core.match_coverage mc ON mc.season_id = m.season_id AND mc.match_id = m.id
 LEFT JOIN core.competition_seasons cs ON cs.id = m.competition_season_id
 LEFT JOIN core.competitions comp ON comp.id = cs.competition_id
 LEFT JOIN core.provider_ids pc
@@ -1366,6 +1370,7 @@ class PitchApiLiveAdapter(LiveAdapter):
                 "competition_kind": comp_kind,
                 "competition_country": comp_country,
                 "competition_key": comp_key,
+                "core_mark": (status, *row[14:17]) if len(row) > 16 else None,  # what the hand-over reads (handoff.core_mark)
             }
         return out
 
