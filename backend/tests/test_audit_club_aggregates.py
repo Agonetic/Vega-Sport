@@ -1316,7 +1316,53 @@ class Lot3PerfAndParityTest(unittest.TestCase):
             x("UPDATE core.matches SET revision=revision+1 WHERE id=2001")
             self.assertNotEqual(signature(), sig2, "a revised match must change the signature")
 
-            # 4. Hashed in the base without a temporary block.
+            # 4. One change at a time in each table read: what SHEETS_BY_SEASON gives changes, so does the signature.
+            x("INSERT INTO core.player_match_stats(season_id, match_id, team_id, player_id, minutes_played) VALUES (2025, 2001, 801, 8001, 90), (2025, 2001, 801, 8011, 0)")
+            x("""INSERT INTO core.opta_lineup_details(season_id, match_id, team_id, player_id, position, position_side, sub_position)
+                 VALUES (2025, 2001, 801, 8001, 'Goalkeeper', NULL, NULL), (2025, 2001, 801, 8002, 'Defender', 'Left', NULL)""")
+            at = "WHERE season_id=2025 AND match_id=2001 AND player_id="
+
+            def sheets():
+                return sorted(map(repr, x(probable.SHEETS_BY_SEASON, ([2001, 2001], [801, 802], 2025, 2025)).fetchall()))
+
+            changes = [f"UPDATE core.lineup_players SET {column} {at}8002" for column in (
+                "position_id=33", "position_id=NULL", "position_id=0", "pitch_x=0.25", "pitch_x=NULL", "pitch_y=0.25", "pitch_y=NULL",
+                "shirt_number=0", "shirt_number=12", "shirt_number=NULL", "is_starter=false")]
+            changes += [
+                # Two starters exchange their shirts, their places: each row changes, no value comes or goes.
+                f"UPDATE core.lineup_players SET shirt_number=player_id-8000, pitch_x=0.1, pitch_y=(player_id-8000)::real/16 {at[:-10]}team_id=801",
+                f"UPDATE core.lineup_players SET shirt_number=11-(player_id-8000) {at[:-10]}player_id IN (8005, 8006)",
+                f"UPDATE core.lineup_players SET pitch_y=(16-(player_id-8000))::real/16 {at[:-10]}player_id IN (8007, 8009)",
+                f"UPDATE core.lineup_players SET team_id=802 {at}8010",
+                f"DELETE FROM core.lineup_players {at}8012",
+                f"UPDATE core.player_match_stats SET minutes_played=1 {at}8011",
+                f"UPDATE core.player_match_stats SET minutes_played=NULL {at}8011",
+                f"DELETE FROM core.player_match_stats {at}8001",
+                "INSERT INTO core.player_match_stats(season_id, match_id, team_id, player_id, minutes_played) VALUES (2025, 2001, 801, 8001, 45)",
+                f"UPDATE core.opta_lineup_details SET position='Wing Back' {at}8002",
+                f"UPDATE core.opta_lineup_details SET position_side='Right' {at}8002",
+                f"UPDATE core.opta_lineup_details SET position_side=NULL, sub_position='Right' {at}8002",
+                f"UPDATE core.opta_lineup_details SET team_id=802 {at}8002",
+                f"UPDATE core.opta_lineup_details SET position='', position_side='Defender' {at}8001",
+                f"DELETE FROM core.opta_lineup_details {at}8001",
+                "DELETE FROM core.lineup_players WHERE season_id=2025 AND match_id=2001 AND team_id=801",
+                "DELETE FROM core.lineup_players WHERE season_id=2025 AND match_id=2001",
+            ]
+            for change in changes:
+                with self.subTest(change=change):
+                    was, signed = sheets(), signature()
+                    self.assertGreater(x(change).rowcount, 0)
+                    self.assertNotEqual(sheets(), was, "a change that SHEETS_BY_SEASON does not see proves nothing")
+                    self.assertNotEqual(signature(), signed)
+            # What it does not read moves nothing: a goal, an order on the sheet, a rewrite of the same values.
+            still = signature()
+            x("INSERT INTO core.player_match_stats(season_id, match_id, team_id, player_id, minutes_played, goals) VALUES (2025, 2001, 801, 8003, 0, 0)")
+            x(f"UPDATE core.player_match_stats SET goals=2, updated_at=now() {at}8003")
+            x("UPDATE core.opta_lineup_details SET formation_place=4, updated_at=now() WHERE season_id=2025 AND match_id=2001")
+            self.assertEqual(signature(), still)
+
+            # 5. Hashed in the base without a temporary block, each table read once for the match and not once a player.
+            x("INSERT INTO core.lineup_players(season_id, match_id, team_id, player_id, is_starter) SELECT 2025, 2001, 801, p, true FROM generate_series(8001, 8011) p")
             asked = []
 
             class Recorder:
@@ -1333,6 +1379,13 @@ class Lot3PerfAndParityTest(unittest.TestCase):
                 0,
                 "the signature must not spill temp blocks to disk",
             )
+            for setting in ("enable_seqscan", "enable_hashjoin", "enable_mergejoin", "enable_material", "enable_memoize"):
+                x(f"SET LOCAL {setting} = off")  # as on whole seasons, where an index is the way in
+            nodes = []
+            _walk_plan(x("EXPLAIN (ANALYZE, FORMAT JSON) " + asked[0][0], asked[0][1]).fetchone()[0][0]["Plan"], nodes)
+            reads = [(n["Relation Name"], n["Actual Loops"]) for n in nodes if n.get("Relation Name", "").startswith(("lineup_players", "player_match_stats", "opta_lineup"))]
+            self.assertEqual(len(reads), 3, reads)
+            self.assertEqual({loops for _, loops in reads}, {1}, reads)
 
 
 @unittest.skipUnless(DSN and psycopg, "requires disposable local agg DB and psycopg")

@@ -24,7 +24,7 @@ club moved it, and all the elevens were computed and written again with the same
 
 | ID | Failure mode | Expected |
 |---|---|---|
-| **WR-7** | An input of the calculation is not in the fingerprint: a stale eleven stays on the page. | The fingerprint holds everything the calculation reads and nothing else: the rows of each club's last elevens, what the base holds of their sheets and the matches' revisions (`_sheets_signature`, hashed there), and the facts as read (roles, appearances, absences, clubs, squads, links). |
+| **WR-7** | An input of the calculation is not in the fingerprint: a stale eleven stays on the page. | The fingerprint holds everything the calculation reads and nothing else: the rows of each club's last elevens, what the base holds of their matches' sheets, both clubs', and those matches' revisions (`_sheets_signature`, hashed there, each table read once a match), and the facts as read (roles, appearances, absences, clubs, squads, links). |
 | **WR-8** | A sheet changes while the run reads. | The signature is taken before the sheets are read: the next run sees another one and computes. |
 | **WR-9** | A page read again at Transfermarkt with nothing new in it moves the fingerprint (61ap). | A suspension's reading counts as recent or not, a squad's by the last appearances it is not before: what the calculation asks of the date. |
 | **WR-10** | The stored rows were changed or emptied by someone else. | Computed again (as before). |
