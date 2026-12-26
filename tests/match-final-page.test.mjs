@@ -59,8 +59,9 @@ async function open(t, { minutes = 113, feed = null, base = baseOf("in_play"), s
   const page = openPage(t);
   const pageKey = await routed(page);
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: KICKOFF + minutes * MINUTE });
-  const say = { feed, base, events: false, fails: false, listening: null, reads: [], forgotten: 0, published: [] };
-  let publish = null, wake = null, drawn = null;
+  const say = { feed, base, events: false, fails: false, listening: null, reads: [], forgotten: 0, published: [], reread: [] };
+  let publish = null, wake = null, drawn = null, mounts = 0;
+  const { matchResourceKey } = await src("services/match-resources.js");
   const { default: MatchDetail } = await compile("components/MatchDetail.jsx", await given("components/MatchDetail.jsx", {
     "next/link": component("Link"),
     "next/navigation": { useSearchParams: () => new URLSearchParams() },
@@ -79,6 +80,7 @@ async function open(t, { minutes = 113, feed = null, base = baseOf("in_play"), s
     "../services/resources.js": {
       useResource: () => ({}), useResourceState: () => ({}),
       updateResource: (key, value) => (say.published.push(value), publish(value)),
+      rereadResources: (test) => say.reread.push([`match:statistics:["${ID}"]`, "match-grades:m_bbbbbb", summaryKey].map(test)),
       json: async (url) => {
         if (url === `/api/matches/${ID}/events`) {
           if (!say.events) throw Object.assign(new Error("HTTP 404"), { status: 404 });
@@ -100,8 +102,12 @@ async function open(t, { minutes = 113, feed = null, base = baseOf("in_play"), s
     data: { appearances: [] }, allCompetitions: [], season: "2026/2027", statusKnown: true, href: (to) => to,
     client: { payloads: new Map(), manifest: {}, forgetAbsent: () => say.forgotten++ },
   };
-  const opened = Date.now();
-  const Shown = ({ match }) => ((drawn = MatchDetail({ match })), null);
+  const opened = Date.now(), summaryKey = matchResourceKey(football.client, "summary", ID);
+  const Shown = ({ match }) => {
+    React.useState(() => (mounts += 1));
+    drawn = MatchDetail({ match });
+    return null;
+  };
   const Page = () => {
     const [match, set] = React.useState(shown);
     [, wake] = React.useState(0);
@@ -140,6 +146,7 @@ async function open(t, { minutes = 113, feed = null, base = baseOf("in_play"), s
       await wait(1);
     },
     note: () => text("scoreboard-shootout"),
+    mounts: () => mounts,
     /** What a visitor sees: the view, the score, the state in words, and the feed's blocks. */
     seen: () => ({
       view: all((e) => e.type?.name === "MatchViewTabs")[0].props.view,
@@ -179,10 +186,15 @@ test("FW1 the score first: the live blocks stay, then the final page comes by it
   isLive(page);
   await page.tell({ feed: feedOf("finished", ["score", "events", "stats"]), base: baseOf("finished", FULL) });
   isFinal(page);
-  assert.equal(page.say.forgotten, 1, "FW11 the 404s kept for the visit are asked again");
+  assert.ok(page.say.forgotten, "FW11 the 404s kept for the visit are asked again");
+  const reread = [true, false, false];
+  await page.wait(1);
+  assert.deepEqual(page.say.reread, [reread], "FW15 this match's reads, but its summary, just read");
+  assert.equal(page.mounts(), 1, "FW15 the page is not drawn afresh: a dialog open, a field being typed in stay");
   const { length } = page.say.reads;
   await page.wait(3600);
   assert.equal(page.say.reads.length, length, "nothing more is read");
+  assert.deepEqual(page.say.reread, [reread, reread], "FW15 once more, when the edge has forgotten its 404s");
 });
 
 test("FW1 the feed never says that the details are in: the summary read every minute finds them", async (t) => {
@@ -282,6 +294,31 @@ test("FW7 a late feed that still says « in play » never replaces the base's re
   assert.deepEqual([page.seen().view, page.seen().final], ["overview", true]);
   await page.tell({ feed: feedOf("finished", [], { score: { home: 1, away: 1 } }) });
   isLive(page, { score: "2 – 1" });
+});
+
+test("FW15 opened when the match is over and whole: nothing is asked twice", async (t) => {
+  const page = await open(t, { feed: null, base: baseOf("finished", FULL) });
+  await page.wait(200);
+  assert.deepEqual([page.say.reread, page.say.forgotten, page.say.reads], [[], 0, []]);
+});
+
+test("FW14 the base corrects its score after the feed was told of it: the base's, at the next read", async (t) => {
+  const page = await open(t, { feed: feedOf("finished", ["score"]), base: baseOf("finished"), shown: baseOf("in_play") });
+  await page.wait(2);
+  isLive(page);
+  const corrected = baseOf("finished", { home: { id: "t_h", name: "Un", score: 3 } });
+  await page.tell({ base: corrected });
+  await page.wait(60);
+  isLive(page, { score: "3 – 1" });
+  // Told of it at last, the feed changes nothing on screen; told of another score, it has the base asked at once.
+  const { length } = page.say.reads;
+  await page.tell({ feed: feedOf("finished", ["score"], { score: { home: 3, away: 2 } }) });
+  assert.equal(page.say.reads.length, length + 1);
+});
+
+test("FW14 a page opened after the correction, before the feed is told of it", async (t) => {
+  const page = await open(t, { feed: feedOf("finished", ["score"]), base: baseOf("finished", { home: { id: "t_h", name: "Un", score: 3 } }) });
+  isLive(page, { score: "3 – 1" });
 });
 
 test("FW8 an abandoned match that the base is slow to have: the same reads, no block of the feed kept", async (t) => {

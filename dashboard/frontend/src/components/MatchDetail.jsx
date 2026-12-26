@@ -38,6 +38,7 @@ import {
 import { isFull, loadRemoteMatch } from "../services/remote-match.js";
 import useFinalRead, { FINAL_READS } from "../hooks/useFinalRead.js";
 import {
+  ABSENT_KEPT,
   CORE_TERMINAL_STATUSES,
   eventsAhead,
   feedAfterResult,
@@ -129,6 +130,7 @@ import { groupedStats, periodStats } from "../services/match-data.js";
 import { measuredStats, withoutEmptyXg } from "../services/match-gaps.js";
 import {
   json,
+  rereadResources,
   updateResource,
   useResource,
   useResourceState,
@@ -774,7 +776,7 @@ export default function MatchDetail({ match: initialMatch }) {
   const families = feed?.families;
   useFinalRead(
     !settled && (awaited || coreScore)
-      ? `${core.id}:${feed?.status || ""}:${families?.score || ""}:${families?.events || ""}:${families?.stats || ""}`
+      ? `${core.id}:${feed?.status || ""}:${families?.score || ""}:${families?.events || ""}:${families?.stats || ""}:${stream?.score?.home}-${stream?.score?.away}`
       : "",
     async (signal) => {
       const fresh = await loadRemoteMatch(core.id, f.client, json, { signal });
@@ -803,12 +805,24 @@ export default function MatchDetail({ match: initialMatch }) {
           : 0,
     },
   );
-  // What was asked too early and answered 404 is asked again by the final page.
-  const finalDue = liveWindow && !settled;
-  useEffect(
-    () => (finalDue ? () => f.client.forgetAbsent?.(core.id) : undefined),
-    [finalDue, core.id, f.client],
-  );
+  // The page stays as it is (a dialog open, a field being typed in, a video) and what was asked before the base had it is
+  // asked again: a 404, an empty list, the short list of statistics.
+  const phase = liveWindow && !settled ? "" : isFull(core) ? "full" : "over";
+  const lastPhase = useRef(phase);
+  useEffect(() => {
+    if (phase === lastPhase.current) return undefined;
+    lastPhase.current = phase;
+    if (!phase) return undefined;
+    const again = () => {
+      f.client.forgetAbsent?.(core.id);
+      rereadResources((key) => key.includes(core.id) && key !== summaryKey);
+    };
+    f.client.forgetAbsent?.(core.id);
+    // Not at once: the hooks below have not subscribed yet.
+    const timers = [setTimeout(again)];
+    if (phase === "full") timers.push(setTimeout(again, ABSENT_KEPT));
+    return () => timers.forEach(clearTimeout);
+  }, [phase, core.id, f.client, summaryKey]);
   const kickoffMs = Date.parse(match.timeUtc || "");
   // On a cold load past kick-off while the initial /live/matches/{id} probe is in flight (~200 ms),
   // avoid flashing MatchPreview/empty overview and firing/aborting wasted reads before switching.

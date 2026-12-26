@@ -67,6 +67,10 @@ test("FW7 a late feed never replaces the base's result", () => {
   assert.equal(feedAfterResult(feed({ status: "in_play" }), match()), null);
   const corrected = feedAfterResult(feed({ score: { home: 2, away: 2 }, families: { score: "live", events: "live", stats: "live" } }), match());
   assert.deepEqual([corrected.score, corrected.families.score, corrected.families.events], [{ home: 2, away: 1 }, "core", "live"]);
+  const told = feedAfterResult(feed({ score: { home: 2, away: 2 } }), match());
+  assert.deepEqual(told.score, { home: 2, away: 1 }, "FW14 corrected in the base since the feed was told");
+  const agreed = feed();
+  assert.equal(feedAfterResult(agreed, match()), agreed);
   const same = feed({ status: "in_play" });
   assert.equal(feedAfterResult(same, match({ status: "in_play" })), same, "no result yet: the feed runs the page");
   assert.equal(feedAfterResult(same, match({ summaryState: "pending" })), same, "a summary without anything: as before");

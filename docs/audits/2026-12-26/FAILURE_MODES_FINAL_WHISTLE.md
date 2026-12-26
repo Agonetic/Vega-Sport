@@ -18,6 +18,8 @@ What happens at the end of a match: the live feed says "finished"; one to severa
 | FW8 | The match is abandoned, postponed, awarded | as before: its details are not awaited, only the result; the same 18 reads at most |
 | FW9 | The tab is hidden | no read; one as soon as it is seen again |
 | FW10 | The connection is cut | no read while the browser is offline, one when it is back; a failed read counts among the 18 |
-| FW11 | A detail was asked before it was in the base, and its 404 is remembered for the visit | forgotten when the final page takes over |
+| FW11 | A detail was asked before it was in the base, and its 404 is remembered for the visit | forgotten when the match is over, and asked again by the blocks on screen (FW15) |
 | FW12 | Four and a half hours after the kick-off (end of the live window) | the final page, whatever the base has |
 | FW13 | The edge keeps a summary read between the score and the statistics (120 s, then up to 600 s) | 15 s for the six hours after the kick-off; with an API not deployed yet, the page's reads outlast the 120 s |
+| FW14 | The base corrects the score while the live blocks stay; the feed, told of the first one, learns it up to ten minutes later | the base's score, at the next read; a feed told of another score has the base asked at once |
+| FW15 | The final page takes over from the live one while the visitor has a dialog open, types in a field, reads a tab or plays a video | nothing closes: the page is not drawn afresh, what it asked too early (a 404, an empty list, the short list of statistics) is read again on screen and forgotten elsewhere; once more after 75 s, when the edge has forgotten its 404s and the last families (heat maps, pass networks) are there |

@@ -14,6 +14,9 @@ export const CORE_TERMINAL_STATUSES = new Set([
   "awarded",
 ]);
 
+/** The edge keeps a 404 up to a minute: what the final page did not get is asked once more after it (ms). */
+export const ABSENT_KEPT = 75_000;
+
 /** Nothing more is awaited from the base. `eventsDue`: the feed has events that the base has not yet. */
 export function isSettled(match, now, { eventsDue = false } = {}) {
   if (!CORE_TERMINAL_STATUSES.has(match.status)) return false;
@@ -43,16 +46,18 @@ export const feedAhead = (feed, match) =>
     (!match.stats?.length &&
       Boolean(liveStatRows({ ...feed, families: null }, match))));
 
-/** The feed beside a result the base has: one that still says "in play" is late, and the base's score is the right one. */
+/** The feed beside a result the base has: one that still says "in play" is late, and the base's score is the right one, even
+ * once the feed was told of it: a result corrected since reaches the feed later. */
 export function feedAfterResult(feed, match) {
   if (!feed || match.status !== "finished" || match.summaryState === "pending")
     return feed;
   if (feed.status !== "finished") return null;
   const { home, away } = match;
+  if (home.score == null || away.score == null) return feed;
   if (
-    feed.families?.score === "core" ||
-    home.score == null ||
-    away.score == null
+    feed.families?.score === "core" &&
+    feed.score?.home === home.score &&
+    feed.score?.away === away.score
   )
     return feed;
   return {
