@@ -1,6 +1,6 @@
 import { standingsFromFixtures } from "./competition-standings.js";
 import { matchStandingsClubs } from "./standings-clubs.js";
-import { outcomeChances } from "./match-points.js";
+import { matchChances } from "../../../shared/match-outcome.js";
 import { pointsDeducted } from "./points-deducted.js";
 
 const chronological = (a, b) =>
@@ -24,7 +24,7 @@ function perspective(match, id) {
     xga,
     points:
       match.status !== "finished" ? null : gf > ga ? 3 : gf === ga ? 1 : 0,
-    xpts: outcomeChances(xg, xga)?.xpts ?? null,
+    xpts: matchChances(match, home ? "home" : "away", xg, xga)?.xpts ?? null,
   };
 }
 

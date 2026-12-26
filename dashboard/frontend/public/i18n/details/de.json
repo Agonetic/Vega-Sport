@@ -474,7 +474,7 @@
   "club.metricInfo.placement": "Was die Schussgenauigkeit zu den Chancen beiträgt: positiv bedeutet überdurchschnittlich platzierte Schüsse.",
   "club.metricInfo.ppda": "Gegnerische Pässe in der eigenen Hälfte pro Defensivaktion (Tackling, Abfangaktion, Foul). Niedriger = aggressiveres Pressing. Näherung: Zonen der Defensivaktionen werden nicht veröffentlicht.",
   "club.metricInfo.xgPerShot": "Durchschnittliche Abschlussqualität: xG ohne Elfmeter geteilt durch Schüsse ohne Elfmeter.",
-  "club.metricInfo.xpts": "Erwartete Punkte: Jedes Team erzielt Tore gemäß einer Poisson-Verteilung mit Mittelwert gleich seinen xG.",
+  "club.metricInfo.xpts": "Erwartete Punkte: Jeder Schuss zählt mit seiner Torwahrscheinlichkeit. Daraus ergeben sich die Chancen auf Sieg, Unentschieden und Niederlage und die Punkte, die sie im Schnitt wert sind.",
   "club.nonPenSuffix": " (ohne Elf.)",
   "club.opponents": "Gegner",
   "club.partOfMatches": "{part} von {total} Spielen",

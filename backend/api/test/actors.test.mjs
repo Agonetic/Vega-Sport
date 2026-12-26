@@ -1,7 +1,7 @@
 // Contract tests of /api/read/player and /api/read/club (relational-actors.js on main).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { get, skip } from "./context.mjs";
+import { context, get, skip } from "./context.mjs";
 
 const scope = "season=2025/2026&leagues=all";
 const DATA_KEYS = ["appearances", "competitions", "fixtures", "matches", "meta", "metrics", "teams"];
@@ -116,6 +116,21 @@ test("each side carries its match's scoring, alike in the league summary and the
   assert.ok(full.matches.find((m) => m.id === "m_aaaaa1").shots.length > 0, "the full read keeps its shots");
   const summary = (await get(`/api/read/club?${scope}&team=t_aaaaa1&detail=summary`)).body.data;
   for (const m of summary.matches) assert.deepEqual(sides(m), want[m.id], m.id);
+});
+
+test("each played match carries the base's expected result, in the league summary and the club's reads", { skip }, async () => {
+  const rows = await context.reader.read(`SELECT k.public_id id,x.p_win,x.p_draw,x.p_loss FROM api.match_xpts x JOIN api.fixtures f ON f.season_id=x.season_id AND f.match_id=x.match_id
+    AND f.home_internal_id=x.team_id AND f.status='finished' JOIN api.match_keys k ON k.match_id=x.match_id WHERE x.season_id=2025 AND x.p_win IS NOT NULL`);
+  const base = Object.fromEntries(rows.map((r) => [r.id, [r.p_win, r.p_draw, r.p_loss]]));
+  assert.ok(base.m_aaaaa1, "a match with its two xG");
+  const league = (await get("/api/read/league?season=2025/2026&league=l_3FJFUl&detail=summary&played=1&limit=100")).body.data;
+  assert.deepEqual(league.matches.filter((m) => m.outcome).map((m) => m.id).sort(), Object.keys(base).sort());
+  for (const [i, share] of league.matches.find((m) => m.id === "m_aaaaa1").outcome.entries()) assert.ok(Math.abs(share - base.m_aaaaa1[i]) <= 5.1e-5, `${share} != ${base.m_aaaaa1[i]}`);
+  const sent = Object.fromEntries(league.matches.map((m) => [m.id, m.outcome]));
+  for (const query of ["&include=shots", "&detail=summary"])
+    for (const m of (await get(`/api/read/club?${scope}&team=t_aaaaa1${query}`)).body.data.matches) assert.deepEqual(m.outcome, sent[m.id], m.id + query);
+  const player = (await get(`/api/read/player?${scope}&player=p_aaaab1&detail=summary`)).body.data;
+  assert.ok(player.matches.length && player.matches.every((m) => !("outcome" in m)), "a player's read adds up no expected points");
 });
 
 test("GH139-a: a club's match to come carries the base forecast /api/forecasts/match gives; no other fixture does", { skip }, async () => {

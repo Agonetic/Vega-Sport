@@ -474,7 +474,7 @@
   "club.metricInfo.placement": "Lo que la precisión de los remates añade a las ocasiones: positiva significa tiros mejor colocados que la media.",
   "club.metricInfo.ppda": "Pases rivales en su propia mitad por acción defensiva (entrada, intercepción, falta). Más bajo = presión más agresiva. Aproximación: no se publica la zona de las acciones defensivas.",
   "club.metricInfo.xgPerShot": "Calidad media de tiro: xG sin penalti dividido entre el número de tiros sin penalti.",
-  "club.metricInfo.xpts": "Puntos esperados: cada equipo anota según una distribución de Poisson con media igual a sus xG.",
+  "club.metricInfo.xpts": "Puntos esperados: cada tiro cuenta según su probabilidad de ser gol. De ahí salen las opciones de victoria, empate y derrota, y los puntos que valen de media.",
   "club.nonPenSuffix": " (sin pen.)",
   "club.opponents": "Rivales",
   "club.partOfMatches": "{part} de {total} partidos",

@@ -47,6 +47,7 @@ export function navMatch(row) {
         : null,
     home: side(home, row.score_home, homeXg),
     away: side(away, row.score_away, awayXg),
+    ...(row.outcome && { outcome: row.outcome }),
     ...(row.forecast && { forecast: row.forecast }),
     ...(row.rates && { rates: row.rates }),
   };

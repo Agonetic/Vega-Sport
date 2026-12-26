@@ -62,5 +62,5 @@ test("missing and partial chance data stay unavailable rather than lowering the 
   assert.equal(partial.log[1].xpts, null);
   assert.equal(find("all", [first]).xpts, null);
   assert.equal(find("all", [first], []).points, 3);
-  assert.ok(find("all", [game("zero", "a", "b", 0, 0, 0, 0, 1)], []).xpts > 1);
+  assert.ok(find("all", [game("zero", "a", "b", 0, 0, 0, 0, 1)], []).xpts === 1);
 });

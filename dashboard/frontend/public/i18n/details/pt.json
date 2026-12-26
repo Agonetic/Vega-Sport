@@ -474,7 +474,7 @@
   "club.metricInfo.placement": "O que a precisão das finalizações agrega às chances: positivo indica chutes mais bem colocados que a média.",
   "club.metricInfo.ppda": "Passes do adversário no próprio campo por ação defensiva (desarme, interceptação, falta). Menor = pressão mais agressiva. Aproximação: a zona das ações defensivas não é publicada.",
   "club.metricInfo.xgPerShot": "Qualidade média das finalizações: xG sem pênalti dividido pelo número de chutes sem pênalti.",
-  "club.metricInfo.xpts": "Pontos esperados: cada equipe marca segundo uma distribuição de Poisson com média igual aos seus xG.",
+  "club.metricInfo.xpts": "Pontos esperados: cada finalização conta pela sua probabilidade de virar gol. Daí saem as chances de vitória, empate e derrota, e os pontos que elas valem em média.",
   "club.nonPenSuffix": " (sem pên.)",
   "club.opponents": "Adversários",
   "club.partOfMatches": "{part} de {total} jogos",

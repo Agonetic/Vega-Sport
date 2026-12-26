@@ -474,7 +474,7 @@
   "club.metricInfo.placement": "Wat schotplaatsing toevoegt aan kansen: positief betekent beter geplaatste schoten dan gemiddeld.",
   "club.metricInfo.ppda": "Passes van de tegenstander op eigen helft per verdedigende actie (tackle, onderschepping, overtreding). Lager = agressiever drukzetten. Benadering: zone van verdedigende acties wordt niet gepubliceerd.",
   "club.metricInfo.xgPerShot": "Gemiddelde schotkwaliteit: xG zonder strafschoppen gedeeld door het aantal schoten zonder strafschoppen.",
-  "club.metricInfo.xpts": "Verwachte punten: elk team scoort volgens een Poisson-verdeling met gemiddelde gelijk aan zijn xG.",
+  "club.metricInfo.xpts": "Verwachte punten: elk schot telt mee met zijn kans op een doelpunt. Daaruit volgen de kansen op winst, gelijkspel en verlies, en de punten die ze gemiddeld waard zijn.",
   "club.nonPenSuffix": " (excl. pen.)",
   "club.opponents": "Tegenstanders",
   "club.partOfMatches": "{part} van {total} wed.",

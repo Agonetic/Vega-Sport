@@ -160,6 +160,7 @@ export default function useDayAnalysis(groups) {
             finished: fixture.status === "finished",
             home: side(fixture.home_team, fixture.score_home, row?.home.xg),
             away: side(fixture.away_team, fixture.score_away, row?.away.xg),
+            outcome: row?.outcome,
             before: before.get(fixture.id) || null,
             forecast: fixture.forecast || null,
             rates: fixture.rates || null,

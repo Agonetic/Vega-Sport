@@ -12,6 +12,7 @@ import vm from "node:vm";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { buildEuropePoolFromSummary, summarizeEuropeMatches } from "../dashboard/shared/europe-pool.js";
+import { outcomeChances } from "../dashboard/shared/match-outcome.js";
 import { compileSource } from "./support/compile.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url)),
@@ -58,7 +59,7 @@ function loadClubScout(league = {}) {
 }
 
 const scout = loadClubScout();
-const { METRICS, outcomeChances, teamRows, opponentStrength } = scout;
+const { METRICS, teamRows, opponentStrength } = scout;
 
 /* Independent reference of the expected-points law: log-space Poisson, 200 goals a side. */
 function law(a, b) {
@@ -67,7 +68,7 @@ function law(a, b) {
     for (let i = 2; i <= k; i++) lg += Math.log(i);
     return Math.exp(-l + k * Math.log(l) - lg);
   });
-  const pa = pmf(Math.max(0.01, a)), pb = pmf(Math.max(0.01, b));
+  const pa = pmf(a), pb = pmf(b);
   let win = 0, draw = 0, loss = 0;
   for (let i = 0; i < 200; i++)
     for (let j = 0; j < 200; j++) {
@@ -255,11 +256,11 @@ test("an own goal is neither the scorer's finishing nor the keeper's fault (15f)
 
 /* -------------------------------------------------------------- xPts law */
 
-test("the expected-points law: symmetric, monotonic, complete, with its floor", () => {
+test("the expected-points law: symmetric, monotonic, complete, without a floor", () => {
   const six = outcomeChances(6, 6);
   close(six.win, six.loss, 1e-12, "6 v 6 win = loss");
   close(six.xpts, 1.441786889393, 1e-9, "6 v 6");
-  close(outcomeChances(0, 0).xpts, 1.009851652188, 1e-9, "0 v 0 floored");
+  assert.deepEqual(outcomeChances(0, 0), { win: 0, draw: 1, loss: 0, xpts: 1 }, "no chance on either side is a draw");
   for (const [a, b, value] of [[1, 1, 1.345745838723], [6, 1, 2.9204797647], [8, 1, 2.980046839625], [1.8, 0.9, 1.987180740701], [2.2, 1.0, 2.132300503421]])
     close(outcomeChances(a, b).xpts, value, 1e-9, `${a} v ${b}`);
   for (const [a, b] of [[1.8, 0.9], [0.3, 2.6], [12, 3], [30, 0.2]]) {
@@ -276,6 +277,15 @@ test("the expected-points law: symmetric, monotonic, complete, with its floor", 
       previous = value;
     }
   }
+});
+
+test("a club's row counts the expected result the match carries, for its side", () => {
+  const sent = { id: "m1", status: "finished", date: "2026-01-01", leagueId: "l_x", coverage: { teamStatsReliable: true }, outcome: [0.5, 0.3, 0.2],
+    home: { id: OPP, score: 1 }, away: { id: CLUB, score: 0 }, stats: [{ key: "expected_goals", home: 1, away: 1 }] };
+  const [row] = teamRows([sent], CLUB), [unread] = teamRows([{ ...sent, coverage: { teamStatsReliable: false } }], CLUB);
+  close(row.xpts, 3 * 0.2 + 0.3, 1e-12, "away side");
+  assert.deepEqual([row.chances.win, row.chances.draw, row.chances.loss], [0.2, 0.3, 0.5]);
+  assert.deepEqual([unread.xpts, unread.chances], [null, null], "statistics that are not reliable give none");
 });
 
 test("an impossible expected-goals input has no law", () => {

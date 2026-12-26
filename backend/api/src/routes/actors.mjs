@@ -158,6 +158,7 @@ export function actorQuery(kind, scope, actor, includes, pagination, generation,
     teamStats: !(kind === "player" && detail === "summary"),
     scoring: !isPreview,
     goals: kind === "club" && !isPreview && includes.has("shots"),
+    outcome: kind !== "player" && !isPreview,
     season,
   });
   const appearancesCte = withAppearances
@@ -213,9 +214,10 @@ export function actorQuery(kind, scope, actor, includes, pagination, generation,
 // club-3: the matches to come's forecasts (GH139): a read cached before has none to show.
 // club-4: squad player season Score Agonetic map (`playerScores`, GH #441) on club reads with appearances.
 // club-5: the goals of a match without a shot, on club reads with shots.
+// club-6, club-played-4, league-3: each match's expected result (match-record.mjs, outcomeColumn).
 // A field taken away that nothing reads (teams[].leagueIds and sampleMatches, December 2026) keeps the version: an older
 // copy with it is still right, and a new version would refuse (409) the next pages of a list being read during a Deploy.
-const SHAPE = { league: "league-2", club: "club-5", player: "player-2" };
+const SHAPE = { league: "league-3", club: "club-6", player: "player-2" };
 
 /**
  * The version of an actor's read that names no publication. A league's is its edition's.
@@ -243,7 +245,7 @@ function actorVersion(read, kind, scope, actor, resolved, now, { played = false,
            SELECT m.competition_season_id FROM api.home_match_dates m
            WHERE m.away_internal_id=$2::int AND m.home_internal_id IS DISTINCT FROM $2::int AND m.season_id=$1::smallint${editionFilter}
          ) x`;
-  const shape = kind === "club" && played ? "club-played-3" : SHAPE[kind];
+  const shape = kind === "club" && played ? "club-played-4" : SHAPE[kind];
   const clubExtra =
     kind === "club"
       ? !played && withAppearances

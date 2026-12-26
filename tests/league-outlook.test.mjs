@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { outlookRows } from "../dashboard/frontend/src/services/league-outlook.js";
-import { outcomeChances } from "../dashboard/frontend/src/services/match-points.js";
+import { outcomeChances } from "../dashboard/shared/match-outcome.js";
 
 // Failure cases: losing official deductions, counting a postponed game twice,
 // taking the league's last N instead of each club's, or turning a missing xG
