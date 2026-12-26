@@ -32,7 +32,7 @@ if __name__ == "__main__" and os.getpid() == 1:
 import psycopg
 
 from . import calculator, fixture_results, media, models, planner, profiles, schedule, scope, webhooks
-from .jobs import LeaseLost, ack, claim, fail, release
+from .jobs import FIRST_FAMILIES, LeaseLost, ack, claim, fail, release
 from .normalize import NormalizedFamily, NormalizationError, normalize_family, normalize_result, response_receipt
 from .pilot import DETAILS, safe_code
 from .pitchapi import DbPacer, PitchClient, PitchError
@@ -1459,7 +1459,7 @@ class Worker:
         return done
 
     def ended(self):
-        """The matches that have just ended and need not wait for PUBLISH_EVERY: no read of the match is due any more, and
+        """The matches that have just ended and need not wait for PUBLISH_EVERY: what its grades are made from is read, and
         the calculator has taken its two teams (the table, their sums). Those that end together go together: one that is
         ready waits for the others, PUBLISH_ENDED_AFTER at most. Whatever fails here leaves them to the rhythm."""
         now = self.clock()
@@ -1472,10 +1472,11 @@ class Worker:
                    WHERE m.id = ANY(%(matches)s)
                      AND EXISTS (SELECT 1 FROM ops.publication p WHERE p.published_at <= %(now)s - %(after)s)
                      AND NOT EXISTS (SELECT 1 FROM ops.fetch_jobs j WHERE j.entity_type = 'match' AND j.entity_id = m.id
+                                     AND j.family = ANY(%(families)s::ops.fetch_family[])
                                      AND j.state IN ('pending', 'leased') AND j.run_after <= %(now)s)
                      AND NOT EXISTS (SELECT 1 FROM ops.dirty_scopes d WHERE d.competition_season_id = m.competition_season_id
                                      AND d.team_id IN (m.home_team_id, m.away_team_id))""",
-                {"matches": list(self._ended), "now": now, "after": PUBLISH_ENDED_AFTER},
+                {"matches": list(self._ended), "families": ["summary", *FIRST_FAMILIES], "now": now, "after": PUBLISH_ENDED_AFTER},
             ).fetchall()]
         except psycopg.Error as error:
             print(f"ended matches error={error_code(error)}", flush=True)

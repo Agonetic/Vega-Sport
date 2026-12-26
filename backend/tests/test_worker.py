@@ -452,6 +452,32 @@ class WorkerTest(unittest.TestCase):
         self.assertGreaterEqual(min(b - a for a, b in zip(seconds, seconds[1:])), PUBLISH_ENDED_AFTER.total_seconds())
         self.assertLess(next(second for second, ready, _ in seen if ready == 8), PUBLISH_EVERY.total_seconds())
 
+    def test_the_grades_of_matches_ending_together_do_not_wait_for_the_rest_of_the_first_ones(self):
+        # Eight matches in the same minute: what the players' grades are made from is read for all of them, the statistics
+        # last in each match (they alone make it due for its grades), then the shots, the heat maps... None is dropped.
+        keys = [f"m_{n}aaaaa" for n in range(8)]
+        self.match_day(4, dict.fromkeys(keys, 70))
+        asked = [path.removeprefix("/matches/").partition("/")[::2] for path in self.api.calls if path.startswith("/matches/")]
+        asked = [(key, family) for key, family in asked if family]
+        first = ("events", "lineups", "advanced/players", "players")
+        self.assertEqual({family for _, family in asked[:8 * len(first)]}, set(first))
+        for key in keys:
+            own = [family for match_key, family in asked if match_key == key]
+            self.assertEqual(own[len(first) - 1], "players")
+            self.assertEqual((len(own), len(set(own))), (len(DETAIL_FAMILIES),) * 2)
+
+    def test_a_detail_that_never_comes_holds_neither_the_results_nor_the_grades(self):
+        # Eight matches in the same minute, each without one of what the grades are made from: unknown to the provider, or refused for ever.
+        keys = [f"m_{n}aaaaa" for n in range(8)]
+        gone = [(family, error) for family in ("events", "lineups", "advanced/players", "players")
+                for error in ((404, "RESOURCE_NOT_FOUND"), (503, "INTERNAL_SERVER_ERROR"))]
+        for key, (family, error) in zip(keys, gone):
+            self.api.errors[f"/matches/{key}/{family}"] = error
+        seen = self.match_day(8, dict.fromkeys(keys, 70))
+        together = next(n for n, (_, ready, _) in enumerate(seen) if ready == 8)
+        self.assertLess(seen[together][0], PUBLISH_EVERY.total_seconds())
+        self.assertGreater(seen[together][2], 0)
+
     def test_data_that_comes_in_pieces_publishes_no_more_than_once_for_its_match(self):
         # The details answer one after the other for twenty minutes: the result and the table at once, the rest on the rhythm.
         pieces = [(120 + 100 * n, family) for n, family in enumerate(("players", "stats", "shots", "events", "momentum", "players/halves",
@@ -493,6 +519,12 @@ class WorkerTest(unittest.TestCase):
         self.assertEqual(ended(), [])
         x("UPDATE ops.fetch_jobs SET run_after = %s", (now + timedelta(seconds=30),))
         self.assertEqual(ended(), [900])
+        # What the grades are not made from comes after, for its next publication; the result read again is waited for.
+        enqueue(self.db, "details", "shots", entity_type="match", entity_id=900, run_after=now)
+        self.assertEqual(ended(), [900])
+        enqueue(self.db, "score", "summary", entity_type="match", entity_id=900, run_after=now)
+        self.assertEqual(ended(), [])
+        x("DELETE FROM ops.fetch_jobs WHERE family = 'summary'")
         # Past ENDED_FOR it waits for the rhythm like the rest.
         self.worker._ended = {900: now - ENDED_FOR}
         self.assertEqual((self.worker.ended(), self.worker._ended), ([], {}))
@@ -1251,6 +1283,10 @@ class WorkerTest(unittest.TestCase):
         # #168: pre-match h2h is already collected ('ok') and is not re-fetched on post-match score correction.
         self.assertEqual(len(self.jobs("m_aaaaaa", state="pending")), len(DETAIL_FAMILIES) - 1)
         self.assertEqual(self.jobs("m_aaaaaa", "h2h", "pending"), [])
+        # As after the whistle: what the grades are made from first, the statistics the last of them.
+        with self.db.transaction(force_rollback=True):
+            due = [claim(self.db, "details", now=self.now)["family"] for _ in range(len(DETAIL_FAMILIES) - 1)]
+        self.assertEqual((due[3], set(due[:4])), ("player_stats", {"events", "lineups", "advanced_players", "player_stats"}))
         self.assertEqual(
             self.db.execute("SELECT away_score FROM core.matches WHERE id=%s", (self.mid("m_aaaaaa"),)).fetchone()[0],
             1,
