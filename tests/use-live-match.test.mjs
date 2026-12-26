@@ -1416,3 +1416,92 @@ test("hooks/useLiveScores.js: the events of the matches asked for stay from one 
     "hooks/useLiveScores.js",
   );
 });
+
+test("hooks/useLiveScores.js: a full Saturday is followed match by match, and past the bound the caller's first ones are", async () => {
+  // 108 matches in their live window at once on 31 October 2026; the ids' own order says nothing of which ones matter.
+  const ids = Array.from({ length: 170 }, (_, i) => `m_${String(999_999 - i)}`);
+  let open = [];
+  const stub = {
+    ...realLiveClient,
+    peekLiveConfig: () => CONFIG,
+    loadLiveConfig: async () => CONFIG,
+    readLiveScores: async () => ({ matches: {} }),
+    subscribeLive: (id) => (open.push(id), () => (open = open.filter((other) => other !== id))),
+  };
+  await mountHook(
+    stub,
+    async ({ render }) => {
+      await render(ids.slice(0, 108));
+      await flush();
+      assert.equal(new Set(open).size, 108);
+      const before = open;
+      await render(ids.slice(0, 108).reverse());
+      await flush();
+      assert.equal(open, before, "another order of the same matches subscribes nothing again");
+      await render(ids, true, [ids[169]]);
+      await flush();
+      assert.ok(open.length < 200, "AppSync takes 200 subscriptions per connection");
+      assert.deepEqual(open, [ids[169], ...ids.slice(0, open.length - 1)], "a match whose events are shown, then the caller's order");
+    },
+    "hooks/useLiveScores.js",
+  );
+});
+
+test("hooks/useLiveScores.js: a match whose subscription AppSync refuses follows the 30 s read, the others the socket", async () => {
+  const sockets = [];
+  class Socket {
+    readyState = 1;
+    sent = [];
+    constructor() {
+      sockets.push(this);
+    }
+    send(text) {
+      this.sent.push(JSON.parse(text));
+    }
+    close() {
+      this.readyState = 3;
+    }
+    says(message) {
+      this.onmessage({ data: JSON.stringify(message) });
+    }
+  }
+  const ids = ["m_live01", "m_live02", "m_live03"];
+  const feed = Object.fromEntries(ids.map((id) => [id, snapshot(id, 1)]));
+  let configs = 0;
+  const stub = {
+    ...realLiveClient,
+    peekLiveConfig: () => CONFIG,
+    loadLiveConfig: async () => ((configs += 1), CONFIG),
+    readLiveScores: async () => ({ matches: { ...feed } }),
+    subscribeLive: (id, onMessage, options) =>
+      realLiveClient.subscribeLive(id, onMessage, { ...options, WebSocketImpl: Socket, onlineTarget: null }),
+  };
+  await mountHook(
+    stub,
+    async ({ render, getState, clock }) => {
+      await render(ids);
+      await flush();
+      const [socket] = sockets;
+      socket.onopen();
+      socket.says({ type: "connection_ack" });
+      const sub = (id) => socket.sent.find((m) => m.type === "subscribe" && m.channel.endsWith(id.replace("_", "-"))).id;
+      const goal = (id) => {
+        feed[id] = snapshot(id, 2, { home: 1 });
+        return React.act(async () => socket.says({ type: "data", id: sub(id), event: JSON.stringify(delta(id, 2, { home: 1 })) }));
+      };
+      const errors = [{ errorType: "MaxSubscriptionsReachedError", message: "Max number of 200 subscriptions reached" }];
+      const scores = () => ids.map((id) => getState()[id].score.home);
+
+      await React.act(async () => socket.says({ type: "subscribe_error", id: sub("m_live03"), errors }));
+      await goal("m_live01");
+      assert.deepEqual(scores(), [1, 0, 0], "the others go on");
+      await goal("m_live03");
+      assert.deepEqual(scores(), [1, 0, 0]);
+      await clock.advanceBy(30_000);
+      await flush();
+      assert.deepEqual(scores(), [1, 0, 1], "the refused one at the next read");
+      assert.deepEqual([sockets.length, socket.readyState, configs], [1, 1, 2], "same connection, no more reads of the settings");
+    },
+    "hooks/useLiveScores.js",
+  );
+});

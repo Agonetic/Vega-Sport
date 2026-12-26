@@ -11,7 +11,9 @@ import {
 } from "../hooks/useStaticRender.js";
 import React, {
   lazy,
+  memo,
   Suspense,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -354,8 +356,23 @@ function ProbabilityBar({ view, id }) {
   );
 }
 
-function Row({ view, selected, onSelect, deferImages, favourite, fantasy }) {
-  const { t } = useI18n();
+/** Its props are all that a row reads from the list: a live message changes `live` for one match, and only that row is
+ * drawn again. `now` turns every 30 s. */
+const Row = memo(function Row({
+  entry,
+  now,
+  timeZone,
+  live,
+  selected,
+  onSelect,
+  deferImages,
+  favourite,
+  badgesForFixture,
+  playerIds,
+}) {
+  const f = useFootball();
+  const { locale, t } = useI18n();
+  const view = fixtureView(entry, now, live, f, t, locale, timeZone);
   const {
     fixture,
     home,
@@ -404,7 +421,7 @@ function Row({ view, selected, onSelect, deferImages, favourite, fantasy }) {
         onKeyDown={(event) => {
           if (event.key === " ") {
             event.preventDefault();
-            if (!event.repeat) onSelect(fixture.id);
+            if (!event.repeat) onSelect(fixture.id, selected);
           }
         }}
         href={href}
@@ -419,7 +436,7 @@ function Row({ view, selected, onSelect, deferImages, favourite, fantasy }) {
           )
             return;
           event.preventDefault();
-          onSelect(fixture.id);
+          onSelect(fixture.id, selected);
         }}
       >
         {kickoff === null ? (
@@ -474,13 +491,13 @@ function Row({ view, selected, onSelect, deferImages, favourite, fantasy }) {
       </span>
       <Icon className="calendar-open" name={selected ? "close" : "right"} />
       <FixtureFantasyBadges
-        badges={fantasy.badgesForFixture(home.id, away.id)}
+        badges={badgesForFixture(home.id, away.id)}
         liveData={liveData}
-        playerIds={fantasy.playerIds}
+        playerIds={playerIds}
       />
     </div>
   );
-}
+});
 
 // A competition stays collapsed across dates and screen sizes in this tab.
 const FOLDED_KEY = "vega:calendar-folded";
@@ -567,17 +584,17 @@ function DayCard({
   );
   const [picked, setPicked] = useState(null);
   const listRef = useRef(null);
-  const close = () => {
+  const close = useCallback(() => {
     const row = listRef.current?.querySelector(
       '.calendar-row[aria-current="true"] .calendar-match-action',
     );
     setPicked(null);
     row?.focus({ preventScroll: true });
-  };
-  const select = (id) => {
-    if (picked === id) return close();
-    setPicked(id);
-  };
+  }, []);
+  const select = useCallback(
+    (id, open) => (open ? close() : setPicked(id)),
+    [close],
+  );
   // Clear a filtered-out selection so removing a filter cannot reopen it.
   useEffect(() => {
     if (picked && !entries.some((entry) => entry.fixture.id === picked))
@@ -589,21 +606,10 @@ function DayCard({
   })
     .formatToParts(new Date(day + "T12:00:00Z"))
     .find((part) => part.type === "timeZoneName")?.value;
-  const views = new Map(
-    entries.map((entry) => [
-      entry.fixture.id,
-      fixtureView(
-        entry,
-        now,
-        liveScores?.[entry.fixture.id],
-        f,
-        t,
-        locale,
-        timeZone,
-      ),
-    ]),
-  );
-  const selected = views.get(picked);
+  const open = entries.find(({ fixture }) => fixture.id === picked);
+  const selected =
+    open &&
+    fixtureView(open, now, liveScores?.[picked], f, t, locale, timeZone);
   let firstRow = 0;
   return (
     <>
@@ -688,15 +694,19 @@ function DayCard({
                 )}
               </header>
               <div className="calendar-rows" id={rowsId} hidden={isFolded}>
-                {list.map(({ fixture }, index) => (
+                {list.map((entry, index) => (
                   <Row
-                    key={fixture.id}
-                    view={views.get(fixture.id)}
-                    selected={fixture.id === selected?.fixture.id}
+                    key={entry.fixture.id}
+                    entry={entry}
+                    now={now}
+                    timeZone={timeZone}
+                    live={liveScores?.[entry.fixture.id]}
+                    selected={entry === open}
                     onSelect={select}
                     deferImages={start + index >= 10}
-                    favourite={favourite(fixture)}
-                    fantasy={fantasy}
+                    favourite={favourite(entry.fixture)}
+                    badgesForFixture={fantasy.badgesForFixture}
+                    playerIds={fantasy.playerIds}
                   />
                 ))}
               </div>
@@ -884,8 +894,14 @@ export default function CalendarPage({ saved = false, record = false }) {
             now - e.kickoff <= PROVISIONAL_SPAN_MS
           );
         })
+        // The day shown, then the last to kick off: too many of them, and useLiveScores follows the first ones.
+        .sort(
+          (a, b) =>
+            (b.day === day) - (a.day === day) ||
+            (b.kickoff ?? 0) - (a.kickoff ?? 0),
+        )
         .map((e) => e.fixture.id),
-    [weekEntries, now],
+    [weekEntries, now, day],
   );
   // Their events say what the players of the visitor's squads did: read for those matches of the day shown only.
   const fantasy = useFantasySquads(),
