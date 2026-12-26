@@ -1342,7 +1342,7 @@ export default function MatchDetail({ match: initialMatch }) {
                     <span>–</span>
                     <strong>{number(liveScore.away)}</strong>
                   </>
-                ) : upcoming ? (
+                ) : upcoming && !liveProbePending ? (
                   <span
                     className="scoreboard-upcoming"
                     data-unset={unset ? "" : undefined}
@@ -1357,7 +1357,15 @@ export default function MatchDetail({ match: initialMatch }) {
                     <LiveFirstPlace as="strong" id={match.id} side="home" />
                     <LiveFirstPlace id={match.id}>–</LiveFirstPlace>
                     <LiveFirstPlace as="strong" id={match.id} side="away" />
-                    <span className="scoreboard-upcoming">—</span>
+                    {/* The base may still say « not started » long after the kick-off: the hour stays until the score. */}
+                    <span
+                      className="scoreboard-upcoming"
+                      data-unset={upcoming && unset ? "" : undefined}
+                    >
+                      {(upcoming &&
+                        (time || (unset && t("calendar.timeTbd")))) ||
+                        "—"}
+                    </span>
                     <LiveFirstScript kickoffs={[kickoffMs]} />
                   </>
                 ) : (
@@ -1469,7 +1477,9 @@ export default function MatchDetail({ match: initialMatch }) {
         aria-labelledby={`${panelId}-${view}`}
       >
         {view === "live" && (
-          <Suspense fallback={<Skeleton kind="block" lines={4} />}>
+          <Suspense
+            fallback={<Skeleton data-page-loading="" kind="block" lines={4} />}
+          >
             <MatchLive
               match={match}
               live={live}
