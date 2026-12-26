@@ -1245,9 +1245,9 @@ class Lot3PerfAndParityTest(unittest.TestCase):
         self.assertGreater(v4[f"match:{mid}"], v3[f"match:{mid}"])
         self.assertIsNotNone(x("SELECT 1 FROM ops.dirty_editions WHERE competition_season_id=%s", (cs,)).fetchone())
 
-        # 5. Finish match -> MUST enqueue competition_season + both team_season dirty_scopes!
+        # 5. Finish match -> MUST enqueue both team_season dirty_scopes, whose pass writes the table (test_final_whistle.py)!
         save("m_l3_1", status="finished", home_score=2, away_score=1, kickoff_at=k2)
-        self.assertEqual(dirty_kinds(), ["competition_season", "team_season", "team_season"])
+        self.assertEqual(dirty_kinds(), ["team_season", "team_season"])
 
         # 6. Post-match score correction on finished match -> MUST enqueue dirty_scopes!
         x("DELETE FROM ops.dirty_scopes WHERE competition_season_id=%s", (cs,))

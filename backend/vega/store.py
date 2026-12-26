@@ -39,6 +39,8 @@ CALCULATED = {
     "lineups": _BOTH, "player_stats": _BOTH, "advanced_players": _BOTH,
     "momentum": frozenset(), "network": frozenset(), "player_halves": frozenset(), "h2h": frozenset(),
 }
+# The tables that say who played a match: at the final whistle these players' seasons count it.
+PLAYED = ("player_match_stats", "player_match_advanced", "lineup_players")
 # Cells of core.matches that no edition aggregate reads: often filled hours after the final whistle.
 UNCALCULATED_CELLS = frozenset({"attendance", "venue_id", "referee_id"})
 # A competition's country where PitchAPI gives the wrong one, by its key, reviewed one by one:
@@ -1415,6 +1417,12 @@ class Store:
         for kind, player, team in targets:
             self._dirty_queue.add((edition, kind, player, team))
 
+    def _own_edition(self, edition):
+        """Neither an archive nor a cup of another source: the calculator keeps its table on a pass by club."""
+        return self.conn.execute(
+            "SELECT archive_key IS NULL AND cup_key IS NULL FROM core.competition_seasons WHERE id=%s", (edition,)
+        ).fetchone()[0]
+
     def _flush_dirty_scopes(self):
         # Astra R5 P1-2: Flush ops.dirty_scopes in strictly sorted (competition_season_id, kind, player, team)
         # order BEFORE _flush_versions(), matching the universal lock hierarchy across Store, ownership, & reconcile!
@@ -1764,9 +1772,10 @@ class Store:
                 old_scopes = set()
                 moved = False
                 live_status = None
+                current = None
                 if mid:
                     current = self.conn.execute(
-                        "SELECT competition_season_id,season_id,home_team_id,away_team_id,source::text,match_date,status::text FROM core.matches WHERE id=%s FOR UPDATE",
+                        "SELECT competition_season_id,season_id,home_team_id,away_team_id,source::text,match_date,status::text,first_finished_at FROM core.matches WHERE id=%s FOR UPDATE",
                         (mid,),
                     ).fetchone()
                     live_date, live_status = current[5], current[6]
@@ -1984,7 +1993,25 @@ class Store:
                         or live_status in ("finished", "awarded")
                         or effective_status in ("finished", "awarded")
                     ):
-                        self._dirty(mid, competition_season_id, match_teams)
+                        # A match that ends for the first time, in its own edition and between its two clubs, counted for
+                        # nothing until now: it moves these clubs, its players and the table, which the calculator writes
+                        # on their pass. Anything else (a corrected score, a result taken back, another club or edition,
+                        # a match first seen finished) recalculates the edition whole.
+                        whistle = (
+                            current is not None
+                            and not moved
+                            and not linked_opta_match
+                            and row.get("status") == "finished"
+                            and live_status not in ("finished", "awarded")
+                            and current[7] is None
+                            and current[2] is not None
+                            and current[3] is not None
+                            and (row.get("home_team_id", current[2]), row.get("away_team_id", current[3])) == current[2:4]
+                            and self._own_edition(competition_season_id)
+                        )
+                        if whistle:
+                            match_teams |= self._scopes(mid, PLAYED, season_id=sid)
+                        self._dirty(mid, competition_season_id, match_teams, edition_wide=not whistle)
                     else:
                         self._bump("match", mid)
                         self._bump("competition_season", competition_season_id)

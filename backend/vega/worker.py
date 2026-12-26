@@ -818,12 +818,15 @@ class Worker:
                 drained = int(row[0] or 0) if row else 0
             except psycopg.errors.UndefinedFunction:
                 drained = 0
-            done = calculator.process_dirty(
-                self.calc_conn,
-                limit=limit,
-                deferred_rollups=self._deferred_rollups if defer_rollups else None,
-                now=now,
-            )
+            # One edition that fails at each call keeps neither the lists of the others nor the cohorts waiting.
+            done, flushed, failures = 0, 0, []
+            with calculator.apart(failures):
+                done = calculator.process_dirty(
+                    self.calc_conn,
+                    limit=limit,
+                    deferred_rollups=self._deferred_rollups if defer_rollups else None,
+                    now=now,
+                )
             if done:
                 # Drain dirty_editions triggered by process_dirty's own resource_versions bumps so
                 # /api/read/home stays on precomputed api.edition_table_form instead of dirty fallback.
@@ -832,10 +835,12 @@ class Worker:
                     drained += int(row[0] or 0) if row else 0
                 except psycopg.errors.UndefinedFunction:
                     pass
-            flushed = 0
             if defer_rollups:
-                flushed = calculator.flush_deferred_rollups(self.calc_conn, self._deferred_rollups, now=clock())
+                with calculator.apart(failures):
+                    flushed = calculator.flush_deferred_rollups(self.calc_conn, self._deferred_rollups, now=clock())
             total = done + drained + flushed + models.process_cohorts(self.calc_conn, min_age_seconds=self.cohort_delay)
+            if failures:
+                raise failures[0]
             if total:
                 emit_metric("calculate", (time.monotonic() - started) * 1000, outcome="ok")
             return total

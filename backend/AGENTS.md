@@ -31,7 +31,7 @@ Run checks from the Agonetic-Sport root. The static checker accepts additional s
   - Gate `core.opta_lineup_details` probes on `match_source = 'opta'` so PitchAPI-only editions perform 0 probes.
   - Evaluate PL/pgSQL functions (`core.tactical_slot`, `core.opta_position_id`) once per distinct key: over the keys' own window (`opp_first` in `preview_insights`), or over a `SELECT DISTINCT` of the exact normalized join keys, so `0` vs `NULL` can never fan out.
 - **Zero temp-file disk spills (`W4`)**: Never `GROUP BY` 100k+ rows solely to hash or count inputs (e.g. `probable._sheets_signature`); use single-row streaming scalar aggregates (`count(*)`, `count(*) FILTER (...)`, `bit_xor(hashtext(...))`) that run in O(1) memory with 0 `Temp Written Blocks`.
-- **Dirty-queue discipline (`W6`)**: Do NOT enqueue `ops.dirty_scopes` (`competition_season`) for non-finished fixture changes (`not_started`, `kickoff_at` reschedules, `postponed`, `in_play` live scores) in `Store.save_matches()`. Still bump `ops.resource_versions` (`match`, `competition_season`, `home`, `team`) so `ops.dirty_editions` and ETags update immediately.
+- **Dirty-queue discipline (`W6`)**: Do NOT enqueue `ops.dirty_scopes` (`competition_season`) for non-finished fixture changes (`not_started`, `kickoff_at` reschedules, `postponed`, `in_play` live scores) in `Store.save_matches()`. Still bump `ops.resource_versions` (`match`, `competition_season`, `home`, `team`) so `ops.dirty_editions` and ETags update immediately. A match's first final whistle enqueues its two clubs and its players, whose pass writes the table; a correction, a cancelled result or a changed club enqueues the edition whole (`docs/FAILURE_MODES_WORKER_REWRITES.md` §6).
 
 ---
 
