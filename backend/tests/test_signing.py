@@ -64,6 +64,18 @@ class Formulas(unittest.TestCase):
         self.assertEqual(signing.fee_terms(15)[3], 0.0)
         self.assertGreater(signing.fee_terms(16)[3], 0.0)
 
+    def test_the_price_moves_the_chances_and_not_their_average(self):
+        rng, rows = random.Random(7), []
+        for day in signing.windows(date(2022, 7, 1), date(2024, 1, 1)):
+            for n in range(400):
+                x, fee = rng.gauss(0, 1), rng.choice((0.0, 5.0, 40.0)) if n % 2 else None
+                rows.append(arrival(day, rng.random() < signing.sigmoid(x - 0.5 + (fee or 0) / 40), x, fee=fee))
+        said = signing.sigmoid(signing.score(signing.fit_chance(rows), rows))
+        # The arrivals hold as many regulars as their chances add up to: fitted apart, the price counted twice.
+        self.assertAlmostEqual(float(said.mean()), sum(a["y"] for a in rows) / len(rows), places=6)
+        dear = [i for i, a in enumerate(rows) if a["fee"] == 40.0]
+        self.assertAlmostEqual(float(said[dear].mean()), sum(rows[i]["y"] for i in dear) / len(dear), delta=0.03)
+
     def test_a_hundred_seasons_hold_exactly_the_chance_above_half(self):
         rng = random.Random(3)
         logits = [rng.gauss(-0.3, 1) for _ in range(800)]
