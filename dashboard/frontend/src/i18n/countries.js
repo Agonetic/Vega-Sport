@@ -1,8 +1,10 @@
 // Zero-bloat country & confederation localization (#111 / VI-62).
 // Uses the site's region-name table (via formatRegionName, GH #443) for ISO-3166-1 countries and a compact 8-language
-// override map for FIFA home nations and continental confederations. Never imported by backend/Dockerfile.
+// override map for the teams a region's name does not say and the continental confederations. Never imported by
+// backend/Dockerfile.
 import { DEFAULT_LANGUAGE, normalizeLanguage } from "./config.js";
 import { formatRegionName } from "./engine.js";
+import { regionCodes, regionName } from "./region-names.js";
 import {
   competitionCountry,
   competitionCountryLabel,
@@ -97,7 +99,8 @@ const CODE_TO_ISO2 = Object.freeze({
   JAM: "JM",
 });
 
-/** Non-ISO football territories & confederations in all 8 languages. */
+/** What football names otherwise than the region table (the home nations, the Congos, the teams of the past…) and the
+ *  confederations, in all 8 languages. */
 const SPECIAL_REGIONS = Object.freeze({
   ENG: {
     fr: "Angleterre",
@@ -138,6 +141,146 @@ const SPECIAL_REGIONS = Object.freeze({
     nl: "Noord-Ierland",
     pt: "Irlanda do Norte",
     ru: "Северная Ирландия",
+  },
+  COD: {
+    fr: "RD Congo",
+    en: "DR Congo",
+    es: "RD Congo",
+    de: "DR Kongo",
+    it: "RD Congo",
+    nl: "DR Congo",
+    pt: "RD Congo",
+    ru: "ДР Конго",
+  },
+  CGO: {
+    fr: "Congo",
+    en: "Congo",
+    es: "Congo",
+    de: "Kongo",
+    it: "Congo",
+    nl: "Congo",
+    pt: "Congo",
+    ru: "Конго",
+  },
+  TPE: {
+    fr: "Taipei chinois",
+    en: "Chinese Taipei",
+    es: "China Taipéi",
+    de: "Chinesisch Taipeh",
+    it: "Taipei Cinese",
+    nl: "Chinees Taipei",
+    pt: "Taipé Chinesa",
+    ru: "Китайский Тайбэй",
+  },
+  TAH: {
+    fr: "Tahiti",
+    en: "Tahiti",
+    es: "Tahití",
+    de: "Tahiti",
+    it: "Tahiti",
+    nl: "Tahiti",
+    pt: "Taiti",
+    ru: "Таити",
+  },
+  BOE: {
+    fr: "Bonaire",
+    en: "Bonaire",
+    es: "Bonaire",
+    de: "Bonaire",
+    it: "Bonaire",
+    nl: "Bonaire",
+    pt: "Bonaire",
+    ru: "Бонайре",
+  },
+  FRG: {
+    fr: "Allemagne de l’Ouest",
+    en: "West Germany",
+    es: "Alemania Occidental",
+    de: "BR Deutschland",
+    it: "Germania Ovest",
+    nl: "West-Duitsland",
+    pt: "Alemanha Ocidental",
+    ru: "ФРГ",
+  },
+  GDR: {
+    fr: "Allemagne de l’Est",
+    en: "East Germany",
+    es: "Alemania Oriental",
+    de: "DDR",
+    it: "Germania Est",
+    nl: "Oost-Duitsland",
+    pt: "Alemanha Oriental",
+    ru: "ГДР",
+  },
+  URS: {
+    fr: "URSS",
+    en: "Soviet Union",
+    es: "Unión Soviética",
+    de: "Sowjetunion",
+    it: "Unione Sovietica",
+    nl: "Sovjet-Unie",
+    pt: "União Soviética",
+    ru: "СССР",
+  },
+  CIS: {
+    fr: "CEI",
+    en: "CIS",
+    es: "CEI",
+    de: "GUS",
+    it: "CSI",
+    nl: "GOS",
+    pt: "CEI",
+    ru: "СНГ",
+  },
+  TCH: {
+    fr: "Tchécoslovaquie",
+    en: "Czechoslovakia",
+    es: "Checoslovaquia",
+    de: "Tschechoslowakei",
+    it: "Cecoslovacchia",
+    nl: "Tsjecho-Slowakije",
+    pt: "Tchecoslováquia",
+    ru: "Чехословакия",
+  },
+  YUG: {
+    fr: "Yougoslavie",
+    en: "Yugoslavia",
+    es: "Yugoslavia",
+    de: "Jugoslawien",
+    it: "Jugoslavia",
+    nl: "Joegoslavië",
+    pt: "Iugoslávia",
+    ru: "Югославия",
+  },
+  SCG: {
+    fr: "Serbie-et-Monténégro",
+    en: "Serbia and Montenegro",
+    es: "Serbia y Montenegro",
+    de: "Serbien und Montenegro",
+    it: "Serbia e Montenegro",
+    nl: "Servië en Montenegro",
+    pt: "Sérvia e Montenegro",
+    ru: "Сербия и Черногория",
+  },
+  ZAI: {
+    fr: "Zaïre",
+    en: "Zaire",
+    es: "Zaire",
+    de: "Zaire",
+    it: "Zaire",
+    nl: "Zaïre",
+    pt: "Zaire",
+    ru: "Заир",
+  },
+  DEI: {
+    fr: "Indes néerlandaises",
+    en: "Dutch East Indies",
+    es: "Indias Orientales Neerlandesas",
+    de: "Niederländisch-Indien",
+    it: "Indie Orientali Olandesi",
+    nl: "Nederlands-Indië",
+    pt: "Índias Orientais Holandesas",
+    ru: "Голландская Ост-Индия",
   },
   UEFA: {
     fr: "Europe",
@@ -232,87 +375,6 @@ const SPECIAL_ALIASES = Object.freeze({
   "GB-NIR": "NIR",
 });
 
-/** French country/region labels (normalized lowercase) -> canonical ISO-2 or special key. */
-const FRENCH_LABEL_TO_KEY = Object.freeze({
-  "afrique du sud": "ZA",
-  afrique: "CAF",
-  algerie: "DZ",
-  allemagne: "DE",
-  "amerique du nord et centrale": "CONCACAF",
-  "amerique du sud": "CONMEBOL",
-  angleterre: "ENG",
-  "arabie saoudite": "SA",
-  argentine: "AR",
-  asie: "AFC",
-  australie: "AU",
-  autriche: "AT",
-  belgique: "BE",
-  bolivie: "BO",
-  bresil: "BR",
-  bulgarie: "BG",
-  canada: "CA",
-  chili: "CL",
-  chine: "CN",
-  chypre: "CY",
-  colombie: "CO",
-  "coree du sud": "KR",
-  "cote d'ivoire": "CI",
-  croatie: "HR",
-  danemark: "DK",
-  ecosse: "SCO",
-  egypte: "EG",
-  "emirats arabes unis": "AE",
-  equateur: "EC",
-  espagne: "ES",
-  "etats-unis": "US",
-  europe: "UEFA",
-  finlande: "FI",
-  france: "FR",
-  grece: "GR",
-  hongrie: "HU",
-  inde: "IN",
-  international: "INT",
-  irlande: "IE",
-  "irlande du nord": "NIR",
-  islande: "IS",
-  israel: "IL",
-  italie: "IT",
-  japon: "JP",
-  kazakhstan: "KZ",
-  lettonie: "LV",
-  maroc: "MA",
-  mexique: "MX",
-  monde: "WORLD",
-  nigeria: "NG",
-  norvege: "NO",
-  "nouvelle-zelande": "NZ",
-  oceanie: "OFC",
-  paraguay: "PY",
-  "pays-bas": "NL",
-  "pays de galles": "WAL",
-  perou: "PE",
-  pologne: "PL",
-  portugal: "PT",
-  qatar: "QA",
-  "republique tcheque": "CZ",
-  roumanie: "RO",
-  "royaume-uni": "GB",
-  russie: "RU",
-  senegal: "SN",
-  serbie: "RS",
-  slovaquie: "SK",
-  slovenie: "SI",
-  suede: "SE",
-  suisse: "CH",
-  tchequie: "CZ",
-  thailande: "TH",
-  tunisie: "TN",
-  turquie: "TR",
-  ukraine: "UA",
-  uruguay: "UY",
-  venezuela: "VE",
-});
-
 function foldFrench(value) {
   return String(value || "")
     .normalize("NFD")
@@ -320,6 +382,20 @@ function foldFrench(value) {
     .replace(/[’`]/g, "'")
     .trim()
     .toLowerCase();
+}
+
+let frenchKeys = null;
+/** The region or the special key a folded French name answers to: whatever `localizeCountry` can name. */
+function frenchKey(folded) {
+  frenchKeys ||= new Map([
+    ...regionCodes().map((code) => [foldFrench(regionName(code, "fr")), code]),
+    ...Object.entries(SPECIAL_REGIONS).map(([key, names]) => [
+      foldFrench(names.fr),
+      key,
+    ]),
+    ["republique tcheque", "CZ"],
+  ]);
+  return frenchKeys.get(folded);
 }
 
 /**
@@ -348,8 +424,7 @@ export function localizeCountry(value, lang = DEFAULT_LANGUAGE) {
     return formatRegionName(iso2, code) || raw;
   }
 
-  const folded = foldFrench(raw);
-  const mapped = FRENCH_LABEL_TO_KEY[folded];
+  const mapped = frenchKey(foldFrench(raw));
   if (mapped) {
     if (code === "fr") return raw;
     if (mapped in SPECIAL_REGIONS) {

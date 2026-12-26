@@ -183,7 +183,7 @@ picked_lineups AS MATERIALIZED (
     AND l.match_id = ANY(ARRAY(SELECT match_id FROM needed_opp_matches))
 ),
 picked_lp AS MATERIALIZED (
-  SELECT lp.match_id, lp.team_id, lp.player_id, lp.position_id
+  SELECT lp.match_id, lp.team_id, lp.player_id, lp.position_id, lp.pitch_y
   FROM core.lineup_players lp
   WHERE lp.season_id = %(sid)s
     AND lp.match_id = ANY(ARRAY(SELECT match_id FROM needed_opp_matches))
@@ -219,7 +219,7 @@ opp_sides AS MATERIALIZED (
 ),
 opp_stats AS MATERIALIZED (
   SELECT ps.match_id, ps.team_id, ps.player_id, ps.position_id, ps.goals, ps.assists, ps.xg, ps.xa,
-    lp.position_id AS lp_position_id, od.position, od.position_side, od.sub_position, pa.xt_total
+    nullif(lp.position_id, 0::smallint) AS lp_position_id, nullif(lp.pitch_y, 0) AS lp_pitch_y, od.position, od.position_side, od.sub_position, pa.xt_total
   FROM picked_pms ps
   LEFT JOIN picked_lp lp
     ON lp.match_id = ps.match_id AND lp.player_id = ps.player_id
@@ -237,7 +237,10 @@ opp_raw AS (
     ps.position AS od_position,
     ps.position_side AS od_side,
     ps.sub_position AS od_sub,
-    nullif(ps.lp_position_id, 0::smallint) AS lp_pos,
+    -- The provider's codes run from the right (32) to the left (38), Opta's from the left to the right, as the slots do.
+    -- A line-up holds either; the place, which only the provider gives, says which (1: the right).
+    CASE WHEN (ps.lp_position_id %% 10 < 5) = (ps.lp_pitch_y < 0.5) THEN ps.lp_position_id
+         ELSE (ps.lp_position_id / 10 * 10 + 10 - ps.lp_position_id %% 10)::smallint END AS lp_pos,
     nullif(ps.position_id, 0::smallint) AS ps_pos,
     tm.formation,
     tm.top_pos,

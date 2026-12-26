@@ -17,6 +17,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1849,6 +1850,8 @@ class PitchApiLivePostgresE2ETest(unittest.TestCase):
         self.assertEqual(store_r.get_state("m_resc01")["status"], "scheduled")
         self.assertGreater(store_r.get_state("m_resc01")["expires_at"], now_r["t"].timestamp())
 
+        self.db.execute("UPDATE core.matches SET status='postponed' WHERE id=15")
+
         # PL-26: Weather delay extends 3h -> 4.5h via last_live_contact_at; forced finish sets forced_finish=True & suppresses false discrepancies!
         self._insert_match(16, "m_wthr01", status="in_play", kickoff=KICKOFF)
         now_w = {"t": KICKOFF + timedelta(hours=3, minutes=20)}
@@ -1880,6 +1883,84 @@ class PitchApiLivePostgresE2ETest(unittest.TestCase):
         ing_w.step()
         self.assertTrue(store_w.get_state("m_wthr01").get("forced_finish"))
         self.assertEqual(self.db.execute("SELECT count(*) FROM ops.live_discrepancies WHERE match_id=16").fetchone()[0], 0)
+
+    def _follow_late(self, frame, *, logs=None):
+        """An ingestor on the match 17, due at KICKOFF: (move, state). `move(minutes)` runs its rounds, one a minute, up to
+        that time after the kick-off and gives the requests they cost and whether the last one still had work."""
+        from vega.live.broadcast import MemoryPublisher
+        from vega.live.ingestor import Ingestor
+        from vega.live.pitchapi_adapter import PitchApiLiveAdapter
+        from vega.live.store import MemoryStore
+        from vega.pitchapi import PitchClient
+
+        self._insert_match(17, "m_late01")
+        clock, calls, store = {"minute": -5}, [], MemoryStore()
+        at = lambda: KICKOFF + timedelta(minutes=clock["minute"])
+
+        def transport(req, timeout):
+            calls.append(clock["minute"])
+            return 200, {}, json.dumps({"data": _snap_payload("m_late01", fetched_at=at(), **frame(clock["minute"]))}).encode()
+
+        log = (logs if logs is not None else []).append
+        adapter = PitchApiLiveAdapter(client=PitchClient("pk_test_123456", interval=0, retries=0, transport=transport), conn=self.db, store=store, clock=at, daily_budget=0, log=log)
+        ingestor = Ingestor(self.db, adapter, store, MemoryPublisher(), clock=at, owner="o-late", log=log)
+
+        def move(minutes):
+            before = len(calls)
+            while clock["minute"] < minutes:
+                clock["minute"] = min(minutes, clock["minute"] + 1)
+                busy = ingestor.step()
+            return len(calls) - before, busy
+
+        return move, lambda: store.get_state("m_late01")
+
+    NOT_STARTED = {"status": "not_started", "live": False, "score_home": None, "score_away": None}
+
+    def test_a_match_that_starts_late_is_followed_to_its_end(self):
+        # Due at 0, it starts 220 minutes later (its time was not changed) and ends 110 minutes after that, past 4 h 30.
+        def frame(minute):
+            played = minute - 220
+            if played < 0:
+                return self.NOT_STARTED
+            if played >= 110:
+                return {"status": "finished", "live": False, "score_home": 2, "score_away": 1, "clock": {"period": "FT", "minute": 90}}
+            return {"score_home": int(played >= 20), "score_away": 0, "clock": {"period": "1H" if played < 46 else "2H", "minute": min(90, max(1, played))}}
+
+        move, state = self._follow_late(frame)
+        move(200)
+        self.assertEqual((state()["status"], state().get("live_finalized"), state().get("finished_at")), ("scheduled", None, None))
+        move(260)
+        self.assertEqual((state()["status"], state()["home_score"], state()["away_score"]), ("in_play", 1, 0))
+        move(325)
+        self.assertEqual((state()["status"], state().get("forced_finish")), ("in_play", None))
+        move(335)
+        self.assertEqual((state()["status"], state()["home_score"], state()["away_score"], state().get("forced_finish")), ("finished", 2, 1, None))
+
+    def test_a_match_never_played_is_never_finished_and_no_longer_asked_for(self):
+        logs = []
+        move, state = self._follow_late(lambda minute: self.NOT_STARTED, logs=logs)
+        move(180)
+        asked, _ = move(270)
+        self.assertLessEqual(asked, 30)  # one request every three minutes at most
+        self.assertGreater(asked, 0)
+        with patch.dict(os.environ, {"VEGA_EMF_METRICS": "alerts"}):
+            self.db.execute("UPDATE core.matches SET status='in_play' WHERE id=17")
+            logs.clear()
+            self.assertEqual(move(300)[0], 0)
+            self.assertEqual(sum("MaxFreshnessAgeSeconds" in line for line in logs), 0)  # no alarm on a match no longer followed
+        self.assertEqual((state()["status"], state().get("live_finalized"), state().get("forced_finish")), ("scheduled", None, None))
+        self.assertFalse(move(631)[1])  # nothing left to wait for
+
+    def test_a_result_the_feed_never_showed_is_taken_from_core_without_a_discrepancy(self):
+        move, state = self._follow_late(lambda minute: self.NOT_STARTED)
+        move(271)
+        self.db.execute("UPDATE core.matches SET status='finished', home_score=1, away_score=0 WHERE id=17")
+        self.db.execute("UPDATE core.match_coverage SET events='ok', team_stats='ok' WHERE match_id=17")
+        self.db.execute("INSERT INTO core.match_events(season_id, match_id, team_id, seq, event_type, minute, player_id) VALUES (2026,17,1,0,'goal',10,7)")
+        move(271.5)  # before the next look at core's matches
+        move(273)
+        self.assertEqual((state()["status"], state()["home_score"], state()["away_score"], bool(state().get("core_complete_at"))), ("finished", 1, 0, True))
+        self.assertEqual(self.db.execute("SELECT count(*) FROM ops.live_discrepancies WHERE match_id=17").fetchone()[0], 0)
 
     def test_R3_pg_interrupted_rotation_prior_gen_isolation_and_core_suspended_resumes(self):
         """Real-PG Round 3 E2E for Astra P1-03 (staged resumable rotation & prior-gen isolation) and P1-14/Fable P2-1 (core suspended resumes)."""

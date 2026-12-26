@@ -263,6 +263,7 @@ test("13. the flags of the old editions", () => {
   assert.equal(nationalTeamName("West Germany", "1974"), "Allemagne de l’Ouest");
   assert.equal(nationalTeamName("Czechoslovakia", "1962"), "Tchécoslovaquie");
   assert.equal(nationalTeamName("Spain", "1950"), "Espagne");
+  assert.equal(nationalTeamName("England", "1966"), "Angleterre");
   // Every code has an image.
   const root = new URL("../dashboard/", import.meta.url);
   const css =
