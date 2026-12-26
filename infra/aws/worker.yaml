@@ -337,7 +337,9 @@ Resources:
           Essential: true
           # Heavy daily pass dispatches on demand to DailyTask (--side-work ecs); aggregate calculator (#159),
           # media mirror (--side-work media), and Transfermarkt reader run in child processes; probable lineups stay local.
-          Command: [--lanes, 'score,details,reference', --side-work, ecs, --calc-work, process, --transfermarkt, process]
+          # The data of matches is read ahead, one call every 0.125 s at most: 480 a minute, of the 2,400 the provider's plan
+          # allows (600 on its free one), the live feed having an allowance of its own. 0 brings back one call at a time.
+          Command: [--ahead-interval, '0.125', --lanes, 'score,details,reference', --side-work, ecs, --calc-work, process, --transfermarkt, process]
           # « It has started » (vega/startup.py), so that a Deploy knows it sooner than by waiting: false only while the
           # process says that it is starting, 170 s at most. Never a judgement on a worker at work, which ECS would stop.
           HealthCheck:

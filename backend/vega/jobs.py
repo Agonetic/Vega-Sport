@@ -171,6 +171,16 @@ def claim(conn, lane, *, now=None, lease_seconds=120, family=None):
     return dict(zip([c.name for c in cur.description], row)) if row else None
 
 
+def renew(conn, job_id, token, *, now=None, lease_seconds=120):
+    """Lease a job again, for `lease_seconds` from now. False when another process has taken it since: the token says whose
+    it is, so a lease that has run out and that nobody took is still ours."""
+    instant = _aware(now) if now is not None else datetime.now(timezone.utc)
+    return conn.execute(
+        "UPDATE ops.fetch_jobs SET lease_until=%s,updated_at=%s WHERE id=%s AND state='leased' AND lease_token=%s RETURNING id",
+        (instant + timedelta(seconds=lease_seconds), instant, job_id, token),
+    ).fetchone() is not None
+
+
 def ack(conn, job_id, token, *, now=None):
     instant = _aware(now) if now is not None else datetime.now(timezone.utc)
     row = conn.execute(
