@@ -20,15 +20,21 @@ and "too many requests" (429). The day's quota used up and a suspended subscript
   of data refused for every match of an evening must not take the queue from the others.
 - **A5.** The outage meets the reading of the day's calendar: read when the provider answers, not the next day. The same wait.
 - **A6.** The wait is in the queue, not in the process: a worker that starts again goes on from there.
+- **A7.** The provider comes back with one more thing wrong (a page instead of an answer, a deadlock in the base): the outage had
+  already taken the job's five tries, so this one alone ended the watch. It waits like the others, as long as the outage's.
+- **A8.** The provider hangs for some matches alone (no answer in thirty seconds, four times a try): each try keeps every other job
+  waiting two minutes, and twelve such matches, asked every ten minutes, took the whole queue: no other match had its details. Past the
+  fifth try, one request of ten seconds. The first five are as before, and as slow.
 
 ## B. What does not change
 
-- **B1.** A match refused for ever with a 5xx: 45 tries in a day, further and further apart (180 requests with the client's own
-  retries), then its watch stops and the job shows as failed, as before.
+- **B1.** A match refused for ever with a 5xx: 45 tries in a day, further and further apart (60 requests, the client's own retries
+  counted), then its watch stops and the job shows as failed, as before.
 - **B2.** A failed job is tried again a day later, as before. The match then has more than two days since its kick-off
   (`worker.OUTAGE_FOR`): five tries a day, as before. An old match found missing (`planner._missed`) never has more.
 - **B3.** A real refusal (404, a match under another key) stops the watch at the first answer; an answer that cannot be read
-  (`INVALID_JSON`, `INVALID_ENVELOPE`, `PROVIDER_ERROR`) or a database conflict after five tries.
+  (`INVALID_JSON`, `INVALID_ENVELOPE`, `PROVIDER_ERROR`) or a database conflict after five tries, unless an outage took them
+  (A7).
 - **B4.** The line-ups of a match to come keep their five tries: the plan asks for them again 90 to 10 minutes before the kick-off and
   at the kick-off, and only takes a job that was given up. The backfill, the leagues and the profiles keep theirs too.
 

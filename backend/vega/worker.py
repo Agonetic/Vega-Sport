@@ -66,6 +66,9 @@ OUTAGE_FOR = timedelta(days=2)  # of the kick-off: nobody waits for an older mat
 # then every hour. After the last one (a day later for a whistle) the target is given up as before.
 OUTAGE_ATTEMPTS = 45
 WHISTLE_WAIT, WHISTLE_ATTEMPTS = 600, 24
+# Past MAX_ATTEMPTS a try is one request of this many seconds, not four of thirty: every other match waits while it runs, and
+# the provider can hang for a few matches alone.
+LATE_TIMEOUT = 10
 SUMMARY_FIELDS = ("status", "home_score", "away_score", "home_penalty_score", "away_penalty_score")
 LEASE_SECONDS = 300
 # A lost database (worker.keep_running): first and longest wait between two
@@ -602,10 +605,16 @@ class Worker:
 
     def fetch(self, family, endpoint, params=None, *, job=None):
         """One provider call; every attempt lands in ops.fetch_log with the job target."""
+        late = job is not None and job["attempts"] > MAX_ATTEMPTS
+        if late:
+            kept = self.client.retries, self.client.timeout
+            self.client.retries, self.client.timeout = 0, LATE_TIMEOUT
         self._events.clear()
         try:
             return self.client.fetch(endpoint, params)
         finally:
+            if late:
+                self.client.retries, self.client.timeout = kept
             target = job or {}
             for event in self._events:
                 self.store.log_attempt(
@@ -813,8 +822,12 @@ class Worker:
     def _outlasts(self, job, code):
         """Whether a job waits for the end of an outage: a day's calendar, a recent match's summary, and what is read of it once
         it is over, which nothing asks for again. The line-ups of a match to come have their own next times (planner._lineups),
-        which only a job given up takes; the backfill's and the profiles' have the next day."""
-        if code not in OUTAGE or job["lane"] not in ("score", "details"):
+        which only a job given up takes; the backfill's and the profiles' have the next day. An answer that cannot be read or a
+        database conflict, met as the provider comes back, does not end the wait: the outage had taken the job's five tries."""
+        if job["lane"] not in ("score", "details"):
+            return False
+        if code not in OUTAGE and job["attempts"] <= MAX_ATTEMPTS and not self.conn.execute(
+                "SELECT 1 FROM ops.fetch_jobs WHERE id=%s AND last_error_code = ANY(%s)", (job["id"], list(OUTAGE))).fetchone():
             return False
         return job["family"] == "calendar" or bool(self.conn.execute(
             "SELECT 1 FROM core.matches WHERE id=%s AND kickoff_at > %s AND (status='finished' OR %s)",

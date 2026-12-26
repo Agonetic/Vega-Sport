@@ -1611,6 +1611,50 @@ class WorkerTest(unittest.TestCase):
                 self.assertEqual(len(tries), 12)
                 self.assertLessEqual(max(at[-1] for at in tries.values()), minutes + 61)
 
+    def test_a_stumble_as_the_provider_comes_back_loses_no_match(self):
+        """A7: after four tries refused or eleven, one more goes wrong otherwise: a page instead of an answer, a deadlock."""
+        def page(*_args, **_kwargs):
+            return 200, {}, b"<html>back soon</html>"
+
+        for tries in (4, 11):
+            for stumble in ("page", psycopg.errors.DeadlockDetected("synthetic")):
+                with self.subTest(tries=tries, stumble=stumble):
+                    self.setUp()
+                    path = self.ended()
+                    self.worker.lanes, self.api.errors = ("score", "details"), {path: (503, "INTERNAL_SERVER_ERROR")}
+                    for _ in range(tries):
+                        self.assertTrue(self.worker.step())
+                        self.now = max(self.now, self.jobs("m_ffffff", "summary")[-1][2])
+                    self.api.errors = {}
+                    with (unittest.mock.patch.object(self.worker.client, "_transport", page) if stumble == "page"
+                          else unittest.mock.patch.object(self.worker.store, "save_matches", side_effect=stumble)):
+                        self.assertTrue(self.worker.step())
+                    self.assertEqual((self.watch("m_ffffff")[0], self.jobs("m_ffffff", "summary")[-1][1]), ("scheduled", "pending"))
+                    self.now = max(self.now, self.jobs("m_ffffff", "summary")[-1][2])
+                    self.drain()
+                    self.assertEqual(self.watch("m_ffffff")[0], "final")
+                    self.assertEqual(self.families(), {"summary", *DETAIL_FAMILIES})
+
+    def test_a_match_the_provider_hangs_on_costs_the_others_ten_seconds_a_try(self):
+        """A8: five tries as before, up to two minutes each; past them one short request, and the client is itself again."""
+        self.ended()
+        self.worker.lanes, client, asked = ("score", "details"), self.worker.client, []
+        client.retries = 3
+
+        def hangs(_request, timeout):
+            asked.append(timeout)
+            raise TimeoutError("synthetic")
+
+        with unittest.mock.patch.object(client, "_transport", hangs):
+            for tries in range(1, 9):
+                del asked[:]
+                self.assertTrue(self.worker.step())
+                self.assertEqual(asked, [30] * 4 if tries <= 5 else [10], tries)
+                self.now = max(self.now, self.jobs("m_ffffff", "summary")[-1][2])
+        self.assertEqual((client.retries, client.timeout), (3, 30))
+        self.drain()
+        self.assertEqual((self.watch("m_ffffff")[0], self.families()), ("final", {"summary", *DETAIL_FAMILIES}))
+
     def test_an_outage_while_the_calendar_is_read_loses_no_day(self):
         """A5: the day's calendar is asked for once a day."""
         start = self.now
