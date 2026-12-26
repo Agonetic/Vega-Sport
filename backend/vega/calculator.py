@@ -63,13 +63,13 @@ def _metric_aggregates(metric, alias, minutes, *, prefix=""):
         weight = f"{alias}.{metric.weight}"
         both = f"{filled} AND {weight} IS NOT NULL"
         items += [
-            f"sum({col}*{weight}) FILTER (WHERE {both})",
+            f"sum(({col}*{weight})::double precision) FILTER (WHERE {both})",
             f"sum({weight}) FILTER (WHERE {both})",
         ]
     elif metric.rule == "max":
         items.append(f"max({col}) FILTER (WHERE {filled})" if metric.real else f"max({col})")
     else:  # sum and match_mean keep the plain sum; a mean divides it by _n.
-        items.append(f"sum({col}) FILTER (WHERE {filled})" if metric.real else f"sum({col})")
+        items.append(f"sum({col}::double precision) FILTER (WHERE {filled})" if metric.real else f"sum({col})")
     items.append(f"count(*) FILTER (WHERE {filled})" if metric.real else f"count({col})")
     if minutes is not None:
         items.append(f"sum({minutes}) FILTER (WHERE {filled})")
@@ -82,8 +82,8 @@ def _ratio_aggregates(ratio, alias, *, prefix=""):
     den = " ".join(f"{alias}.{t}" if t.isidentifier() else t for t in _tokens(ratio.denominator))
     names = [name for name, _ in ratio_columns(ratio, prefix=prefix)]
     return [
-        f"(sum({num}) FILTER (WHERE {present}))::real AS {names[0]}",
-        f"(sum({den}) FILTER (WHERE {present}))::real AS {names[1]}",
+        f"(sum(({num})::double precision) FILTER (WHERE {present}))::real AS {names[0]}",
+        f"(sum(({den})::double precision) FILTER (WHERE {present}))::real AS {names[1]}",
         f"(count(*) FILTER (WHERE {present}))::integer AS {names[2]}",
     ]
 
@@ -305,8 +305,8 @@ picked_action_match_passes AS MATERIALIZED (
 ),
 picked_shots_agg AS MATERIALIZED (
   SELECT sh.match_id, sh.team_id,
-    sum(sh.xg) FILTER (WHERE coalesce(sh.situation::text, 'regular_play') IN ('regular_play', 'fast_break', 'individual_play')) AS shot_xg_open,
-    sum(sh.xg) FILTER (WHERE sh.situation::text IN ('from_corner', 'set_piece', 'free_kick', 'throw_in_set_piece')) AS shot_xg_set,
+    sum(sh.xg::double precision) FILTER (WHERE coalesce(sh.situation::text, 'regular_play') IN ('regular_play', 'fast_break', 'individual_play')) AS shot_xg_open,
+    sum(sh.xg::double precision) FILTER (WHERE sh.situation::text IN ('from_corner', 'set_piece', 'free_kick', 'throw_in_set_piece')) AS shot_xg_set,
     count(*) FILTER (WHERE sh.xg >= 0.30 AND sh.is_own_goal IS NOT TRUE)::smallint AS shot_big_chances
   FROM core.shots sh
   WHERE sh.season_id = %(sid)s
@@ -362,16 +362,16 @@ SELECT side.team_id, %(cs)s, %(sid)s,
   (3 * count(*) FILTER (WHERE side.gf > side.ga) + count(*) FILTER (WHERE side.gf = side.ga))::integer,
   count(*) FILTER (WHERE side.ga = 0)::integer,
   -- Expected points (209, agg.match_xpts_v3: shot-by-shot Poisson-Binomial with rebound collapse + agg.xpts_v3 fallback).
-  (sum(xl.xpts))::real,
+  (sum(xl.xpts::double precision))::real,
   count(xl.xpts)::integer,
   (sum(side.gf) FILTER (WHERE o.xg IS NOT NULL AND p.xg IS NOT NULL))::integer, (sum(side.ga) FILTER (WHERE o.xg IS NOT NULL AND p.xg IS NOT NULL))::integer,
-  (sum(o.xg) FILTER (WHERE o.xg IS NOT NULL AND p.xg IS NOT NULL))::real, (sum(p.xg) FILTER (WHERE o.xg IS NOT NULL AND p.xg IS NOT NULL))::real,
-  (sum(p.xgot) FILTER (WHERE o.xg IS NOT NULL AND p.xg IS NOT NULL AND p.xgot IS NOT NULL))::real,
+  (sum(o.xg::double precision) FILTER (WHERE o.xg IS NOT NULL AND p.xg IS NOT NULL))::real, (sum(p.xg::double precision) FILTER (WHERE o.xg IS NOT NULL AND p.xg IS NOT NULL))::real,
+  (sum(p.xgot::double precision) FILTER (WHERE o.xg IS NOT NULL AND p.xg IS NOT NULL AND p.xgot IS NOT NULL))::real,
   (sum(side.ga) FILTER (WHERE o.xg IS NOT NULL AND p.xg IS NOT NULL AND p.xgot IS NOT NULL))::integer,
   count(*) FILTER (WHERE o.xg IS NOT NULL AND p.xg IS NOT NULL AND p.xgot IS NOT NULL)::integer,
   -- Placement (own xGOT − own xG) on the matches that know its two own inputs: the opponent's xG
   -- is no input of it (VI-23 stage 5, FAILURE_MODES §14.3).
-  (sum(o.xgot - o.xg) FILTER (WHERE o.xg IS NOT NULL AND o.xgot IS NOT NULL))::real,
+  (sum(o.xgot::double precision - o.xg) FILTER (WHERE o.xg IS NOT NULL AND o.xgot IS NOT NULL))::real,
   count(*) FILTER (WHERE o.xg IS NOT NULL AND o.xgot IS NOT NULL)::integer,
   {", ".join(items)}
 FROM side
