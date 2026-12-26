@@ -206,7 +206,10 @@ LIVE_DEFAULTS = (
     ("live_daily_budget", "4000", "LIVE_DAILY_BUDGET"),
     ("live_quota_reserve", "3000", "LIVE_QUOTA_RESERVE"),
     ("live_stream", "auto", "LIVE_STREAM"),
+    ("live_spare_share", "0", "LIVE_SPARE_SHARE"),
 )
+# Left out of the digest at their default: the one an earlier Deploy stored, before they existed, still stands.
+LIVE_ADDED = {"live_spare_share"}
 
 
 def live_digest(args):
@@ -215,6 +218,8 @@ def live_digest(args):
     for flag, default_val, label in LIVE_DEFAULTS:
         raw = getattr(args, flag, "")
         val = raw if raw != "" else default_val
+        if flag in LIVE_ADDED and val == default_val:
+            continue
         h.update(f"{label}={val}\n".encode("utf-8"))
     return h.hexdigest()
 
@@ -401,6 +406,7 @@ def main(argv):
     ld.add_argument("--live-daily-budget", default="")
     ld.add_argument("--live-quota-reserve", default="")
     ld.add_argument("--live-stream", default="")
+    ld.add_argument("--live-spare-share", default="")
     dec = sub.add_parser("decide")
     dec.add_argument("--git-dir", default="")
     dec.add_argument("--target", required=True)
@@ -422,6 +428,7 @@ def main(argv):
     dec.add_argument("--live-daily-budget", default="")
     dec.add_argument("--live-quota-reserve", default="")
     dec.add_argument("--live-stream", default="")
+    dec.add_argument("--live-spare-share", default="")
     dec.add_argument("--inherited", action="store_true")
     dec.add_argument("--api-unchecked", action="store_true")
     mp = sub.add_parser("migrate-plan")

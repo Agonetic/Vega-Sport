@@ -182,6 +182,7 @@ class ConcurrencyTest(unittest.TestCase):
             ("LiveMaxRpm", 1, 550),
             ("LiveDailyBudget", 0, 15000),
             ("LiveQuotaReserve", 500, 12000),
+            ("LiveSpareShare", 0, 50),
         ):
             m = re.search(rf"  {name}:.*?AllowedPattern:\s*'([^']+)'", live)
             self.assertIsNotNone(m, f"{name} must enforce whole-integer AllowedPattern")

@@ -259,6 +259,7 @@ LIVE_POLL_INTERVAL 10 300
 LIVE_MAX_RPM 1 550
 LIVE_DAILY_BUDGET 0 15000
 LIVE_QUOTA_RESERVE 500 12000
+LIVE_SPARE_SHARE 0 50
 LIVE_BOUNDS
 # VI-135: what this run deploys: all (the default), api, worker, alerts or auto. A partial run refuses what it would
 # not do rather than leave it undone in silence.
@@ -1036,7 +1037,7 @@ if [ "$COMPONENTS" = auto ]; then
       --live-provider "${LIVE_PROVIDER:-}" --live-exposure "${LIVE_EXPOSURE:-}" \
       --live-poll-interval "${LIVE_POLL_INTERVAL:-}" --live-max-rpm "${LIVE_MAX_RPM:-}" \
       --live-daily-budget "${LIVE_DAILY_BUDGET:-}" --live-quota-reserve "${LIVE_QUOTA_RESERVE:-}" \
-      --live-stream "${LIVE_STREAM:-}" \
+      --live-stream "${LIVE_STREAM:-}" --live-spare-share "${LIVE_SPARE_SHARE:-}" \
       --deploy-grants "$DEPLOY_GRANTS" ${auto_flags[@]+"${auto_flags[@]}"})
     eval "$auto_out"
     if [ "$AUTO_COMPONENT" = none ]; then
@@ -1070,19 +1071,19 @@ fi
 # (including GitHub Actions clearing V2_LIVE_PROVIDER='') and differ from deployed.live_sha.
 # Workstation partial runs that leave all LIVE_* unset preserve deployed stack flags (VI-135-j).
 if [ "$COMPONENTS" != all ]; then
-  if [ -n "${LIVE_PROVIDER+x}" ] || [ -n "${LIVE_EXPOSURE+x}" ] || [ -n "${LIVE_POLL_INTERVAL+x}" ] || [ -n "${LIVE_MAX_RPM+x}" ] || [ -n "${LIVE_DAILY_BUDGET+x}" ] || [ -n "${LIVE_QUOTA_RESERVE+x}" ] || [ -n "${LIVE_STREAM+x}" ]; then
+  if [ -n "${LIVE_PROVIDER+x}" ] || [ -n "${LIVE_EXPOSURE+x}" ] || [ -n "${LIVE_POLL_INTERVAL+x}" ] || [ -n "${LIVE_MAX_RPM+x}" ] || [ -n "${LIVE_DAILY_BUDGET+x}" ] || [ -n "${LIVE_QUOTA_RESERVE+x}" ] || [ -n "${LIVE_STREAM+x}" ] || [ -n "${LIVE_SPARE_SHARE+x}" ]; then
     cand_live_sha=$(python3 infra/aws/deploy_components.py live-digest \
       --live-provider "${LIVE_PROVIDER:-}" --live-exposure "${LIVE_EXPOSURE:-}" \
       --live-poll-interval "${LIVE_POLL_INTERVAL:-}" --live-max-rpm "${LIVE_MAX_RPM:-}" \
       --live-daily-budget "${LIVE_DAILY_BUDGET:-}" --live-quota-reserve "${LIVE_QUOTA_RESERVE:-}" \
-      --live-stream "${LIVE_STREAM:-}")
+      --live-stream "${LIVE_STREAM:-}" --live-spare-share "${LIVE_SPARE_SHARE:-}")
     if [ "$STATE_DEPLOYED_LIVE_SHA" = dirty ]; then
       echo "deploy: $COMPONENTS only: a previous live configuration deploy did not finish: run the Deploy with components all; nothing is changed" >&2
       exit 1
     elif [ -n "$STATE_DEPLOYED_LIVE_SHA" ] && [ "$cand_live_sha" != "$STATE_DEPLOYED_LIVE_SHA" ]; then
       echo "deploy: $COMPONENTS only: live configuration differs from deployed.live_sha: run the Deploy with components all; nothing is changed" >&2
       exit 1
-    elif [ -z "$STATE_DEPLOYED_LIVE_SHA" ] && { [ -n "${LIVE_PROVIDER:-}" ] || [ "${LIVE_EXPOSURE:-off}" != off ] || [ -n "${LIVE_POLL_INTERVAL:-}" ] || [ -n "${LIVE_MAX_RPM:-}" ] || [ -n "${LIVE_DAILY_BUDGET:-}" ] || [ -n "${LIVE_QUOTA_RESERVE:-}" ] || [ "${LIVE_STREAM:-auto}" != auto ]; }; then
+    elif [ -z "$STATE_DEPLOYED_LIVE_SHA" ] && { [ -n "${LIVE_PROVIDER:-}" ] || [ "${LIVE_EXPOSURE:-off}" != off ] || [ -n "${LIVE_POLL_INTERVAL:-}" ] || [ -n "${LIVE_MAX_RPM:-}" ] || [ -n "${LIVE_DAILY_BUDGET:-}" ] || [ -n "${LIVE_QUOTA_RESERVE:-}" ] || [ "${LIVE_STREAM:-auto}" != auto ] || [ "${LIVE_SPARE_SHARE:-0}" != 0 ]; }; then
       echo "deploy: $COMPONENTS only: live configuration parameters require a full Deploy (components all); nothing is changed" >&2
       exit 1
     fi
@@ -1938,6 +1939,7 @@ sys.exit(0 if dt >= datetime.now(timezone.utc) + timedelta(seconds=60) else 1)
         "LiveMaxRpm=${LIVE_MAX_RPM:-50}" \
         "LiveDailyBudget=${LIVE_DAILY_BUDGET:-4000}" \
         "LiveQuotaReserve=${LIVE_QUOTA_RESERVE:-3000}" \
+        "LiveSpareShare=${LIVE_SPARE_SHARE:-0}" \
         "LiveStream=${LIVE_STREAM:-auto}"; do
         _k=${_pair%%=*}
         _want=${_pair#*=}
@@ -1999,7 +2001,7 @@ for t in data.get("tasks") or []:
     LiveProvider="${LIVE_PROVIDER:-}" LiveExposure="${LIVE_EXPOSURE:-off}" \
     LivePollInterval="${LIVE_POLL_INTERVAL:-10}" LiveMaxRpm="${LIVE_MAX_RPM:-50}" \
     LiveDailyBudget="${LIVE_DAILY_BUDGET:-4000}" LiveQuotaReserve="${LIVE_QUOTA_RESERVE:-3000}" \
-    LiveStream="${LIVE_STREAM:-auto}" LiveRolloverAt="$pass1_rollover_at"
+    LiveSpareShare="${LIVE_SPARE_SHARE:-0}" LiveStream="${LIVE_STREAM:-auto}" LiveRolloverAt="$pass1_rollover_at"
   if [ -z "${LIVE_PROVIDER:-}" ]; then
     wait_live_ingestor_stopped
   elif [ -n "$prev_live_provider" ]; then
@@ -2267,7 +2269,7 @@ sys.exit(0 if (cur_max > (old_stopped + 65.0) or (now_ep - cur_min) >= 120.0) el
           LiveProvider="${LIVE_PROVIDER:-}" LiveExposure="${LIVE_EXPOSURE:-off}" \
           LivePollInterval="${LIVE_POLL_INTERVAL:-10}" LiveMaxRpm="${LIVE_MAX_RPM:-50}" \
           LiveDailyBudget="${LIVE_DAILY_BUDGET:-4000}" LiveQuotaReserve="${LIVE_QUOTA_RESERVE:-3000}" \
-          LiveStream="${LIVE_STREAM:-auto}" LiveRolloverAt="$rollover_at"
+          LiveSpareShare="${LIVE_SPARE_SHARE:-0}" LiveStream="${LIVE_STREAM:-auto}" LiveRolloverAt="$rollover_at"
         post_pass2_td=$(live_output IngestorTaskDefinition) || { echo "deploy: vega-v2-live output IngestorTaskDefinition could not be read after Pass 2 rollover update" >&2; exit 1; }
         if [ -z "$post_pass2_td" ]; then
           echo "deploy: vega-v2-live output IngestorTaskDefinition is empty after Pass 2 rollover update" >&2
@@ -2551,7 +2553,7 @@ if [ "$rc_11b" = 0 ]; then
       --live-provider "${LIVE_PROVIDER:-}" --live-exposure "${LIVE_EXPOSURE:-}" \
       --live-poll-interval "${LIVE_POLL_INTERVAL:-}" --live-max-rpm "${LIVE_MAX_RPM:-}" \
       --live-daily-budget "${LIVE_DAILY_BUDGET:-}" --live-quota-reserve "${LIVE_QUOTA_RESERVE:-}" \
-      --live-stream "${LIVE_STREAM:-}")
+      --live-stream "${LIVE_STREAM:-}" --live-spare-share "${LIVE_SPARE_SHARE:-}")
     published+=(deployed.all="$TAG" deployed.worker="$TAG" deployed.alerts="$TAG" deployed.sql_sha="$sql_sha" deployed.logins_sha="$LOGINS_SHA" deployed.live_sha="$live_sha")
   fi
   set_state "${published[@]}" checks.commit="$TAG" checks.passed=false
