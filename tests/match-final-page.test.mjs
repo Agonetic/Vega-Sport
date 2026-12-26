@@ -140,9 +140,9 @@ async function open(t, { minutes = 113, feed = null, base = baseOf("in_play"), s
   };
   return {
     say, wait, window: page.window,
-    tell: async (change) => {
+    tell: async ({ cached, ...change }) => {
       Object.assign(say, change);
-      await React.act(async () => wake((n) => n + 1));
+      await React.act(async () => (cached && publish(cached), wake((n) => n + 1)));
       await wait(1);
     },
     note: () => text("scoreboard-shootout"),
@@ -319,6 +319,36 @@ test("FW14 the base corrects its score after the feed was told of it: the base's
 test("FW14 a page opened after the correction, before the feed is told of it", async (t) => {
   const page = await open(t, { feed: feedOf("finished", ["score"]), base: baseOf("finished", { home: { id: "t_h", name: "Un", score: 3 } }) });
   isLive(page, { score: "3 – 1" });
+});
+
+test("FW16 a match over in the base, then in play again: live again, and its new result is the one shown", async (t) => {
+  const page = await open(t, { feed: feedOf("in_play", []) });
+  await page.tell({ feed: feedOf("finished", ["score"], { revision: 2 }), base: baseOf("finished") });
+  isLive(page);
+  await page.tell({ feed: feedOf("in_play", [], { revision: 3, period: "extra_first", minute: 95 }), base: baseOf("in_play") });
+  isLive(page, { status: "En direct" });
+  const { length } = page.say.reads;
+  await page.wait(1200);
+  isLive(page, { status: "En direct" });
+  assert.equal(page.say.reads.length, length, "no read of the base while the match is played");
+  const score = { home: 3, away: 1 }, won = { home: { id: "t_h", name: "Un", score: 3 } };
+  await page.tell({ feed: feedOf("finished", [], { revision: 4, score }) });
+  isLive(page, { status: "Résultat provisoire", score: "3 – 1" });
+  await page.tell({ feed: feedOf("finished", ["score"], { revision: 5, score }), base: baseOf("finished", won) });
+  isLive(page, { score: "3 – 1" });
+  await page.tell({ feed: feedOf("finished", ["score", "events", "stats"], { revision: 6, score }), base: baseOf("finished", { ...won, ...FULL }) });
+  isFinal(page);
+});
+
+test("FW16 in play again for the feed alone: the base, read again, still has the result, and it stays", async (t) => {
+  const page = await open(t, { feed: feedOf("finished", ["score"]), base: baseOf("finished"), shown: baseOf("in_play") });
+  await page.wait(1);
+  await page.tell({ feed: feedOf("in_play", [], { revision: 2 }) });
+  isLive(page, { status: "En direct" });
+  await page.tell({ cached: baseOf("finished") });
+  assert.equal(page.seen().final, true);
+  await page.wait(1200);
+  assert.deepEqual([page.seen().final, page.seen().listening], [true, false]);
 });
 
 test("FW8 an abandoned match that the base is slow to have: the same reads, no block of the feed kept", async (t) => {

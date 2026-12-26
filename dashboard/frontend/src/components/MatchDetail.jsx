@@ -755,6 +755,21 @@ export default function MatchDetail({ match: initialMatch }) {
         ? fallbackState.data
         : warmTerminal
       : null);
+  // The feed ended the match in this visit, then plays it again: the result read meanwhile no longer holds.
+  const resumed =
+    core.status === "finished" &&
+    !isFull(core) &&
+    lastTerminalLiveRef.current.id === core.id &&
+    stream?.status !== "finished" &&
+    stream?.status !== "abandoned" &&
+    liveRunning(stream);
+  useEffect(() => {
+    if (!resumed) return;
+    // Once: a base that says it again is right, the feed is late.
+    lastTerminalLiveRef.current = { id: "", data: null };
+    setRefreshedState({ id: "", match: null, eventsDue: false });
+    updateResource(summaryKey, { ...core, status: "in_play" });
+  }, [resumed, core, summaryKey]);
   const feed = useMemo(() => feedAfterResult(stream, core), [stream, core]);
   const liveOver = feed?.status === "finished" || feed?.status === "abandoned";
   const coreScore = liveOver && feed.families?.score === "core";
