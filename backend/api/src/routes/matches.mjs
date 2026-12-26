@@ -98,6 +98,9 @@ function keyset(alias, dayParam, idParam, order = "asc") {
  OR (${alias}.day IS NOT DISTINCT FROM ${dayParam}::date AND ${alias}.id ${comparison} ${idParam}))`;
 }
 
+// The planner settings of a list of api.fixtures (db.mjs, PLANNER_SETTINGS): its joins as the view writes them, and what bounds
+// them when a table has no statistics.
+const WRITTEN = ["writtenJoins", "noKeptLists"];
 const FIXTURE_COLUMNS = `f.id,f.season,f.native_season,f.day,f.time_utc,f.status,f.round_name,f.has_playoff,
  f.home_team_id,f.home_name,f.home_image_url,f.away_team_id,f.away_name,f.away_image_url,
  f.league_id,f.league_name,f.league_image_url,f.edition_emblem_url,f.score_home,f.score_away,f.score_penalty_home,f.score_penalty_away`;
@@ -249,9 +252,8 @@ export async function fixturePage(req, p, read) {
   const fromBind = from && bind(from), toBind = to && bind(to);
   if (from) terms.push("f.day>=" + fromBind + "::date");
   if (to) terms.push("f.day<=" + toBind + "::date");
-  if (q) {
-    terms.push(foldSql("concat_ws(' ',f.home_name,f.away_name,f.league_name)") + " LIKE " + bind(`%${likeText(q)}%`));
-  }
+  const textBind = q && bind(`%${likeText(q)}%`);
+  if (q && teams.length) terms.push(`${foldSql("concat_ws(' ',f.home_name,f.away_name,f.league_name)")} LIKE ${textBind}`);
   const cursor = args.cursor && [bind(args.cursor.day), bind(args.cursor.id), order];
   if (cursor) terms.push(keyset("f", ...cursor));
   if (req.method === "HEAD" || req.headers.has("if-none-match")) {
@@ -265,30 +267,41 @@ export async function fixturePage(req, p, read) {
   const direction = order.toUpperCase();
   // The page's matches first, on their day alone: a season has 9,000 matches to come, and api.fixtures looks up seventeen
   // tables for each. WITH TIES keeps the whole of the last day (or every undated match), where the public id decides.
-  // A text reads the names, and two clubs meet a few times: both keep the direct read.
-  if (!q && !teams.length) {
+  // A text is looked for there too, in the three names it reads: the rest is looked up for the page's matches, not for every
+  // match compared. The cursor's public id is a join there, made after the names: a lookup in the WHERE is priced for every
+  // match of the season, and next to that price the planner no longer tells a join by key from one that reads every club.
+  // Two clubs meet a few times: they keep the direct read.
+  if (!teams.length) {
     const lean = [];
     if (leagues.length) lean.push(`d.competition_season_id=ANY(ARRAY(SELECT e.competition_season_id FROM api.edition_keys e WHERE e.league_id=ANY(${leagueBind}::text[])))`);
     if (seasons.length) {
       const named = `FROM api.edition_keys e WHERE e.season=ANY(${seasonBind}::text[]) OR e.native_label=ANY(${seasonBind}::text[])`;
-      lean.push(`d.season_id=ANY(ARRAY(SELECT DISTINCT e.season_id ${named})) AND d.competition_season_id=ANY(ARRAY(SELECT e.competition_season_id ${named}))`);
+      lean.push(`d.season_id=ANY(ARRAY(SELECT DISTINCT e.season_id ${named}))`);
+      lean.push(q ? `(d.season=ANY(${seasonBind}::text[]) OR d.native_label=ANY(${seasonBind}::text[]))` : `d.competition_season_id=ANY(ARRAY(SELECT e.competition_season_id ${named}))`);
     }
     if (status !== "all") lean.push(`d.status='${status === "played" ? "finished" : "not_started"}'`);
     if (from) lean.push(`d.day>=${fromBind}::date`);
     if (to) lean.push(`d.day<=${toBind}::date`);
+    if (q) lean.push(`${foldSql("d.names")} LIKE ${textBind}`);
     if (cursor) lean.push(keyset("d", ...cursor));
+    const matches = q
+      ? `SELECT x.*,e.season,e.native_label,concat_ws(' ',h.name,a.name,e.league) AS names${cursor ? ",k.public_id AS id" : ""} FROM api.home_match_dates x
+        JOIN api.edition_keys e ON e.competition_season_id=x.competition_season_id
+        LEFT JOIN api.home_team_names h ON h.team_internal_id=x.home_internal_id
+        LEFT JOIN api.home_team_names a ON a.team_internal_id=x.away_internal_id${cursor ? " JOIN api.match_keys k ON k.match_id=x.match_id" : ""}`
+      : "SELECT x.*,(SELECT k.public_id FROM api.match_keys k WHERE k.match_id=x.match_id) AS id FROM api.home_match_dates x";
     terms.push(`f.match_id=ANY(ARRAY(SELECT d.match_id FROM (
-      SELECT x.*,(SELECT k.public_id FROM api.match_keys k WHERE k.match_id=x.match_id) AS id FROM api.home_match_dates x) d
+      ${matches}) d
       ${lean.length ? "WHERE " + lean.join(" AND ") : ""} ORDER BY d.day ${direction} NULLS LAST FETCH FIRST (${bind(args.limit + 1)}::bigint) ROWS WITH TIES))`);
   }
   const rows = `SELECT ${FIXTURE_COLUMNS},${FORECAST_COLUMN} FROM api.fixtures f ${terms.length ? "WHERE " + terms.join(" AND ") : ""}
  ORDER BY f.day ${direction} NULLS LAST,f.id ${direction} LIMIT ${bind(args.limit + 1)}`;
-  // Planner settings (db.mjs, PLANNER_SETTINGS): a list makes its joins as written. A search by text, which reads names
-  // over a whole season, keeps the planner's own order, and is given 3 s, not the reader's 8.
+  // Planner settings (db.mjs, PLANNER_SETTINGS): the joins are made as written. A search by text, which compares the names of
+  // a whole season, is given 3 s, not the reader's 8.
   const [r] = await read(
     `SELECT g.*,(SELECT coalesce(json_agg(r),'[]'::json) FROM (${rows}) r) AS rows FROM (${fixturePublication}) g`,
     binds,
-    { plan: q ? ["searchTimeout"] : ["writtenJoins"] },
+    { plan: q ? ["searchTimeout", ...WRITTEN] : WRITTEN },
   );
   if (!r) reject(503, "Publication indisponible.");
   const pagination = nextPage(r.rows, r, args);
@@ -423,7 +436,7 @@ export async function seasonFixtures(req, p, read, clock = Date.now) {
   const rows = `SELECT ${cols} FROM api.fixtures f
  WHERE ${SEASON_SELECTION}
  ORDER BY f.day ASC NULLS LAST,f.id ASC LIMIT ${SEASON_FIXTURES_MAX + 1}`;
-  const [r] = await read(`SELECT g.*,(SELECT coalesce(json_agg(r),'[]'::json) FROM (${rows}) r) AS rows FROM (${fixturePublication}) g`, [league, season], { plan: ["writtenJoins"] });
+  const [r] = await read(`SELECT g.*,(SELECT coalesce(json_agg(r),'[]'::json) FROM (${rows}) r) AS rows FROM (${fixturePublication}) g`, [league, season], { plan: WRITTEN });
   if (!r) reject(503, "Publication indisponible.");
   if (pinned !== null && r.version !== pinned) changed();
   if (r.rows.length > SEASON_FIXTURES_MAX) tooLarge();

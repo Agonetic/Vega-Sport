@@ -220,6 +220,28 @@ test("D6, D7: a text and two clubs", { skip }, async () => {
   assert.deepEqual((await ask(`/api/fixtures?teams=${clubs}&order=desc&limit=100`)).body.data.matches.map((m) => m.id), pair);
 });
 
+// D8 (docs/audits/2026-12-25/FAILURE_MODES_CALENDAR_PLANS.md, CP7): a search by text looked up the clubs' ids, their crests, the
+// round and the referee of every match of the season before its names were compared.
+const TEXT = `translate(replace(regexp_replace(normalize(lower(concat_ws(' ',home_name,away_name,league_name)),NFD),'[̀-ͯ]','','g'),'œ','oe'),'ø','o')`;
+for (const [name, query, where, text, order] of [
+  ["every match", "", "true", "large", "asc"],
+  ["one club, latest first", "&order=desc", "true", "large 31005", "desc"],
+  ["the two clubs of a match, home first", "", "true", "large 31005 club large 310", "asc"],
+  ["a club and its competition", "&status=upcoming", "status='not_started'", "large 31005 ligue", "asc"],
+  ["one league", "&league=l_wideBB", "league_id='l_wideBB'", "LÀRGE 3103", "asc"],
+  ["between two days", "&from=2025-07-20&to=2025-10-04", "day BETWEEN '2025-07-20' AND '2025-10-04'", "large 3100", "asc"],
+  ["a pattern's own signs", "", "true", "large_31005", "asc"],
+])
+  test(`D8: a text among the season's fixtures, ${name}, page after page`, { skip }, async () => {
+    const folded = text.toLowerCase().replace("à", "a").replace("_", "\\_");
+    const wanted = (await reference(`SELECT id FROM api.fixtures WHERE season=$1 AND ${where} AND ${TEXT} LIKE '%'||$2||'%' ORDER BY day ${order} NULLS LAST,id ${order}`, [SEASON, folded])).map((r) => r.id);
+    assert.equal(wanted.length > 0, !text.includes("_"));
+    const { ids, first } = await walk(`/api/fixtures?season=${S}&limit=37${query}&q=${encodeURIComponent(text)}`);
+    assert.deepEqual(ids, wanted);
+    const { tables } = await touched(one(first.statements, /json_agg\(r\)/), ["enable_hashjoin=off", "enable_mergejoin=off"]);
+    assert.ok(tables.provider_ids <= 4 * 80 + 100, `provider_ids: ${tables.provider_ids} rows for 38 matches`);
+  });
+
 // docs/audits/2026-12-25/FAILURE_MODES_CALENDAR_PLANS.md, CP1: looked for among the orders of eighteen tables, a page's
 // plan took the planner 8 to 25 MB, and up to ten times longer than the page's own reads. Its memory is counted here:
 // unlike its time, it is the same at each run.
@@ -231,6 +253,8 @@ for (const [name, query] of [
   ["the last played", `?season=${S}&status=played&order=desc&limit=100`],
   ["one league to come", `?season=${S}&status=upcoming&league=l_wideBB&limit=100`],
   ["two clubs", "?teams=t_w31005,t_w31006&order=desc&limit=20"],
+  ["a text, a week", `?season=${S}&status=all&from=2025-07-20&to=2025-07-27&limit=100&q=large`],
+  ["a text, a season", `?season=${S}&q=large 31005&limit=50`],
   ["a league's season", `/season?season=${S}&league=l_wideAA`],
   ["a league's season, lean", `/season?season=${S}&league=l_wideAA&detail=nav`],
 ])
@@ -244,6 +268,31 @@ for (const [name, query] of [
       const { rows: [row] } = await owner.query("EXPLAIN (MEMORY, FORMAT JSON) " + sql, values);
       const used = row["QUERY PLAN"][0].Planning["Memory Used"];
       assert.ok(used <= PLAN_KB, `${Math.round(used)} kB to plan it, over ${PLAN_KB}`);
+    } finally {
+      await owner.query("ROLLBACK");
+    }
+  });
+
+// CP2: a table without statistics is taken for one row, and the written order cannot move it: each match of a season was
+// compared with every key of the base. The rows compared for nothing are counted, on 20,000 keys more than the seed's.
+for (const [name, query] of [["a league's season", `/season?season=${S}&league=l_wideAA`], ["two clubs", "?teams=t_w31005,t_w31006&order=desc&limit=20"]])
+  test(`CP2: the fixtures of ${name}, the key table without statistics: no row is compared with all of its keys`, { skip }, async () => {
+    const { statements } = await ask("/api/fixtures" + query);
+    const { sql, values, options } = one(statements, /json_agg\(r\)/);
+    await owner.query("BEGIN; SET LOCAL session_replication_role=replica; SET LOCAL jit=off");
+    try {
+      await owner.query("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) SELECT 'match','pitchapi','m_none'||n,900000+n FROM generate_series(1,20000) n");
+      await owner.query("DELETE FROM pg_statistic WHERE starelid='core.provider_ids'::regclass");
+      await owner.query("SELECT pg_clear_relation_stats('core','provider_ids')");
+      await owner.query("SET LOCAL ROLE vega_read; SET LOCAL search_path=api; SET LOCAL max_parallel_workers_per_gather=0");
+      for (const setting of options?.plan ?? []) await owner.query(`SET LOCAL ${PLANNER_SETTINGS[setting]}`);
+      const { rows: [row] } = await owner.query("EXPLAIN (ANALYZE, FORMAT JSON) " + sql, values);
+      let compared = 0;
+      (function walk(node) {
+        compared += (node["Rows Removed by Join Filter"] ?? 0) * node["Actual Loops"];
+        for (const child of node.Plans ?? []) walk(child);
+      })(row["QUERY PLAN"][0].Plan);
+      assert.ok(compared < 20000, `${compared} rows compared for nothing`);
     } finally {
       await owner.query("ROLLBACK");
     }
@@ -501,4 +550,36 @@ test("J1, J2: the competitions and their seasons, read for those asked", { skip 
   }
   const { tables } = await touched({ sql: "SELECT * FROM api.competitions c WHERE c.id IN (SELECT 'l_wideAA')", values: [] }, ["enable_seqscan=off"]);
   assert.ok(tables.competition_seasons <= 2, `competition_seasons: ${tables.competition_seasons} rows`);
+});
+
+// docs/audits/2026-12-26/FAILURE_MODES_QUICK_READS.md ----------------------------------------------------------------
+test("QR1: a match's grades name its players, one merged into another included, from its own season alone", { skip }, async () => {
+  const path = "/api/rankings/match?match=m_aaaaa1", named = ({ body }) => body.grades.map((g) => [g.playerId, g.name, g.imageUrl, g.team, g.goals, g.grade]);
+  const { body, statements } = await ask(path);
+  const wanted = await reference(`SELECT g.player_id,a.player_name,a.image_url,a.team,a.goals FROM api.match_grades g
+    LEFT JOIN api.player_appearances a ON a.season_id=2025 AND a.match_id=1 AND a.player_id=api.internal_id('player',g.player_id) WHERE g.edition_season=2025 AND g.match_key=1`);
+  const key = (r) => Object.values(r).join("|");
+  assert.ok(wanted.length >= 4);
+  assert.deepEqual(body.grades.map((g) => key([g.playerId, g.name, g.imageUrl, g.team, g.goals])).sort(), wanted.map(key).sort());
+  assert.deepEqual((await touched(one(statements, /api\.player_appearances/))).seasons, ["s2025"]);
+  // The grade of a player since merged into p_aaaab1, not computed again yet: it keeps its own id, with p_aaaab1's appearance.
+  await owner.query("INSERT INTO core.players(id,name,merged_into) VALUES (990001,'Fusionné',101); INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('player','pitchapi','p_fusion',990001); UPDATE agg.player_match_grades SET player_id=990001 WHERE season_id=2025 AND match_id=1 AND player_id=101");
+  try {
+    const merged = named(await ask(path)), before = named({ body });
+    assert.deepEqual(merged, before.map((row) => (row[0] === "p_aaaab1" ? ["p_fusion", ...row.slice(1)] : row)));
+  } finally {
+    await owner.query("UPDATE agg.player_match_grades SET player_id=101 WHERE player_id=990001; DELETE FROM core.provider_ids WHERE provider_key='p_fusion'; DELETE FROM core.players WHERE id=990001");
+  }
+});
+
+test("QR2: a performance reads its own match, not the season's", { skip }, async () => {
+  const path = `/api/read/performance?season=${S}&leagues=all&appearance=m_aaaaa1:p_aaaab1`;
+  const { status, body, statements } = await ask(path);
+  assert.equal(status, 200);
+  const [match] = await reference("SELECT id,day::text AS day,home_name,away_name,score_home,score_away FROM api.fixtures WHERE id='m_aaaaa1'");
+  assert.deepEqual([body.data.match.id, body.data.match.home.name, body.data.match.away.name], [match.id, match.home_name, match.away_name]);
+  assert.equal(body.data.row.matchId, match.id);
+  const { tables } = await touched(one(statements, /profile_counts/), BY_INDEX);
+  const [{ n }] = await reference("SELECT count(*)::int n FROM core.matches WHERE season_id=2025");
+  assert.ok(n > 500 && tables.matches < 100, `${tables.matches} matches read of the season's ${n}`);
 });
