@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
+import pg from "pg";
 import { createReader } from "../src/db.mjs";
 import { context, get, skip } from "./context.mjs";
 
@@ -187,6 +188,47 @@ test("match summary of an upcoming match, and unknown ids", { skip }, async () =
   assert.deepEqual([body.data.match.shots, body.data.match.stats, body.data.match.leadingPlayers], [[], [], []]);
   assert.equal((await get("/api/matches/m_zzzzzz/summary")).response.status, 404);
   assert.equal((await get("/api/matches/m_aaaaa1/summary?x=1")).response.status, 400);
+});
+
+// The end of a match: its result reaches the base before its events and its statistics, each family on its own.
+//  - a summary read in between, kept two minutes and served up to ten more -> 15 s, until the last of the two is there;
+//  - a small league that never has them, asked every 15 s for ever -> six hours after the kick-off, a finished match's times;
+//  - a family's 404 read in between, kept its minute and given to the page that has just been told it is there -> 15 s;
+//  - a match to come without any detail, never kept -> 15 s; the same during the match -> still never kept.
+test("a match just finished is kept 15 s at the edge until its events and its statistics are there", { skip }, async (t) => {
+  const { createHandler } = await import("../src/handler.mjs");
+  const owner = new pg.Client({ connectionString: process.env.VEGA_V2_API_NODE_TEST_DSN });
+  await owner.connect();
+  const covered = (events, stats) => owner.query("UPDATE core.match_coverage SET events=$1, team_stats=$2 WHERE match_id=2", [events, stats]);
+  const [before] = (await owner.query("SELECT events,team_stats FROM core.match_coverage WHERE match_id=2")).rows;
+  t.after(async () => {
+    await covered(before.events, before.team_stats);
+    await owner.query("UPDATE core.matches SET status='not_started' WHERE id=6");
+    await owner.end();
+  });
+  const kickoff = Date.parse("2025-09-02T19:00:00Z");
+  /** s-maxage of the GET, the HEAD and the 304 of a path, `hours` after the match's kick-off: one value, or a list to see. */
+  const kept = async (path, hours) => {
+    const handle = createHandler({ read: context.reader.read, clock: () => kickoff + hours * 3600_000 });
+    const ask = (init) => handle(new Request("https://api.test" + path, init));
+    const got = await ask();
+    const all = [got, await ask({ method: "HEAD" })];
+    if (got.status === 200) all.push(await ask({ headers: { "if-none-match": got.headers.get("etag") } }));
+    const says = [...new Set(all.map((r) => r.headers.get("cache-control").match(/s-maxage=(\d+)|no-store/)))].map((m) => Number(m[1]) || m[0]);
+    return new Set(says).size === 1 ? says[0] : says;
+  };
+  const summary = "/api/matches/m_aaaaa2/summary";
+  for (const [events, stats, soon] of [["pending", "pending", 15], ["ok", "pending", 15], ["pending", "ok", 15], ["ok", "ok", 120]]) {
+    await covered(events, stats);
+    assert.equal(await kept(summary, 2), soon, `events ${events}, statistics ${stats}`);
+    assert.equal(await kept("/api/matches/m_aaaaa2/stats", 2), stats === "ok" ? 120 : 15);
+  }
+  await covered("unavailable", "unavailable");
+  assert.deepEqual([await kept(summary, 5.9), await kept(summary, 6.1), await kept(summary, 49)], [15, 120, 3600]);
+  assert.deepEqual([await kept("/api/matches/m_aaaaa2/events", 5.9), await kept("/api/matches/m_aaaaa2/events", 6.1)], [15, 60]);
+  assert.equal(await kept("/api/matches/m_aaaaa6/summary", 2), 15, "a match to come without any detail");
+  await owner.query("UPDATE core.matches SET status='in_play' WHERE id=6");
+  assert.equal(await kept("/api/matches/m_aaaaa6/summary", 2), "no-store", "the same, during it");
 });
 
 // Every competition's lists show the forecast of each match to come (VI-19, 17 Nov 2026): /api/fixtures gives it,
