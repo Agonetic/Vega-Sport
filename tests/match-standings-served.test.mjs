@@ -57,6 +57,8 @@ async function standings(table, reads, source = "SportScore", season) {
     "./UI.jsx": { Empty: ({ children }) => e("div", { "data-empty": "" }, children), Media: () => null, Skeleton: ({ label }) => e("div", { role: "status" }, label) },
     "./CompetitionSkeleton.jsx": { StandingsTableSkeleton: ({ label }) => e("div", { role: "status", "data-page-loading": "" }, label) },
     "./NationalFlag.jsx": { __esModule: true, default: () => null },
+    "./IfOld.jsx": { __esModule: true, default: () => null },
+    "../hooks/useStaticRender.js": { useHydrated: () => true },
     "./PhoneFold.jsx": { usePhoneFold: () => ({ fold: {}, toggle: {} }), PhoneFoldToggle: () => null },
     "../services/national-flags.js": { nationalFlagCode: () => null },
     "../services/format.js": { normalizeText: (value) => String(value).toLowerCase(), number: String, date: String, seasonLabel: String },

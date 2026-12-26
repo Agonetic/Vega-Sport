@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useFootballData } from "../hooks/FootballContext.jsx";
+import { useHydrated } from "../hooks/useStaticRender.js";
 import { Empty, Media, Skeleton } from "./UI.jsx";
 import { StandingsTableSkeleton } from "./CompetitionSkeleton.jsx";
+import IfOld from "./IfOld.jsx";
 import { PhoneFoldToggle, usePhoneFold } from "./PhoneFold.jsx";
 import NationalFlag from "./NationalFlag.jsx";
 import { nationalFlagCode } from "../services/national-flags.js";
@@ -580,9 +582,11 @@ function usePublishedStandings(competition, season, served) {
   // A new publication asks again under another key: the table drawn stays until its answer comes.
   const scope = `${competition.id}:${season}`;
   const drawn = useRef(null);
+  // Not the one of a page too old, dropped as soon as it has hydrated.
+  const hydrated = useHydrated();
   useEffect(() => {
-    if (read.value) drawn.current = { scope, value: read.value };
-  }, [scope, read.value]);
+    if (hydrated && read.value) drawn.current = { scope, value: read.value };
+  }, [hydrated, scope, read.value]);
   const resource =
     enabled && read.loading && !read.value && drawn.current?.scope === scope
       ? { ...read, loading: false, value: drawn.current.value }
@@ -609,6 +613,7 @@ export default function CompetitionStandings({
   // else the one the base computes from the results), before any fixture is loaded.
   served = false,
 }) {
+  const f = useFootballData();
   const { t } = useI18n();
   const { linkClub, external, enabled, current, cup, expectTable } =
     usePublishedStandings(competition, season, served);
@@ -646,6 +651,11 @@ export default function CompetitionStandings({
       />
     );
   if (enabled && readable) {
+    const tooOld = (
+      <IfOld resource={standingsKey(competition.id, season, f.manifest)}>
+        <StandingsTableSkeleton label={t("competitions.loadingStandings")} />
+      </IfOld>
+    );
     const activePhase =
       (phaseLayout.hasPhases &&
         phaseLayout.phases.find((phase) => phase.stage === selectedStage)) ||
@@ -662,7 +672,12 @@ export default function CompetitionStandings({
         competitionId: competition.id,
         fates,
       });
-      return renderLeague(tables[0].rows, derived, linkClub, zones);
+      return (
+        <>
+          {tooOld}
+          {renderLeague(tables[0].rows, derived, linkClub, zones)}
+        </>
+      );
     }
     const counted =
       tables.reduce(
@@ -672,6 +687,7 @@ export default function CompetitionStandings({
       ) / 2;
     return (
       <div className="competition-standings">
+        {tooOld}
         {phaseLayout.hasPhases && (
           <div
             className="segmented-control standings-phases"

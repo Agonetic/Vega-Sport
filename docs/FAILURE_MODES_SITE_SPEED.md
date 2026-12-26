@@ -35,15 +35,17 @@ The pages the server draws (the home, the lists, a match, a club, a player, a co
 
 `/nations?id=` and `/competitions?id=` had a skeleton in their HTML, and asked for the nation or the table once all their code had started. The server reads it with the page (`server/directory-bootstrap.js`) and the HTML holds it.
 
-- **OP-1. An old nation, an old table.** The page is kept by the hosting and can be old when it is served. Its data is given with no age: the browser reads it again as its code starts, as it did, and what it shows then is never older than before.
+- **OP-1. An old nation, an old table.** The page is kept by the hosting and can be old when it is served. The browser reads its data again as its code starts, as it did. Until then the old table shows, and nothing says its date: OP-8 says for how long it may.
 - **OP-2. Another answer than the page's.** An error, an empty body, another id, another season, a nation without a match, one above 400,000 characters (the largest has 200,000): the page is made without it, as before.
 - **OP-3. A competition of another kind.** The cups read another body under the same key, and their page is unchanged. So is a league's that opens on another season than its latest.
 - **OP-4. A slow answer.** A large nation takes seconds when nothing is kept. A page made for the first time waits 0.2 s at most, counted from the start of its reads; past that it is sent as before, the read ends behind it, and the next making has it. A page already kept is made again behind the visitor.
-- **OP-5. A slow or refused answer, after a first good one.** The last answer kept is used, for a day at most.
+- **OP-5. A slow or refused answer, after a first good one.** The last answer kept is used, for a day at most, an outage of the API included.
 - **OP-6. A publication between the HTML and the browser's read.** The table's key changes with it: the table drawn stays until the new one comes, instead of a skeleton.
 - **OP-7. The crests before the code.** The table's crests weigh as much as a quarter of the code: asked for by the HTML, they made the page answer a tap 0.7 s later on a slow line. Their place is kept, and they are asked for once the code runs (`afterCode`, `Media`), sooner than before.
+- **OP-8. A page kept too long.** The hosting serves a page nobody asked for as it was, whatever its age (3 h seen on 26 December 2026), and with the browser's read refused the old table would have stayed for good, with a wrong rank and no date. The page says until when it may be shown (`server/shown-until.js`): the end of the league's or the nation's next match, a day at most, 10 minutes if a match that ended may not be counted yet. Past that, a small script in the HTML puts the skeleton back before anything is drawn, and the browser starts from nothing, as before: the read's answer, or its error. Not covered: a phone whose clock is wrong (late, it sees the older table until the read), and a result corrected between two matches.
+- **OP-9. Columns that change under the eyes.** A league's table opened on its plain columns, then took those of the points chart once the matches were read, 3 s later on a slow phone; without a forecast its last columns went away. The server reads the season's matches and its forecast too, says which columns the table ends on, and the table keeps their places from the start. Without one of these two answers the page is made as before.
 
-A visitor whose saved season is another one sees the season in progress until the code starts, as on the lists. Test: `tests/listing-first-read.test.mjs`.
+A visitor whose saved season is another one sees the season in progress until the code starts, as on the lists. An address that asks for another view of the table (`#scatter`, `#away`) keeps the skeleton until then, as before. Test: `tests/listing-first-read.test.mjs`.
 
 ## What a page weighs (WG)
 

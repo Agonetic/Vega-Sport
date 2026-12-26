@@ -17,6 +17,7 @@ import React, {
 } from "react";
 import BackLink from "./BackLink.jsx";
 import NationSkeleton from "./NationSkeleton.jsx";
+import IfOld from "./IfOld.jsx";
 import Link from "next/link";
 import { Empty, Media, Pager, Segments, Skeleton } from "./UI.jsx";
 import {
@@ -1693,6 +1694,9 @@ export function NationProfile({ id }) {
   const last = lastTournament(history);
   return (
     <>
+      <IfOld resource={`nation:${id}:${f.season}`}>
+        <NationSkeleton />
+      </IfOld>
       <div className={`team-layout ${s.profile}`}>
         <NationHero nation={history} last={last} />
         <div ref={tabsRoot} className={s.tabsRoot}>

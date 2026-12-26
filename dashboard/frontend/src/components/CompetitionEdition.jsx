@@ -14,6 +14,8 @@ import { editionArtworkUrl } from "../services/competition-artwork.js";
 import { hasDomesticPlayoffs } from "../services/knockout-bracket.js";
 import { seasonLabel } from "../services/format.js";
 import { json, useResource } from "../services/resources.js";
+import { useResourceBootstrap } from "../services/resource-bootstrap.js";
+import { leagueColumnsKey } from "../services/season-board.js";
 import { openingSeason } from "../services/competition-selector.js";
 import {
   SIMPLE_LEAGUES,
@@ -294,6 +296,12 @@ export default function CompetitionEdition({
   const scopedStandings =
     standingsSnapshot?.scope === fixtureScope ? standingsSnapshot.value : null;
   const overviewFixtures = resource.value || preview.value;
+  // The table's columns, known with the page: it opens on those it ends on.
+  const columns =
+    useResourceBootstrap()?.resources?.[
+      leagueColumnsKey(competition?.id, season)
+    ];
+  const awaitingMatches = !overviewFixtures && !resource.error;
   const isCurrentSeason =
     Boolean(competition?.seasons?.[0]) &&
     String(competition.seasons[0]) === String(season);
@@ -461,9 +469,14 @@ export default function CompetitionEdition({
                         matches={overviewFixtures?.matches || []}
                         projection={projection}
                         awaiting={{
+                          chart: columns?.chart && awaitingMatches,
                           next:
-                            !pastSeason && !overviewFixtures && !resource.error,
-                          final: !projectionState.settled,
+                            columns?.next !== false &&
+                            !pastSeason &&
+                            awaitingMatches,
+                          final:
+                            columns?.final !== false &&
+                            !projectionState.settled,
                         }}
                         linkClub={linkClub}
                         zones={zones}

@@ -67,6 +67,7 @@ const { NationIndex } = await compile("components/NationPages.jsx", {
   "../services/trophy-art.js": {},
   "../i18n/details-registry.js": {},
   "./RatingBoard.jsx": board,
+  "./IfOld.jsx": component,
   "./UI.jsx": { Empty: Nothing },
   "./ResearchUI.jsx": { BookmarkButton: Nothing },
   "./ClubScoutUI.jsx": {},

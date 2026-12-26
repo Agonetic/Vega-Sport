@@ -19,6 +19,7 @@ import {
   weekFilters,
 } from "../services/calendar-week.js";
 import { parisDay } from "../services/fixtures.js";
+import { seasonLabel } from "../services/format.js";
 import { archiveSeasons } from "../../../shared/archive.js";
 import {
   clubsReadParams,
@@ -44,6 +45,8 @@ import {
 } from "../services/competition-standings.js";
 import { WORLD_CUP_ID } from "../services/cup-catalog.js";
 import { SPORTSCORE_LEAGUES } from "../services/sportscore-standings.js";
+import { leagueColumns, leagueColumnsKey } from "../services/season-board.js";
+import { shownUntil } from "./shown-until.js";
 
 const breakoutEntries = (body) =>
   (body?.rows || []).map((row) => ({ ...row, score: row.percentile }));
@@ -88,6 +91,8 @@ const quiet = (promise) => promise.catch(() => null);
 /* What the page of one nation (/nations?id=) or of one league (/competitions?id=) opens on. */
 // What a page made for the first time waits for it, from the start of its reads; the API gives up a read after 8 s.
 const OWN_READ = Object.freeze({ waitMs: 200, budgetMs: 8000, keptS: 86_400 });
+// Which columns a league's table has, and when its next match ends: neither changes within the hour.
+const SEASON_READ = Object.freeze({ ...OWN_READ, revalidate: 3600 });
 // Twice the largest nation of December 2026 (France, 200,000 characters).
 const OWN_LARGEST = 400_000;
 
@@ -103,25 +108,57 @@ function ownPath(kind, id, season) {
   return league ? `/api/standings?competition=${id}` : null;
 }
 
-/** The body as the page's component keeps it, or null when it is not what that component would show. */
-function ownResource(kind, id, body, { manifest, season, asked, now }) {
+/** What the page of one nation or league opens on, or null when it is not what the page would show. `read()`: the body
+ * asked at `ownPath`. The browser asks again as its code starts (time 0), and shows none of it past `until`. */
+async function ownResources(
+  kind,
+  id,
+  read,
+  { manifest, season, asked, now, fetchJson },
+) {
+  const own = (key, value, matches, more) => ({
+    resources: { [key]: value, ...more },
+    resourceTimes: { [key]: 0 },
+    resourceUntil: { [key]: shownUntil(matches, now) },
+  });
   if (kind === "nations") {
-    const nation = body?.data;
+    const nation = (await read())?.data;
     return season === asked &&
       nation?.id === id &&
       nation.season === season &&
       nation.matches?.length &&
       JSON.stringify(nation).length <= OWN_LARGEST
-      ? [`nation:${id}:${season}`, nation]
+      ? own(`nation:${id}:${season}`, nation, nation.matches)
       : null;
   }
   const league = manifest.competitions?.find((item) => item.id === id);
   // The page reads a season other than the latest at another address.
   const latest = league?.seasons?.[0];
-  return latest &&
-    openingSeason(league, manifest, season, parisDay(now)) === latest &&
+  if (
+    !latest ||
+    openingSeason(league, manifest, season, parisDay(now)) !== latest
+  )
+    return null;
+  // As the browser asks for them (fixture-pages.js, forecasts.js).
+  const [body, calendar, projected] = await Promise.all([
+    read(),
+    ...[
+      `/api/fixtures/season?${new URLSearchParams({ league: id, season: String(latest).replace("-", "/"), detail: "nav" })}`,
+      `/api/forecasts/season?${new URLSearchParams({ competition: id, season: seasonLabel(latest) })}`,
+    ].map((path) => readBeside(fetchJson, path, SEASON_READ)()),
+  ]);
+  const matches = calendar?.data?.matches;
+  // Without the season or the answer about its forecast, the table would open on columns it then changes.
+  return matches?.length &&
+    projected !== undefined &&
     standingsOfSeason(body, latest)?.tables?.some((table) => table.rows?.length)
-    ? [standingsKey(id, latest, manifest), body]
+    ? own(standingsKey(id, latest, manifest), body, matches, {
+        [leagueColumnsKey(id, latest)]: leagueColumns(
+          matches,
+          body.tables[0].rows,
+          projected,
+        ),
+      })
     : null;
 }
 
@@ -275,6 +312,17 @@ export async function prepareDirectoryBootstrap(
           }),
         };
         if (!rows) return { resources, state: { page, season } };
+        const opening =
+          own &&
+          quiet(
+            ownResources(kind, id, own, {
+              manifest,
+              season,
+              asked: optimisticSeason,
+              now,
+              fetchJson,
+            }),
+          );
 
         if (kind === "power-ranking") {
           const [playersBody, clubsBody] =
@@ -504,19 +552,10 @@ export async function prepareDirectoryBootstrap(
           }
         }
 
-        const seeded =
-          own &&
-          ownResource(kind, id, await own(), {
-            manifest,
-            season,
-            asked: optimisticSeason,
-            now,
-          });
-        if (seeded) resources[seeded[0]] = seeded[1];
+        const seeded = await opening;
         return {
-          resources,
-          // Never new: the browser asks again as its code starts, as it did, and shows nothing older than before.
-          ...(seeded && { resourceTimes: { [seeded[0]]: 0 } }),
+          ...seeded,
+          resources: { ...resources, ...seeded?.resources },
           state: { page, season },
         };
       },

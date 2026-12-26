@@ -1,11 +1,13 @@
-// docs/FAILURE_MODES_SITE_SPEED.md, OP-1 to OP-7: the page of one nation or one league brings what it opens on in its
+// docs/FAILURE_MODES_SITE_SPEED.md, OP-1 to OP-9: the page of one nation or one league brings what it opens on in its
 // HTML. On main the page held a skeleton, and asked for its data once all its code had started (OP-1, OP-5, OP-6, OP-7 fail).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { readFile } from "node:fs/promises";
+import vm from "node:vm";
 import {
   compile,
+  defaultI18nContext,
   React,
   renderToStaticMarkup,
   src,
@@ -57,6 +59,38 @@ const table = (over = {}) => ({
 });
 const nationPath = `/api/nations/${NATION}?season=2026%2F2027`;
 const tablePath = (id = LEAGUE) => `/api/standings?competition=${id}`;
+const seasonPath = `/api/fixtures/season?league=${LEAGUE}&season=2026%2F2027&detail=nav`;
+const forecastPath = `/api/forecasts/season?competition=${LEAGUE}&season=2026%2F2027`;
+const TEAMS = [
+  { id: "t_aaaaaa", name: "A" },
+  { id: "t_bbbbbb", name: "B" },
+];
+const match = (id, at, over = {}) => ({
+  id,
+  date: at.slice(0, 10),
+  time_utc: at,
+  status: "not_started",
+  home_team: TEAMS[0],
+  away_team: TEAMS[1],
+  ...over,
+});
+const played = (id, at) =>
+  match(id, at, {
+    status: "finished",
+    score_home: 1,
+    score_away: 0,
+    xg_home: 1.4,
+    xg_away: 0.6,
+  });
+const calendar = (matches) => ({ data: { matches } });
+/** What a league's page reads beside its table: a match played, with its xG, and one to come; no forecast (404). */
+const SEASON_READS = {
+  [seasonPath]: calendar([
+    played("m_1", "2026-12-20T20:00:00Z"),
+    match("m_2", "2027-01-02T20:00:00Z"),
+  ]),
+  [forecastPath]: () => null,
+};
 
 /** The API: what each address answers (a value, or a function), 404 elsewhere; `asked` lists the addresses. */
 function api(answers = {}) {
@@ -89,7 +123,7 @@ test("OP-1: a nation's page holds the nation, a league's page its table, under t
   assert.deepEqual(one.resources[nationKey], nation().data);
   const league = await page(
     "competitions",
-    api({ [tablePath()]: table() }),
+    api({ [tablePath()]: table(), ...SEASON_READS }),
     LEAGUE,
   );
   const tableKey = `sportscore-standings:${LEAGUE}:${SEASON}:42`;
@@ -151,7 +185,7 @@ test("OP-2: any other answer leaves the page as it was", async () => {
     const before = await page("competitions", api(), "");
     const after = await page(
       "competitions",
-      api({ [tablePath()]: answer }),
+      api({ ...SEASON_READS, [tablePath()]: answer }),
       LEAGUE,
     );
     assert.deepEqual(made(after), made(before));
@@ -215,7 +249,8 @@ test("OP-5: the last answer stands in for a slow one, for a day", async () => {
     set: async (key, value) => void store.set(key, { value, at: clock }),
   };
   const real = { fetch: globalThis.fetch, now: Date.now, error: console.error };
-  let slow = false;
+  let slow = false,
+    down = false;
   const answers = {
     "/api/dashboard/manifest": MANIFEST,
     "/api/nations?season=2026%2F2027": { data: { nations: [] } },
@@ -224,6 +259,7 @@ test("OP-5: the last answer stands in for a slow one, for a day", async () => {
   globalThis.fetch = async (url) => {
     const path = String(url).replace("https://api.test", "");
     if (slow && path === nationPath) return new Promise(() => {});
+    if (down && path === nationPath) return new Response("", { status: 503 });
     return Response.json(answers[path]);
   };
   Date.now = () => clock;
@@ -259,7 +295,13 @@ test("OP-5: the last answer stands in for a slow one, for a day", async () => {
     slow = true;
     clock += 6 * 3600_000;
     assert.equal(await held(), true);
+    // Refused, the reader gives its last answer whatever its age: it is not taken past a day either.
+    slow = false;
+    down = true;
+    assert.equal(await held(), true);
     clock += 19 * 3600_000;
+    assert.equal(await held(), false);
+    slow = true;
     assert.equal(await held(), false);
   } finally {
     globalThis.fetch = real.fetch;
@@ -305,6 +347,8 @@ test("OP-6: a new publication keeps the table drawn until its own comes", async 
       "./CompetitionSkeleton.jsx": {
         StandingsTableSkeleton: () => h("p", null, "waiting"),
       },
+      "./IfOld.jsx": { __esModule: true, default: Nothing },
+      "../hooks/useStaticRender.js": { useHydrated: () => true },
       "./PhoneFold.jsx": { PhoneFoldToggle: Nothing, usePhoneFold: Nothing },
       "./NationalFlag.jsx": { __esModule: true, default: Nothing },
       "./Hint.jsx": { Term: Nothing },
@@ -366,4 +410,148 @@ test("OP-7: the table's crests wait for the page's code, their place is kept", a
   // Drawn by the browser, it does not wait.
   await (await mount(t)).render(crest({ afterCode: true }));
   assert.equal(images, 2);
+});
+
+test("OP-8: a page is shown until the end of the next match that changes it, a day at most", async () => {
+  const minutes = async (matches) => {
+    const read = api({ [tablePath()]: table(), ...SEASON_READS, [seasonPath]: calendar(matches) });
+    const { resourceUntil } = await page("competitions", read, LEAGUE);
+    return (resourceUntil[`sportscore-standings:${LEAGUE}:${SEASON}:42`] - NOW) / 60_000;
+  };
+  const old = played("m_1", "2026-12-20T20:00:00Z");
+  assert.equal(await minutes([old, match("m_2", "2027-01-02T20:00:00Z")]), 1440);
+  assert.equal(await minutes([old, match("m_2", "2026-12-24T15:00:00Z"), match("m_3", "2026-12-24T20:00:00Z")]), 285);
+  // In play, then ended and maybe not counted yet.
+  assert.equal(await minutes([old, match("m_2", "2026-12-24T11:00:00Z", { status: "in_play" })]), 45);
+  assert.equal(await minutes([old, played("m_2", "2026-12-24T09:00:00Z")]), 10);
+  // The hour is not known: any time of the day.
+  assert.equal(await minutes([old, match("m_2", "2026-12-24", { time_utc: null })]), 10);
+  // Postponed, never played: not a match to come for ever.
+  assert.equal(await minutes([old, match("m_2", "2026-12-06T20:00:00Z", { status: "postponed" })]), 1440);
+  const { resourceUntil } = await page("nations", api({ [nationPath]: nation() }), NATION);
+  assert.deepEqual(resourceUntil, { [`nation:${NATION}:${SEASON}`]: NOW + 86_400_000 });
+});
+
+test("OP-8: past that time, the browser drops what the page brought: today's skeleton, then the read's answer or its error", async (t) => {
+  let shown, bootstrap;
+  const { useResource, seedBootstrapResources, cachedResource } = tree({
+    "services/resource-bootstrap.js": { useResourceBootstrap: () => bootstrap },
+  })("services/resources.js");
+  const refused = () => Promise.reject(new Error("HTTP 503"));
+  const Reader = ({ name }) => ((shown = useResource(name, refused)), null);
+  const screen = await mount(t);
+  for (const target of [window, document])
+    Object.assign(target, { addEventListener() {}, removeEventListener() {} });
+  const open = async (name, until) => {
+    bootstrap = {
+      resources: { [name]: "of the page" },
+      resourceTimes: { [name]: 0 },
+      resourceUntil: { [name]: until },
+    };
+    const reader = React.createElement(Reader, { key: name, name });
+    // The page's HTML and its hydration draw it all the same: they are one tree.
+    renderToStaticMarkup(reader);
+    assert.equal(shown.value, "of the page");
+    seedBootstrapResources(bootstrap);
+    await screen.render(reader);
+    await screen.act(() => new Promise((resolve) => setTimeout(resolve, 5)));
+    return shown;
+  };
+  const old = await open("old", Date.now() - 1);
+  assert.deepEqual([old.value, old.error], [undefined, "HTTP 503"]);
+  assert.equal(cachedResource("old"), undefined);
+  const young = await open("young", Date.now() + 60_000);
+  assert.deepEqual([young.value, young.refreshError], ["of the page", "HTTP 503"]);
+});
+
+test("OP-8: before the code, the page itself puts its skeleton in the place of what is too old", async () => {
+  const load = (until) =>
+    tree({
+      "services/resource-bootstrap.js": {
+        useResourceBootstrap: () => ({ resourceUntil: { table: until } }),
+      },
+    })("components/IfOld.jsx").default;
+  const html = (until) =>
+    renderToStaticMarkup(
+      React.createElement(load(until), { resource: "table" }, "grey"),
+    );
+  assert.equal(html(undefined), "");
+  const [, script] = html(NOW).match(/<script>(.*)<\/script>/);
+  for (const [now, expected, hash = ""] of [
+    [NOW - 1, false],
+    [NOW + 1, true],
+    [NOW - 1, true, "#scatter"],
+  ]) {
+    let style = "";
+    vm.runInNewContext(script, {
+      Date: { now: () => now },
+      location: { hash },
+      document: { head: { insertAdjacentHTML: (_, text) => (style += text) } },
+    });
+    assert.equal(style.includes(".if-old~*{display:none"), expected);
+  }
+});
+
+test("OP-9: a league's table opens on the columns it ends on", async () => {
+  const columns = async (reads) => {
+    const { resources } = await page(
+      "competitions",
+      api({ [tablePath()]: rows, ...SEASON_READS, ...reads }),
+      LEAGUE,
+    );
+    return resources[`league-columns:${LEAGUE}:${SEASON}`];
+  };
+  const official = [
+    { id: "t_aaaaaa", name: "A", played: 1, wins: 1, draws: 0, losses: 0, goalsFor: 1, goalsAgainst: 0, difference: 1, points: 3, position: 1 },
+    { id: "t_bbbbbb", name: "B", played: 1, wins: 0, draws: 0, losses: 1, goalsFor: 0, goalsAgainst: 1, difference: -1, points: 0, position: 2 },
+  ];
+  const rows = table({ tables: [{ name: "", rows: official }] });
+  const forecast = {
+    teams: official.map(({ id, points }, i) => ({ id, played: 1, points, projectedPoints: 40, places: i ? [0.2, 0.8] : [0.8, 0.2] })),
+  };
+  const all = { chart: true, next: true, final: true };
+  assert.deepEqual(await columns({ [forecastPath]: forecast }), all);
+  assert.deepEqual(await columns({}), { ...all, final: false });
+  const { xg_home, xg_away, ...noXg } = played("m_1", "2026-12-20T20:00:00Z");
+  assert.deepEqual(await columns({ [seasonPath]: calendar([noXg]) }), { chart: false, next: false, final: false });
+
+  // Not known: the page is made without the table, as before.
+  for (const unknown of [
+    { [seasonPath]: () => Promise.reject(new Error("HTTP 503")) },
+    { [seasonPath]: () => new Promise(() => {}) },
+    { [seasonPath]: () => null },
+    { [forecastPath]: () => Promise.reject(new Error("HTTP 503")) },
+  ])
+    assert.equal(await columns(unknown), undefined);
+
+  const { seasonBoard } = await src("services/season-board.js");
+  const Nothing = () => null;
+  const { default: Board } = tree({
+    "next/link": { __esModule: true, default: "a" },
+    "i18n/I18nProvider.jsx": { useI18n: () => defaultI18nContext },
+    "hooks/useLeagueStats.js": { __esModule: true, default: () => ({}) },
+    "components/CompetitionStandings.jsx": { zoneLabel: String },
+    "components/UI.jsx": { Media: Nothing, Segments: Nothing },
+    "components/SelectPill.jsx": { __esModule: true, default: Nothing },
+    "components/SeasonPanel.jsx": { __esModule: true, default: Nothing },
+    "components/SeasonScatter.jsx": { __esModule: true, default: Nothing, ScatterAxes: Nothing },
+    "components/ToolLink.jsx": { ToolLink: Nothing },
+    "components/season-board-format.jsx": {
+      ...tree({ "components/UI.jsx": { Media: Nothing } })("components/season-board-format.jsx"),
+      FixtureChip: Nothing,
+      useMatchText: () => ({ venue: Nothing, day: Nothing }),
+    },
+  })("components/SeasonBoard.jsx");
+  const head = (props) => {
+    const html = renderToStaticMarkup(
+      React.createElement(Board, { rows: official, competition: { id: LEAGUE }, season: SEASON, matches: [], ...props }),
+    );
+    return [...html.matchAll(/<th scope="col" class="([^"]+)"/g)].map(([, name]) => name);
+  };
+  const { matches } = SEASON_READS[seasonPath].data;
+  for (const projection of [forecast, null]) {
+    const final = Boolean(projection);
+    assert.ok(seasonBoard({ matches, official, projection }).every((row) => row.xpts != null));
+    assert.deepEqual(head({ awaiting: { chart: true, next: true, final } }), head({ matches, projection }));
+  }
 });
