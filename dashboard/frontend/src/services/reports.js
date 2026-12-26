@@ -34,15 +34,15 @@ export const REPORT_TITLES = {
 export { reportImageUrl, reportUrl } from "./report-urls.js";
 
 /**
- * The numbers of the images a report can fill: six, but a match to come has only itself and its forecast, and a player
- * whose phases of play were not read has no profile. No empty image goes out under a professional's name.
+ * The numbers of the images a report can fill: six, but a match to come has only itself and its forecast, and a
+ * goalkeeper or a player without a level has no profile by phase of play. No empty image goes out under a professional's name.
  */
 export function reportImages(report) {
   if (report.kind === "match" && report.match.home.score == null)
     return report.before ? [1, 5] : [1];
   return [1, 2, 3, 4, 5, 6].filter(
     (n) =>
-      n !== 3 || report.kind !== "player" || report.power?.blocks?.length > 0,
+      n !== 3 || report.kind !== "player" || report.power?.phases?.length > 0,
   );
 }
 

@@ -270,9 +270,6 @@ html[data-theme="dark"]
   min-width: 38px;
   padding-inline: 10px;
 }
-.matchday-more {
-  margin-top: 12px;
-}
 @media (max-width: 600px) {
   .matchday-heading {
     display: none;
@@ -392,16 +389,6 @@ html[data-theme="dark"]
 }
 :root :is(.competitions-page, .match-table-view) .list-forecast-bar i {
   border-radius: 999px;
-}
-:root :is(.competitions-page, .match-table-view) .matchday-more {
-  justify-self: center;
-  height: var(--pill-h);
-  min-height: 0;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--pill-quiet);
-  color: var(--pill-quiet-ink);
 }
 
 /* Projection and Joueurs: the table on the veil, as the standings; the columns that stay put keep the veil. */

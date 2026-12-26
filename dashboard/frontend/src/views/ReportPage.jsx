@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import Layout from "../components/Layout.jsx";
 import { Card, Grade, Segments, Skeleton } from "../components/UI.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
-import { number } from "../services/format.js";
+import { number, signed } from "../services/format.js";
 import { matchGrade10, matchGradeForDisplay } from "../services/grades.js";
 import { useResource } from "../services/resources.js";
 import {
@@ -19,6 +19,7 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
 import { formatOrdinal } from "../i18n/engine.js";
 import { localizeMetricLabel, localizePositionBucket } from "../i18n/domain.js";
 import {
+  formatMarketAmount,
   localizeMatchStatLabel,
   localizeReportSlideTitle,
   localizeReportThread,
@@ -239,7 +240,7 @@ function Technical({ report }) {
 }
 
 function PlayerTechnical({ r }) {
-  const { lang, t: tr } = useI18n();
+  const { lang, locale, t: tr, td } = useI18n();
   const p = r.player,
     s = r.seasonStats,
     t = s.totals,
@@ -334,19 +335,14 @@ function PlayerTechnical({ r }) {
           ]}
         />
       </Card>
-      {r.power?.blocks?.length ? (
+      {r.power?.phases?.length ? (
         <Card title={tr("report.profileByPhase")}>
           <Table
             caption={tr("report.profileCaption")}
-            head={[
-              tr("report.phaseCol"),
-              tr("report.rolePercentileCol"),
-              tr("report.contributionCol"),
-            ]}
-            rows={r.power.blocks.map((b) => [
-              b.label,
-              fmt(b.percentile, 1),
-              fmt(b.contribution, 2),
+            head={[tr("report.phaseCol"), tr("ranking.roleGap")]}
+            rows={r.power.phases.map((phase) => [
+              td(phase.label),
+              `${signed(phase.value, 2)} σ`,
             ])}
           />
         </Card>
@@ -401,7 +397,7 @@ function PlayerTechnical({ r }) {
             rows={r.values.history
               .slice()
               .reverse()
-              .map((v) => [v.date, `${number(v.valueEur / 1e6, 1)} M€`])}
+              .map((v) => [v.date, formatMarketAmount(v.valueEur, locale, td)])}
           />
         </Card>
       ) : null}

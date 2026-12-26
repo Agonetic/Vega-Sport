@@ -866,8 +866,6 @@ export default {
   "report.profileByPhase": "Profiel per spelfase",
   "report.profileCaption": "Profiel",
   "report.phaseCol": "Fase",
-  "report.rolePercentileCol": "Positiepercentiel",
-  "report.contributionCol": "Bijdrage",
   "report.allMatches": "Alle wedstrijden",
   "report.dateCol": "Datum",
   "report.opponentCol": "Tegenstander",

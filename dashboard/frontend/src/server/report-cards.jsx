@@ -8,7 +8,7 @@ import React from "react";
 import { SITE_HOST } from "../brand-config.js";
 import { badgeOverflow, placeBadges } from "../services/curve-badges.js";
 import { REPORT_TITLES, reportImages } from "../services/reports.js";
-import { matchGradeForDisplay } from "../services/grades.js";
+import { matchGrade10, matchGradeForDisplay } from "../services/grades.js";
 import { CARD_COLORS, WORDMARK } from "../brand-mark.js";
 import {
   cardCopy,
@@ -36,9 +36,10 @@ const day = (iso, lang = "fr") => (iso ? cardDate(iso, lang) : "");
 const money = (eur, lang = "fr") => {
   if (eur == null) return "—";
   const copy = cardCopy(lang);
+  const tenth = eur < 1e8 && Math.round(eur / 1e5) % 10;
   return eur >= 1e6
-    ? `${fr(eur / 1e6, eur % 1e6 && eur < 1e7 ? 1 : 0, lang)} ${copy.moneyM}`
-    : `${fr(eur / 1e3, 0, lang)} ${copy.moneyK}`;
+    ? copy.moneyM.replace("{value}", fr(eur / 1e6, tenth ? 1 : 0, lang))
+    : copy.moneyK.replace("{value}", fr(eur / 1e3, 0, lang));
 };
 /** A probability in percent as shown: never 0 or 100 when it is not exactly so. */
 const chance = (x, lang = "fr") =>
@@ -49,6 +50,11 @@ const chance = (x, lang = "fr") =>
       : x >= 99.5 && x < 100
         ? "> 99 %"
         : `${fr(x, 0, lang)} %`;
+/** A gap to the average, with its sign (the fonts of the images have no σ). */
+const gap = (value, lang) => {
+  const tenth = Math.round(value * 10) / 10;
+  return `${tenth > 0 ? "+" : tenth < 0 ? "−" : ""}${fr(Math.abs(tenth), 1, lang)}`;
+};
 const gradeColor = (g) =>
   g == null ? MUTED : g >= 70 ? ACCENT : g < 30 ? WARM : SOFT;
 const resultColor = (r) => (r === "V" ? WIN : r === "D" ? LOSS : DRAW);
@@ -99,13 +105,10 @@ function Img({ src, images, size, round = true, name }) {
   );
 }
 
-function Pill({ value, size = 34, lang = "fr", scale = 100 }) {
-  const shown =
-    value == null
-      ? "—"
-      : scale === 10
-        ? fr(Math.round(value) / 10, 1, lang)
-        : fr(value, 0, lang);
+/** A match or a season grade, out of 10 as on the pages. */
+const grade10 = (value, lang) => fr(matchGrade10(value), 1, lang);
+
+function Pill({ value, size = 34, lang = "fr" }) {
   return (
     <div
       style={{
@@ -118,7 +121,7 @@ function Pill({ value, size = 34, lang = "fr", scale = 100 }) {
         fontWeight: 700,
       }}
     >
-      {shown}
+      {grade10(value, lang)}
     </div>
   );
 }
@@ -289,8 +292,12 @@ function Empty({ text }) {
   );
 }
 
-function HBar({ label, value, text, color = ACCENT, max = 100 }) {
-  const share = Math.max(0, Math.min(1, (value ?? 0) / max));
+/** A bar from 0 to its value on a scale of `min` to `max`; a scale below 0 has a mark at 0. */
+function HBar({ label, value, text, color = ACCENT, min = 0, max = 100 }) {
+  const at = (x) =>
+    Math.round((100 * (Math.max(min, Math.min(max, x)) - min)) / (max - min));
+  const from = at(Math.min(0, value ?? 0)),
+    to = at(Math.max(0, value ?? 0));
   return (
     <div style={{ display: "flex", flexDirection: "column", marginBottom: 30 }}>
       <div
@@ -306,6 +313,7 @@ function HBar({ label, value, text, color = ACCENT, max = 100 }) {
       <div
         style={{
           display: "flex",
+          position: "relative",
           height: 22,
           borderRadius: 11,
           background: PANEL,
@@ -315,12 +323,26 @@ function HBar({ label, value, text, color = ACCENT, max = 100 }) {
         <div
           style={{
             display: "flex",
-            width: `${Math.round(share * 100)}%`,
+            width: `${to - from}%`,
             height: 22,
+            marginLeft: `${from}%`,
             borderRadius: 11,
             background: color,
           }}
         />
+        {min < 0 && (
+          <div
+            style={{
+              display: "flex",
+              position: "absolute",
+              left: `${at(0)}%`,
+              top: -6,
+              width: 2,
+              height: 34,
+              background: MUTED,
+            }}
+          />
+        )}
       </div>
     </div>
   );
@@ -555,30 +577,21 @@ function playerCard(r, n, images, lang = "fr") {
         n={n}
         lang={lang}
         subtitle={
-          power
-            ? cardFormat(copy.rolePercentileSub, {
-                count: num(power.roleCount),
-              })
+          power?.phases?.length
+            ? `${cardPosition(r.player.position, lang)} · ${copy.positionGapSub}`
             : ""
         }
       >
-        {power?.blocks?.length ? (
-          power.blocks.map((b) => (
+        {power?.phases?.length ? (
+          power.phases.map(({ key, value }) => (
             <HBar
-              key={b.key}
-              label={cardPhase(b.label, lang)}
-              value={b.percentile}
-              text={
-                b.percentile == null
-                  ? "—"
-                  : cardFormat(copy.percentileSuffix, {
-                      ordinal: cardOrdinal(Math.round(b.percentile), lang),
-                      value: num(b.percentile, 0),
-                    })
-              }
-              color={
-                b.percentile >= 80 ? ACCENT : b.percentile < 30 ? WARM : SOFT
-              }
+              key={key}
+              label={cardPhase(key, lang)}
+              value={value}
+              text={gap(value, lang)}
+              color={value < 0 ? WARM : ACCENT}
+              min={-4}
+              max={4}
             />
           ))
         ) : (
@@ -655,7 +668,7 @@ function playerCard(r, n, images, lang = "fr") {
                     color: gradeColor(a.grade),
                   }}
                 >
-                  {a.grade == null ? "—" : num(a.grade, 0)}
+                  {grade10(a.grade, lang)}
                 </div>
               </div>
             ))}
@@ -1215,7 +1228,7 @@ function clubCard(r, n, images, lang = "fr") {
                   }}
                 >{`${cardFormat(copy.matchesLong, { count: p.matches })} · ${num(p.minutes)} ${copy.minUnit} · ${cardFormat(copy.goalsShort, { count: p.goals })} · ${cardFormat(copy.assistsShort, { count: p.assists })}`}</div>
               </div>
-              <Pill value={p.grade} scale={10} lang={lang} />
+              <Pill value={p.grade} lang={lang} />
             </div>
           ))
         ) : (
@@ -1738,12 +1751,7 @@ function matchCard(r, n, images, lang = "fr") {
                       .join(" · ")}
                   </div>
                 </div>
-                <Pill
-                  value={matchGradeForDisplay(p)}
-                  size={30}
-                  scale={10}
-                  lang={lang}
-                />
+                <Pill value={matchGradeForDisplay(p)} size={30} lang={lang} />
               </div>
             ))}
           </div>
@@ -1865,7 +1873,7 @@ function matchCard(r, n, images, lang = "fr") {
               lineHeight: 1,
             }}
           >
-            {num(grade, 0)}
+            {grade10(grade, lang)}
           </div>
           <div
             style={{
@@ -1876,7 +1884,7 @@ function matchCard(r, n, images, lang = "fr") {
               marginBottom: 20,
             }}
           >
-            /100
+            /10
           </div>
         </div>
         <div

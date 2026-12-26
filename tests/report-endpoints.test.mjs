@@ -68,7 +68,7 @@ function answer(pathname) {
   if (/^\/api\/(players|teams|matches)\/[^/]+$/.test(pathname)) return null;
   if (pathname === "/api/read/player") return PLAYER_READ;
   if (pathname === "/api/read/club") return CLUB_READ;
-  if (pathname === "/api/rankings/level/player") return { player: { score: 70.5, rank: 12, position: "FW", blocks: {} } };
+  if (pathname === "/api/rankings/level/player") return { player: { score: 70.5, rank: 12, position: "Avant-centre", positionKey: "centre_forward", blocks: 8.1, positions: [] } };
   if (pathname === "/api/rankings/power") return { rows: [{ teamId: REAL.club, rank: 3, score: 80.2, elo: 1800, eloChange: 4 }] };
   if (pathname === `/api/matches/${REAL.match}/stats`) return { data: { periods: [{ period: "All", groups: [{ items: [{ key: "expected_goals", home: "1.20", away: "0.40" }] }] }] } };
   if (pathname === "/api/rankings/match") return { grades: [{ playerId: REAL.player, teamId: REAL.club, name: "Real Player", grade: 71 }] };

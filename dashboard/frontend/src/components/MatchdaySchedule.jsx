@@ -18,7 +18,6 @@ import { orderCompetitionMatches } from "../services/competition-matches.js";
 import {
   defaultMatchday,
   matchdayGroups,
-  nearestUntried,
   withNextMatchday,
   withWeeklyMatchdays,
 } from "../services/competition-matchdays.js";
@@ -35,39 +34,6 @@ const listHashes = {
   finished: "#results",
   not_started: "#upcoming",
 };
-
-async function fetchRounds(client, competition, season, candidates) {
-  const found = {};
-  let cursor = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(4, candidates.length) }, async () => {
-      while (cursor < candidates.length) {
-        const match = candidates[cursor++];
-        try {
-          const detail = (
-            await client.request(`matches/${encodeURIComponent(match.id)}`)
-          ).data;
-          const name = detail?.round_name;
-          if (
-            detail?.id === match.id &&
-            detail?.league?.id === competition &&
-            String(detail?.season) === String(season) &&
-            (typeof name === "string" || typeof name === "number") &&
-            String(name).trim()
-          ) {
-            found[match.id] = {
-              name: String(name).trim(),
-              playoff: detail.has_playoff === true,
-            };
-          }
-        } catch {
-          // A missing detail leaves the match accessible in the unlabelled list.
-        }
-      }
-    }),
-  );
-  return found;
-}
 
 /** Whether a match is worth a live read at that time. */
 const liveAt = (match, at) => {
@@ -96,9 +62,6 @@ export default function MatchdaySchedule({
   const [list, setList] = useState("rounds");
   const [club, setClub] = useState("");
   const [page, setPage] = useState(1);
-  const [extra, setExtra] = useState({});
-  const [triedExtra, setTriedExtra] = useState([]);
-  const [loadingMore, setLoadingMore] = useState(false);
   useEffect(() => {
     if (!leagueLayout) return;
     const sync = () => {
@@ -130,9 +93,8 @@ export default function MatchdaySchedule({
     () => ({
       ...(initialRounds || {}),
       ...(resource.value?.rounds || {}),
-      ...extra,
     }),
-    [initialRounds, resource.value, extra],
+    [initialRounds, resource.value],
   );
   const clubs = useMemo(() => {
     if (!leagueLayout) return [];
@@ -188,8 +150,6 @@ export default function MatchdaySchedule({
   // The following matchday under the selected one; never the unnamed rest of the calendar.
   const following =
     groups[position + 1]?.key === "unknown" ? null : groups[position + 1];
-  const tried = new Set([...Object.keys(rounds), ...triedExtra]);
-  const remaining = nearestUntried(matches, tried);
   const pageSize = byRound ? 30 : 12;
   const pages = Math.max(
     1,
@@ -279,22 +239,6 @@ export default function MatchdaySchedule({
     return { liveTick: tick, liveOdds };
   };
 
-  async function loadMore() {
-    if (loadingMore || !remaining.length) return;
-    setLoadingMore(true);
-    const found = await fetchRounds(
-      f.client,
-      competition.id,
-      season,
-      remaining,
-    );
-    setExtra((previous) => ({ ...previous, ...found }));
-    setTriedExtra((previous) => [
-      ...previous,
-      ...remaining.map((match) => match.id),
-    ]);
-    setLoadingMore(false);
-  }
   function choose(key) {
     setSelection(key);
     setPage(1);
@@ -391,11 +335,7 @@ export default function MatchdaySchedule({
           <p className="matchday-note">{td("match.uncertainIdentityNote")}</p>
         )}
         {selected.key === "unknown" && (
-          <p className="matchday-note">
-            {loadingMore
-              ? td("match.searchingRounds")
-              : td("match.unknownRoundNote")}
-          </p>
+          <p className="matchday-note">{td("match.unknownRoundNote")}</p>
         )}
         {!pageMatches.length && <Empty>{td("player.compMatches.empty")}</Empty>}
         {pageMatches.map((match) => (
@@ -435,19 +375,6 @@ export default function MatchdaySchedule({
           ))}
         </section>
       )}
-      {selected.key === "unknown" &&
-        remaining.length > 0 &&
-        f.client.configured && (
-          <button
-            className="button button-secondary matchday-more"
-            onClick={loadMore}
-            disabled={loadingMore}
-          >
-            {loadingMore
-              ? td("match.searchingMoreRounds")
-              : td("match.searchMoreRounds")}
-          </button>
-        )}
     </section>
   );
   if (!leagueLayout) return schedule;
