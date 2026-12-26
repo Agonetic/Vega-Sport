@@ -1,6 +1,6 @@
 // Ultra-lightweight client registry for on-demand detail translations (#340 / VI-187).
 // Zero static import of details-fr.js or details-client.js so root/home/directory JS bundles stay lean.
-import { DEFAULT_LANGUAGE, normalizeLanguage } from "./config.js";
+import { DEFAULT_LANGUAGE, normalizeLanguage, textOf } from "./config.js";
 
 const cache = new Map();
 const inflight = new Map();
@@ -91,7 +91,7 @@ export async function loadDetails(lang) {
 }
 
 export function translateDetailFrom(details, key, vars) {
-  const raw = details?.[key] ?? fallbackDetails?.[key] ?? key;
+  const raw = textOf(details, key) ?? textOf(fallbackDetails, key) ?? key;
   if (!vars || typeof raw !== "string") return raw;
   return raw.replace(/\{([a-zA-Z0-9_]+)\}/g, (match, name) =>
     vars[name] === undefined || vars[name] === null
