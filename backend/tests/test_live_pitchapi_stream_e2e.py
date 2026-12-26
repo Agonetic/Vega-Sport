@@ -2390,6 +2390,7 @@ call() {
     if [[ "$*" == *"LiveMaxRpm"* ]]; then AWS_OUT="50"; return 0; fi
     if [[ "$*" == *"LiveDailyBudget"* ]]; then AWS_OUT="4000"; return 0; fi
     if [[ "$*" == *"LiveQuotaReserve"* ]]; then AWS_OUT="3000"; return 0; fi
+    if [[ "$*" == *"LiveSpareShare"* ]]; then AWS_OUT="0"; return 0; fi
     if [[ "$*" == *"LiveStream"* ]]; then AWS_OUT="auto"; return 0; fi
     if [[ "$*" == *"IngestorTaskDefinition"* ]]; then
       if [ "$STACK_CALLS" -eq 0 ]; then AWS_OUT="arn:aws:ecs:us-east-2:123:task-definition/vega-v2-live:10"; else AWS_OUT="arn:aws:ecs:us-east-2:123:task-definition/vega-v2-live:11"; fi
@@ -3226,6 +3227,7 @@ call() {{
     if [[ "$*" == *"LiveMaxRpm"* ]]; then AWS_OUT="50"; return 0; fi
     if [[ "$*" == *"LiveDailyBudget"* ]]; then AWS_OUT="4000"; return 0; fi
     if [[ "$*" == *"LiveQuotaReserve"* ]]; then AWS_OUT="3000"; return 0; fi
+    if [[ "$*" == *"LiveSpareShare"* ]]; then AWS_OUT="0"; return 0; fi
     if [[ "$*" == *"LiveStream"* ]]; then AWS_OUT="auto"; return 0; fi
     if [[ "$*" == *"LiveRolloverAt"* ]]; then AWS_OUT="{soon_rollover}"; return 0; fi
     if [[ "$*" == *"IngestorTaskDefinition"* ]]; then AWS_OUT="arn:aws:ecs:us-east-2:123:task-definition/vega-v2-live:11"; return 0; fi
@@ -3862,6 +3864,7 @@ call() {{
     if [[ "$*" == *"LiveMaxRpm"* ]]; then AWS_OUT="50"; return 0; fi
     if [[ "$*" == *"LiveDailyBudget"* ]]; then AWS_OUT="4000"; return 0; fi
     if [[ "$*" == *"LiveQuotaReserve"* ]]; then AWS_OUT="3000"; return 0; fi
+    if [[ "$*" == *"LiveSpareShare"* ]]; then AWS_OUT="0"; return 0; fi
     if [[ "$*" == *"LiveStream"* ]]; then AWS_OUT="auto"; return 0; fi
     if [[ "$*" == *"LiveRolloverAt"* ]]; then AWS_OUT="{prev_rollover}"; return 0; fi
     if [[ "$*" == *"IngestorTaskDefinition"* ]]; then AWS_OUT="arn:aws:ecs:us-east-2:123:task-definition/vega-v2-live:11"; return 0; fi

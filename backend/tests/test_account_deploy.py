@@ -184,7 +184,7 @@ LIVE_BRANCH = [
     ("python3", "infra/aws/package_api.py <tmp>/live-package live"),
     ("s3 cp", f"s3://{RELEASES}/releases/v2-live/{hashlib.sha256(b'live').hexdigest()}.zip"),
     ("deploy", "vega-v2-live", "ImageTag", "ReleaseKey", "ApiKeyExpires", "LiveProvider", "LiveExposure",
-     "LivePollInterval", "LiveMaxRpm", "LiveDailyBudget", "LiveQuotaReserve", "LiveStream", "LiveRolloverAt"),
+     "LivePollInterval", "LiveMaxRpm", "LiveDailyBudget", "LiveQuotaReserve", "LiveSpareShare", "LiveStream", "LiveRolloverAt"),
 ]
 API_WAF_BRANCH = [
     ("npm", "ci --ignore-scripts --prefix backend/api"),

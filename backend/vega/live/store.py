@@ -907,6 +907,13 @@ class MemoryStore:
         item["expires_at"] = int(now + 48 * 3600)
         return True, dict(item)
 
+    def add_day_calls(self, utc_day, calls, *, now):
+        """Adds to the UTC day's calls, whatever the budget, and returns their number (V2_LIVE_SPARE_SHARE)."""
+        item = self.tables[STATE].setdefault(f"{QUOTA_PREFIX}{utc_day}", {"match": f"{QUOTA_PREFIX}{utc_day}", "live_calls": 0})
+        item["day_calls"] = item.get("day_calls", 0) + int(calls)
+        item["expires_at"] = int(now + 48 * 3600)
+        return item["day_calls"]
+
     def record_provider_quota(self, utc_day, *, remaining, reset_at, limit=None, now, paused_until=None, remaining_until=None):
         # Astra P1-07: durably establish monotonic account-wide embargo FIRST before UTC-day telemetry!
         if paused_until is not None:
@@ -2120,6 +2127,17 @@ class DynamoStore:
             if error.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
                 return False, self.get_state(key) or {"match": key, "live_calls": budget}
             raise
+
+    def add_day_calls(self, utc_day, calls, *, now):
+        """Adds to the UTC day's calls, whatever the budget, and returns their number (V2_LIVE_SPARE_SHARE)."""
+        res = self.client.update_item(
+            TableName=self.names[STATE],
+            Key={"match": {"S": f"{QUOTA_PREFIX}{utc_day}"}},
+            UpdateExpression="ADD day_calls :n SET expires_at = :ttl",
+            ExpressionAttributeValues={":n": {"N": str(int(calls))}, ":ttl": {"N": str(int(now + 48 * 3600))}},
+            ReturnValues="UPDATED_NEW",
+        )
+        return int(self._plain(res["Attributes"])["day_calls"])
 
     def record_provider_quota(self, utc_day, *, remaining, reset_at, limit=None, now, paused_until=None, remaining_until=None):
         from botocore.exceptions import ClientError
