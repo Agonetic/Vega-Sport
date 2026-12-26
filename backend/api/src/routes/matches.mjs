@@ -98,6 +98,9 @@ function keyset(alias, dayParam, idParam, order = "asc") {
  OR (${alias}.day IS NOT DISTINCT FROM ${dayParam}::date AND ${alias}.id ${comparison} ${idParam}))`;
 }
 
+// The planner settings of a list of api.fixtures (db.mjs, PLANNER_SETTINGS): its joins as the view writes them, and what bounds
+// them when a table has no statistics.
+const WRITTEN = ["writtenJoins", "noKeptLists"];
 const FIXTURE_COLUMNS = `f.id,f.season,f.native_season,f.day,f.time_utc,f.status,f.round_name,f.has_playoff,
  f.home_team_id,f.home_name,f.home_image_url,f.away_team_id,f.away_name,f.away_image_url,
  f.league_id,f.league_name,f.league_image_url,f.edition_emblem_url,f.score_home,f.score_away,f.score_penalty_home,f.score_penalty_away`;
@@ -288,7 +291,7 @@ export async function fixturePage(req, p, read) {
   const [r] = await read(
     `SELECT g.*,(SELECT coalesce(json_agg(r),'[]'::json) FROM (${rows}) r) AS rows FROM (${fixturePublication}) g`,
     binds,
-    { plan: q ? ["searchTimeout"] : ["writtenJoins"] },
+    { plan: q ? ["searchTimeout"] : WRITTEN },
   );
   if (!r) reject(503, "Publication indisponible.");
   const pagination = nextPage(r.rows, r, args);
@@ -423,7 +426,7 @@ export async function seasonFixtures(req, p, read, clock = Date.now) {
   const rows = `SELECT ${cols} FROM api.fixtures f
  WHERE ${SEASON_SELECTION}
  ORDER BY f.day ASC NULLS LAST,f.id ASC LIMIT ${SEASON_FIXTURES_MAX + 1}`;
-  const [r] = await read(`SELECT g.*,(SELECT coalesce(json_agg(r),'[]'::json) FROM (${rows}) r) AS rows FROM (${fixturePublication}) g`, [league, season], { plan: ["writtenJoins"] });
+  const [r] = await read(`SELECT g.*,(SELECT coalesce(json_agg(r),'[]'::json) FROM (${rows}) r) AS rows FROM (${fixturePublication}) g`, [league, season], { plan: WRITTEN });
   if (!r) reject(503, "Publication indisponible.");
   if (pinned !== null && r.version !== pinned) changed();
   if (r.rows.length > SEASON_FIXTURES_MAX) tooLarge();

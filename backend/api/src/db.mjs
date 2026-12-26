@@ -121,32 +121,31 @@ export function createReader(connectionString, { max = 4, timeoutMs = 8000, role
           reported ??= failure;
         };
         client.on("error", heard);
-        const give = (failure) => {
-          client.removeListener("error", heard);
-          // A connection that was lost is not given back to the pool.
-          client.release(reported ?? (failure && lost(failure) ? failure : undefined));
-        };
         resolve(
-          transaction(client, sql, values, settings).then(
-            (rows) => (give(null), rows),
-            (failure) => {
-              give(failure);
-              throw failure;
-            },
-          ),
+          transaction(client, sql, values, settings).then(({ failure, ended, rows }) => {
+            client.removeListener("error", heard);
+            // Given back once its transaction has ended, dropped otherwise: the next request would run inside a failed one, and be
+            // refused for it (25P02).
+            client.release(reported ?? (ended ? undefined : failure));
+            if (failure) throw failure;
+            return rows;
+          }),
         );
       }),
     );
   // One round trip for the whole transaction (`pipeline`, above), as for a statement alone: asked one after the other,
   // its settings would cost three more. Each is answered on its own: after one the base refuses, the statement does not
   // run and the COMMIT already sent rolls back. The first failure is the cause of those behind it.
+  // Whether the transaction has `ended` is for the COMMIT's own answer to say: not when it is lost with the connection, nor
+  // when a cancel lands on it.
   const transaction = async (client, sql, values, settings) => {
-    const sent = ["BEGIN", ...settings.map((name) => `SET LOCAL ${PLANNER_SETTINGS[name]}`)].map((text) => client.query(text));
-    const statement = client.query(sql, values);
-    const answers = await Promise.allSettled([...sent, statement, client.query("COMMIT")]);
-    const failed = answers.find(({ status }) => status === "rejected");
-    if (failed) throw failed.reason;
-    return (await statement).rows;
+    const texts = ["BEGIN", ...settings.map((name) => `SET LOCAL ${PLANNER_SETTINGS[name]}`)];
+    const answers = await Promise.allSettled([...texts.map((text) => client.query(text)), client.query(sql, values), client.query("COMMIT")]);
+    return {
+      failure: answers.find(({ status }) => status === "rejected")?.reason,
+      ended: answers.at(-1).status === "fulfilled",
+      rows: answers.at(-2).value?.rows,
+    };
   };
   return {
     /** `plan`: names of PLANNER_SETTINGS the statement is planned with. `opened(first)`:
@@ -203,6 +202,10 @@ export function createReader(connectionString, { max = 4, timeoutMs = 8000, role
  * the orders of up to eight tables at a time, again at each request: for a page of the calendar, 20 to 60 ms spent
  * choosing how to make lookups by key that took 6 (25 December 2026). Only where the written order is the good one, the
  * matches first and then what each of them names: the home's statement took ten times longer that way.
+ *
+ * noKeptLists: no list kept in memory and compared whole with each row. In a written order the planner cannot move a table
+ * it takes for one row (its statistics missing): with the key table's gone, every match was compared with 90,000 keys, 5.3 s
+ * for a league's season (26 December 2026). It joins them by hash or by key instead: 0.05 s. The same plans otherwise.
  */
 export const PLANNER_SETTINGS = {
   hashJoins: "enable_nestloop = off",
@@ -211,4 +214,5 @@ export const PLANNER_SETTINGS = {
   bitmapReads: "enable_indexscan = off",
   sortMemory: "work_mem = '16MB'",
   writtenJoins: "join_collapse_limit = 1",
+  noKeptLists: "enable_material = off",
 };
