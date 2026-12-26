@@ -571,3 +571,15 @@ test("QR1: a match's grades name its players, one merged into another included, 
     await owner.query("UPDATE agg.player_match_grades SET player_id=101 WHERE player_id=990001; DELETE FROM core.provider_ids WHERE provider_key='p_fusion'; DELETE FROM core.players WHERE id=990001");
   }
 });
+
+test("QR2: a performance reads its own match, not the season's", { skip }, async () => {
+  const path = `/api/read/performance?season=${S}&leagues=all&appearance=m_aaaaa1:p_aaaab1`;
+  const { status, body, statements } = await ask(path);
+  assert.equal(status, 200);
+  const [match] = await reference("SELECT id,day::text AS day,home_name,away_name,score_home,score_away FROM api.fixtures WHERE id='m_aaaaa1'");
+  assert.deepEqual([body.data.match.id, body.data.match.home.name, body.data.match.away.name], [match.id, match.home_name, match.away_name]);
+  assert.equal(body.data.row.matchId, match.id);
+  const { tables } = await touched(one(statements, /profile_counts/), BY_INDEX);
+  const [{ n }] = await reference("SELECT count(*)::int n FROM core.matches WHERE season_id=2025");
+  assert.ok(n > 500 && tables.matches < 100, `${tables.matches} matches read of the season's ${n}`);
+});

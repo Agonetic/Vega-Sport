@@ -127,7 +127,7 @@ export function createPerformanceRoute(read) {
       scoped = `${bindValue(values, editions.ids)}::int[]`;
     const sql = `WITH publication AS MATERIALIZED (${publication}),target AS MATERIALIZED (${target}),
       ${peerCountsSql(season, scoped)},
-      f AS MATERIALIZED (SELECT x.* FROM api.fixtures x JOIN target t ON x.season_id=${season} AND x.match_id=t.match_id)
+      f AS MATERIALIZED (SELECT x.* FROM api.fixtures x WHERE x.season_id=${season} AND x.match_id=(SELECT t.match_id FROM target t))
       SELECT publication.*,
         (SELECT row_to_json(r) FROM (SELECT t.*,f.id AS match_key,f.id||':'||api.public_id('player',t.player_id) AS appearance_id,
            api.public_id('player',t.player_id) AS player_key,api.public_id('team',t.team_id) AS team_key FROM target t,f) r) AS appearance,
