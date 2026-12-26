@@ -14,6 +14,7 @@ from math import exp
 import os
 from pathlib import Path
 import sys
+import threading
 import unittest
 from urllib.parse import urlparse
 
@@ -925,6 +926,35 @@ class RefreshTest(RefreshBase):
         for n, confirmed, day in ((30, True, 24), (45, False, 22), (60, True, 24), (75, None, 22)):
             self.db.execute("UPDATE core.lineups SET confirmed = %s WHERE match_id = 1014 AND team_id = %s", (confirmed, PSG))
             self.assertEqual((self.run_step(NOW + timedelta(minutes=n))["skipped"], last()), (False, day), confirmed)
+
+    def test_two_refreshes_at_once_write_one_after_the_other(self):
+        """WR-10b. The media child, the collection in its place and DailyTask can meet: neither fails, and the rows are whole."""
+        p = probable()
+        self.scenario()
+        self.addCleanup(p.reset_refresh_cache)
+        rows = lambda: self.db.execute("SELECT match_id, team_id, role, ord, player_id FROM agg.match_probable_lineup_players ORDER BY 1, 2, 3, 4").fetchall()
+        p.reset_refresh_cache()
+        self.run_step()
+        before, ended = rows(), []
+        self.assertTrue(before)
+
+        def second():
+            with psycopg.connect(DSN, autocommit=True) as other:
+                try:
+                    ended.append(p.refresh(other, NOW)["skipped"])
+                except psycopg.Error as error:
+                    ended.append(error)
+
+        with self.db.transaction():
+            p.reset_refresh_cache()
+            p.refresh(self.db, NOW)  # written, not committed
+            p.reset_refresh_cache()
+            thread = threading.Thread(target=second)
+            thread.start()
+            thread.join(3)
+            self.assertEqual((thread.is_alive(), ended), (True, []), "it waits")
+        thread.join(30)
+        self.assertEqual((ended, rows()), ([False], before))
 
     def test_61d_the_read_views(self):
         self.scenario()

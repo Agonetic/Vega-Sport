@@ -927,7 +927,8 @@ class Worker:
 
     def probable_lineups(self, now=None):
         """Lightweight probable elevens refresh (probable.EVERY = 15m, ~20 MB RAM): stays in the
-        always-on worker under --side-work ecs so DailyTask is not launched 96x/day (#167)."""
+        always-on worker under --side-work ecs so DailyTask is not launched 96x/day (#167), in its media
+        child (media_loop): in the collection's own loop it kept every job waiting 22 s on average."""
         from . import probable
 
         instant = now or self.clock()
@@ -945,6 +946,20 @@ class Worker:
                       f"seconds={time.monotonic() - started:.1f}", flush=True)
                 return counts
         return None
+
+    def probable_lineups_late(self):
+        """Whether the media child has left the probable elevens behind, down or held by slow images: nothing for two rounds.
+        After a failure they wait (RETRY_DAILY_AFTER), and the child has one round to try again."""
+        from . import probable
+
+        now = self.clock()
+        try:
+            return self.conn.execute(
+                "SELECT 1 FROM ops.daily_steps WHERE step = 'probable lineups' AND (last_success_at > %s OR retry_at > %s)",
+                (now - 2 * probable.EVERY, now - probable.EVERY),
+            ).fetchone() is None
+        except psycopg.Error:
+            return False
 
     def match_highlights(self, now=None, *, stop=None):
         """Lightweight YouTube highlight poll (highlights.EVERY = 30m): runs inside the isolated
@@ -1408,7 +1423,8 @@ class Worker:
                 elif self.daily_dispatcher is not None:
                     # What is ready is published before the half minute the next two can take.
                     self.publish()
-                    self.probable_lineups()
+                    if self.media_process is None or self.probable_lineups_late():
+                        self.probable_lineups()
                     self.daily_dispatcher.tick(self)
                 elif self.side_enabled and self.backfill is None:
                     self.daily(stop=stop)
@@ -2495,16 +2511,19 @@ def side_loop(worker, *, stop, daily_every=SIDE_DAILY_EVERY, media_every=SIDE_ME
 
 
 def media_loop(worker, *, stop, media_every=SIDE_MEDIA_EVERY, sleep=time.sleep, clock=time.monotonic):
-    """Dedicated lightweight standings, image-mirroring & highlights loop for --side-work ecs (W11-11).
+    """Dedicated lightweight standings, probable elevens, image-mirroring & highlights loop for --side-work ecs (W11-11).
 
     Keeps sequential external HTTP work (overtaken tables + image downloads + YouTube/broadcaster highlight polling)
-    completely off the collector loop without opening calc_conn or running heavy daily computation.
+    and the probable elevens (15 min apart, a calc connection opened for them alone) completely off the collector loop,
+    without holding calc_conn or running heavy daily computation.
     Ends with psycopg.OperationalError when the DB is lost.
     """
     last_media = float("-inf")
     while not stop():
         if worker.conn.closed:
             raise psycopg.OperationalError("connection lost")
+        if hasattr(worker, "probable_lineups"):
+            worker.probable_lineups()
         tick = clock()
         if tick - last_media >= media_every:
             if hasattr(worker, "official_standings") and not stop():
@@ -2829,7 +2848,8 @@ def main(argv=None):
         side = SideProcess(side_cmd)
     elif args.side_work == "ecs":
         # Keep sequential external HTTP work (image downloads + match highlight polling) off the
-        # collector thread (W11-11): dedicated lightweight child on 1 collect conn.
+        # collector thread (W11-11): dedicated lightweight child on 1 collect conn, and a transient calc one for
+        # the probable elevens.
         media_proc = SideProcess([sys.executable, "-m", "vega.worker", "--side-work", "media"], name="media")
     elif args.side_work in ("only", "media"):
         print(f"side work oom_victim={prefer_as_oom_victim()}", flush=True)
@@ -2893,8 +2913,8 @@ def main(argv=None):
                 client,
                 lanes=tuple(x for x in args.lanes.split(",") if x),
                 cohort_delay=args.cohort_delay,
-                calc_conn=conns[0] if (calc_only or media_only) else (conns[1] if needs_calc else None),
-                calc_dsn=calc_dsn if ecs_calc_child else None,
+                calc_conn=conns[0] if (calc_only or (media_only and not calc_dsn)) else (conns[1] if needs_calc else None),
+                calc_dsn=calc_dsn if (ecs_calc_child or media_only) else None,
                 deferred_rollups=state["pending_rollups"],
                 source_get=(
                     None

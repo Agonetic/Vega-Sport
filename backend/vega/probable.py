@@ -675,21 +675,39 @@ def _digest(*parts):
     return out.digest()
 
 
+def _hashed(row, rows):
+    """The rows of one table for one match, hashed: how many, and their texts under two seeds (bit_xor: in any order)."""
+    return f"""(SELECT count(*) AS n, bit_xor(hashtextextended(t, 0)) AS a, bit_xor(hashtextextended(t, 1)) AS b
+     FROM (SELECT ROW({row})::text AS t FROM {rows} OFFSET 0) r)"""
+
+
+# What SHEETS_BY_SEASON reads of a match, each table read once by its (season_id, match_id): joining them there looks up
+# every player of every sheet in two tables. Rows it would not join (the other club's sheet, minutes of a player on none)
+# count too: a change there computes again for nothing, never the reverse. Who played is `minutes_played > 0` alone, as
+# there: an index answers it without the wide rows.
+_OF_MATCH = "season_id = %(season)s::smallint AND match_id = w.match_id"
+SHEETS_HASHED = f"""
+SELECT json_build_array(sum(l.n), bit_xor(l.a), bit_xor(l.b), sum(p.n), bit_xor(p.a), bit_xor(p.b), sum(d.n), bit_xor(d.a), bit_xor(d.b)),
+  (SELECT bit_xor(hashtextextended(m.id::text || ':' || m.revision::text, 0)) FROM core.matches m
+   WHERE m.season_id = %(season)s::smallint AND m.id = ANY(%(matches)s::integer[]))
+FROM unnest(%(matches)s::integer[]) AS w(match_id)
+CROSS JOIN LATERAL {_hashed("match_id, team_id, player_id, coalesce(is_starter, false), position_id, pitch_x, pitch_y, shirt_number",
+                            f"core.lineup_players WHERE {_OF_MATCH}")} l
+CROSS JOIN LATERAL {_hashed("match_id, player_id", f"core.player_match_stats WHERE {_OF_MATCH} AND minutes_played > 0")} p
+CROSS JOIN LATERAL {_hashed("match_id, team_id, player_id, position, position_side, sub_position",
+                            f"core.opta_lineup_details WHERE {_OF_MATCH}")} d"""
+
+
 def _sheets_signature(conn, keys_by_season):
-    """What the base holds of the windows' sheets (SHEETS_BY_SEASON) and of their matches' revisions, hashed there: one
+    """What the base holds of the windows' matches (SHEETS_HASHED: their sheets, and their revisions), hashed there: one
     row a season, no sheet sent. {season: {(match, team)}} -> a tuple."""
     out = []
     for season in sorted(keys_by_season):
-        batch = sorted(keys_by_season[season])
-        matches, teams = [m for m, _ in batch], [t for _, t in batch]
-        out.append((season, *map(str, conn.execute(
-            f"""SELECT (SELECT json_build_array(count(*), bit_xor(hashtextextended(q::text, 0)), bit_xor(hashtextextended(q::text, 1)))
-                       FROM ({SHEETS_BY_SEASON}) q),
-                      (SELECT bit_xor(hashtextextended(m.id::text || ':' || m.revision::text, 0)) FROM core.matches m
-                       WHERE m.season_id = %s::smallint AND m.id = ANY(%s::integer[]))""",
-            (matches, teams, season, season, season, matches),
-        ).fetchone())))
+        matches = sorted({m for m, _ in keys_by_season[season]})
+        out.append((season, *map(str, conn.execute(SHEETS_HASHED, {"season": season, "matches": matches}).fetchone())))
     return tuple(out)
+
+
 MAIN_ROLES = """
 SELECT DISTINCT ON (player_id) player_id, position FROM agg.player_level
 WHERE player_id = ANY(%s) ORDER BY player_id, season_id DESC"""
