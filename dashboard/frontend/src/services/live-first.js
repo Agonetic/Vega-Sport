@@ -12,7 +12,7 @@ import { STALE_FEED_MS } from "./match-live.js";
 const ORIGIN = process.env.NEXT_PUBLIC_API_ORIGIN || "";
 const TIMEOUT_MS = 15_000;
 // Without the page's code nothing follows the match: the score written goes away, as services/live-client.js forgets
-// a score it did not refresh (WARM_PEEK_MS).
+// a score it did not refresh (WARM_PEEK_MS). A page that slept (phone locked, kept for « back ») counts that time too.
 const KEEP_MS = 60_000;
 
 /**
@@ -38,8 +38,9 @@ function liveFirst(origin, kickoffs, drawn, span, stale, timeout, keep) {
   )
     return;
   var stop = new AbortController(),
-    ask = function (path) {
+    ask = function (path, cache) {
       return fetch(origin + path, {
+        cache: cache,
         signal: stop.signal,
         headers: { Accept: "application/json" },
       })
@@ -54,16 +55,28 @@ function liveFirst(origin, kickoffs, drawn, span, stale, timeout, keep) {
       origin: origin,
       at: now,
       config: ask("/live/config"),
-      scores: ask("/live/scores"),
+      scores: ask("/live/scores", "no-store"),
     });
   setTimeout(function () {
     stop.abort();
   }, timeout);
+  function old() {
+    return Date.now() - now > keep;
+  }
+  function hide() {
+    document.querySelectorAll("[data-live-first]").forEach(function (place) {
+      place.hidden = true;
+    });
+  }
+  function wake() {
+    if (old()) hide();
+  }
+  document.addEventListener("visibilitychange", wake);
+  window.addEventListener("pageshow", wake);
   Promise.all([first.config, first.scores]).then(function (answers) {
-    var matches = answers[0]?.enabled && answers[1]?.matches,
-      places = document.querySelectorAll("[data-live-first]");
-    if (!matches) return;
-    places.forEach(function (place) {
+    var matches = answers[0]?.enabled && answers[1]?.matches;
+    if (!matches || old()) return;
+    document.querySelectorAll("[data-live-first]").forEach(function (place) {
       var live = matches[place.getAttribute("data-live-first")],
         score = live?.score,
         side = place.getAttribute("data-live-side");
@@ -73,6 +86,7 @@ function liveFirst(origin, kickoffs, drawn, span, stale, timeout, keep) {
         !/^(in_play|half_time)$/.test(live.status) ||
         live.suspended ||
         live.period === "penalties" ||
+        live.penalties ||
         live.families?.score === "core" ||
         (live.status === "in_play" &&
           Date.now() - Date.parse(live.freshAt || live.updatedAt) > stale)
@@ -83,13 +97,9 @@ function liveFirst(origin, kickoffs, drawn, span, stale, timeout, keep) {
           side === "both" ? score.home + " – " + score.away : score[side];
       place.hidden = false;
     });
-    setTimeout(function () {
-      places.forEach(function (place) {
-        place.hidden = true;
-      });
-    }, keep);
+    setTimeout(hide, keep);
   });
 }
 
 export const liveFirstScript = (kickoffs, drawn = null) =>
-  `(${liveFirst})(${[ORIGIN, kickoffs, drawn, LIVE_SPAN_MS, STALE_FEED_MS, TIMEOUT_MS, KEEP_MS].map((value) => JSON.stringify(value)).join()})`;
+  `(${liveFirst})(${[ORIGIN, kickoffs, drawn, LIVE_SPAN_MS, STALE_FEED_MS, TIMEOUT_MS, KEEP_MS].map((value) => JSON.stringify(value).replace(/</g, "\\u003c")).join()})`;
