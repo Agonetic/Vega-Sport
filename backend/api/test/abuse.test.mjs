@@ -230,7 +230,7 @@ test("a text search of the fixtures runs under the short statement timeout, a li
   for (const query of ["season=2025/2026&q=lyon", "season=2025/2026", "league=l_3FJFUl&q=Lyon&status=played&order=desc", "teams=t_aaaaa1,t_aaaaa2"])
     assert.equal((await get(handle, `/api/fixtures?${query}`)).status, 200, query);
   const list = ["writtenJoins", "noKeptLists"];
-  assert.deepEqual(calls.map((c) => c.options?.plan ?? []), [["searchTimeout"], list, ["searchTimeout"], list]);
+  assert.deepEqual(calls.map((c) => c.options?.plan ?? []), [["searchTimeout", ...list], list, ["searchTimeout", ...list], list]);
 });
 
 test("the manifest answers the current publication whatever `v` is (what the distribution's dropping it rests on)", async () => {

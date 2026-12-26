@@ -220,6 +220,28 @@ test("D6, D7: a text and two clubs", { skip }, async () => {
   assert.deepEqual((await ask(`/api/fixtures?teams=${clubs}&order=desc&limit=100`)).body.data.matches.map((m) => m.id), pair);
 });
 
+// D8 (docs/audits/2026-12-25/FAILURE_MODES_CALENDAR_PLANS.md, CP7): a search by text looked up the clubs' ids, their crests, the
+// round and the referee of every match of the season before its names were compared.
+const TEXT = `translate(replace(regexp_replace(normalize(lower(concat_ws(' ',home_name,away_name,league_name)),NFD),'[̀-ͯ]','','g'),'œ','oe'),'ø','o')`;
+for (const [name, query, where, text, order] of [
+  ["every match", "", "true", "large", "asc"],
+  ["one club, latest first", "&order=desc", "true", "large 31005", "desc"],
+  ["the two clubs of a match, home first", "", "true", "large 31005 club large 310", "asc"],
+  ["a club and its competition", "&status=upcoming", "status='not_started'", "large 31005 ligue", "asc"],
+  ["one league", "&league=l_wideBB", "league_id='l_wideBB'", "LÀRGE 3103", "asc"],
+  ["between two days", "&from=2025-07-20&to=2025-10-04", "day BETWEEN '2025-07-20' AND '2025-10-04'", "large 3100", "asc"],
+  ["a pattern's own signs", "", "true", "large_31005", "asc"],
+])
+  test(`D8: a text among the season's fixtures, ${name}, page after page`, { skip }, async () => {
+    const folded = text.toLowerCase().replace("à", "a").replace("_", "\\_");
+    const wanted = (await reference(`SELECT id FROM api.fixtures WHERE season=$1 AND ${where} AND ${TEXT} LIKE '%'||$2||'%' ORDER BY day ${order} NULLS LAST,id ${order}`, [SEASON, folded])).map((r) => r.id);
+    assert.equal(wanted.length > 0, !text.includes("_"));
+    const { ids, first } = await walk(`/api/fixtures?season=${S}&limit=37${query}&q=${encodeURIComponent(text)}`);
+    assert.deepEqual(ids, wanted);
+    const { tables } = await touched(one(first.statements, /json_agg\(r\)/), ["enable_hashjoin=off", "enable_mergejoin=off"]);
+    assert.ok(tables.provider_ids <= 4 * 80 + 100, `provider_ids: ${tables.provider_ids} rows for 38 matches`);
+  });
+
 // docs/audits/2026-12-25/FAILURE_MODES_CALENDAR_PLANS.md, CP1: looked for among the orders of eighteen tables, a page's
 // plan took the planner 8 to 25 MB, and up to ten times longer than the page's own reads. Its memory is counted here:
 // unlike its time, it is the same at each run.
@@ -231,6 +253,8 @@ for (const [name, query] of [
   ["the last played", `?season=${S}&status=played&order=desc&limit=100`],
   ["one league to come", `?season=${S}&status=upcoming&league=l_wideBB&limit=100`],
   ["two clubs", "?teams=t_w31005,t_w31006&order=desc&limit=20"],
+  ["a text, a week", `?season=${S}&status=all&from=2025-07-20&to=2025-07-27&limit=100&q=large`],
+  ["a text, a season", `?season=${S}&q=large 31005&limit=50`],
   ["a league's season", `/season?season=${S}&league=l_wideAA`],
   ["a league's season, lean", `/season?season=${S}&league=l_wideAA&detail=nav`],
 ])
