@@ -35,7 +35,18 @@ import {
   peekLiveMatch,
   readLive,
 } from "../services/live-client.js";
-import { loadRemoteMatch } from "../services/remote-match.js";
+import { isFull, loadRemoteMatch } from "../services/remote-match.js";
+import useFinalRead, { FINAL_READS } from "../hooks/useFinalRead.js";
+import {
+  ABSENT_KEPT,
+  CORE_TERMINAL_STATUSES,
+  eventsAhead,
+  feedAfterResult,
+  feedAhead,
+  hasEvents,
+  heldFeed,
+  isSettled,
+} from "../services/match-final.js";
 import {
   loadMatchHighlights,
   loadMatchPreview,
@@ -119,6 +130,7 @@ import { groupedStats, periodStats } from "../services/match-data.js";
 import { measuredStats, withoutEmptyXg } from "../services/match-gaps.js";
 import {
   json,
+  rereadResources,
   updateResource,
   useResource,
   useResourceState,
@@ -571,14 +583,6 @@ const teamHref = (f, match, team) =>
     ? f.href("/nations/", { id: team.id })
     : f.href("/clubs/", { id: team.id });
 
-const CORE_TERMINAL_STATUSES = new Set([
-  "finished",
-  "abandoned",
-  "postponed",
-  "canceled",
-  "awarded",
-]);
-
 export default function MatchDetail({ match: initialMatch }) {
   const f = useFootball(),
     { t, td, lang, locale } = useI18n(),
@@ -588,58 +592,57 @@ export default function MatchDetail({ match: initialMatch }) {
   const [refreshedState, setRefreshedState] = useState({
     id: "",
     match: null,
-    familiesKey: "",
+    eventsDue: false,
   });
+  const [lateId, setLateId] = useState("");
   const initialReadyTerminal =
     CORE_TERMINAL_STATUSES.has(initialMatch.status) &&
     initialMatch.summaryState !== "pending";
-  const match =
-    !initialReadyTerminal &&
+  const refreshed =
     refreshedState.id === initialMatch.id &&
-    refreshedState.match
+    !isFull(initialMatch) &&
+    (!initialReadyTerminal || isFull(refreshedState.match))
       ? refreshedState.match
-      : initialMatch;
-  const detailPending = match.summaryState === "pending";
-  const lastTerminalLiveRef = useRef({ id: "", data: null });
-  const sawLiveDetailsRef = useRef("");
-  // Keep handoff armed while live reports finished with score in core but events/stats still settling in live
-  // (avoids unsubscribing early when pre-match lineups alone make /summary return state: "ready").
-  const prevTermLive =
-    !initialReadyTerminal && lastTerminalLiveRef.current.id === match.id
-      ? lastTerminalLiveRef.current.data
       : null;
-  const liveDetailsPending = Boolean(
-    prevTermLive &&
-    prevTermLive.status === "finished" &&
-    prevTermLive.families &&
-    (prevTermLive.families.events === "live" ||
-      prevTermLive.families.stats === "live"),
-  );
+  // What the base has of the match; what is drawn (`match`, below) keeps the feed's blocks until it has the details.
+  const core = refreshed || initialMatch;
+  const detailPending = core.summaryState === "pending";
+  const lastTerminalLiveRef = useRef({ id: "", data: null });
   const askedView = search.get("view");
   const requestedView = FORMER_VIEWS[askedView] || askedView;
   const [clock, setNow] = useState(() => Date.now());
   const now = useStaticTime(clock);
-  const beforeKickoff = lineupsBeforeKickoff(match, now);
-  // Keep live window open while core /summary is pending OR live detail families (events/stats) are still settling
-  // so useLiveMatchState stays subscribed until events/stats settle into core (GH #404 / Astra P1).
+  const beforeKickoff = lineupsBeforeKickoff(core, now);
+  const settled =
+    lateId === core.id ||
+    isSettled(core, now, {
+      eventsDue: Boolean(refreshed) && refreshedState.eventsDue,
+    });
+  // Keep the live window open while core /summary is pending OR lacks what the final page needs, so
+  // useLiveMatchState stays subscribed until events/stats settle into core (GH #404 / Astra P1).
   const liveWindowMatch =
-    detailPending || liveDetailsPending
-      ? { ...match, status: "in_play" }
-      : match;
+    !settled && (detailPending || core.status === "finished")
+      ? { ...core, status: "in_play" }
+      : core;
   const liveWindow = isLiveWindow(liveWindowMatch, now);
+  const summaryKey = matchResourceKey(
+    f.manifest || f.client,
+    "summary",
+    core.id,
+  );
   const provisionalFallbackWindow =
     !liveWindow && isProvisionalFallbackWindow(liveWindowMatch, now);
   // Live: the feed's minute and score until PitchAPI has the score, then core's (GH #399, LP-09: warm-seeded).
   const { data: liveStream, settling: liveSettling } = useLiveMatchState(
-    match.id,
+    core.id,
     liveWindow,
   );
   if (
     liveStream &&
-    liveStream.match === match.id &&
+    liveStream.match === core.id &&
     (liveStream.status === "finished" || liveStream.status === "abandoned")
   ) {
-    lastTerminalLiveRef.current = { id: match.id, data: liveStream };
+    lastTerminalLiveRef.current = { id: core.id, data: liveStream };
   }
   // GH #404: past the 4.5 h live window while core is still non-terminal (or detailPending), perform a
   // single-shot read of /live/matches/{id} (no WebSocket, no 30 s polling) so a provisional finished result
@@ -650,16 +653,16 @@ export default function MatchDetail({ match: initialMatch }) {
     done: false,
   });
   const warmTerminal =
-    provisionalFallbackWindow && lastTerminalLiveRef.current.id === match.id
+    provisionalFallbackWindow && lastTerminalLiveRef.current.id === core.id
       ? lastTerminalLiveRef.current.data
       : null;
   const fallbackSettling =
     provisionalFallbackWindow &&
     !warmTerminal &&
-    !(fallbackState.id === match.id && fallbackState.done);
+    !(fallbackState.id === core.id && fallbackState.done);
   useEffect(() => {
     if (!provisionalFallbackWindow) return undefined;
-    const matchId = match.id;
+    const matchId = core.id;
     const cfg = peekLiveConfig();
     const warm = cfg ? peekLiveMatch(matchId, { origin: cfg.origin }) : null;
     const warmDoc =
@@ -744,118 +747,97 @@ export default function MatchDetail({ match: initialMatch }) {
       if (retryTimer != null) window.clearTimeout(retryTimer);
       ac.abort();
     };
-  }, [provisionalFallbackWindow, match.id]);
-  const live =
+  }, [provisionalFallbackWindow, core.id]);
+  const stream =
     liveStream ||
     (provisionalFallbackWindow
-      ? fallbackState.id === match.id
+      ? fallbackState.id === core.id
         ? fallbackState.data
         : warmTerminal
       : null);
-  const running = liveRunning(live);
-  const liveOver = live?.status === "finished" || live?.status === "abandoned";
-  const activelyLive = running && !liveOver;
-  // GH #404: once live reports core has taken over the score (finished or abandoned), refresh /summary
-  // in-place and update the shared resource cache; keep armed across partial pending -> ready handoff
-  // and retry across CloudFront's 15 s + 30 s SWR window ([16 s, 32 s]).
-  const liveFamiliesStillSettling = Boolean(
-    live?.status === "finished" &&
-    live?.families &&
-    (live.families.events === "live" || live.families.stats === "live"),
-  );
-  if (liveFamiliesStillSettling) {
-    sawLiveDetailsRef.current = match.id;
-  }
-  const liveFamiliesKey = live?.families
-    ? `${live.families.score || ""}:${live.families.events || ""}:${live.families.stats || ""}`
-    : "";
-  const needsFinalFamiliesRefresh = Boolean(
-    !initialReadyTerminal &&
-    liveOver &&
-    live?.families?.score === "core" &&
-    sawLiveDetailsRef.current === match.id &&
-    liveFamiliesKey &&
-    !(
-      refreshedState.id === match.id &&
-      refreshedState.familiesKey === liveFamiliesKey
-    ),
-  );
-  const coreReadyTerminal =
-    CORE_TERMINAL_STATUSES.has(match.status) &&
-    !detailPending &&
-    !liveFamiliesStillSettling &&
-    !needsFinalFamiliesRefresh;
-  const coreScoreReady = Boolean(
-    !coreReadyTerminal && liveOver && live?.families?.score === "core",
-  );
-  const coreRefreshKey = coreScoreReady
-    ? `${match.id}:${live.status}:${liveFamiliesKey}`
-    : "";
+  // The feed ended the match in this visit, then plays it again: the result read meanwhile no longer holds.
+  const resumed =
+    core.status === "finished" &&
+    !isFull(core) &&
+    lastTerminalLiveRef.current.id === core.id &&
+    stream?.status !== "finished" &&
+    stream?.status !== "abandoned" &&
+    liveRunning(stream);
   useEffect(() => {
-    if (!coreRefreshKey) return undefined;
-    const matchId = match.id;
-    const summaryKey = matchResourceKey(
-      f.manifest || f.client,
-      "summary",
-      matchId,
-    );
-    const ac = new AbortController();
-    let retryTimer = null;
-    const retryDelays = [16_000, 32_000];
-    const targetFamiliesKey = liveFamiliesKey;
-    const allLiveFamiliesCore =
-      live?.families?.score === "core" &&
-      live?.families?.events === "core" &&
-      live?.families?.stats === "core";
-    const attempt = (idx) => {
-      loadRemoteMatch(matchId, f.client, json, { signal: ac.signal })
-        .then((fresh) => {
-          if (ac.signal.aborted || !fresh || fresh.id !== matchId) return;
-          const isTerminal = CORE_TERMINAL_STATUSES.has(fresh.status);
-          const isPending = fresh.summaryState === "pending";
-          if (isTerminal) {
-            setRefreshedState({
-              id: matchId,
-              match: fresh,
-              familiesKey: targetFamiliesKey,
-            });
-            updateResource(summaryKey, fresh);
-            // If score landed in core while events/stats are still settling in live, wait for the next WS
-            // family update to re-trigger this effect; once all families are in core and summary is ready, stop.
-            if (!allLiveFamiliesCore) return;
-            if (!isPending) return;
-          }
-          if (idx < retryDelays.length) {
-            retryTimer = window.setTimeout(
-              () => attempt(idx + 1),
-              retryDelays[idx],
-            );
-          }
-        })
-        .catch(() => {
-          if (!ac.signal.aborted && idx < retryDelays.length) {
-            retryTimer = window.setTimeout(
-              () => attempt(idx + 1),
-              retryDelays[idx],
-            );
-          }
-        });
+    if (!resumed) return;
+    // Once: a base that says it again is right, the feed is late.
+    lastTerminalLiveRef.current = { id: "", data: null };
+    setRefreshedState({ id: "", match: null, eventsDue: false });
+    updateResource(summaryKey, { ...core, status: "in_play" });
+  }, [resumed, core, summaryKey]);
+  const feed = useMemo(() => feedAfterResult(stream, core), [stream, core]);
+  const liveOver = feed?.status === "finished" || feed?.status === "abandoned";
+  const coreScore = liveOver && feed.families?.score === "core";
+  // The base has the score and not yet the details: the page stays as it was at the whistle, but for « Terminé ».
+  const held = liveWindow && !settled && coreScore && feedAhead(feed, core);
+  const live = useMemo(() => (held ? heldFeed(feed) : feed), [held, feed]);
+  const match = useMemo(
+    () =>
+      held && core.status === "finished"
+        ? { ...core, status: "in_play" }
+        : core,
+    [held, core],
+  );
+  const running = liveRunning(live);
+  const activelyLive = running && !liveOver;
+  // GH #404: once the base has the score, /summary is read again until it has the details too, and the shared resource
+  // is updated in place. A result given up is final: nothing of the feed is awaited any more.
+  const awaited = liveWindow && core.status === "finished";
+  const families = feed?.families;
+  useFinalRead(
+    !settled && (awaited || coreScore)
+      ? `${core.id}:${feed?.status || ""}:${families?.score || ""}:${families?.events || ""}:${families?.stats || ""}:${stream?.score?.home}-${stream?.score?.away}`
+      : "",
+    async (signal) => {
+      const fresh = await loadRemoteMatch(core.id, f.client, json, { signal });
+      if (signal.aborted || fresh?.id !== core.id) return false;
+      if (!CORE_TERMINAL_STATUSES.has(fresh.status)) return false;
+      // The feed is told of the events some minutes late: the base is asked for them.
+      const eventsDue =
+        liveWindow &&
+        eventsAhead(feed) &&
+        !(isFull(fresh) && (await hasEvents(core.id, json, signal)));
+      if (signal.aborted) return false;
+      setRefreshedState({ id: core.id, match: fresh, eventsDue });
+      if (!(eventsDue && isFull(fresh))) updateResource(summaryKey, fresh);
+      return isSettled(fresh, Date.now(), { eventsDue });
+    },
+    () => {
+      if (!awaited) return;
+      setLateId(core.id);
+      if (refreshed) updateResource(summaryKey, refreshed);
+    },
+    {
+      // Opened after the whistle, its summary has just been read, unless the feed knows better.
+      delay:
+        initialMatch.status === "finished" && families?.stats !== "core"
+          ? FINAL_READS.first[0]
+          : 0,
+    },
+  );
+  // The page stays as it is (a dialog open, a field being typed in, a video) and what was asked before the base had it is
+  // asked again: a 404, an empty list, the short list of statistics.
+  const phase = liveWindow && !settled ? "" : isFull(core) ? "full" : "over";
+  const lastPhase = useRef(phase);
+  useEffect(() => {
+    if (phase === lastPhase.current) return undefined;
+    lastPhase.current = phase;
+    if (!phase) return undefined;
+    const again = () => {
+      f.client.forgetAbsent?.(core.id);
+      rereadResources((key) => key.includes(core.id) && key !== summaryKey);
     };
-    attempt(0);
-    return () => {
-      ac.abort();
-      if (retryTimer != null) window.clearTimeout(retryTimer);
-    };
-  }, [
-    coreRefreshKey,
-    match.id,
-    f.client,
-    f.manifest,
-    liveFamiliesKey,
-    live?.families?.score,
-    live?.families?.events,
-    live?.families?.stats,
-  ]);
+    f.client.forgetAbsent?.(core.id);
+    // Not at once: the hooks below have not subscribed yet.
+    const timers = [setTimeout(again)];
+    if (phase === "full") timers.push(setTimeout(again, ABSENT_KEPT));
+    return () => timers.forEach(clearTimeout);
+  }, [phase, core.id, f.client, summaryKey]);
   const kickoffMs = Date.parse(match.timeUtc || "");
   // On a cold load past kick-off while the initial /live/matches/{id} probe is in flight (~200 ms),
   // avoid flashing MatchPreview/empty overview and firing/aborting wasted reads before switching.
@@ -983,7 +965,7 @@ export default function MatchDetail({ match: initialMatch }) {
   const liveStats =
     live && live.status !== "scheduled" ? liveTeamStats(live, match) : null;
   const liveState = localizeLiveStatus(
-    liveStatus(live, now, { minMinute: activeMinFloor }),
+    liveStatus(feed, now, { minMinute: activeMinFloor }),
     t,
     td,
   );
@@ -1019,8 +1001,7 @@ export default function MatchDetail({ match: initialMatch }) {
       : null;
   const status = liveState
     ? liveState.label
-    : match.status === "finished" ||
-        (live?.status === "finished" && live?.families?.score === "core")
+    : core.status === "finished" || (coreScore && feed.status === "finished")
       ? t("common.finished")
       : match.status === "awarded"
         ? t("calendar.awarded")
@@ -1040,13 +1021,13 @@ export default function MatchDetail({ match: initialMatch }) {
                       ? t("calendar.upcoming")
                       : td("match.scoreCollected");
   const isFinishedStatus =
-    match.status === "finished" ||
+    core.status === "finished" ||
     match.status === "awarded" ||
     match.status === "abandoned" ||
     match.status === "postponed" ||
     match.status === "canceled" ||
     liveState?.tone === "over" ||
-    (liveOver && live?.families?.score === "core");
+    coreScore;
   const timeZone = useVisitorTimeZone();
   // A time not set yet comes as midnight UTC: the season's matches (MatchNav's read) tell it from a real midnight.
   const season = useLeagueSeason(match.leagueId, match.season, upcoming);

@@ -185,6 +185,14 @@ export class FootballDataClient {
       throw error;
     }
   }
+  /** Forgets the details of a match that it did not have (a 404 kept for the visit): the end of the match brings them. */
+  forgetAbsent(id) {
+    for (const [key, entry] of this.payloads)
+      if (entry.error && key.startsWith(`${id}:`)) {
+        this.payloads.delete(key);
+        this.payloadKeys.delete(key);
+      }
+  }
   async ensureEndpoint(match, section, force = false, { signal } = {}) {
     signal?.throwIfAborted();
     validateMatchPublication(this.manifest, match);

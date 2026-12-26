@@ -42,6 +42,23 @@ export function finishedMatchTtl(status, kickoffAt, day, now = Date.now()) {
   const ms = raw instanceof Date ? raw.getTime() : raw ? Date.parse(raw) : NaN;
   return Number.isFinite(ms) && now - ms > FINISHED_STABLE_MS ? 3600 : 120;
 }
+
+// The result of a match reaches the base first, its events and its statistics within minutes, each on its own (store.py).
+const SETTLING_MS = 6 * 3600 * 1000;
+export const SETTLING_TTL = 15;
+
+/** Finished less than six hours after its kick-off: what the base lacks of it is on its way (a small league may never have
+ * it, hence the limit), so an answer that lacks it is kept SETTLING_TTL. */
+export const settling = (status, kickoffAt, now = Date.now()) =>
+  status === "finished" && now - new Date(kickoffAt ?? NaN).getTime() < SETTLING_MS;
+
+/** How long the edge keeps a match's summary, whose `state` is a row of api.match_detail_state. Without any detail it is
+ * kept too, the same 15 s, but during the match. */
+export function summaryTtl({ status, kickoff_at, day }, state, now = Date.now()) {
+  if (!state?.detail_collected) return status === "not_started" || status === "finished" ? SETTLING_TTL : 0;
+  if (!(state.events_ok && state.team_stats_ok) && settling(status, kickoff_at, now)) return SETTLING_TTL;
+  return finishedMatchTtl(status, kickoff_at, day, now);
+}
 const digest = (s) => createHash("sha256").update(s).digest("hex");
 
 export const tag = (req, version) => {
@@ -580,13 +597,14 @@ const SUMMARY_TAG_VER = "s2";
 export async function summary(req, mid, read, clock = Date.now) {
   if (req.method === "HEAD" || req.headers.has("if-none-match")) {
     const [m] = await read(
-      `SELECT g.version||':'||f.revision AS version,d.detail_collected,f.status,f.kickoff_at,f.day FROM (${publication}) g,api.match_detail_fixtures f
+      `SELECT g.version||':'||f.revision AS version,d.detail_collected,d.events_ok,d.team_stats_ok,f.status,f.kickoff_at,f.day
+       FROM (${publication}) g,api.match_detail_fixtures f
        LEFT JOIN api.match_detail_state d ON d.season_id=f.season_id AND d.match_id=f.match_id
        WHERE f.match_id=api.internal_id('match',$1)`,
       [mid],
     );
     if (!m) reject(404, "Match introuvable.");
-    const ttl = m.detail_collected ? finishedMatchTtl(m.status, m.kickoff_at, m.day, clock()) : 0;
+    const ttl = summaryTtl(m, m, clock());
     const etag = tag(req, `${m.version}:${SUMMARY_TAG_VER}`);
     if (req.method === "HEAD" || matchesEtag(req.headers.get("if-none-match"), etag))
       return send(req, null, 200, { etag, ttl });
@@ -596,7 +614,7 @@ export async function summary(req, mid, read, clock = Date.now) {
   const { state, match } = summaryMatch(r);
   match.summaryVersion = 1;
   match.leadingPlayers = (r.leaders || []).map(camelRow);
-  const ttl = state === "ready" ? finishedMatchTtl(r.fixture.status, r.fixture.kickoff_at, r.fixture.day, clock()) : 0;
+  const ttl = summaryTtl(r.fixture, r.state, clock());
   return send(req, { data: { version: 1, state, match } }, 200, {
     etag: tag(req, `${r.version}:${SUMMARY_TAG_VER}`),
     maxBytes: 256 * 1024,

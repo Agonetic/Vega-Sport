@@ -191,6 +191,7 @@ async function withHook(run, { strict = false } = {}) {
         return act(() => renderer.render(tree(props, bootstrap, publish)));
       },
       useResource: mod.exports.useResource,
+      rereadResources: mod.exports.rereadResources,
       mount: (component) => act(() => renderer.render(h(component))),
       transition(props) {
         return act(() =>
@@ -497,6 +498,27 @@ test("a read that failed while the browser was offline is asked again with the c
     assert.deepEqual([asked, f.value.value?.version, f.value.error], [2, 2, undefined]);
     await f.act(() => f.view.emit("online"));
     assert.equal(asked, 2);
+  });
+});
+
+test("FW15 what a block asked too early is read again on demand: its value stays meanwhile, another key's is not asked", async () => {
+  await withHook(async (f) => {
+    let asked = 0, answer;
+    const loader = () => {
+      asked += 1;
+      return asked === 1 ? { rows: 0 } : new Promise((done) => (answer = done));
+    };
+    await f.render({ resourceKey: "statistics:m_a", loader });
+    await f.act(() => f.rereadResources((key) => key.includes("m_b")));
+    assert.equal(asked, 1);
+    await f.act(() => f.rereadResources((key) => key.includes("m_a")));
+    assert.deepEqual([asked, f.value.value, f.value.loading], [2, { rows: 0 }, false], "no skeleton over what is shown");
+    await f.act(() => answer({ rows: 9 }));
+    assert.deepEqual(f.value.value, { rows: 9 });
+    await f.unmount();
+    f.rereadResources(() => true);
+    assert.equal(asked, 2, "a block that has left asks nothing");
+    assert.equal(f.cache.peek("statistics:m_a"), undefined, "opened again, it asks");
   });
 });
 

@@ -27,7 +27,7 @@ import { createHash } from "node:crypto";
 import { float } from "../db.mjs";
 import { matchesEtag, reject, send, validateParams } from "../http.mjs";
 import { createDataVersions } from "../data-versions.mjs";
-import { finishedMatchTtl } from "./matches.mjs";
+import { finishedMatchTtl, SETTLING_TTL, settling } from "./matches.mjs";
 import { serveMatchPreview } from "./match-preview.mjs";
 import { serveMatchActions } from "../match-actions.mjs";
 import * as F from "../match-families.mjs";
@@ -39,7 +39,9 @@ const FAMILY = {
   "/advanced/network": "network", "/heatmaps": "heatmaps", "/h2h": "h2h",
 };
 const where = "WHERE season_id=$1 AND match_id=$2";
-const missing = () => reject(404, "Donnée indisponible.");
+const missing = (ttl) => reject(404, "Donnée indisponible.", undefined, { ttl });
+/** A family the match does not have: a minute at the edge like any 404, less while the match's families are still arriving. */
+const uncollected = (f, now) => missing(settling(f.status, f.kickoff_at, now) ? SETTLING_TTL : undefined);
 
 // Reuse the publication's measured-zero policy without changing the raw family or the
 // season aggregates. These columns have the same meaning on both read views.
@@ -383,12 +385,12 @@ export function createMatchDetailRoute(read, { versioned = createDataVersions(re
       return versioned(req, params, spec, async (guarded) => {
         const [f] = await guarded(FIXTURE_SQL, [id]);
         if (!f) reject(404, "Match introuvable.");
-        if (f[FAMILY[suffix]] !== "ok") missing();
+        if (f[FAMILY[suffix]] !== "ok") uncollected(f, clock());
         return { value: await body(guarded, f, suffix, params), ttl: finishedMatchTtl(f.status, f.kickoff_at, f.day, clock()) };
       });
     const [f] = await read(FIXTURE_SQL, [id]);
     if (!f) reject(404, "Match introuvable.");
-    if (suffix && f[FAMILY[suffix]] !== "ok") missing();
+    if (suffix && f[FAMILY[suffix]] !== "ok") uncollected(f, clock());
     const url = new URL(req.url);
     // Its own tag for a body that changed at the same revision: no 304 for the former one.
     const tagPrefix = { "/stats": "match-stats-v2", "/events": "match-events-v2" }[suffix] ?? "match-v1";
