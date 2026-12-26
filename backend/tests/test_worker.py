@@ -466,6 +466,18 @@ class WorkerTest(unittest.TestCase):
             self.assertEqual(own[len(first) - 1], "players")
             self.assertEqual((len(own), len(set(own))), (len(DETAIL_FAMILIES),) * 2)
 
+    def test_a_detail_that_never_comes_holds_neither_the_results_nor_the_grades(self):
+        # Eight matches in the same minute, each without one of what the grades are made from: unknown to the provider, or refused for ever.
+        keys = [f"m_{n}aaaaa" for n in range(8)]
+        gone = [(family, error) for family in ("events", "lineups", "advanced/players", "players")
+                for error in ((404, "RESOURCE_NOT_FOUND"), (503, "INTERNAL_SERVER_ERROR"))]
+        for key, (family, error) in zip(keys, gone):
+            self.api.errors[f"/matches/{key}/{family}"] = error
+        seen = self.match_day(8, dict.fromkeys(keys, 70))
+        together = next(n for n, (_, ready, _) in enumerate(seen) if ready == 8)
+        self.assertLess(seen[together][0], PUBLISH_EVERY.total_seconds())
+        self.assertGreater(seen[together][2], 0)
+
     def test_data_that_comes_in_pieces_publishes_no_more_than_once_for_its_match(self):
         # The details answer one after the other for twenty minutes: the result and the table at once, the rest on the rhythm.
         pieces = [(120 + 100 * n, family) for n, family in enumerate(("players", "stats", "shots", "events", "momentum", "players/halves",
