@@ -1147,10 +1147,12 @@ export function MatchOfTheWeek({
           href={f.href("/clubs/", { id: club.id })}
           prefetch={false}
         >
+          {/* On a phone, the largest image of the home's first screen. */}
           <Media
             name={club.name}
             url={club.imageUrl}
             className="crest home-crest-lg"
+            priority
           />
           <span>
             <strong title={club.name}>{clubLabel(club.name)}</strong>
