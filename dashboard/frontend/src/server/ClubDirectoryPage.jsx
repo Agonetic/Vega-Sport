@@ -27,6 +27,7 @@ const styles = `
 .club-board .rb-table th button{font:inherit;background:none;border:0;cursor:pointer;color:inherit;padding:0;min-height:32px}
 .club-board .rb-table th[aria-sort]:not([aria-sort=none]) button,.club-board .rb-table th button:hover{color:var(--blue)}
 .club-board .rb-pills{display:flex;gap:4px}
+:root:not([data-own-clubs]) .club-board[data-first] .skeleton-table,:root[data-own-clubs] .club-board[data-first] :is(.rb-table,.rb-pager){display:none}
 
 .club-wheel{display:block;width:100%;max-width:264px;margin:auto}
 .club-wheel g{cursor:pointer;fill:var(--blue)}

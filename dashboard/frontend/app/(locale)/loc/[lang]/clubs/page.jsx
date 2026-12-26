@@ -11,6 +11,6 @@ export async function generateMetadata({ params }) {
   return buildDirectoryMetadata("club", params);
 }
 
-export default function ClubsDirectoryRoute() {
-  return renderDirectoryRoute("clubs", Page);
+export default function ClubsDirectoryRoute({ params }) {
+  return renderDirectoryRoute("clubs", Page, params);
 }

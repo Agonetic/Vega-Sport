@@ -1,5 +1,5 @@
 "use client";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { loadDetails } from "../i18n/details-registry.js";
@@ -10,13 +10,21 @@ import { supportsCompactRead } from "../services/compact-reads.js";
 import { EUROPE_FOCUS } from "../../../shared/competition-scope.js";
 import ClubDirectoryForm from "./ClubDirectoryForm.jsx";
 import useCompactRead from "../hooks/useCompactRead.js";
+import { useHydrated } from "../hooks/useStaticRender.js";
 import { clubMetric, clubSummary } from "../services/club-analysis.js";
+import {
+  firstClubsKey,
+  firstClubsScript,
+  ratedClubs,
+  sortClubs,
+} from "../services/club-board.js";
 import {
   formatMetric,
   useEuropePool,
   useLeagueCohort,
 } from "../services/club-scout.js";
 import { useClubRanking } from "../services/power-ranking.js";
+import { useResourceBootstrap } from "../services/resource-bootstrap.js";
 import {
   Banner,
   Facts,
@@ -210,6 +218,30 @@ function useDirectoryPage(params, enabled, total, page, limit) {
   };
 }
 
+/**
+ * Before the page's code, a club's name in the first rows opens its page: its button sends this form. Then, the rows of
+ * a visitor who sees another board give way to the skeleton (firstClubsScript), in the server's HTML only: a script
+ * React renders itself never runs.
+ */
+const FIRST_FORM = "first-clubs";
+function FirstClubs({ season, until }) {
+  return (
+    <>
+      <form id={FIRST_FORM} action="/clubs" hidden />
+      <div
+        hidden
+        suppressHydrationWarning
+        dangerouslySetInnerHTML={{
+          __html:
+            typeof window === "undefined"
+              ? `<script>${firstClubsScript(season, until)}</script>`
+              : "",
+        }}
+      />
+    </>
+  );
+}
+
 export default function ClubDirectoryBoard({
   search,
   country,
@@ -258,9 +290,32 @@ export default function ClubDirectoryBoard({
     pool.status === "error" ||
     (pool.status === "ready" && !top.length);
   const rating = useClubRanking(full ? "" : f.season);
-  const total = full
-    ? (local?.length ?? directory.value?.pagination.total)
-    : top.length;
+  const failed = detailError === lang && !details?.["club.col.centile"];
+  const unread =
+    !details?.["club.col.centile"] || pool.status !== "ready" || rating.loading;
+  // The rows the page's HTML brings stand for the board as it opens, until the browser has read the whole of it.
+  const seeded = useResourceBootstrap()?.resources?.[firstClubsKey(f.season)];
+  // Drawn as the page's HTML has them, then left out when it is too old (server/first-clubs.js).
+  const hydrated = useHydrated();
+  const first =
+    seeded?.lang === lang &&
+    !(hydrated && Date.now() > seeded.until) &&
+    !full &&
+    unread &&
+    !failed &&
+    country === "all" &&
+    competition === "all" &&
+    !search &&
+    sort === "score" &&
+    direction === -1
+      ? seeded
+      : null;
+  const text = (key) => first?.texts[key] ?? td(key);
+  const total = first
+    ? first.total
+    : full
+      ? (local?.length ?? directory.value?.pagination.total)
+      : top.length;
   const paged = full && !local && total > 100;
   const scope = [
     f.season,
@@ -303,21 +358,8 @@ export default function ClubDirectoryBoard({
         }))
       : read.clubs;
     rows = (stats || []).map((c) => directoryRow(c, catalog));
-  } else {
-    const scores = new Map(rating.value?.map((c) => [c.teamId, c.score]));
-    rows = top.map((c) => ({ ...c, score: scores.get(c.id) }));
-  }
-  const value = (c) => (sort === "score" ? c.score : c.values[sort]);
-  if (!paged)
-    rows.sort((a, b) => {
-      const x = value(a),
-        y = value(b);
-      return (
-        (x == null) - (y == null) ||
-        (x != null && direction * (x - y)) ||
-        (a.leaguePosition ?? 0) - (b.leaguePosition ?? 0)
-      );
-    });
+  } else rows = first ? first.rows : ratedClubs(top, rating.value);
+  if (!paged && !first) sortClubs(rows, sort, direction);
   const board = useBoard(rows, scope, {
     size,
     remote: paged
@@ -327,10 +369,14 @@ export default function ClubDirectoryBoard({
           offset: (page - 1) * size,
           seek: (next) => setCursor({ scope, index: next }),
         }
-      : null,
+      : first
+        ? { total, offset: 0, seek: () => {} }
+        : null,
   });
+  const chosen = useRef(null);
   // Clearing a query or a filter must not restore a previous page.
   useEffect(() => {
+    chosen.current = null;
     setCursor(null);
     board.reset();
   }, [scope]);
@@ -352,14 +398,14 @@ export default function ClubDirectoryBoard({
       </button>
     </div>
   );
-  const failure =
-    detailError === lang && !details?.["club.col.centile"]
-      ? { retry: () => setDetailError(null) }
-      : full && !local && (directory.error ? directory : read.failure);
-  const loading =
-    !details?.["club.col.centile"] ||
-    waiting ||
-    (full ? total && !r : pool.status !== "ready" || rating.loading);
+  const failure = failed
+    ? { retry: () => setDetailError(null) }
+    : full && !local && (directory.error ? directory : read.failure);
+  const loading = first
+    ? board.page > 0
+    : !details?.["club.col.centile"] ||
+      waiting ||
+      (full ? total && !r : unread);
   const column = (key, label, klass) =>
     paged ? (
       <th className={klass}>{label}</th>
@@ -371,7 +417,7 @@ export default function ClubDirectoryBoard({
         }
       >
         <button
-          title={key === "score" ? label : td(`club.metric.${key}`)}
+          title={key === "score" ? label : text(`club.metric.${key}`)}
           onClick={() => {
             setDirection(sort === key ? -direction : key === "xga" ? 1 : -1);
             setSort(key);
@@ -383,9 +429,37 @@ export default function ClubDirectoryBoard({
       </th>
     );
   const href = r && f.href("/clubs/", { id: r.id });
-  const ready = !failure && !loading && r;
+  const ready = !failure && !loading && !first && r;
+  // A club chosen among the first rows is the one shown once the board is read.
+  useEffect(() => {
+    const club = ready && rows.find((c) => c.id === chosen.current);
+    if (ready) chosen.current = null;
+    if (club) board.select(club);
+  }, [Boolean(ready)]);
+  const choose = (club) => {
+    chosen.current = club.id;
+    board.select(club);
+  };
+  const openRow = (club) => ({
+    onClick: (event) => {
+      if (!event.target.closest("a,button")) choose(club);
+    },
+  });
+  const open = (club) => ({
+    type: "submit",
+    form: FIRST_FORM,
+    name: "id",
+    value: club.id,
+    onClick: (event) => {
+      event.preventDefault();
+      choose(club);
+    },
+  });
   return (
-    <div className="rb club-board">
+    <div
+      className="rb club-board"
+      data-first={first && !loading ? "" : undefined}
+    >
       <div className="rb-columns">
         <Panel
           title={
@@ -406,23 +480,24 @@ export default function ClubDirectoryBoard({
             <Empty>{t("clubs.emptyFiltered")}</Empty>
           ) : (
             <>
+              {first && <FirstClubs season={f.season} until={first.until} />}
               <table className="rb-table">
                 <thead ref={trackHeader}>
                   <tr>
                     <th>{t("ranking.club")}</th>
                     <th className="rb-left rb-extra">
-                      {td("club.standings.compFallback")}
+                      {text("club.standings.compFallback")}
                     </th>
-                    {!full && <th title={td("club.standings.colPos")}>#</th>}
+                    {!full && <th title={text("club.standings.colPos")}>#</th>}
                     <th
                       className={full ? undefined : "rb-wide"}
                       aria-sort={paged ? "descending" : undefined}
                     >
-                      {td("club.standings.colPlayed")}
+                      {text("club.standings.colPlayed")}
                       {paged && " ↓"}
                     </th>
-                    {column("ppm", td("club.metric.ppm"), "rb-extra")}
-                    <th className="rb-extra">{td("club.style.colWdl")}</th>
+                    {column("ppm", text("club.metric.ppm"), "rb-extra")}
+                    <th className="rb-extra">{text("club.style.colWdl")}</th>
                     {column("xg", "xG")}
                     {column("xga", "xGA")}
                     {column("score", t("ranking.colClubForce"))}
@@ -430,10 +505,19 @@ export default function ClubDirectoryBoard({
                 </thead>
                 <tbody>
                   {board.visible.map((c) => (
-                    <tr key={c.id} {...board.rowProps(c)}>
+                    <tr
+                      key={c.id}
+                      {...board.rowProps(c)}
+                      {...(first && openRow(c))}
+                    >
                       <td>
-                        <button {...board.pickProps(c)}>
-                          <Media name={c.name} url={c.imageUrl} kind="club" />
+                        <button {...board.pickProps(c)} {...(first && open(c))}>
+                          {first ? (
+                            // Its place: asked for with the board, the crests made it, and the profile, come later.
+                            <span className="crest" aria-hidden="true" />
+                          ) : (
+                            <Media name={c.name} url={c.imageUrl} kind="club" />
+                          )}
                           <span className="rb-name">
                             {c.name}
                             <span className="rb-phone rb-sub">
@@ -464,6 +548,13 @@ export default function ClubDirectoryBoard({
                 </tbody>
               </table>
               <PageButtons {...board} />
+              {first && (
+                <Skeleton
+                  kind="table"
+                  lines={8}
+                  label={t("clubs.loadingClubs")}
+                />
+              )}
             </>
           )}
         </Panel>

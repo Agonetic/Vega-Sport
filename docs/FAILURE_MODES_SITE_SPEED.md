@@ -51,6 +51,21 @@ The pages the server draws (the home, the lists, a match, a club, a player, a co
 
 - **ST-1. The logos.** The week-long cache rule named `/branding/vega/`, while the pages ask for `/branding/agonetic/`: each page view asked again if the logo had changed. The rule covers `/branding/`. Risk: a new drawing under the same name is seen up to a week late; give it another name. Test: `tests/optimized-media.test.mjs`.
 
+## The clubs' first rows (CR)
+
+`/clubs` had a skeleton in its HTML and read 570 KB of clubs once all its code had started. The server reads them with the page (`server/first-clubs.js`) and the HTML holds the first 14 rows of the board, 24 for a tall window. The browser still reads the whole board, as it did.
+
+- **CR-1. Rows that change under the eyes.** The first rows are drawn by the board's own table, from the same function and in the same order (`services/club-board.js`), with its texts in the page's language. When the board is read, the profile appears beside or under them and nothing moves. Rows older than the board's (a page kept by the hosting) are replaced then, as on the other lists.
+- **CR-2. A read that is late, refused or empty.** The page is made without the rows, as before. Made for the first time, it waits 0.3 s at most, counted from the start of its reads; a late read ends behind it, for the next making. The last answer kept is used for a day at most, an outage of the API included.
+- **CR-3. A tap before the code.** A name opens its club's page: its button sends a small form. Once the code has started, a tap on the name or on its row chooses the club, whose profile comes with the board, wherever the board now has it.
+- **CR-4. Another board.** A search, a filter, a sort or another page asked before the board is read wait with the skeleton, as before.
+- **CR-5. A visitor who opens on something else.** With a country of their own, a saved club, another view or another season, the rows would give way to others a moment later. A small script in the HTML keeps the skeleton for them.
+- **CR-6. No whole board.** Its read fails: the page falls back on all the clubs, as before.
+- **CR-7. The crests before the board.** Asked for by the HTML, the rows' crests made the page answer a tap 0.7 s later on a slow line; asked for as the code starts, they made the board, and the club's profile with it, 0.7 s later. Their place is kept, and they come with the board, as they did.
+- **CR-8. A page kept too long.** The hosting serves a page nobody asked for as it was, whatever its age (3 h seen on 26 December 2026), and nothing on it says the figures' date. Past 12 h the script in the HTML keeps the skeleton, and the browser starts without the rows, as before. Not covered: figures up to 12 h old show until the board is read.
+
+Test: `tests/clubs-first-rows.test.mjs`.
+
 ## The images of the page's own HTML (IM)
 
 A crest or a portrait was transparent until React had started and seen it loaded, even when the page brought it and the browser had it ready.

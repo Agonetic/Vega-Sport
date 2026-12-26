@@ -60,7 +60,7 @@ const ROUTE_PATH = Object.freeze({
   joueurs: "/joueurs",
 });
 
-const serverJson = pageReader({
+export const serverJson = pageReader({
   origin,
   headers: edgeKeyHeaders,
   budgetMs: BOOTSTRAP_BUDGET_MS,
