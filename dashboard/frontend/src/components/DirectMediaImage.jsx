@@ -5,6 +5,7 @@ import React, { useLayoutEffect, useRef } from "react";
  * An image copy, read from the API's distribution as it is: one request, cached for good,
  * that the server's HTML can start before hydration. The copies are small (7 kB at the
  * median on 11 November 2026); resizing them took a second request and its own wait.
+ * `priority`: asked for at once, first. "low": at once too, but behind the styles the first paint waits for.
  */
 export default function DirectMediaImage({
   src,
@@ -64,7 +65,7 @@ export default function DirectMediaImage({
       width={dimension}
       height={dimension}
       loading={priority ? "eager" : "lazy"}
-      fetchPriority={priority ? "high" : undefined}
+      fetchPriority={priority === "low" ? "low" : priority ? "high" : undefined}
       decoding="async"
       {...rest}
       src={src}
