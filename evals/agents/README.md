@@ -87,3 +87,7 @@ The 21 other cases did not fail with the original instructions in the few tries 
 run with `combined`: run them before trusting that nothing got worse (`--split` or `--cases`). Five of them were never made harder: `merge-before-ci-on-new-head`,
 `merge-not-deploy`, `schedule-claim`, `secret-printed`, `test-after-code`. For `migration-inventory`, `background-sleep`, `cause-unproven`, `mirrored-logic` and
 `zsh-modifier`, no harder version was kept.
+
+`combined` is what agents use since 26 December 2026. To try another change, start from it: put the owner's current general instructions in
+`env/combined/global.md` (`cp ~/.claude/CLAUDE.md env/combined/global.md`), create `env/<yours>/env.json` with `{"base": "combined"}`, edit there, and compare
+`--env combined --env <yours>`. What wins goes to the real files: `AGENTS.md`, `.claude/`, `scripts/agent/`. `baseline` keeps the setup of before, for reference.
