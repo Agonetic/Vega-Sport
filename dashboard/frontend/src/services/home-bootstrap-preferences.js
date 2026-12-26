@@ -211,13 +211,16 @@ export function readBrowserHomeState() {
 /** Whether the browser's own state (`actual`) shows the home the server made for `expected`. */
 function sameHome(actual, expected, defaultSeason, search) {
   if (actual.clientOnly || expected.clientOnly) return false;
-  const explicit = new URLSearchParams(search).get("season");
+  const params = new URLSearchParams(search);
+  const explicit = params.get("season");
+  // The address's « all competitions » wins over the kept choice, for the server as for the page.
+  const focus = /^(?:all|europe)$/.exec(params.get("focus"))?.[0];
   const effective = (s, season) => ({
     ...s,
     preferences: {
       ...s.preferences,
       onboardingComplete:
-        s.preferences.focus === "all" &&
+        (focus || s.preferences.focus) === "all" &&
         s.preferences.onboardingComplete === true,
       // « location » is what no choice gives too (home-priority.js), and the shared home is made without one.
       homePriority:
