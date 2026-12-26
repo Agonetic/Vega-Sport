@@ -283,7 +283,8 @@ export function favouritesOf(contract) {
  *   A returned contract is validated and written exactly as after load, and becomes the saved state, so writing it
  *   saves nothing again. Rule for a local change made while that save was in flight: per top-level key, a key whose
  *   local value differs from the value sent keeps the local value, every other key takes the returned contract's;
- *   that is written, and saved next (debounced, once the stores hold it), on top of the returned contract.
+ *   that is written, and saved next (debounced, once the stores hold it), on top of the returned contract. An adapter
+ *   with a `merge(sent, local, returned)` settles it instead: VI-38's joins the lists star by star.
  * - An invalid or other-version contract, from load or from save, is never written and goes to `report(error)`:
  *   the option given here, and the adapter's own optional `report` (setPreferencesSync({ load, save, report }), so
  *   the account screen can say that sync has stopped). Either may be absent; neither may throw into the sync.
@@ -368,8 +369,10 @@ export function createPreferencesSync({
     try {
       local = read();
     } catch {}
-    const next = { ...contract };
-    if (local)
+    let next = { ...contract };
+    // Key by key, `lists` is one value: a second star in that second erased what another device had added.
+    if (local && current.merge) next = current.merge(sent, local, contract);
+    else if (local)
       for (const key of Object.keys(next))
         if (JSON.stringify(local[key]) !== JSON.stringify(sent[key]))
           next[key] = local[key];

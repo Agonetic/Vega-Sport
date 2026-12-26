@@ -143,13 +143,16 @@ function readUnsent(storage, accountId) {
     return null;
   }
 }
-function writeUnsent(storage, kept) {
+/** `id`: only that account's is removed; the late answer of a person who left must not erase the next one's. */
+function writeUnsent(storage, kept, id) {
   try {
     if (kept) return storage?.setItem(UNSENT_KEY, JSON.stringify(kept));
   } catch {}
   // Also when it could not be written: an older one would bring back what was undone since.
   try {
-    storage?.removeItem(UNSENT_KEY);
+    const own = `{"id":${JSON.stringify(id)},`;
+    if (!id || storage?.getItem(UNSENT_KEY)?.startsWith(own))
+      storage?.removeItem(UNSENT_KEY);
   } catch {}
 }
 
@@ -208,7 +211,25 @@ export function createAccountAdapter({
     const waits =
       hasMerged(storage, accountId) &&
       (unsent.sent || !same(unsent.mine, unsent.base));
-    writeUnsent(storage, waits ? { id: accountId, ...unsent } : null);
+    writeUnsent(
+      storage,
+      waits ? { id: accountId, ...unsent } : null,
+      accountId,
+    );
+  };
+  /**
+   * What this browser's contract and the account's both come from: the save nobody saw answered if it arrived, else the
+   * account as last known. After other writes, it arrived when the account shows one thing it sent, or is back to what
+   * it was before (undone elsewhere); with neither, it was refused.
+   */
+  const shared = ({ base: known, revision: at, sent }, theirs) => {
+    const arrived =
+      sent &&
+      (same(sent, theirs) ||
+        (revision > at + 1 &&
+          (same(known, theirs) ||
+            !same(mergeThreeWay(sent, known, theirs), theirs))));
+    return arrived ? sent : known;
   };
   const status = (state, reason) => {
     try {
@@ -337,11 +358,15 @@ export function createAccountAdapter({
         } catch (error) {
           // With the revision read for a merge that was not written, the next save would replace the other device's.
           revision = known;
-          if (loaded) keep({ sent: undefined });
+          // Refused for good: kept, it would be sent again at every page, and no later change would ever pass.
+          const refused = FINAL.has(error?.code) && { mine: unsent.base };
+          if (loaded) keep({ ...refused, sent: undefined });
           return failed(error);
         }
       }),
     report,
+    /** For the seam: what changed here while a save was under way, onto the contract that save gave back. */
+    merge: mergeThreeWay,
     /** The browser's contract changed: kept until it is saved. */
     keep() {
       const local = readLocal();
@@ -357,11 +382,8 @@ export function createAccountAdapter({
       if (!local) return theirs;
       let from = opened,
         mine = local;
-      const arrived = left?.sent && same(left.sent, theirs);
-      // A save the page did not see answered, and other writes since: it may have arrived and been undone elsewhere,
-      // so the account's contract stands. One write since that is not ours: ours was refused.
-      if (left && (!left.sent || arrived || revision <= left.revision + 1)) {
-        from = arrived ? theirs : left.base;
+      if (left) {
+        from = shared(left, theirs);
         mine = mergeThreeWay(opened, local, left.mine);
       }
       left = null;
