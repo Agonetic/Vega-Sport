@@ -423,6 +423,26 @@ def _stream_refusal(status, headers, raw, *, received_at=None):
     return refusal("PROVIDER_ERROR")
 
 
+class Ahead:
+    """One request sent from a thread of its own (PitchClient.ahead), what the transport gave or raised kept as it came:
+    PitchClient.fetch(ahead=...) reads it as its own first attempt. `seconds`: how long it took."""
+
+    def __init__(self, endpoint):
+        self.endpoint = endpoint
+        self.started = self.ended = self.at = None
+        self.outcome = self.error = None
+        self._over = threading.Event()
+
+    def sent(self):
+        """Wait for the answer. False: the request was never sent (another one went wrong first, or the process stops)."""
+        self._over.wait()
+        return self.ended is not None
+
+    @property
+    def seconds(self):
+        return self.ended - self.started
+
+
 class PitchClient:
     def __init__(
         self,
@@ -492,6 +512,11 @@ class PitchClient:
     @property
     def supports_streams(self):
         return self._stream_transport_injected or self._transport == self._request
+
+    @property
+    def slowed(self):
+        """A 429 has put this client back to a slower pace than its own, for RECOVER_AFTER."""
+        return self._slowed_at is not None and self._clock() - self._slowed_at < RECOVER_AFTER
 
     def close(self):
         self._pool.clear()
@@ -649,7 +674,7 @@ class PitchClient:
                         resp._connection.close()
                 resp.release_conn()
 
-    def fetch(self, endpoint, params=None, *, timeout=None, wall_clock=None):
+    def _url(self, endpoint, params):
         if not isinstance(endpoint, str) or not any(
             re.fullmatch(pattern, endpoint) for pattern in _ENDPOINTS
         ):
@@ -676,9 +701,65 @@ class PitchClient:
             r"\d{4}(?:/\d{4})?", str(params["season"])
         ):
             raise PitchError("INVALID_PARAMETER")
-        url = BASE_URL + endpoint + ("?" + urlencode(params) if params else "")
+        return BASE_URL + endpoint + ("?" + urlencode(params) if params else "")
+
+    def _attempt(self, url, timeout, wall):
+        """One request and its whole answer: status, headers, body, when the headers came and when the body ended."""
+        req_obj = Request(
+            url,
+            headers={
+                "X-API-KEY": self._key,
+                "Accept": "application/json",
+                "User-Agent": "VegaSport-V2Pilot/1.0",
+            },
+        )
+        if self._transport == self._request:
+            try:
+                tr_res = self._request(req_obj, timeout, wall_clock=wall)
+            except TypeError:
+                tr_res = self._request(req_obj, timeout)
+        else:
+            tr_res = self._transport(req_obj, timeout)
+        # The body can finish after a forecasting cutoff even when the
+        # quota headers arrived before it. Stamp before decoding/logging.
+        body_at = wall()
+        return (*tr_res, body_at) if len(tr_res) == 4 else (*tr_res, body_at, body_at)
+
+    def ahead(self, endpoint, params=None, *, wait=0.0, halted):
+        """Send this request in `wait` seconds, from a thread, and return at once (Ahead). The caller has taken its turn
+        at the shared pace (DbPacer: a database connection is used by one thread only) and reads the answer with fetch().
+        The request is not sent once `halted` (threading.Event) is set, and sets it when it goes wrong: no answer, 429, 5xx."""
+        url, call = self._url(endpoint, params), Ahead(endpoint)
+
+        def send():
+            try:
+                self._wait(wait)
+                with self._lock:
+                    if halted.is_set() or (self._stop and self._stop()):
+                        return
+                    self.requests += 1
+                    call.started = self._last_actual = self._clock()
+                try:
+                    call.outcome = self._attempt(url, self.timeout, lambda: datetime.now(timezone.utc))
+                except Exception as error:
+                    call.error = error
+                call.at, call.ended = datetime.now(timezone.utc), self._clock()
+                if call.error is not None or call.outcome[0] == 429 or call.outcome[0] >= 500:
+                    halted.set()
+            except PitchError:  # STOPPED while it waited for its turn
+                pass
+            finally:
+                call._over.set()
+
+        threading.Thread(target=send, name="pitchapi-ahead", daemon=True).start()
+        return call
+
+    def fetch(self, endpoint, params=None, *, timeout=None, wall_clock=None, ahead=None):
+        """`ahead`: the same request already sent by ahead(), read as the first attempt and never tried again here."""
+        url = self._url(endpoint, params)
         req_timeout = self.timeout if timeout is None else timeout
-        for attempt in range(self.retries + 1):
+        retries = self.retries if ahead is None else 0
+        for attempt in range(retries + 1):
             if self._stop and self._stop():
                 raise PitchError("STOPPED")
             with self._lock:
@@ -687,7 +768,9 @@ class PitchClient:
                 if self.max_requests is not None and self.requests >= self.max_requests:
                     raise PitchError("REQUEST_BUDGET_EXHAUSTED")
                 cur_interval = self.interval
-            if self._pacer is None and cur_interval > 0:
+            if ahead is not None:
+                started = ahead.started
+            elif self._pacer is None and cur_interval > 0:
                 # Astra P2-02: recheck _last_actual under _lock after waking so a delayed waiter
                 # never collapses two physical request starts onto the same timestamp!
                 while True:
@@ -740,41 +823,24 @@ class PitchClient:
                             "status": status,
                             "error_code": code,
                             "duration_ms": max(
-                                0, round((self._clock() - started) * 1000)
+                                0, round(((self._clock() if ahead is None else ahead.ended) - started) * 1000)
                             ),
-                            "fetched_at": datetime.now(timezone.utc),
+                            "fetched_at": datetime.now(timezone.utc) if ahead is None else ahead.at,
                             "request_id": request_id,
                         }
                     )
 
             _wall = wall_clock if wall_clock is not None else (lambda: datetime.now(timezone.utc))
-            req_obj = Request(
-                url,
-                headers={
-                    "X-API-KEY": self._key,
-                    "Accept": "application/json",
-                    "User-Agent": "VegaSport-V2Pilot/1.0",
-                },
-            )
             try:
-                if self._transport == self._request:
-                    try:
-                        tr_res = self._request(req_obj, req_timeout, wall_clock=_wall)
-                    except TypeError:
-                        tr_res = self._request(req_obj, req_timeout)
+                if ahead is not None:
+                    if ahead.error is not None:
+                        raise ahead.error
+                    status, headers, raw, headers_received_at, body_at = ahead.outcome
                 else:
-                    tr_res = self._transport(req_obj, req_timeout)
-                # The body can finish after a forecasting cutoff even when the
-                # quota headers arrived before it. Stamp before decoding/logging.
-                body_at = _wall()
-                if len(tr_res) == 4:
-                    status, headers, raw, headers_received_at = tr_res
-                else:
-                    status, headers, raw = tr_res
-                    headers_received_at = body_at
+                    status, headers, raw, headers_received_at, body_at = self._attempt(url, req_timeout, _wall)
             except (URLError, OSError, TimeoutError):
                 emit(None, "TRANSPORT_ERROR")
-                if attempt < self.retries:
+                if attempt < retries:
                     self._wait(self._jitter(0.5 * 2**attempt))
                     continue
                 raise PitchError("TRANSPORT_ERROR") from None
@@ -850,7 +916,7 @@ class PitchClient:
             quota = _parse_quota_headers(headers)
             if status == 503 and code == "LIVE_UNAVAILABLE":
                 emit(status, "LIVE_UNAVAILABLE", request_id)
-                if attempt < self.retries:
+                if attempt < retries:
                     delay = _retry_delay(_header(headers, "Retry-After"), cap=self._max_retry_after, now=_wall())
                     self._wait(max(self._jitter(0.5 * 2**attempt), delay or 0))
                     continue
@@ -901,7 +967,7 @@ class PitchClient:
             elif status == 403 and code not in known:
                 safe_code = "HTTP_ACCESS_DENIED"
             emit(status, safe_code, request_id)
-            if (status == 429 or 500 <= status <= 599) and attempt < self.retries:
+            if (status == 429 or 500 <= status <= 599) and attempt < retries:
                 delay = _retry_delay(_header(headers, "Retry-After"), cap=self._max_retry_after, now=_wall())
                 self._wait(max(self._jitter(0.5 * 2**attempt), delay or 0))
                 continue

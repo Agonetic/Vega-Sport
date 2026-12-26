@@ -11,7 +11,7 @@ copies) runs in the loop by default, and in a process of its own in the deployed
 """
 
 import argparse
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import gc
@@ -20,6 +20,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 import traceback
 
@@ -35,7 +36,7 @@ from . import calculator, fixture_results, media, models, planner, profiles, sch
 from .jobs import LeaseLost, ack, claim, fail, release
 from .normalize import NormalizedFamily, NormalizationError, normalize_family, normalize_result, response_receipt
 from .pilot import DETAILS, safe_code
-from .pitchapi import DbPacer, PitchClient, PitchError
+from .pitchapi import MAX_RETRY_AFTER, RECOVER_AFTER, DbPacer, PitchClient, PitchError
 from .seasons import SPRINTS, provider_edition, vega_edition
 from .store import CONNECTION, Store, StoreError, connect, connect_local, migrate
 
@@ -60,6 +61,17 @@ TRANSIENT = frozenset(
 MAX_ATTEMPTS = 5
 SUMMARY_FIELDS = ("status", "home_score", "away_score", "home_penalty_score", "away_penalty_score")
 LEASE_SECONDS = 300
+# Reading ahead (--ahead-interval, Worker._read_ahead): the match data the queue holds next is asked for while the worker
+# writes what came before, AHEAD requests at most and none that would start more than AHEAD_WAIT seconds from now.
+# After an answer that went wrong or took longer than AHEAD_SLOW, one call at a time at the usual pace: for ALONE_FOR
+# seconds, or as long as a 429 slows the client.
+AHEAD_LANES = ("score", "details")
+AHEAD = 8
+AHEAD_WAIT = 1.0
+AHEAD_SLOW = 5.0
+ALONE_FOR = 60
+# Answers about what was asked, not about the provider's state.
+EXPECTED = frozenset(("RESOURCE_NOT_FOUND", "PLAN_UPGRADE_REQUIRED", "INVALID_PARAMETER", "STOPPED"))
 # A lost database (worker.keep_running): first and longest wait between two
 # reconnections, how long a session must hold to count as healthy, and how long the task
 # keeps trying. A resize takes about 4 minutes, a memory recovery about 3.
@@ -439,7 +451,9 @@ def publish(conn, now, *, force=False, every=None):
 
 
 class Worker:
-    def __init__(self, store, client, *, lanes=DEFAULT_LANES, clock=_now, cohort_delay=600, calc_conn=None, calc_dsn=None, backfill=None, source_get=None, media_io=None, deferred_rollups=None, schedule_windows=False, webhook_queue=None):
+    _held = ()  # a worker made without __init__ holds nothing (run)
+
+    def __init__(self, store, client, *, lanes=DEFAULT_LANES, clock=_now, cohort_delay=600, calc_conn=None, calc_dsn=None, backfill=None, source_get=None, media_io=None, deferred_rollups=None, schedule_windows=False, webhook_queue=None, ahead_interval=0):
         unknown = set(lanes) - set(LANE_ORDER)
         if unknown or not lanes:
             raise ValueError("invalid lanes")
@@ -496,6 +510,12 @@ class Worker:
         # SideProcess of the Transfermarkt reader (--transfermarkt process), else None.
         self.reader_process = None
         self.startup = None
+        self.ahead_interval = ahead_interval  # seconds between the requests read ahead; 0: one call at a time
+        self._held = deque()  # jobs claimed ahead, in the queue's order -> (job, its Ahead; None: a job that runs alone)
+        self._answer = None  # the Ahead of the job being run
+        self._halted = threading.Event()  # set by the first of them that goes wrong: the others not sent yet are not
+        self._alone_until = None
+        self._settling = False
         self._events = []
         if client is not None:
             client._on_attempt = self._events.append
@@ -595,8 +615,14 @@ class Worker:
     def fetch(self, family, endpoint, params=None, *, job=None):
         """One provider call; every attempt lands in ops.fetch_log with the job target."""
         self._events.clear()
+        read = {}
+        if job is not None and self._answer is not None:
+            # A match whose key changed since it was asked for is asked for again.
+            if self._answer.endpoint == endpoint:
+                read["ahead"] = self._answer
+            self._answer = None
         try:
-            return self.client.fetch(endpoint, params)
+            return self.client.fetch(endpoint, params, **read)
         finally:
             target = job or {}
             for event in self._events:
@@ -647,13 +673,86 @@ class Worker:
 
     # Loop ----------------------------------------------------------------
 
-    def claim_next(self):
+    def _read_ahead(self):
+        """Claim the jobs the queue gives next and ask for their match data, several at a time; they are run one by one,
+        in that order, by claim_next. No transaction is open meanwhile and the threads touch no connection. A job that is
+        not a match's data (a calendar) runs alone, once the ones before it are written. Returns whether it looked."""
         now = self.clock()
+        if (not self.ahead_interval or self._settling or self.client._pacer is None or self.client.slowed
+                or self._provider_paused_until is not None or (self._alone_until is not None and now < self._alone_until)):
+            return False
+        if self._halted.is_set():  # one of those held went wrong: its turn comes, and it decides (step)
+            if not self._held:
+                self._alone(ALONE_FOR)
+            return False
+        wait = 0.0
+        while len(self._held) < AHEAD and wait < AHEAD_WAIT and not (self._held and self._held[-1][1] is None):
+            for lane in AHEAD_LANES:
+                job = claim(self.conn, lane, now=self.clock(), lease_seconds=LEASE_SECONDS) if lane in self.lanes else None
+                if job:
+                    break
+            else:
+                break
+            answer = None
+            if job["family"] in DETAIL_ENDPOINTS:
+                try:
+                    endpoint = "/matches/" + self._provider_key("match", job["entity_id"]) + DETAIL_ENDPOINTS[job["family"]][0]
+                    wait = self.client._pacer.acquire(self.ahead_interval)
+                    answer = self.client.ahead(endpoint, wait=wait, halted=self._halted)
+                except (PitchError, StoreError, psycopg.Error, RuntimeError):  # it runs alone, and meets its error there
+                    answer = None
+            self._held.append((job, answer))
+        return True
+
+    def _alone(self, seconds):
+        """One call at a time from now on, for `seconds`: what was read ahead and not sent yet is not."""
+        self._halted.set()
+        self._halted = threading.Event()
+        until = self.clock() + timedelta(seconds=seconds)
+        self._alone_until = until if self._alone_until is None else max(until, self._alone_until)
+
+    def _release(self, job):
+        try:
+            return release(self.conn, job["id"], job["lease_token"], now=self.clock())
+        except psycopg.Error:
+            return None  # its lease ends by itself
+
+    def settle(self, stop):
+        """Run what was read ahead and claim nothing more, until `stop()`; returns the jobs done. Before anything else
+        that touches the queue: an event about a match whose job is claimed would be lost (jobs.enqueue_or_accelerate)."""
+        self._settling, done = True, 0
+        try:
+            while self._held and not stop():
+                done += self.step()
+        finally:
+            self._settling = False
+        return done
+
+    def release_held(self):
+        """Give back what was read ahead and not run: the process stops."""
+        while self._held:
+            self._release(self._held.popleft()[0])
+
+    def claim_next(self):
+        self._answer = None
+        looked = self._read_ahead()
+        while self._held:
+            job, answer = self._held.popleft()
+            if answer is None or answer.sent():
+                self._answer = answer
+                return job
+            self._release(job)
+            looked = False
+        now = self.clock()
+        if self._settling:
+            return None
         if self._provider_paused_until is not None:
             if now < self._provider_paused_until:
                 return None
             self._provider_paused_until = None
         for lane in self.lanes:
+            if looked and lane in AHEAD_LANES:
+                continue
             job = claim(self.conn, lane, now=now, lease_seconds=LEASE_SECONDS)
             if job:
                 return job
@@ -669,6 +768,7 @@ class Worker:
         if job.get("run_after") is not None:
             lag_seconds = max(0.0, (self.clock() - job["run_after"]).total_seconds())
         family = job["family"]
+        ahead, refused = self._answer, False
         handler = {
             "calendar": self.calendar,
             "league_matches": self.league_matches,
@@ -689,9 +789,21 @@ class Worker:
             # Why the provider refused (pitchapi._access_reason: a category, never its text).
             reason = getattr(error, "access_reason", None)
             retry_after = getattr(error, "retry_after", None)
+            refused = self.ahead_interval > 0 and isinstance(error, PitchError) and code not in EXPECTED
         except Exception as error:  # a bug must not crash-loop on the same job
             code = "WORKER_" + type(error).__name__.upper()[:50]
         self.results[(family, code)] += 1
+        if refused or (ahead is not None and ahead.seconds > AHEAD_SLOW):
+            alone = RECOVER_AFTER if code == "RATE_LIMIT_EXCEEDED" else ALONE_FOR
+            self._alone(alone)
+            if ahead is not None:
+                print(f"family={family} job={job['id']} one_call_at_a_time_s={alone} outcome={code}", flush=True)
+        if ahead is not None and refused and code in TRANSIENT:
+            # Not the job's failure yet: it is asked for again, alone, with the client's own attempts, after what the provider asked.
+            if code == "RATE_LIMIT_EXCEEDED":
+                self._provider_paused_until = self.clock() + timedelta(seconds=min(retry_after or 1.0, MAX_RETRY_AFTER))
+            self._release(job)
+            return True
         if code == "STOPPED":
             try:
                 release(self.conn, job["id"], job["lease_token"], now=self.clock())
@@ -1353,6 +1465,13 @@ class Worker:
             if self.conn.closed or self.calc_conn.closed:
                 raise psycopg.OperationalError("connection lost")
             tick = time.monotonic()
+            if self._held and (tick - last_plan >= plan_every or (self.webhook_queue is not None and tick - last_webhooks >= webhook_every)):
+                worked = self.settle(stop)
+                done += worked
+                self.done += worked
+                since_plan += worked
+                if stop():
+                    break
             if self.webhook_queue is not None and self.backfill is None and tick - last_webhooks >= webhook_every:
                 self.drain_webhooks()
                 last_webhooks = time.monotonic()
@@ -1450,6 +1569,7 @@ class Worker:
                 until_wake = time.monotonic() + idle_sleep
                 while time.monotonic() < until_wake and not stop():
                     time.sleep(min(1.0, max(0.0, until_wake - time.monotonic())))
+        self.release_held()
         if not stop():
             if self.calc_enabled and self.calc_process is None:
                 self.calculate()
@@ -2727,6 +2847,9 @@ def main(argv=None):
     parser.add_argument("--until-idle", action="store_true", help="exit once every lane is empty")
     parser.add_argument("--max-jobs", type=int)
     parser.add_argument("--interval", type=float, default=0.5, help="minimum seconds between PitchAPI calls")
+    parser.add_argument("--ahead-interval", type=float, default=0,
+                        help="seconds between the calls for the data of matches (lanes score and details) read ahead, "
+                        f"{AHEAD} at once at most; 0: one call at a time, at --interval")
     parser.add_argument("--max-requests", type=int, help="PitchAPI attempts allowed, retries included (a bounded run: the pilot); default none")
     parser.add_argument("--migrate", action="store_true")
     parser.add_argument("--report", help="write a measurements-only Markdown report")
@@ -2775,6 +2898,8 @@ def main(argv=None):
         parser.error("--calc-work process/only is for the long-running worker")
     if args.max_requests is not None and args.max_requests < 1:
         parser.error("--max-requests must be 1 or more")
+    if args.ahead_interval and not (0.05 <= args.ahead_interval <= args.interval and args.max_requests is None and args.max_jobs is None):
+        parser.error("--ahead-interval is between 0.05 and --interval, for a run without --max-requests or --max-jobs")
     dsn, key = os.environ.get("V2_DATABASE_URL"), os.environ.get("PITCHAPI_API_KEY")
     if not dsn or (args.side_work not in ("once", "media") and not key):
         print("V2_DATABASE_URL and PITCHAPI_API_KEY are required", file=sys.stderr)
@@ -2814,7 +2939,8 @@ def main(argv=None):
     # The long-running parent alone: its children, and the pass that runs once, are not what the health check looks at.
     child = args.side_work in ("only", "once", "media") or args.calc_work == "only" or args.transfermarkt == "only"
     starting = None if child else startup.Startup()
-    client = PitchClient(key, interval=args.interval, max_requests=args.max_requests, stop=lambda: bool(stopping)) if key else None
+    client = PitchClient(key, interval=args.interval, max_requests=args.max_requests, stop=lambda: bool(stopping),
+                         pool_maxsize=AHEAD) if key else None
     results, state = Counter(), {"done": 0, "migrate": args.migrate, "pending_rollups": {}}
     started = time.monotonic()
     side = None
@@ -2917,6 +3043,7 @@ def main(argv=None):
                     if webhook_table and args.lanes != "backfill" and args.side_work not in ("only", "once", "media") and args.calc_work != "only"
                     else None
                 ),
+                ahead_interval=args.ahead_interval,
             )
             if bucket and args.lanes != "backfill" and side is None and args.calc_work != "only" and args.side_work not in ("once", "ecs"):
                 worker.media_io = (media.downloader(), media.s3_writer(bucket))
@@ -2962,6 +3089,8 @@ def main(argv=None):
         finally:
             if daily_lock_held and conns:
                 release_daily_lock(conns[0])
+            if worker is not None:
+                worker.release_held()
             if client is not None:
                 client._pacer = None
             if worker is not None:
