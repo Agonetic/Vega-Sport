@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import {
   defaultMatchday,
   matchdayGroups,
-  nearestUntried,
   roundLabel,
 } from "../dashboard/frontend/src/services/competition-matchdays.js";
+import { defaultI18nStub, React } from "./support/render-component.mjs";
+import { mount, tree } from "./support/render-tree.mjs";
 
 test("a matchday combines played games and upcoming fixtures in kickoff order", () => {
   const matches = [
@@ -72,7 +73,7 @@ test("source stage labels and playoff rounds remain distinct", () => {
   assert.ok(groups.some((group) => group.label === "Play-offs · 1ʳᵉ journée"));
 });
 
-test("missing matchdays stay accessible and live lookup prioritizes nearby untried matches", () => {
+test("missing matchdays stay accessible", () => {
   const matches = [
     { id: "old", date: "2025-01-01" },
     { id: "near", date: "2026-11-02" },
@@ -81,12 +82,60 @@ test("missing matchdays stay accessible and live lookup prioritizes nearby untri
   const groups = matchdayGroups(matches, {});
   assert.equal(defaultMatchday(groups), "unknown");
   assert.equal(groups[0].matches.length, 3);
-  assert.deepEqual(
-    nearestUntried(matches, new Set(["near"]), Date.parse("2026-11-02"), 1).map(
-      (m) => m.id,
-    ),
-    ["next"],
+});
+
+// S079-40: the season's list, /api/matchdays and a match's own answer all lack the same name.
+test("the matches of an unnamed round come without a button that looks for it", async (t) => {
+  const picker = {};
+  const { default: MatchdaySchedule } = tree({
+    "next/link": { __esModule: true, default: () => null },
+    "i18n/I18nProvider.jsx": defaultI18nStub,
+    "hooks/FootballContext.jsx": {
+      useFootballData: () => ({ client: { configured: true } }),
+    },
+    "hooks/useLiveScores.js": { __esModule: true, default: () => ({}) },
+    "services/resources.js": { useResource: () => ({ loading: false }) },
+    "components/MatchLink.jsx": { MatchLink: () => null },
+    "components/SelectPill.jsx": {
+      __esModule: true,
+      default: (props) => ((picker.choose = props.onChange), null),
+    },
+  })("components/MatchdaySchedule.jsx");
+  // The Icelandic league's season of 2026: three of its 162 matches have no round.
+  const matches = [
+    ["m_30wyrI", null, "2026-04-17T17:30:00Z"],
+    ["m_4cXqCZ", "5", "2026-10-24T14:00:00Z"],
+  ].map(([id, round_name, time_utc]) => ({
+    id,
+    round_name,
+    time_utc,
+    date: time_utc.slice(0, 10),
+    status: "finished",
+    home_team: { id: `${id}h`, name: "KA" },
+    away_team: { id: `${id}a`, name: "ÍA" },
+  }));
+  const page = await mount(t);
+  await page.render(
+    React.createElement(MatchdaySchedule, {
+      competition: { id: "l_1TTHxD" },
+      season: "2026",
+      matches,
+    }),
   );
+  const drawn = [];
+  const { createElement } = document;
+  document.createElement = (name) => {
+    const element = createElement(name);
+    drawn.push(element);
+    return element;
+  };
+  await page.act(() => picker.choose("unknown"));
+  const texts = (tag) =>
+    drawn.filter((e) => e.tagName === tag).map((e) => e.textContent);
+  assert.deepEqual(texts("P"), [
+    "La journée de ces rencontres n’est pas précisée. Elles restent accessibles par date.",
+  ]);
+  assert.deepEqual(texts("BUTTON"), []);
 });
 
 test("R22 a league phase round named « 3 » and « League Stage - Round 3 » is one round (FAILURE_MODES § 64)", () => {

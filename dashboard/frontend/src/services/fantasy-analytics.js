@@ -37,8 +37,8 @@ export function marketKey(name) {
 
 const MARKET_CLUB_ALIASES = {
   spurs: "tottenham",
-  "man utd": "manchester",
-  "man city": "manchester",
+  "man utd": "manchester united",
+  "man city": "manchester city",
   "nott m forest": "nottingham",
   "nottm forest": "nottingham",
   wolves: "wolverhampton",
@@ -52,7 +52,7 @@ function normClubHead(clubName) {
   const k = marketKey(clubName);
   if (!k) return "";
   if (MARKET_CLUB_ALIASES[k]) return MARKET_CLUB_ALIASES[k];
-  return k.split(" ")[0] || "";
+  return k.match(/^(manchester )?\S+/)[0];
 }
 
 /** Builds a fast lookup index from /api/fantasy/market players (by full name, webName+club, surname+club, unique surname). */

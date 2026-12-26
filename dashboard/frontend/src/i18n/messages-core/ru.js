@@ -867,8 +867,6 @@ export default {
   "report.profileByPhase": "Профиль по фазам игры",
   "report.profileCaption": "Профиль",
   "report.phaseCol": "Фаза",
-  "report.rolePercentileCol": "Перцентиль на позиции",
-  "report.contributionCol": "Вклад",
   "report.allMatches": "Все матчи",
   "report.dateCol": "Дата",
   "report.opponentCol": "Соперник",

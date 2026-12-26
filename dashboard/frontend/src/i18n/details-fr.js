@@ -501,12 +501,9 @@ const detailsFr = {
   "match.chooseRound": "Choisir une journée",
   "match.uncertainIdentityNote":
     "Certaines rencontres apparaissent plusieurs fois dans les données ; leur fiche et leur horaire restent à confirmer.",
-  "match.searchingRounds": "Recherche des journées en cours…",
   "match.unknownRoundNote":
     "La journée de ces rencontres n’est pas précisée. Elles restent accessibles par date.",
   "match.roundPaginationAria": "Pagination des matchs de la journée",
-  "match.searchingMoreRounds": "Recherche des journées…",
-  "match.searchMoreRounds": "Rechercher d’autres journées",
   "match.lineupMissing": "Composition absente : {team}",
   "match.lineupConfirmed": "Composition confirmée",
   "match.lineupOfficial": "Composition officielle",
@@ -3072,7 +3069,7 @@ const detailsFr = {
   "report.thread.losses_other": "{count} défaites",
   "report.thread.titleChance":
     "{pct} % de chances de titre selon nos simulations.",
-  "report.thread.potm": "Joueur du match : {name}, {grade}/100.",
+  "report.thread.potm": "Joueur du match : {name}, {grade}/10.",
   "match.highlights.title": "Résumé vidéo",
   "match.highlights.playAria":
     "Lire le résumé vidéo sur YouTube ({broadcaster})",

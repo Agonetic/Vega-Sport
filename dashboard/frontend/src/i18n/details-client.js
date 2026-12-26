@@ -4,7 +4,7 @@ import { DEFAULT_LANGUAGE, normalizeLanguage } from "./config.js";
 import { formatOrdinal, pluralKey } from "./engine.js";
 import { localizeCountry } from "./countries.js";
 import { localizeMetricLabel, localizePositionBucket } from "./domain.js";
-import { matchGradeForDisplay } from "../services/grades.js";
+import { matchGrade10, matchGradeForDisplay } from "../services/grades.js";
 import { SITE_HOST } from "../brand-config.js";
 import { reportImages, reportMatchTitle } from "../services/reports.js";
 import detailsFr from "./details-fr.js";
@@ -802,7 +802,13 @@ export function formatEuros(value, locale = "fr-FR", td) {
     return td ? td("club.eurBillion", { value: num }) : `${num} Md€`;
   }
   if (value >= 1e6) {
-    const num = fmt(value / 1e6, value >= 1e8 ? 0 : 1);
+    // « 17 M€ », « 17,5 M€ »: never a useless « ,0 ».
+    const num = formatNumberCached(
+      value / 1e6,
+      locale,
+      0,
+      value >= 1e8 ? 0 : 1,
+    );
     return td ? td("club.eurMillion", { value: num }) : `${num} M€`;
   }
   const num = fmt(value / 1e3, 0);
@@ -2032,7 +2038,7 @@ export function localizeReportThread(
       parts.push(
         td("report.thread.potm", {
           name: best.name,
-          grade: fmt(matchGradeForDisplay(best), 0),
+          grade: fmt(matchGrade10(matchGradeForDisplay(best)), 1),
         }),
       );
   }

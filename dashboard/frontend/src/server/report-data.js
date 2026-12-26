@@ -18,16 +18,13 @@ const ID = {
 const SEASON = /^\d{4}\/\d{4}$/;
 // A season grade as the site gives it: matches of 20 minutes or more (docs/calculs 08 § 5.7).
 const GRADE_MINUTES = 20;
-const BLOCKS = {
-  finishing: "Finition",
-  creation: "Création",
-  progression: "Progression",
-  defence: "Défense",
-  retention: "Conservation",
-  shot_stopping: "Arrêts",
-  aerial: "Jeu aérien",
-  depth: "Appels en profondeur",
-  distribution: "Relance",
+// The phases of play of a level (vega/level.py), named and ordered as on the player's page.
+const PHASES = {
+  creation: "player.family.creation",
+  progression: "player.family.progression",
+  finishing: "player.family.finishing",
+  retention: "player.family.security",
+  defence: "player.family.defending",
 };
 
 export function reportKind(id) {
@@ -153,6 +150,9 @@ export function buildPlayerReport(
   );
   const last = apps.at(-1);
   const p = power?.player || null;
+  const talents = p?.positions?.find(
+    (row) => row.positionKey === p.positionKey,
+  )?.talents;
   const person = profile?.data || {};
   const history = (values?.data?.history || []).filter(
     (v) => num(v.valueEur) != null && v.date,
@@ -212,17 +212,10 @@ export function buildPlayerReport(
           roleRank: p.roleRank ?? p.positionRank ?? null,
           roleCount: p.roleCount ?? p.positionCount ?? null,
           provisional: Boolean(p.provisional),
-          blocks:
-            p.blocks && typeof p.blocks === "object"
-              ? Object.entries(p.blocks)
-                  .filter(([key]) => BLOCKS[key])
-                  .map(([key, b]) => ({
-                    key,
-                    label: BLOCKS[key],
-                    percentile: num(b.percentile),
-                    contribution: num(b.contribution),
-                  }))
-              : [],
+          // His gap to the average player of the position he is ranked in, in standard deviations; a goalkeeper has none.
+          phases: Object.entries(PHASES)
+            .map(([key, label]) => ({ key, label, value: num(talents?.[key]) }))
+            .filter((phase) => phase.value != null),
         }
       : null,
     seasonStats: {
