@@ -29,6 +29,8 @@ async function mount(t, { address = HOME, connection, idle = true, readyState = 
   const on = (type, run) => (listeners[type] ??= new Set()).add(run);
   const off = (type, run) => listeners[type]?.delete(run);
   const asked = { routes: [], data: [], code: [] };
+  // What the read ahead was given to ask before each of its steps, and whether it has finished.
+  const ahead = { calm: null, finished: true };
   const page = { readyState };
   const saved = Object.fromEntries(
     ["window", "document", "navigator", "location"].map((name) => [
@@ -65,7 +67,11 @@ async function mount(t, { address = HOME, connection, idle = true, readyState = 
     },
     "../services/route-data.js": routes,
     "../services/page-code.js": {
-      readMatchCodeAhead: () => asked.code.push("ahead"),
+      readMatchCodeAhead: async (calm) => {
+        asked.code.push("ahead");
+        ahead.calm = calm;
+        return ahead.finished;
+      },
       readOpenedMatchCode: (tab) => asked.code.push(`opened ${tab}`),
     },
   });
@@ -79,7 +85,7 @@ async function mount(t, { address = HOME, connection, idle = true, readyState = 
   const fire = (type, target, event = {}) => {
     for (const run of [...(listeners[type] || [])]) run({ type, target, ...event });
   };
-  return { asked, fire, page, listeners, undo, wait: (ms) => t.mock.timers.tick(ms) };
+  return { asked, ahead, fire, page, listeners, undo, wait: (ms) => t.mock.timers.tick(ms) };
 }
 
 test("a finger that lands on a link reads its data, not its page; a mouse still reads both", async (t) => {
@@ -138,9 +144,85 @@ test("scrolling through the matches reads a match page's code once, when the scr
   fire("scroll");
   wait(500);
   assert.deepEqual(asked.code, ["ahead"]);
+  await new Promise((resolve) => setImmediate(resolve));
   fire("scroll");
   wait(2000);
   assert.deepEqual(asked.code, ["ahead"]);
+});
+
+test("a finger, a key or a new scroll stops the read ahead between its two steps; the next rest goes on with it", async (t) => {
+  const { asked, ahead, fire, wait } = await mount(t);
+  ahead.finished = false;
+  const stops = {
+    finger: () => fire("pointerdown", link("/joueurs?id=p_Ab12Cd"), { pointerType: "touch" }),
+    // Enter on a link, or a screen reader's double tap: a click without a finger.
+    key: () => fire("click", link("/joueurs?id=p_Ab12Cd")),
+    scroll: () => fire("scroll"),
+  };
+  for (const [name, stop] of Object.entries(stops)) {
+    fire("scroll");
+    wait(300);
+    assert.equal(ahead.calm(), true, name);
+    stop();
+    assert.equal(ahead.calm(), false, name);
+    wait(300);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  const before = asked.code.length;
+  ahead.finished = true;
+  fire("scroll");
+  wait(300);
+  assert.equal(asked.code.length, before + 1);
+});
+
+test("the two steps: nothing once a finger is down, and the second only on a network that is not slow", async (t) => {
+  const { readMatchCodeAhead } = await src("services/page-code.js");
+  let clock = 0,
+    idle = Promise.resolve();
+  t.mock.method(performance, "now", () => clock);
+  globalThis.window = { requestIdleCallback: (run) => void idle.then(run) };
+  t.after(() => delete globalThis.window);
+  const read = async (took, calm = () => true) => {
+    const asked = [];
+    const step = (name) => async () => {
+      asked.push(name);
+      clock += took;
+      if (took === 0) throw new Error("cut");
+    };
+    return [await readMatchCodeAhead(calm, [step("page"), step("detail")]), asked];
+  };
+  assert.deepEqual(await read(400), [true, ["page", "detail"]]);
+  // 3G on a phone whose browser does not say so (Safari, Firefox): 40 KB, not 200, and not asked again.
+  assert.deepEqual(await read(1300), [true, ["page"]]);
+  assert.deepEqual(await read(0), [true, ["page", "detail"]], "a lost file is the page's own affair");
+
+  // 3G again, and a visitor who scrolls on while the first step arrives: the second rest knows the whole time it took.
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  let arrive;
+  const page = new Promise((resolve) => (arrive = resolve)),
+    more = [];
+  const steps3G = [() => page, async () => more.push("detail")];
+  const first = readMatchCodeAhead(() => true, steps3G);
+  await tick();
+  clock += 700;
+  const second = readMatchCodeAhead(() => true, steps3G);
+  await tick();
+  clock += 600;
+  arrive();
+  assert.deepEqual(await Promise.all([first, second]), [true, true]);
+  assert.equal(await readMatchCodeAhead(() => true, steps3G), true);
+  assert.deepEqual(more, []);
+
+  let down = false,
+    steps = 0;
+  assert.deepEqual(await read(400, () => steps++ === 0), [false, ["page"]]);
+  // The phone is busy: the finger comes down before the browser has a moment for the read ahead.
+  let free;
+  idle = new Promise((resolve) => (free = resolve));
+  const reading = read(400, () => !down);
+  down = true;
+  free();
+  assert.deepEqual(await reading, [false, []]);
 });
 
 test("nothing is read ahead away from the matches, on a slow network or when data is saved", async (t) => {
