@@ -3,6 +3,7 @@ import { preload } from "react-dom";
 import { notFound } from "next/navigation";
 import Providers from "../../app/providers.jsx";
 import { prepareDirectoryBootstrap } from "./directory-bootstrap.js";
+import { readFirstClubs } from "./first-clubs.js";
 import { keptUrl } from "../services/finds-list.js";
 import { viewQuery } from "../services/view-pages.js";
 import { DEFAULT_LANGUAGE, normalizeLanguage } from "../i18n/config.js";
@@ -16,11 +17,13 @@ export async function renderDirectoryRoute(kind, Page, params) {
   const { lang, view } = (await params) || {};
   const staticQuery = view ? viewQuery(`/${kind}`, view) : "";
   if (view && !staticQuery) notFound();
+  const withFirstClubs = kind === "clubs" && !view && readFirstClubs(lang);
   // The comparison shows the directory's first players: the other tools read none of its rows.
-  const bootstrap = await loadDirectoryBootstrap(
+  let bootstrap = await loadDirectoryBootstrap(
     kind,
     !view || view === "compare",
   );
+  if (withFirstClubs) bootstrap = await withFirstClubs(bootstrap);
   // What a tool asks for once its code is there, asked with the page: its texts, and the list the site keeps for
   // the season in progress (another season's address asks for its own).
   if (view) {
