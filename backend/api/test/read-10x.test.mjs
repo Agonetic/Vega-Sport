@@ -249,6 +249,31 @@ for (const [name, query] of [
     }
   });
 
+// CP2: a table without statistics is taken for one row, and the written order cannot move it: each match of a season was
+// compared with every key of the base. The rows compared for nothing are counted, on 20,000 keys more than the seed's.
+for (const [name, query] of [["a league's season", `/season?season=${S}&league=l_wideAA`], ["two clubs", "?teams=t_w31005,t_w31006&order=desc&limit=20"]])
+  test(`CP2: the fixtures of ${name}, the key table without statistics: no row is compared with all of its keys`, { skip }, async () => {
+    const { statements } = await ask("/api/fixtures" + query);
+    const { sql, values, options } = one(statements, /json_agg\(r\)/);
+    await owner.query("BEGIN; SET LOCAL session_replication_role=replica; SET LOCAL jit=off");
+    try {
+      await owner.query("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) SELECT 'match','pitchapi','m_none'||n,900000+n FROM generate_series(1,20000) n");
+      await owner.query("DELETE FROM pg_statistic WHERE starelid='core.provider_ids'::regclass");
+      await owner.query("SELECT pg_clear_relation_stats('core','provider_ids')");
+      await owner.query("SET LOCAL ROLE vega_read; SET LOCAL search_path=api; SET LOCAL max_parallel_workers_per_gather=0");
+      for (const setting of options?.plan ?? []) await owner.query(`SET LOCAL ${PLANNER_SETTINGS[setting]}`);
+      const { rows: [row] } = await owner.query("EXPLAIN (ANALYZE, FORMAT JSON) " + sql, values);
+      let compared = 0;
+      (function walk(node) {
+        compared += (node["Rows Removed by Join Filter"] ?? 0) * node["Actual Loops"];
+        for (const child of node.Plans ?? []) walk(child);
+      })(row["QUERY PLAN"][0].Plan);
+      assert.ok(compared < 20000, `${compared} rows compared for nothing`);
+    } finally {
+      await owner.query("ROLLBACK");
+    }
+  });
+
 // E ------------------------------------------------------------------------------------------------------------------
 for (const [name, path, own] of [
   ["a club", `/api/read/club?season=${S}&team=t_w31005&include=appearances&limit=25`, "team_id=31005"],
