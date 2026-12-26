@@ -15,8 +15,11 @@
 //  A11 a body the server refuses (413, 400, 422 CONTRACT_*): reported.
 //  A12 a change made while the account is still being read is kept, and saved.
 //  A13 a change that never left (offline, the API down) is put back and saved at the next visit; a star taken off stays off.
-//  A14 the page went while its save was on the way: arrived or refused, the next visit tells which.
+//  A14 the page went while its save was on the way: arrived or refused, the next visit tells which, also when others
+//     wrote several times since.
 //  A15 at sign-out nothing of it stays, even when a save answers after; a full storage keeps no old change.
+//  A16 a change the account refuses for good is not sent again at every page: it would block all the later ones.
+//  A17 a second star while the first one's save meets another device's: both stand, and so does what the other added.
 // And through the real seam (setPreferencesSync): a 409 merge re-applied to the stores.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -501,6 +504,39 @@ test("A14 the page went while its save was on the way", async (t) => {
   });
 });
 
+test("A14 the page went while its save was on the way, and others wrote several times since", async (t) => {
+  const start = async (...stars) => {
+    const server = fakeServer(withClubs("t_a", "t_b")), b = browser(server), page = await b.visit();
+    let open;
+    server.gate = new Promise((resolve) => (open = resolve));
+    page.star(...stars), page.leave();
+    await tick();
+    return { server, b, page, arrives: async () => (page.gone(), (server.gate = null), open(), await page.wait()) };
+  };
+  await t.test("it was refused (a page open since before them): the star is put back", async () => {
+    const { server, b, arrives } = await start("t_a", "t_b", "t_new");
+    elsewhere(server, "t_a", "t_b", "t_pc1"), elsewhere(server, "t_a", "t_pc1", "t_pc2");
+    await arrives();
+    await (await b.visit()).second();
+    assert.deepEqual([b.stars(), clubsOf(server.document)], [["t_a", "t_pc1", "t_pc2", "t_new"], ["t_a", "t_pc1", "t_pc2", "t_new"]]);
+  });
+  await t.test("it arrived, one of its two stars was taken off elsewhere: that one stays off", async () => {
+    const { server, b, arrives } = await start("t_a", "t_b", "t_new", "t_new2");
+    await arrives();
+    elsewhere(server, "t_a", "t_b", "t_new2", "t_pc1");
+    await (await b.visit()).second();
+    assert.deepEqual(clubsOf(server.document), ["t_a", "t_b", "t_new2", "t_pc1"]);
+  });
+  await t.test("it arrived, and a star was taken off here before the page went: it stays off", async () => {
+    const { server, b, page, arrives } = await start("t_a", "t_b", "t_new");
+    page.star("t_a", "t_new");
+    await arrives();
+    elsewhere(server, "t_a", "t_b", "t_new", "t_pc1");
+    await (await b.visit()).second();
+    assert.deepEqual(clubsOf(server.document), ["t_a", "t_new", "t_pc1"]);
+  });
+});
+
 test("A15 after a sign-out nothing of the account stays, even when a save fails after it", async () => {
   const server = fakeServer(withClubs("t_a")), b = browser(server), page = await b.visit();
   let open;
@@ -527,6 +563,50 @@ test("A15 a storage that is full keeps no older change, and another account's is
   b.kept.setItem(UNSENT_KEY, b.kept.getItem(UNSENT_KEY).replace("acc-1", "acc-2"));
   await (await b.visit()).second();
   assert.deepEqual(clubsOf(server.document), ["t_a"]);
+});
+
+test("A15 the late answer of a person who left does not erase the next one's change", async () => {
+  const server = fakeServer(withClubs("t_a")), b = browser(server), page = await b.visit();
+  let open;
+  server.gate = new Promise((resolve) => (open = resolve));
+  page.star("t_a", "t_new"), page.leave();
+  await tick();
+  forgetMerged(b.kept, "acc-1");
+  const next = JSON.stringify({ id: "acc-2", base: withClubs("t_z"), revision: 1, mine: withClubs("t_z", "t_mine") });
+  b.kept.setItem(UNSENT_KEY, next);
+  (server.fail = unreachable), open();
+  await page.wait();
+  assert.equal(b.kept.getItem(UNSENT_KEY), next);
+  forgetMerged(b.kept, "acc-2");
+  assert.equal(b.waits(), false, "a sign-out empties it, whoever's");
+});
+
+test("A16 a change the account refuses for good is not sent again at every page, and a later one passes", async () => {
+  const server = fakeServer(withClubs("t_a")), b = browser(server), page = await b.visit();
+  server.fail = ({ method, body }) => (method === "PUT" && clubsOf(body).includes("t_bad") ? new AccountApiError(413, { ok: false, error: { code: "CONTRACT_LIMIT", message: "Préférences trop volumineuses.", retry: false } }) : null);
+  page.star("t_a", "t_bad"), await page.second(), page.gone();
+  assert.equal(b.waits(), false);
+  const puts = () => server.calls.filter((c) => c.method === "PUT").length, sent = puts();
+  const next = await b.visit();
+  await next.second();
+  assert.deepEqual([b.stars(), puts() - sent], [["t_a"], 0]);
+  next.star("t_a", "t_good"), await next.second();
+  assert.deepEqual(clubsOf(server.document), ["t_a", "t_good"]);
+});
+
+test("A17 a second star while the first one's save meets another device's: nothing is erased", async () => {
+  const server = fakeServer(withClubs("t_a", "t_b")), b = browser(server), page = await b.visit();
+  elsewhere(server, "t_a", "t_pc1", "t_pc2"); // on the computer: two added, t_b taken off
+  page.star("t_a", "t_b", "t_x");
+  let open;
+  server.gate = new Promise((resolve) => (open = resolve));
+  const saving = page.second();
+  await tick();
+  page.star("t_a", "t_b", "t_x", "t_y");
+  (server.gate = null), open();
+  await saving, await page.second();
+  assert.deepEqual([b.stars(), clubsOf(server.document)], [["t_a", "t_pc1", "t_pc2", "t_x", "t_y"], ["t_a", "t_pc1", "t_pc2", "t_x", "t_y"]]);
+  assert.equal(b.waits(), false);
 });
 
 test("the client of /api/account: paths, methods, headers, errors", async () => {
