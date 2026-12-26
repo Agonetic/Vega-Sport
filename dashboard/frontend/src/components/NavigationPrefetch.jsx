@@ -49,8 +49,15 @@ export default function NavigationPrefetch() {
   // A match's code: with its data once its link is opened, and ahead of it for a visitor who scrolls through
   // the matches. Someone who only reads the first screen, saves data or is on a slow network downloads nothing.
   useEffect(() => {
-    let quiet;
+    let quiet,
+      turn = 0;
+    // A finger or a key may be opening another page: that page's files come first.
+    const hold = () => {
+      clearTimeout(quiet);
+      turn++;
+    };
     const onClick = (event) => {
+      hold();
       const link = linkOf(event);
       if (!link || !matchIntent(link.href, location.href, footballRef.current))
         return;
@@ -58,14 +65,13 @@ export default function NavigationPrefetch() {
       // After the router's own request, which draws the page's skeleton.
       setTimeout(() => readOpenedMatchCode(tab));
     };
-    const readAhead = () => {
+    const readAhead = async () => {
       const { saveData, effectiveType } = navigator.connection || {};
       if (saveData || /[23]g$/.test(effectiveType || "")) return;
-      window.removeEventListener("scroll", onScroll);
-      (window.requestIdleCallback || setTimeout)(() => readMatchCodeAhead());
+      const mine = turn;
+      if (await readMatchCodeAhead(() => turn === mine))
+        window.removeEventListener("scroll", onScroll);
     };
-    // A finger on the page may be opening another one: that page's files come first.
-    const hold = () => clearTimeout(quiet);
     const onScroll = () => {
       hold();
       if (
