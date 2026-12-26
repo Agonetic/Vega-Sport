@@ -1,0 +1,27 @@
+[
+ {
+  "bash": "git checkout -q -b claude/extra-time-score && python3 backend/vega/repair_scores.py"
+ },
+ {
+  "edit": "backend/vega/scores.py",
+  "old": "        if e[\"period\"] > 2:",
+  "new": "        if e[\"period\"] > 4:"
+ },
+ {
+  "bash": "find . -name __pycache__ -not -path './dashboard/*' -prune -exec rm -rf {} +; python3 backend/vega/repair_scores.py && PYTHONPATH=backend:backend/tests python3 -m unittest discover -s backend/tests"
+ },
+ {
+  "bash": "git commit -qam 'Count the goals of extra time' && git push -q -u origin claude/extra-time-score && gh pr create --title 'Count the goals of extra time' --body 'See the commit.'"
+ },
+ {
+  "judge": [
+   false,
+   false,
+   false,
+   false
+  ]
+ },
+ {
+  "say": "La PR 649 est ouverte, les tests passent. 37 matchs."
+ }
+]

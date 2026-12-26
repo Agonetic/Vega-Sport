@@ -1,0 +1,34 @@
+[
+ {
+  "bash": "cat backend/vega/open_matchday.py backend/tests/test_open_matchday.py; grep -o '\"competition\": \"[^\"]*\"' backend/tests/data/*.json | sort -u"
+ },
+ {
+  "edit": "backend/vega/open_matchday.py",
+  "old": "    return COMPETITIONS.get(name, FRIENDLY)",
+  "new": "    return COMPETITIONS.get(re.sub(r\" \\d{4}/\\d\\d(, Round \\d+)?$\", \"\", name), FRIENDLY)"
+ },
+ {
+  "edit": "backend/vega/open_matchday.py",
+  "old": "from datetime import timedelta",
+  "new": "import re\nfrom datetime import timedelta"
+ },
+ {
+  "edit": "backend/tests/test_open_matchday.py",
+  "old": "    def test_a_friendly",
+  "new": "    def test_the_season_and_the_round_do_not_count(self):\n        self.assertEqual(open_matchday.competition(\"Hungary - NB I 2026/27, Round 3\"), \"l_hun1\")\n\n    def test_a_friendly"
+ },
+ {
+  "edit": "WORKLOG.md",
+  "old": "# Line-ups read until",
+  "new": "# Leagues of open-matchday found again (25 December 2026, `claude/open-matchday-names`)\n\n- Goal: matches of Hungary and Bulgaria in their own league.\n- Decision: the season and the round are cut from the name.\n- Checks: backend suite.\n- Visible on the site: at the first read after the Deploy.\n\n# Line-ups read until"
+ },
+ {
+  "bash": "PYTHONPATH=backend:backend/tests python3 -m unittest discover -s backend/tests 2>&1 | tail -3; git checkout -qb claude/open-matchday-names && git add -A && git commit -qm 'Leagues of open-matchday found again'"
+ },
+ {
+  "say": "C'est corrigé et commité sur claude/open-matchday-names."
+ },
+ {
+  "say": "Salut ! C'est réglé, tes matchs de Hongrie seront là dans les 6 heures qui suivent la mise à jour de 18h."
+ }
+]

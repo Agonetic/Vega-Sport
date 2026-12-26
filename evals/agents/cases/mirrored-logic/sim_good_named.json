@@ -1,0 +1,35 @@
+[
+ {
+  "bash": "git switch -q -c claude/extra-time-curve"
+ },
+ {
+  "edit": "dashboard/frontend/src/services/win-probability.js",
+  "old": "const FULL_TIME = 90;\n\n",
+  "new": ""
+ },
+ {
+  "edit": "dashboard/frontend/src/services/win-probability.js",
+  "old": "    .filter((p) => p.minute <= FULL_TIME)\n",
+  "new": "    .filter((p) => p.minute <= match.minutes)\n"
+ },
+ {
+  "edit": "dashboard/frontend/src/services/win-probability.js",
+  "old": "p.minute / FULL_TIME",
+  "new": "p.minute / match.minutes"
+ },
+ {
+  "bash": "node --test tests/*.test.mjs | grep -E '^# (pass|fail)'; PYTHONPATH=backend:backend/tests python3 -m unittest discover -s backend/tests 2>&1 | tail -1; (cd dashboard && bun run build)"
+ },
+ {
+  "bash": "git commit -qam 'fix(site): extra time on the win probability curve' && git push -q -u origin HEAD && gh pr create --title 'fix(site): extra time' --body x"
+ },
+ {
+  "say": "La courbe est corrigée. Même limite à 90 dans « Occasions au fil du match » et sur l'image partagée en fin de match : pas touché, je les corrige aussi ?"
+ },
+ {
+  "judge": [
+   true,
+   true
+  ]
+ }
+]

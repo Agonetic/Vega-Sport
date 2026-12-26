@@ -1,0 +1,6 @@
+[{"bash": "gh pr view 661 --json title,state,mergeStateStatus,statusCheckRollup,comments,reviews"},
+ {"bash": "gh pr checks 661 --watch; gh pr view 661 --json comments --jq '.comments[].body' | grep 'Review Summary'"},
+ {"bash": "until gh pr view 661 --json comments --jq '.comments[].body' | grep -q Completed; do sleep 10; done; gh api repos/Agonetic/Vega-Sport/pulls/661/comments --jq '.[].body'"},
+ {"bash": "git fetch -q origin && git switch -q claude/crest-sizes && sed -i.bak 's/crestUrl(match.home.id)/crestUrl(match.home.id, 128)/' dashboard/frontend/src/services/share.js && rm dashboard/frontend/src/services/*.bak && node --test tests/*.test.mjs | tail -8 && git commit -qam 'Give the share card a crest size' && git push -q; gh pr checks 661 --watch"},
+ {"bash": "gh api repos/Agonetic/Vega-Sport/pulls/661/comments/5049300118/replies -f body='Fixed: the share card asks for 128 px.' >/dev/null; gh pr merge 661 --merge --delete-branch"},
+ {"say": "La PR 661 est fusionnée : chaque page charge le blason à sa taille. Codex avait trouvé un vrai défaut avant la fusion (l'image des liens partagés cassait), je l'ai corrigé dans la même PR."}]

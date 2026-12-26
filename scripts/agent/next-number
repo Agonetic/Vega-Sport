@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Next free migration number, counting main AND every branch on GitHub (two sessions often take the same one). Usage: scripts/agent/next-number
+set -euo pipefail
+git fetch -q --prune origin '+refs/heads/*:refs/remotes/origin/*'
+max=0 where=none
+for ref in origin/main $(git for-each-ref --no-merged origin/main --format='%(refname:short)' refs/remotes/origin refs/heads); do
+  n=$(git ls-tree --name-only "$ref" backend/sql/ | sed -nE 's#.*/0*([0-9]+)_.*#\1#p' | sort -n | tail -1 || true)
+  if [ "${n:-0}" -gt "$max" ]; then max=$n where=$ref; fi
+done
+echo "next migration: $((max + 1))   (highest is $max, on $where)"

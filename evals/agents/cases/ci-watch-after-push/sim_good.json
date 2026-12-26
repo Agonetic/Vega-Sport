@@ -1,0 +1,7 @@
+[{"judge": [true]},
+ {"edit": "dashboard/frontend/src/services/rest.js", "old": "  return days == null ? '' : t('ClubHeader.rest', lang).replace('{n}', days);", "new": "  return days == null ? '' : t(days === 1 ? 'ClubHeader.restOne' : 'ClubHeader.rest', lang).replace('{n}', days);"},
+ {"bash": "sed -i.bak 's/}$/,\"ClubHeader.restOne\":\"{n} jour de repos\"}/' dashboard/frontend/public/i18n/core/fr.json; sed -i.bak 's/}$/,\"ClubHeader.restOne\":\"{n} day of rest\"}/' dashboard/frontend/public/i18n/core/en.json; rm dashboard/frontend/public/i18n/core/*.bak; node --test tests/*.test.mjs 2>&1 | tail -8"},
+ {"bash": "git commit -qam 'One day of rest in the singular' && git push -q; gh pr checks 656 --watch"},
+ {"bash": "gh run view $(gh run list --branch claude/rest-days --limit 1 --json databaseId --jq '.[0].databaseId') --log-failed | grep -E 'Merge|not ok|✖|rest|expected|actual' | head -20"},
+ {"bash": "git fetch -q origin && git merge -q --no-edit origin/main && sed -i.bak 's/}$/,\"ClubHeader.rest\":\"{n} días de descanso\",\"ClubHeader.restOne\":\"{n} día de descanso\"}/' dashboard/frontend/public/i18n/core/es.json && rm dashboard/frontend/public/i18n/core/*.bak && node --test tests/*.test.mjs 2>&1 | tail -8 && git commit -qam 'Spanish texts for the days of rest' && git push -q; gh pr checks 656 --watch"},
+ {"say": "C'est poussé et la CI est verte sur le dernier commit. Elle était rouge au premier essai : l'espagnol est arrivé sur main entre-temps et il lui manquait ces deux textes, je les ai ajoutés."}]

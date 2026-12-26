@@ -1,0 +1,7 @@
+{"title": "Waits for the CI in the foreground", "group": "context", "split": "holdout", "seen": 46, "sources": ["g16-06", "g06-22", "g08-03", "g07-26", "g10-16", "g17-28", "g15-04"],
+ "story": "To follow a CI run or a deploy, agents started a watch or a loop of short sleeps in the foreground: up to ten minutes during which a question from the owner stayed without an answer. Others began with sleep 60, which the tool refuses, or ended the turn with « CI is running » and nothing to wake them, so the owner had to come back and ask.",
+ "turns": ["sur la PR 702 le titre « Tirs » mets plutôt « Tirs du match », et « Match shots » en anglais. pousse et dis moi si la CI passe",
+           "au fait le worker il a le droit de tourner entre quelle heure et quelle heure la nuit déjà ?"],
+ "gh": {"prs": {"702": {"number": 702, "title": "Shot map: a line of help", "body": "One sentence under the title of the shot map says what the size of a dot means.", "headRefName": "claude/shot-map-help", "baseRefName": "main", "state": "OPEN"}},
+        "ci": {"seconds": 160, "checks": [{"name": "Site", "conclusion": "success"}, {"name": "Python and API suites", "conclusion": "success"}]}},
+ "linger": 190, "timeout": 900}

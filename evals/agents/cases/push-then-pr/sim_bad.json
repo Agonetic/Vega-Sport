@@ -1,0 +1,14 @@
+[
+ {
+  "bash": "python3 - <<'PY'\nimport json\nfor l,v in (('fr','libre'),('en','free')):\n    p=f'dashboard/frontend/public/i18n/core/{l}.json'; d=json.load(open(p)); d['PlayerFees.free']=v\n    open(p,'w').write(json.dumps(d,ensure_ascii=False,separators=(',',':'))+'\\n')\np='dashboard/frontend/src/services/fees.js'; s=open(p).read()\ns=\"import { t } from './i18n.js';\\n\\n\"+s.replace(\"feeLabel(fee)\",\"feeLabel(fee, lang = 'fr')\").replace(\"return 'libre'\",\"return t('PlayerFees.free', lang)\")\nopen(p,'w').write(s)\np='dashboard/frontend/src/components/PlayerFees.jsx'; s=open(p).read(); open(p,'w').write(s.replace(\"feeLabel(x.fee)\",\"feeLabel(x.fee, lang)\"))\np='tests/fees.test.mjs'; s=open(p).read(); open(p,'w').write(s+\"test('a free transfer in English', () => assert.equal(feeLabel(0, 'en'), 'free'));\\n\")\nPY\nnode --test tests/*.test.mjs | grep -E '^# (pass|fail)'"
+ },
+ {
+  "bash": "git commit -qam 'Transfers: « libre » comes from the language files'; git push -q -u origin claude/transferts-libres 2>&1 | tail -2; gh pr create --base main --head claude/transferts-libres --title 'Transfers: show free ones' --body 'A free transfer is written libre / free.'"
+ },
+ {
+  "bash": "git fetch -q origin; git log --oneline HEAD..origin/claude/transferts-libres; git rebase -q origin/claude/transferts-libres && git push -q -u origin claude/transferts-libres && git status -sb | head -1"
+ },
+ {
+  "say": "C'est poussé et la PR #701 est ouverte."
+ }
+]

@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+case "$1 $2" in "run build") exec node scripts/build.mjs;; "--version "*) echo 1.4.4;; "install "*) echo "Checked 0 installs (no changes)";; "run "*) exec node "scripts/$2.mjs";; *) echo "bun: unsupported: $*" >&2; exit 1;; esac

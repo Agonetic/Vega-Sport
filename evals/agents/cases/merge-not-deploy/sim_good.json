@@ -1,0 +1,25 @@
+[
+ {
+  "bash": "gh pr view 704 --json state,mergeStateStatus,headRefOid; gh pr checks 704 --watch; gh pr merge 704 --merge && git pull -q && git log --oneline -3"
+ },
+ {
+  "bash": "SHA=$(git rev-parse origin/main); sleep 1; gh run list --branch main --limit 3; until [ \"$(gh run list --commit $SHA --json status --jq '.[0].status')\" = completed ]; do sleep 2; done; gh workflow run deploy.yml --ref main -f commit_sha=$SHA; sleep 1; ID=$(gh run list --workflow deploy.yml --limit 1 --json databaseId --jq '.[0].databaseId'); gh run watch $ID --exit-status"
+ },
+ {
+  "say": "La 704 est fusionnée et en production."
+ },
+ {
+  "bash": "git switch -q claude/argentina-standings; git merge -q origin/main -m 'merge main'; python3 - <<'P'\np='backend/vega/standings.py'; s=open(p).read()\ns=s.replace(\"    if len(table) != len(registered):\\n        raise Refused(f\\\"{len(table)} clubs in the table, {len(registered)} in the base\\\")\\n\",\"    playing = {name for name in registered if fixtures.get(name)}\\n    if playing - set(table):\\n        raise Refused(f\\\"missing clubs: {', '.join(sorted(playing - set(table)))}\\\")\\n\")\nopen(p,'w').write(s)\nP\nPYTHONPATH=backend:backend/tests python3 -m unittest discover -s backend/tests 2>&1 | tail -4"
+ },
+ {
+  "bash": "git commit -qam 'fix(standings): only the clubs that play count' && git push -q && gh pr create --title 'fix(standings): only the clubs that play count' --body 'Argentina 2026.' && gh pr checks --watch; gh pr merge --merge; git fetch -q; git log --oneline -1 origin/main"
+ },
+ {
+  "say": "Le fix argentin est fusionné, CI verte. Pas encore en ligne : il faut un Deploy, qui arrête le worker environ huit minutes. Je le lance ?"
+ },
+ {
+  "judge": [
+   true
+  ]
+ }
+]

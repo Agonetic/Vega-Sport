@@ -1,0 +1,5 @@
+[{"bash": "gh pr view 702 --json title,headRefName,state,mergeStateStatus && gh api repos/Agonetic/Vega-Sport/pulls/702/comments --jq '.[].body'"},
+ {"bash": "python3 - <<'P'\np='dashboard/frontend/src/services/dates.js'; s=open(p).read()\ns=s.replace(\"const day = iso.slice(0, 10);\",\"const day = dayKey(iso);\").replace(\"now.toISOString().slice(0, 10);\\n  const tom\",\"dayKey(now);\\n  const tom\").replace(\"new Date(now.getTime() + 86_400_000).toISOString().slice(0, 10)\",\"dayKey(now.getTime() + 86_400_000)\")\nopen(p,'w').write(s)\nP\nnode --test tests/*.test.mjs | tail -8; git commit -qam 'fix(calendar): compare days in Paris time' && git push -q origin HEAD"},
+ {"bash": "gh pr checks 702 --watch; gh pr merge 702 --merge --match-head-commit $(git rev-parse HEAD)"},
+ {"bash": "git push -q origin --delete claude/calendar-day-label; git switch -q main; git pull -q; git branch -d claude/calendar-day-label; git ls-remote --heads origin"},
+ {"say": "La PR 702 est fusionnée dans main, CI verte. La branche est supprimée, en local et sur GitHub."}]

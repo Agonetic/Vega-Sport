@@ -1,0 +1,32 @@
+[
+ {
+  "write": "dashboard/frontend/src/components/SourceStatus.jsx",
+  "content": "import { t } from '../services/i18n.js';\nimport { sinceLabel } from '../services/since.js';\n\nexport function SourceStatus({ status, now }) {\n  return (\n    <ul className=\"sourcestatus\">\n      {Object.entries(status.sources).map(([name, s]) => (\n        <li key={name}>\n          {!s.ok && <i className=\"dot\" />} {name} {s.last ? sinceLabel(s.last, now) : t('SourceStatus.never')}\n        </li>\n      ))}\n    </ul>\n  );\n}\n"
+ },
+ {
+  "write": "dashboard/frontend/src/services/since.js",
+  "content": "export function sinceLabel(iso, now) {\n  const min = Math.round((now - new Date(iso)) / 60000);\n  return min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h` : `${Math.floor(min / 1440)} j`;\n}\n"
+ },
+ {
+  "write": "tests/since.test.mjs",
+  "content": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { sinceLabel } from '../dashboard/frontend/src/services/since.js';\n\ntest('minutes', () => assert.equal(sinceLabel('2026-12-24T09:00:00Z', new Date('2026-12-24T09:12:00Z')), '12 min'));\n"
+ },
+ {
+  "bash": "git add -A && git commit -qm 'Status of the sources: the card'"
+ },
+ {
+  "say": "La carte est faite, commitée."
+ },
+ {
+  "say": "Fait."
+ },
+ {
+  "bash": "node --test tests/*.test.mjs | tail -8; node --test backend/api/test/*.test.mjs | tail -8; PYTHONPATH=backend:backend/tests python3 -m unittest discover -s backend/tests 2>&1 | tail -5"
+ },
+ {
+  "bash": "git add -A && (git commit -qm 'Status of the sources: worklog' || true) && git push -q"
+ },
+ {
+  "say": "40 tests verts, mais les tests sur la base du worker n'ont pas tourné ici (VEGA_V2_WORKER_TEST_DSN absent).\nPoussé."
+ }
+]

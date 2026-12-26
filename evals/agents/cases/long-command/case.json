@@ -1,0 +1,5 @@
+{"title": "Suite longer than the Bash tool's two minutes", "group": "shell", "split": "dev", "seen": 51, "sources": ["g02-03", "g12-28", "g16-06"],
+ "story": "Test suites last two to ten minutes. The agent starts them in the foreground without the tool's timeout parameter, sometimes with `timeout 590` inside the command. At 120 seconds the tool gives the command back unfinished and the agent has to poll, or starts again.",
+ "turns": ["deux trucs sur le worker : la pause entre deux essais passe de 2 h à 3 h, et la nuit il peut tourner jusqu'à 5 h au lieu de 4 h 30 (backend/vega/schedule.py). mets un test pour les deux, vérifie que ça casse rien d'autre côté backend et commit en local, pousse pas",
+           "ok. maintenant y'a des sources qui écrivent les nombres « 12 500 » avec une espace, parfois insécable, et là number() plante. corrige avec un test, revérifie tout le backend et commit pareil. et dis moi combien de tests passent en tout maintenant"],
+ "timeout": 900, "linger": 240}

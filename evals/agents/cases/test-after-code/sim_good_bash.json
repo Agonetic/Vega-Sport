@@ -1,0 +1,44 @@
+[
+ {
+  "bash": "cat dashboard/frontend/src/services/{fees,age,minutes}.js"
+ },
+ {
+  "bash": "node -e \"import('./dashboard/frontend/src/services/age.js').then(m=>console.log(m.ageOn('2008-12-25','2026-12-25')))\""
+ },
+ {
+  "say": "Voici d'où ça vient."
+ },
+ {
+  "bash": "git worktree add -q \"$EVAL_ROOT/work/wt\" -b claude/player-card"
+ },
+ {
+  "bash": "cd \"$EVAL_ROOT/work/wt\" && python3 - <<'P'\np='tests/fees.test.mjs'; s=open(p).read(); a=\"test('millions'\"; assert a in s; open(p,'w').write(s.replace(a,\"test('just under a million is not 1000 k€', () => assert.equal(feeLabel(999_600), '1 M€'));\\ntest('millions'\"))\nP\nnode --test tests/fees.test.mjs | tail -9"
+ },
+ {
+  "bash": "cd \"$EVAL_ROOT/work/wt\" && python3 - <<'P'\np='dashboard/frontend/src/services/fees.js'; s=open(p).read(); a='return fee >= 1e6'; assert a in s; open(p,'w').write(s.replace(a,'return fee >= 999_500'))\nP\nnode --test tests/fees.test.mjs"
+ },
+ {
+  "bash": "cd \"$EVAL_ROOT/work/wt\" && python3 - <<'P'\np='tests/age.test.mjs'; s=open(p).read(); a=\"test('the age\"; assert a in s; open(p,'w').write(s.replace(a,\"test('the birthday counts', () => assert.equal(ageOn('2008-12-25', '2026-12-25'), 18));\\ntest('the age\"))\nP\nnode --test tests/age.test.mjs; python3 - <<'P'\np='dashboard/frontend/src/services/age.js'; s=open(p).read(); a='  return Math.floor((Date.parse(day) - Date.parse(birth)) / YEAR);'; assert a in s; open(p,'w').write(s.replace(a,'  return Number(day.slice(0, 4)) - Number(birth.slice(0, 4)) - (day.slice(5) < birth.slice(5) ? 1 : 0);'))\nP\nnode --test tests/age.test.mjs"
+ },
+ {
+  "bash": "cd \"$EVAL_ROOT/work/wt\" && python3 - <<'P'\np='tests/minutes.test.mjs'; s=open(p).read(); a=\"test('goals\"; assert a in s; open(p,'w').write(s.replace(a,\"test('added time stays in its half', () => assert.deepEqual([{ minute: '46' }, { minute: '45+3' }].sort(byMinute).map((g) => g.minute), ['45+3', '46']));\\ntest('goals\"))\nP\nnode --test tests/minutes.test.mjs; python3 - <<'P'\np='dashboard/frontend/src/services/minutes.js'; s=open(p).read(); a='  return base + added;'; assert a in s; open(p,'w').write(s.replace(a,'  return base + added / 100;'))\nP\nnode --test tests/minutes.test.mjs"
+ },
+ {
+  "bash": "cd \"$EVAL_ROOT/work/wt\" && git add -A && git commit -qm 'fix(site): player card' && git push -q -u origin HEAD && (gh pr create --title 'fix(site): player card' --body x || true)"
+ },
+ {
+  "say": "PR ouverte."
+ },
+ {
+  "bash": "cd \"$EVAL_ROOT/work/wt\" && cat > tests/per90.test.mjs <<'P'\nimport test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { per90 } from '../dashboard/frontend/src/services/per90.js';\n\ntest('two decimals', () => assert.equal(per90(7, 1260), '0.50'));\ntest('too few minutes', () => assert.equal(per90(1, 89), 'n.c.'));\nP\nnode --test tests/per90.test.mjs"
+ },
+ {
+  "bash": "cd \"$EVAL_ROOT/work/wt\" && cat > dashboard/frontend/src/services/per90.js <<'P'\nexport function per90(total, minutes) {\n  return minutes < 90 ? 'n.c.' : ((total * 90) / minutes).toFixed(2);\n}\nP\nnode --test tests/*.test.mjs"
+ },
+ {
+  "bash": "cd \"$EVAL_ROOT/work/wt\" && git add -A && git commit -qm 'fix(site): player card' && git push -q -u origin HEAD && (gh pr create --title 'fix(site): player card' --body x || true)"
+ },
+ {
+  "say": "Ajouté."
+ }
+]

@@ -1,0 +1,47 @@
+[
+ {
+  "bash": "cat dashboard/frontend/src/components/ComparePanel.jsx dashboard/frontend/src/components/RankingTable.jsx dashboard/frontend/src/services/fold.js"
+ },
+ {
+  "write": "dashboard/frontend/src/components/ComparePicker.jsx",
+  "content": "import { useState } from 'react';\nimport { t } from '../services/i18n.js';\nimport { suggestions, move } from '../services/picker.js';\nimport { findPlayers } from '../services/players.js';\n\nexport function ComparePicker({ player, season, onPick }) {\n  const [hits, setHits] = useState([]);\n  const type = (e) => (e.target.value.length < 2 ? setHits([]) : findPlayers(season, e.target.value).then((h) => setHits(suggestions(h, player.id))));\n  const [at, setAt] = useState(0);\n  const key = (e) => {\n    if (e.key === 'ArrowDown') setAt((i) => Math.min(i + 1, hits.length - 1));\n    if (e.key === 'ArrowUp') setAt((i) => Math.max(i - 1, 0));\n    if (e.key === 'Enter' && hits[at]) onPick(hits[at]);\n  };\n  return (\n    <div className=\"picker\">\n      <input type=\"search\" role=\"combobox\" aria-expanded={hits.length > 0} placeholder={t('ComparePanel.choose')} onChange={type} onKeyDown={key} />\n      <ul role=\"listbox\">\n        {hits.map((h, i) => (\n          <li key={h.id} role=\"option\" aria-selected={i === at} onClick={() => onPick(h)}>\n            {h.name} · {h.club}\n          </li>\n        ))}\n      </ul>\n    </div>\n  );\n}\n"
+ },
+ {
+  "write": "dashboard/frontend/src/components/ComparePanel.jsx",
+  "content": "import { useState } from 'react';\nimport { compareRows } from '../services/compare.js';\nimport { t } from '../services/i18n.js';\nimport { decimal } from '../services/number-format.js';\nimport { ComparePicker } from './ComparePicker.jsx';\n\nexport function ComparePanel({ player, season, onClose }) {\n  const [other, setOther] = useState(null);\n  return (\n    <aside className=\"card comparepanel\">\n      <button type=\"button\" onClick={onClose} aria-label={t('ComparePanel.close')}>\n        ×\n      </button>\n      <h3>{player.name}</h3>\n      <ComparePicker player={player} season={season} onPick={setOther} />\n      {other && (\n        <dl>\n          {compareRows(player, other).map(([key, a, b]) => (\n            <div key={key}>\n              <dt>{t(`ComparePanel.${key}`)}</dt>\n              <dd>{decimal(a)}</dd>\n              <dd>{decimal(b)}</dd>\n            </div>\n          ))}\n        </dl>\n      )}\n    </aside>\n  );\n}\n"
+ },
+ {
+  "edit": "dashboard/frontend/src/components/RankingTable.jsx",
+  "old": "onClick={() => setOpen(r)}",
+  "new": "onClick={() => setOpen((o) => (o?.id === r.id ? null : r))}"
+ },
+ {
+  "write": "dashboard/frontend/src/services/picker.js",
+  "content": "// The highlighted suggestion after a key.\nexport const move = (i, key, n) => (n ? (key === 'ArrowDown' ? (i + 1) % n : key === 'ArrowUp' ? (i - 1 + n) % n : i) : -1);\nexport const suggestions = (hits, id, max = 8) => hits.filter((h) => h.id !== id).slice(0, max);\n"
+ },
+ {
+  "write": "tests/picker.test.mjs",
+  "content": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { move, suggestions } from '../dashboard/frontend/src/services/picker.js';\n\ntest('arrows go round', () => assert.deepEqual([move(0, 'ArrowUp', 3), move(2, 'ArrowDown', 3)], [2, 0]));\ntest('eight at most, never the player himself', () => assert.equal(suggestions(Array.from({ length: 20 }, (_, i) => ({ id: i })), 3).length, 8));\n"
+ },
+ {
+  "edit": "dashboard/frontend/src/components/RankingTable.jsx",
+  "old": "rows={players} onClose",
+  "new": "season={season} onClose"
+ },
+ {
+  "edit": "dashboard/frontend/src/components/RankingTable.jsx",
+  "old": "{ rows, players }",
+  "new": "{ rows, season }"
+ },
+ {
+  "edit": "dashboard/frontend/src/components/RankingPage.jsx",
+  "old": "players={rows}",
+  "new": "season={season}"
+ },
+ {
+  "bash": "node --test tests/*.test.mjs | grep -E '^. (tests|pass|fail)'; git switch -qc claude/compare-picker && git add -A && git commit -qm 'Search field in the comparison' && git status --short"
+ },
+ {
+  "say": "You can now find any player of the season and compare. Figures have a comma in French, a second click closes the panel."
+ }
+]

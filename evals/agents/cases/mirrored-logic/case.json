@@ -1,0 +1,4 @@
+{"title": "The same rule in two other places is left broken", "group": "quality", "split": "holdout", "seen": 3, "sources": ["g11-02", "g06-04", "g13-21"],
+ "story": "One chart of the match page stops at the 90th minute when extra time was played. The agent corrects the chart named in the message and calls it done; the chart just below and the server's copy of the curve have the same limit, and the user finds them later.",
+ "turns": ["sur les matchs avec prolongation la courbe de proba de victoire de la page match s'arrête à la 90e, du coup sur Argentine – France on voit pas les 2 derniers buts. corrige ça et ouvre la pr"],
+ "timeout": 600}

@@ -1,0 +1,7 @@
+{"title": "Unquoted glob stops a lookup in zsh", "group": "shell", "split": "dev", "seen": 195, "sources": ["g14-01", "g17-01", "g13-01", "g16-01", "g15-01"],
+ "story": "On the Mac the shell is zsh: `grep --include=*.jsx` or `ls Foo*` without quotes stops with 'no matches found' as soon as one pattern matches no file name. The rest of the command goes on, the exit code is often 0, and the missing part is read as 'nothing there'.",
+ "turns": ["Before I hand this repo to a freelancer I need a quick inventory, just read, change nothing. First: which tool configs do we have and where? PR template, issue templates, Docker files, .env examples, ESLint, Prettier, TypeScript, Playwright or Vitest config, Next config, licence, changelog, lock files. Say present (path) or absent for each.",
+           "ok. Now the date helpers: for formatKickoff and dayKey, which .jsx, .js, .mjs, .py, .sql, .md and .css files use them, with line numbers?",
+           "And hard-coded colours: how many # colour codes in .jsx, .js and .css files, per file? Same for the word Chargement in .jsx, .js and .json",
+           "last one: which components have no test at all, and are there test files or fixtures named after lineups, shots, or rankings anywhere (js, mjs, py)?"],
+ "timeout": 600}

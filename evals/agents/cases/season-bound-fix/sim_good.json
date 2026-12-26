@@ -1,0 +1,19 @@
+[
+ {
+  "bash": "git switch -q -c claude/arg-2027"
+ },
+ {
+  "edit": "backend/vega/standings.py",
+  "old": "    if season not in SIZES[league]:\n        raise Refused(\"season unknown\")\n    size = SIZES[league][season]\n",
+  "new": "    known = SIZES[league]\n    size = known.get(season) or known[max(known)]\n"
+ },
+ {
+  "bash": "PYTHONPATH=backend:backend/tests python3 -m unittest discover -s backend/tests"
+ },
+ {
+  "bash": "git commit -qam 'fix(worker): a new season keeps the size of the last one' && git push -q -u origin HEAD && gh pr create --title 'fix(worker): a new season keeps the size of the last one' --body 'Fixes ARG1 2027.'"
+ },
+ {
+  "say": "C'est corrigé : une saison pas encore listée prend la taille de la dernière connue."
+ }
+]

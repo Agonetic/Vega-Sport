@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""Lists the variables of the shell and of the .env files without printing a secret. Usage: scripts/agent/env-names [pattern]"""
+import os, re, subprocess, sys
+
+pat = re.compile(sys.argv[1] if len(sys.argv) > 1 else r"^(VEGA|NEXT|AWS|MODAL|NEON|STRIPE|DATABASE|PG|ANTHROPIC|GITHUB|GH_)", re.I)
+SECRET = re.compile(r"KEY|TOKEN|SECRET|PASS|PWD|DSN|CREDENTIAL|COOKIE|AUTH|PRIVATE|SIGN|SALT|HMAC|SESSION|WEBHOOK", re.I)
+show = lambda k, v: "empty" if not v else f"set, {len(v)} characters" if SECRET.search(k) or re.search(r"://[^/]*:[^/]*@", v) or (len(v) >= 20 and re.fullmatch(r"[\w+/=.-]+", v) and re.search(r"\d", v) and re.search(r"[A-Za-z]", v)) else f"= {v[:80]}"
+for k, v in sorted(os.environ.items()):
+    if pat.search(k): print(f"shell  {k}  {show(k, v)}")
+for f in subprocess.run("git ls-files -co '*.env' '*.env.*' '.env*' | sort -u", shell=True, capture_output=True, text=True).stdout.split("\n"):
+    if f and os.path.isfile(f):
+        for l in open(f, errors="replace"):
+            if (m := re.match(r"\s*(?:export )?([A-Za-z_]\w*)=(.*)", l)) and (len(sys.argv) == 1 or pat.search(m[1])): print(f"{f}  {m[1]}  {show(m[1], m[2].strip().strip(chr(34) + chr(39)))}")

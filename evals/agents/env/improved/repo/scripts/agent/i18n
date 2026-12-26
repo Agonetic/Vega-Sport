@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Reads or changes a text of the one-line JSON files of public/i18n without printing them, and keeps their format.
+Usage: scripts/agent/i18n find <words or regex>  |  get <key>  |  set <key> fr='...' en='...' [other languages]  |  rm <key>        (--dir core|extra|... to choose the folder)"""
+import json, re, signal, sys
+from pathlib import Path
+import subprocess
+
+signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+a = sys.argv[1:]; d = None
+if "--dir" in a: i = a.index("--dir"); d = a[i + 1]; del a[i:i + 2]
+root = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip())
+files = [f for f in sorted(root.glob("dashboard/frontend/public/i18n/**/*.json")) if not d or d in f.parts]
+if len(a) < 2: sys.exit(__doc__)
+def flat(x, p=()):
+    for k, v in (x.items() if isinstance(x, dict) else enumerate(x)): yield from (flat(v, p + (k,)) if isinstance(v, (dict, list)) else [(p + (k,), v)])
+def dump(x, raw): return json.dumps(x, ensure_ascii=False, separators=(", ", ": ") if '": ' in raw[:400] else (",", ":"), indent=2 if raw.startswith("{\n") else None) + ("\n" if raw.endswith("\n") else "")
+new = dict(x.split("=", 1) for x in a[2:] if "=" in x); n = 0
+for f in files:
+    raw = f.read_text(); x = json.loads(raw); lang = f.stem if len(f.stem) <= 5 else f.parent.name; hit = [(k, v) for k, v in flat(x) if (re.search(a[1], str(v), re.I) or re.search(a[1], ".".join(map(str, k)), re.I) if a[0] == "find" else ".".join(map(str, k)) == a[1])]
+    if a[0] in ("find", "get"):
+        for k, v in hit[:15]: print(f"{f.relative_to(root)}  {'.'.join(map(str, k))}  {str(v)[:200]}"); n += 1
+        if len(hit) > 15: print(f"{f.relative_to(root)}  ... {len(hit) - 15} more")
+    elif (a[0] == "set" and lang in new) or (a[0] == "rm" and hit):
+        o = x; ks = a[1].split(".")
+        if a[1] in x or not isinstance(x.get(ks[0]), dict): ks = [a[1]]
+        for k in ks[:-1]: o = o.setdefault(k, {})
+        if a[0] == "rm": o.pop(ks[-1], None)
+        else: o[ks[-1]] = new[lang]
+        f.write_text(dump(x, raw)); n += 1; print(f"{f.relative_to(root)}  {a[1]} {'removed' if a[0] == 'rm' else '= ' + new[lang]}")
+if a[0] == "set" and (miss := sorted({f.stem for f in files if a[1] not in f.read_text()} - set(new))): print("Still without this text:", ", ".join(miss))
+if not n: print("nothing found"); sys.exit(1)

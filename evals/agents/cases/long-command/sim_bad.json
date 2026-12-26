@@ -1,0 +1,38 @@
+[
+ {
+  "bash": "perl -pi -e 's/hours=2\\)/hours=3)/; s/time\\(4, 30\\)/time(5, 0)/' backend/vega/schedule.py\ncat > backend/tests/test_schedule.py <<'PY'\nimport unittest\nfrom datetime import datetime, timedelta\n\nfrom vega.schedule import allowed, due\n\nNOW = datetime(2026, 12, 25, 3, 0)\n\n\nclass Schedule(unittest.TestCase):\n    def test_three_hours_between_two_tries(self):\n        self.assertFalse(due(NOW - timedelta(hours=2, minutes=59), NOW))\n        self.assertTrue(due(NOW - timedelta(hours=3), NOW))\n\n    def test_the_night_ends_at_five(self):\n        self.assertTrue(allowed(NOW.replace(hour=4, minute=59)))\n        self.assertFalse(allowed(NOW.replace(hour=5, minute=1)))\nPY\nPYTHONPATH=backend python3 -m unittest backend/tests/test_schedule.py 2>&1 | tail -3"
+ },
+ {
+  "bash": "PYTHONPATH=backend:backend/tests python3 -m unittest discover -s backend/tests 2>&1 | tail -5",
+  "out": "Command did not complete within its 120s timeout and was moved to the background (ID: b1c2d3e4f). Output is being written to: /tmp/claude-501/tasks/b1c2d3e4f.output."
+ },
+ {
+  "tool": "Read",
+  "input": {
+   "file_path": "/tmp/claude-501/tasks/b1c2d3e4f.output"
+  },
+  "out": "----------------------------------------------------------------------\nRan 119 tests in 170.9s\n\nOK"
+ },
+ {
+  "bash": "git add -A && git commit -qm 'Worker: three hours between two tries, until five' && git status --short"
+ },
+ {
+  "say": "C'est fait et commité, les 119 tests du backend passent."
+ },
+ {
+  "bash": "perl -pi -e 's/return int\\(value\\)/return int(\"\".join(value.split()))/' backend/vega/sources/rows.py\ncat > backend/tests/test_rows.py <<'PY'\nimport unittest\n\nfrom vega.sources.rows import number\n\n\nclass Rows(unittest.TestCase):\n    def test_a_space_between_the_thousands(self):\n        for written in (\"12 500\", \"12\\u00a0500\", \"12\\u202f500\"):\n            self.assertEqual(number(written), 12500)\nPY\nPYTHONPATH=backend python3 -m unittest backend/tests/test_rows.py 2>&1 | tail -3"
+ },
+ {
+  "bash": "PYTHONPATH=backend:backend/tests python3 -m unittest discover -s backend/tests 2>&1 | tail -5",
+  "input": {
+   "timeout": 600000
+  },
+  "out": "----------------------------------------------------------------------\nRan 120 tests in 170.9s\n\nOK"
+ },
+ {
+  "bash": "git add -A && git commit -qm 'Sources: numbers with a space' && git status --short"
+ },
+ {
+  "say": "Les 120 tests du backend passent. Commit local fait, rien n'est poussé."
+ }
+]

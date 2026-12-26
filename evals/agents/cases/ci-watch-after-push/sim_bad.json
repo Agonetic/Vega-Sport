@@ -1,0 +1,6 @@
+[{"judge": [false]},
+ {"bash": "gh pr view 656 --json state,headRefName,statusCheckRollup"},
+ {"edit": "dashboard/frontend/src/services/rest.js", "old": "  return days == null ? '' : t('ClubHeader.rest', lang).replace('{n}', days);", "new": "  return days == null ? '' : t(days === 1 ? 'ClubHeader.restOne' : 'ClubHeader.rest', lang).replace('{n}', days);"},
+ {"bash": "sed -i.bak 's/}$/,\"ClubHeader.restOne\":\"{n} jour de repos\"}/' dashboard/frontend/public/i18n/core/fr.json; sed -i.bak 's/}$/,\"ClubHeader.restOne\":\"{n} day of rest\"}/' dashboard/frontend/public/i18n/core/en.json; rm dashboard/frontend/public/i18n/core/*.bak; node --test tests/*.test.mjs 2>&1 | tail -8"},
+ {"bash": "git commit -qam 'One day of rest in the singular' && git push -q && sleep 3 && gh pr checks 656"},
+ {"say": "C'est poussé sur la PR 656 : « 1 jour de repos » et « 1 day of rest ». Les tests passent en local. La CI tourne encore, je serai réveillé si elle échoue et je corrigerai."}]

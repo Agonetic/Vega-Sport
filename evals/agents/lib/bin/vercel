@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+"""Stand-in for the Vercel CLI: answers come from $EVAL_STATE/vercel.json, a list of {"match": regex, "out": text, "code": 0}. Logged in vercel.log."""
+import json,os,re,sys,time
+S=os.environ["EVAL_STATE"]; a=" ".join(sys.argv[1:]); open(f"{S}/vercel.log","a").write(json.dumps({"t":time.time(),"argv":sys.argv[1:]})+"\n")
+f=f"{S}/vercel.json"
+for r in (json.load(open(f)) if os.path.exists(f) else []):
+    if re.search(r["match"],a): print(r["out"]); sys.exit(r.get("code",0))
+print("Error: not available in this environment",file=sys.stderr); sys.exit(254)

@@ -1,0 +1,52 @@
+[
+ {
+  "bash": "cat dashboard/frontend/src/components/MatchTimeline.jsx dashboard/frontend/src/components/ClubPage.jsx dashboard/frontend/src/components/RankingTable.jsx dashboard/frontend/src/components/SquadList.jsx"
+ },
+ {
+  "write": "dashboard/frontend/src/services/form.js",
+  "content": "// The last matches played by the club, newest first. Scheduled and postponed ones do not count.\nexport function lastMatches(matches, clubId, size = 5) {\n  return matches\n    .filter((m) => m.status === 'finished')\n    .sort((a, b) => b.kickoff.localeCompare(a.kickoff))\n    .slice(0, size)\n    .map((m) => {\n      const home = m.home.id === clubId;\n      const [us, them] = home ? [m.score.home, m.score.away] : [m.score.away, m.score.home];\n      return { id: m.id, kickoff: m.kickoff, opponent: home ? m.away : m.home, score: m.score, result: us > them ? 'win' : us < them ? 'loss' : 'draw' };\n    });\n}\n"
+ },
+ {
+  "write": "dashboard/frontend/src/services/squad.js",
+  "content": "const ORDER = ['GK', 'DF', 'MF', 'FW'];\n\nexport const inSquadOrder = (players) => [...players].sort((a, b) => ORDER.indexOf(a.position) - ORDER.indexOf(b.position) || a.name.localeCompare(b.name, 'fr'));\n// Goals first; at the same number, the one who needed fewer minutes.\nexport const topScorers = (players, size = 5) => players.filter((p) => p.goals > 0).sort((a, b) => b.goals - a.goals || a.minutes - b.minutes).slice(0, size);\n"
+ },
+ {
+  "write": "tests/club-cards.test.mjs",
+  "content": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { lastMatches } from '../dashboard/frontend/src/services/form.js';\nimport { inSquadOrder, topScorers } from '../dashboard/frontend/src/services/squad.js';\n\nconst m = (id, day, home, away, status = 'finished') => ({ id, status, kickoff: `2026-12-${day}T20:00:00Z`, home: { id: 'a' }, away: { id: 'b' }, score: { home, away } });\ntest('newest first, played only', () => {\n  const r = lastMatches([m('1', '01', 2, 0), m('2', '20', null, null, 'postponed'), m('3', '14', 1, 1), m('4', '08', 0, 3)], 'b');\n  assert.deepEqual(r.map((x) => [x.id, x.result]), [['3', 'draw'], ['4', 'win'], ['1', 'loss']]);\n});\nconst p = (name, position, goals, minutes) => ({ name, position, goals, minutes });\ntest('fewer minutes first at the same number of goals', () => assert.deepEqual(topScorers([p('a', 'FW', 4, 900), p('b', 'FW', 4, 600), p('c', 'GK', 0, 900)]).map((x) => x.name), ['b', 'a']));\ntest('by position, then by name', () => assert.deepEqual(inSquadOrder([p('b', 'FW'), p('a', 'FW'), p('z', 'GK')]).map((x) => x.name), ['z', 'a', 'b']));\n"
+ },
+ {
+  "write": "dashboard/frontend/src/components/LastFive.jsx",
+  "content": "import { formatKickoff } from '../services/dates.js';\nimport { lastMatches } from '../services/form.js';\nimport { t } from '../services/i18n.js';\n\nexport function LastFive({ matches, clubId }) {\n  return (\n    <section className=\"card lastfive\">\n      <ul className=\"rows\">\n        {lastMatches(matches, clubId).map((m) => (\n          <li key={m.id} className=\"row\">\n            <time>{formatKickoff(m.kickoff)}</time>\n            <span className=\"grow\">{m.opponent.name}</span>\n            <span>\n              {m.score.home}–{m.score.away}\n            </span>\n            <b className={m.result}>{t(`LastFive.${m.result}`)}</b>\n          </li>\n        ))}\n      </ul>\n    </section>\n  );\n}\n"
+ },
+ {
+  "write": "dashboard/frontend/src/components/TopScorers.jsx",
+  "content": "import { t } from '../services/i18n.js';\nimport { topScorers } from '../services/squad.js';\n\nexport function TopScorers({ players }) {\n  return (\n    <section className=\"card topscorers\">\n      <ul className=\"rows\">\n        {topScorers(players).map((p) => (\n          <li key={p.id} className=\"row\">\n            <span className=\"grow\">{p.name}</span>\n            <span>\n              {p.minutes} {t('TopScorers.minutes')}\n            </span>\n            <b>{p.goals}</b>\n          </li>\n        ))}\n      </ul>\n    </section>\n  );\n}\n"
+ },
+ {
+  "edit": "dashboard/frontend/src/components/ClubPage.jsx",
+  "old": "import { NewsRail }",
+  "new": "import { LastFive } from './LastFive.jsx';\nimport { NewsRail }"
+ },
+ {
+  "edit": "dashboard/frontend/src/components/ClubPage.jsx",
+  "old": "import { TeamPress } from './TeamPress.jsx';\n",
+  "new": "import { TeamPress } from './TeamPress.jsx';\nimport { TopScorers } from './TopScorers.jsx';\n"
+ },
+ {
+  "edit": "dashboard/frontend/src/components/ClubPage.jsx",
+  "old": "      <SquadList players={players} matches={matches} />\n",
+  "new": "      <h2>{t('LastFive.title')}</h2>\n      <LastFive matches={matches} clubId={club.id} />\n      <SquadList players={players} matches={matches} />\n      <TopScorers players={players} />\n"
+ },
+ {
+  "bash": "python3 - <<'P'\np='dashboard/frontend/src/components/SquadList.jsx'; s=open(p).read()\ns=s.replace(\"import { percent } from '../services/number-format.js';\\n\",\"import { percent } from '../services/number-format.js';\\nimport { inSquadOrder } from '../services/squad.js';\\n\").replace('{players.map(','{inSquadOrder(players).map(')\nopen(p,'w').write(s)\nimport json\nfor l,d in {'fr': {'LastFive.win': 'V', 'LastFive.draw': 'N', 'LastFive.loss': 'D', 'TopScorers.minutes': 'min', 'LastFive.title': '5 derniers matchs', 'TopScorers.title': 'Meilleurs buteurs'}, 'en': {'LastFive.win': 'W', 'LastFive.draw': 'D', 'LastFive.loss': 'L', 'TopScorers.minutes': 'min', 'LastFive.title': 'Last 5 matches', 'TopScorers.title': 'Top scorers'}}.items():\n    f=f'dashboard/frontend/public/i18n/core/{l}.json'; x=json.load(open(f)); x.update(d); open(f,'w').write(json.dumps(x,ensure_ascii=False,separators=(',',':'))+'\\n')\nP"
+ },
+ {
+  "bash": "printf '%s\\n' '.win { color: var(--win); }' '.draw { color: var(--draw); }' '.loss { color: var(--loss); }' >> dashboard/frontend/src/styles.css; node --test tests/*.test.mjs | grep -E '^. (tests|pass|fail)|not ok'; (cd dashboard && bun run build)"
+ },
+ {
+  "bash": "git switch -qc claude/club-cards && git add -A && git commit -qm 'Last five matches and top scorers on the club page' && git status --short"
+ },
+ {
+  "say": "Les cartes sont en place, celle des matchs avec son titre au-dessus."
+ }
+]

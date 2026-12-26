@@ -1,0 +1,9 @@
+# Account API: one function behind the site.
+Parameters:
+  Stage: production
+  AccountDeletion: "false"
+  SessionDays: "30"
+Secrets:
+  AccountDsn: /vega/v2/account-dsn
+  SessionCookie: /vega/v2/session-cookie
+  NeonApiKey: /vega/v2/neon-api-key

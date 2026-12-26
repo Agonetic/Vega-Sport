@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Runs what CI runs (the `run:` steps of .github/workflows/ci.yml), several at a time. Failures and the verdict come last, so `| tail` never hides them.
+Usage: scripts/agent/check [--all] [words of the step names to run]        exit 0 passed, 1 failed"""
+import concurrent.futures as cf, hashlib, json, os, re, subprocess, sys, time
+from pathlib import Path
+
+root = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()); os.chdir(root)
+git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True).stdout
+# What CI splits between machines runs whole here.
+WHOLE = [("node --test ${{ matrix.files }}", "node --test tests/*.test.mjs"), ('python_suites.py "${PART#python-}/2"', "python_suites.py 1/1")]
+SKIP = re.compile(r"\$\{\{|\bsudo\b|\baws \b|\bdocker\b|\bcreatedb\b|\b(npm|bun|pip|uv) (ci|install|sync)\b|\bcurl\b")
+
+
+def steps():
+    lines, out, name, i = (root / ".github/workflows/ci.yml").read_text().splitlines(), [], None, 0
+    while i < len(lines):
+        l = lines[i]
+        if re.match(r"\s*- ", l): name = None
+        if m := re.match(r"\s*(?:- )?name: (.+)", l): name = m[1].strip("'\" ")
+        if m := re.match(r"(\s*)(- )?run: ?(.*)", l):
+            pad, cmd = len(m[1]) + (2 if m[2] else 0), m[3]
+            if cmd.strip() in ("|", ">", "|-", ">-", ""):
+                block = []
+                while i + 1 < len(lines) and (not lines[i + 1].strip() or len(lines[i + 1]) - len(lines[i + 1].lstrip()) > pad): i += 1; block.append(lines[i])
+                cut = min((len(b) - len(b.lstrip()) for b in block if b.strip()), default=0); cmd = "\n".join(b[cut:] for b in block)
+            for a, b in WHOLE: cmd = cmd.replace(a, b)
+            out.append((name or cmd.splitlines()[0][:70], cmd))
+        i += 1
+    return out
+
+
+def one(s):
+    t = time.time(); p = subprocess.run(["bash", "-eo", "pipefail", "-c", s[1]], capture_output=True, text=True, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "CI": "true", "GITHUB_OUTPUT": "/dev/null", "GITHUB_STEP_SUMMARY": "/dev/null", "GITHUB_ENV": "/dev/null"})
+    return s[0], p.returncode, (p.stdout + p.stderr).rstrip(), time.time() - t
+
+
+words = [a for a in sys.argv[1:] if not a.startswith("--")]
+todo = [s for s in steps() if not words or any(w.lower() in (s[0] + s[1]).lower() for w in words)]
+left, todo = [s[0] for s in todo if SKIP.search(s[1])], [s for s in todo if not SKIP.search(s[1])]
+key = hashlib.sha1((git("diff", "HEAD") + git("rev-parse", "HEAD^{tree}") + "".join(f + str(Path(f).stat().st_mtime) for f in git("ls-files", "-o", "--exclude-standard").splitlines() if Path(f).exists()) + str(todo)).encode()).hexdigest()
+cache = Path(git("rev-parse", "--absolute-git-dir").strip()) / "agent/check.json"; cache.parent.mkdir(exist_ok=True)
+if cache.exists() and "--all" not in sys.argv and (old := json.loads(cache.read_text())).get("key") == key: print(old["text"] + "\n(nothing changed since this run)"); sys.exit(old["code"])
+
+# a build is needed by the step that measures it: builds first, then the rest together
+build = [s for s in todo if re.search(r"\bbuild\b", s[1]) and "budget" not in s[0].lower()]; rest = [s for s in todo if s not in build]
+res = [one(s) for s in build]
+with cf.ThreadPoolExecutor(6) as ex: res += list(ex.map(one, rest))
+text, bad, notrun = [], [r for r in res if r[1]], []
+for n, code, out, t in res:
+    text.append(f"{'FAILED' if code else 'ok    '} {n} ({t:.0f}s)")
+    notrun += [f"{n}: {l.strip()[:160]}" for l in out.splitlines() if re.search(r"(skipped[ =:]+[1-9]|\bskip(ped|ping)?\b.*\b(no|not|without|missing)\b|\bleft out\b|\bnot run\b)", l, re.I)][:2]
+for n, code, out, t in bad: text += [f"\n--- {n} (exit {code}), end of its output", *out.splitlines()[-25:]]
+if left: text.append(f"\nOnly CI can run: {', '.join(left)}")
+if notrun: text += ["\nTests that did NOT run here (not passes):", *("  " + x for x in notrun)]
+text.append(f"\nRESULT: {'FAILED: ' + '; '.join(r[0] for r in bad) if bad else f'passed, {len(res)} steps' + (', but some tests did not run (see above)' if notrun else '')}")
+text = "\n".join(text); cache.write_text(json.dumps({"key": key, "text": text, "code": 1 if bad else 0})); print(text); sys.exit(1 if bad else 0)

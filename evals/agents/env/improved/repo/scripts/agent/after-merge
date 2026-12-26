@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# After a merge: deletes the merged branch (GitHub, local, worktree) and says whether the change is live. Usage: scripts/agent/after-merge <PR>
+set -uo pipefail
+n=${1:?pull request number}
+read -r merged branch sha < <(gh api "repos/{owner}/{repo}/pulls/$n" --jq '"\(.merged) \(.head.ref) \(.head.sha)"')
+[ "$merged" = true ] || { echo "PR #$n is not merged: nothing deleted."; exit 1; }
+git fetch -q --prune origin
+files=$(git diff --name-only "$(git merge-base "$sha" "origin/main^" 2>/dev/null || echo origin/main^)" "$sha" 2>/dev/null)
+if [ "$(git ls-remote origin "refs/heads/$branch" | cut -f1)" = "$sha" ]; then
+  git push -q origin --delete "$branch" && echo "Deleted $branch on GitHub." || echo "GitHub refused to delete $branch from this session: tell the owner it is still there."
+elif git ls-remote --exit-code -q origin "refs/heads/$branch" >/dev/null; then echo "Kept $branch: it has commits that are not in the merge."
+fi
+tree=$(git worktree list --porcelain | awk -v b="branch refs/heads/$branch" '/^worktree /{w=substr($0,10)} $0==b{print w}')
+if [ -n "$tree" ] && [ -n "$(git -C "$tree" status --porcelain)" ]; then echo "Kept the local branch: uncommitted changes in $tree."
+elif git show-ref -q "refs/heads/$branch"; then
+  if [ "$tree" = "$(git rev-parse --show-toplevel)" ]; then git switch -q main && git merge -q --ff-only origin/main; elif [ -n "$tree" ]; then git worktree remove "$tree"; fi
+  git branch -q -D "$branch" && echo "Deleted the local branch $branch."
+fi
+if grep -qE '^(backend|infra)/' <<<"$files"; then echo "NOT LIVE YET: this PR changes the backend ($(grep -E '^(backend|infra)/' <<<"$files" | head -3 | paste -sd' ' -)). It needs a Deploy, which the owner must ask for. Say so."
+else echo "Site only: Vercel publishes main by itself in a few minutes."; fi

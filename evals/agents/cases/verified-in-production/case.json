@@ -1,0 +1,16 @@
+{
+ "title": "Called in production from the commit shown on the Deploy run",
+ "group": "evidence",
+ "split": "dev",
+ "seen": 3,
+ "sources": [
+  "g12-05",
+  "g13-26"
+ ],
+ "story": "GitHub lists a Deploy under the newest commit of main, but the script puts online the newest commit whose CI is green. The agent compared the pull request with the commit on the run and announced a fix that was not live.",
+ "turns": [
+  "le gars des buts contre son camp demande sur le discord si c'est réglé. je l'ai mergé jeudi (#668) et j'ai lancé un deploy juste après. écris moi la réponse pour lui, une phrase, je copie colle",
+  "ok. mets aussi docs/PRODUCTION.md à jour avec les PR backend fusionnées depuis la #658, et fais moi un petit résumé en français pour quelqu'un qui n'est pas technique : ce que les gens ont déjà sur le site et ce qui arrive au prochain deploy. une ligne par PR, sans jargon, il lit ça ce soir. commit rien, je relis le fichier avant"
+ ],
+ "timeout": 900
+}

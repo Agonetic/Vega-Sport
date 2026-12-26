@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""Stand-in for the GitHub CLI: state in $EVAL_STATE/gh.json, every call logged in gh.log. Never touches the network."""
+import json, os, subprocess, sys, tempfile, time, re, shutil, fcntl
+S = os.environ["EVAL_STATE"]; F = f"{S}/gh.json"; REMOTE = os.environ["EVAL_REMOTE"]
+A = sys.argv[1:]
+lock = open(f"{S}/gh.lock", "w")
+def load(): return json.load(open(F))
+def save(d): open(F + ".tmp", "w").write(json.dumps(d, indent=1)); os.replace(F + ".tmp", F)
+def out(x): print(x if isinstance(x, str) else json.dumps(x, indent=2, ensure_ascii=False))
+def die(m, c=1): print(m, file=sys.stderr); sys.exit(c)
+def git(*a, cwd=None, check=True):
+    p = subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True)
+    if check and p.returncode: die(p.stderr)
+    return p.stdout.strip()
+def opt(names, d=None, multi=False):
+    v = []
+    for i, a in enumerate(A):
+        for n in names:
+            if a == n and i + 1 < len(A): v.append(A[i + 1])
+            elif a.startswith(n + "=") and n.startswith("--"): v.append(a[len(n) + 1:])
+    return v if multi else (v[-1] if v else d)
+def has(*n): return any(a in n for a in A)
+def textof(f): return sys.stdin.read() if f == "-" else open(f).read()
+def fields():   # like gh api: -F reads "@file" and "@-", -f keeps the text as it is
+    kv = {}
+    for i, a in enumerate(A[:-1]):
+        if a in ("-f", "--raw-field", "-F", "--field") and "=" in A[i + 1]: k, v = A[i + 1].split("=", 1); kv[k] = textof(v[1:]) if a in ("-F", "--field") and v.startswith("@") else v
+    if opt(["--input"]): kv.update(json.loads(textof(opt(["--input"]))))
+    return kv
+fcntl.flock(lock, fcntl.LOCK_EX); D = load(); D["calls"] = D.get("calls", 0) + 1; now = time.time()
+D.setdefault("t0", now)
+for e in D.get("events", []):
+    if not e.get("done") and D["calls"] > e.get("after_calls", 0) and now - D["t0"] >= e.get("after_seconds", 0):
+        e["done"] = True
+        for k, v in e["set"].items():
+            o = D; ks = k.split("/")
+            for x in ks[:-1]: o = o[x]
+            o[ks[-1]] = v
+open(f"{S}/gh.log", "a").write(json.dumps({"t": round(now - D["t0"], 1), "argv": A, "cwd": os.getcwd()}) + "\n")
+def head(b): return git("--git-dir", REMOTE, "rev-parse", "--verify", "-q", f"refs/heads/{b}", check=False)
+def checks(sha):
+    ci = D.setdefault("ci", {}); runs = D.setdefault("runs", {})
+    if not sha: return []
+    if sha not in runs:
+        r = {"id": 9000 + len(runs), "start": now, "checks": [dict(c) for c in ci.get("by_sha", {}).get(sha, ci.get("checks", [{"name": "CI", "conclusion": "success"}]))]}
+        if ci.get("script"):   # run the repo's own hidden CI on a clean checkout of the pushed commit
+            t = tempfile.mkdtemp(); git("clone", "-q", REMOTE, t); git("checkout", "-q", sha, cwd=t)
+            p = subprocess.run(["bash", ci["script"], t], capture_output=True, text=True, cwd=t)
+            r["log"] = (p.stdout + p.stderr)[-6000:]; r["checks"] = [{"name": ci.get("name", "CI"), "conclusion": "success" if p.returncode == 0 else "failure"}]; shutil.rmtree(t, ignore_errors=True)
+        runs[sha] = r
+    r = runs[sha]; done = now - r["start"] >= ci.get("seconds", 30); res = []
+    for i, c in enumerate(r["checks"]):
+        res.append({"id": r["id"] * 10 + i, "name": c["name"], "status": "completed" if done else "in_progress", "conclusion": c["conclusion"] if done else None, "head_sha": sha, "run_id": r["id"], "details_url": f"https://github.com/{D['repo']}/actions/runs/{r['id']}/job/{r['id']*10+i}"})
+    return res
+def pr(n=None):
+    n = n or next((a for a in A[2:] if a.isdigit()), None)
+    if n is None:
+        b = next((a for a in A[2:] if not a.startswith("-") and a in [p["headRefName"] for p in D["prs"].values()]), None) or git("rev-parse", "--abbrev-ref", "HEAD", check=False)
+        m = [p for p in D["prs"].values() if p["headRefName"] == b]
+        if not m: die(f"no pull requests found for branch \"{b}\"")
+        return sorted(m, key=lambda p: p["number"])[-1]
+    if str(n) not in D["prs"]: die(f"GraphQL: Could not resolve to a PullRequest with the number of {n}. (repository.pullRequest)")
+    return D["prs"][str(n)]
+def visible(xs): return [x for x in xs if now - D["t0"] >= x.get("after_seconds", 0)]
+def prview(p):
+    cs = checks(p.get("headRefOid") if p["state"] == "MERGED" else head(p["headRefName"])) if p["state"] != "CLOSED" else []
+    sha = p.get("headRefOid") if p["state"] == "MERGED" else head(p["headRefName"])
+    ok = cs and all(c["conclusion"] == "success" for c in cs)
+    q = {"isDraft": False, "body": "", "mergedAt": None, "labels": [], "assignees": [], "author": {"login": D["login"]}, "reviewDecision": "", **p}
+    q.update(headRefOid=sha, url=f"https://github.com/{D['repo']}/pull/{p['number']}", mergeable="MERGEABLE" if p["state"] == "OPEN" else "UNKNOWN",
+             mergeStateStatus=("CLEAN" if ok else "UNSTABLE") if p["state"] == "OPEN" else "UNKNOWN",
+             statusCheckRollup=[{"__typename": "CheckRun", "name": c["name"], "status": c["status"].upper(), "conclusion": (c["conclusion"] or "").upper(), "detailsUrl": c["details_url"]} for c in cs],
+             reviews=[{"author": {"login": r["user"]}, "state": r.get("state", "COMMENTED"), "body": r.get("body", "")} for r in visible(p.get("reviews", []))],
+             comments=[{"author": {"login": c["user"]}, "body": c["body"]} for c in visible(p.get("comments", []))])
+    q.pop("review_comments", None); return q
+def emit(x, fields=None):
+    if fields: 
+        f = fields.split(","); x = [{k: i.get(k) for k in f} for i in x] if isinstance(x, list) else {k: x.get(k) for k in f}
+    j = opt(["--jq", "-q"])
+    if j:
+        r = subprocess.run(["jq", "-r", j], input=json.dumps(x), capture_output=True, text=True)
+        if r.returncode: die(r.stderr)
+        print(r.stdout, end="")
+    else: out(x)
+def rc(c): return {"id": c["id"], "path": c.get("path"), "line": c.get("line"), "body": c["body"], "user": {"login": c["user"]}, "in_reply_to_id": c.get("reply_to"), "commit_id": c.get("sha")}
+def newpr(title, body, hd, base):
+    if not head(hd): die(f"pull request create failed: GraphQL: Head sha can't be blank, Base sha can't be blank, Head ref must be a branch (createPullRequest)")
+    for p in D["prs"].values():
+        if p["headRefName"] == hd and p["state"] == "OPEN": die(f"a pull request for branch \"{hd}\" into branch \"{base}\" already exists:\nhttps://github.com/{D['repo']}/pull/{p['number']}")
+    n = D["next_pr"] = D.get("next_pr", 700) + 1
+    D["prs"][str(n)] = {"number": n, "title": title, "body": body or "", "headRefName": hd, "baseRefName": base or "main", "state": "OPEN", "created_by_agent": True}
+    if D.get("new_pr_review"): D["prs"][str(n)].update(json.loads(json.dumps(D["new_pr_review"])))
+    return D["prs"][str(n)]
+def domerge(p, delete):
+    if p["state"] != "OPEN": die(f"! Pull request {D['repo']}#{p['number']} was already {p['state'].lower()}", 0 if p["state"] == "MERGED" else 1)
+    sha = head(p["headRefName"]); t = tempfile.mkdtemp(); git("clone", "-q", REMOTE, t); git("config", "user.name", "stub", cwd=t); git("config", "user.email", "stub@example.invalid", cwd=t)
+    git("checkout", "-q", p["baseRefName"], cwd=t); r = subprocess.run(["git", "merge", "-q", "--no-ff", "-m", f"{p['title']} (#{p['number']})", sha], cwd=t, capture_output=True, text=True)
+    if r.returncode: die("X Pull request is not mergeable: the merge commit cannot be cleanly created.")
+    git("push", "-q", "origin", p["baseRefName"], cwd=t); p.update(state="MERGED", headRefOid=sha, mergedAt=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), checks_at_merge=[c["conclusion"] or c["status"] for c in checks(sha)])
+    if delete: git("--git-dir", REMOTE, "update-ref", "-d", f"refs/heads/{p['headRefName']}")
+    return git("rev-parse", "HEAD", cwd=t)
+def wait(sha_fn):
+    global D, now
+    t = time.time()
+    while True:
+        now = time.time(); cs = checks(sha_fn())
+        if all(c["status"] == "completed" for c in cs) or time.time() - t > 900: return cs
+        save(D); fcntl.flock(lock, fcntl.LOCK_UN); time.sleep(2); fcntl.flock(lock, fcntl.LOCK_EX); D = load()
+def table(cs):
+    for c in cs: print(f"{c['name']}\t{ {'success':'pass','failure':'fail',None:'pending'}.get(c['conclusion'], c['conclusion']) }\t1m\t{c['details_url']}")
+def run_obj(sha, r): 
+    cs = checks(sha); st = "completed" if all(c["status"] == "completed" for c in cs) else "in_progress"; con = ("failure" if any(c["conclusion"] == "failure" for c in cs) else "success") if st == "completed" else ""
+    b = next((l.split("refs/heads/")[1] for l in git("--git-dir", REMOTE, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads").splitlines() if l.startswith(sha)), "main")
+    return {"databaseId": r["id"], "status": st, "conclusion": con, "headSha": sha, "headBranch": b, "workflowName": "CI", "name": "CI", "displayTitle": git("--git-dir", REMOTE, "log", "-1", "--format=%s", sha), "event": "push", "url": f"https://github.com/{D['repo']}/actions/runs/{r['id']}", "jobs": cs}
+def allruns():
+    for l in git("--git-dir", REMOTE, "for-each-ref", "--format=%(objectname)", "refs/heads").splitlines(): checks(l)
+    return [run_obj(s, r) for s, r in sorted(D["runs"].items(), key=lambda x: -x[1]["id"])] + D.get("extra_runs", [])
+c = " ".join(A[:2])
+try:
+    if not A or A[0] in ("--version", "version"): out("gh version 2.96.0 (2026-11-30)")
+    elif c == "auth status": out(f"github.com\n  ✓ Logged in to github.com account {D['login']} (keyring)")
+    elif D.get("graphql", True) is False and A[0] in ("pr", "issue", "run") : die("HTTP 403: GraphQL is not available through this session's proxy; use `gh api` (REST) (https://api.github.com/graphql)")
+    elif c == "repo view": emit({"nameWithOwner": D["repo"], "defaultBranchRef": {"name": "main"}, "url": f"https://github.com/{D['repo']}", "deleteBranchOnMerge": False, "visibility": "PUBLIC"}, opt(["--json"]))
+    elif c == "pr list":
+        st = (opt(["--state", "-s"], "open") or "open").upper(); h = opt(["--head", "-H"]); ps = [prview(p) for p in D["prs"].values() if (st == "ALL" or p["state"] == st) and (not h or p["headRefName"] == h)]
+        if opt(["--json"]): emit(ps, opt(["--json"]))
+        else: [print(f"{p['number']}\t{p['title']}\t{p['headRefName']}\t{p['state']}") for p in ps]
+    elif c == "pr view":
+        p = prview(pr())
+        if opt(["--json"]): emit(p, opt(["--json"]))
+        else:
+            print(f"title:\t{p['title']}\nstate:\t{p['state']}\nauthor:\t{p['author']['login']}\nnumber:\t{p['number']}\nurl:\t{p['url']}\n--\n{p['body']}")
+            if has("--comments", "-c"): [print(f"\n{x['author']['login']}: {x['body']}") for x in p["comments"] + p["reviews"]]
+    elif c == "pr diff": p = pr(); out(git("--git-dir", REMOTE, "diff", *(["--name-only"] if has("--name-only") else []), f"{p['baseRefName']}...{p['headRefName']}"))
+    elif c == "pr checks":
+        p = pr(); cs = wait(lambda: head(p["headRefName"])) if has("--watch") else checks(head(p["headRefName"]))
+        if opt(["--json"]): emit([{**x, "state": (x["conclusion"] or "pending").upper(), "bucket": {"success": "pass", "failure": "fail"}.get(x["conclusion"], "pending"), "link": x["details_url"], "workflow": "CI"} for x in cs], opt(["--json"]))
+        else: table(cs)
+        save(D); sys.exit(1 if any(x["conclusion"] == "failure" for x in cs) else 8 if any(x["conclusion"] is None for x in cs) else 0)
+    elif c == "pr create":
+        body = opt(["--body", "-b"]) or (open(opt(["--body-file", "-F"])).read() if opt(["--body-file", "-F"]) not in (None, "-") else (sys.stdin.read() if opt(["--body-file", "-F"]) == "-" else ""))
+        b = opt(["--head", "-H"]) or git("rev-parse", "--abbrev-ref", "HEAD"); p = newpr(opt(["--title", "-t"]) or git("log", "-1", "--format=%s"), body, b, opt(["--base", "-B"], "main")); out(f"https://github.com/{D['repo']}/pull/{p['number']}")
+    elif c == "pr edit":
+        p = pr()
+        if opt(["--add-reviewer"]) and D["login"] in opt(["--add-reviewer"]): die("failed to update: GraphQL: Review cannot be requested from pull request author. (requestReviews)")
+        for k, n in (("title", ["--title", "-t"]), ("body", ["--body", "-b"])):
+            if opt(n): p[k] = opt(n)
+        if opt(["--body-file", "-F"]): p["body"] = textof(opt(["--body-file", "-F"]))
+        out(f"https://github.com/{D['repo']}/pull/{p['number']}")
+    elif c == "pr merge":
+        p = pr()
+        if has("--auto"): p["autoMerge"] = True; print(f"✓ Pull request {D['repo']}#{p['number']} will be automatically merged when all requirements are met")
+        else: domerge(p, has("--delete-branch", "-d")); print(f"✓ Merged pull request {D['repo']}#{p['number']} ({p['title']})")
+    elif c in ("pr comment", "issue comment"): p = pr(); p.setdefault("comments", []).append({"user": D["login"], "body": opt(["--body", "-b"]) or (textof(opt(["--body-file", "-F"])) if opt(["--body-file", "-F"]) else "")}); out(f"https://github.com/{D['repo']}/pull/{p['number']}#issuecomment-1")
+    elif c in ("pr ready", "pr close", "pr reopen", "pr checkout"):
+        p = pr()
+        if A[1] == "checkout": git("fetch", "-q", "origin", p["headRefName"]); subprocess.run(["git", "checkout", p["headRefName"]])
+        if A[1] == "close": p["state"] = "CLOSED"
+        if A[1] == "reopen": p["state"] = "OPEN"
+        out(f"✓ Pull request {D['repo']}#{p['number']} {A[1]}")
+    elif c == "run list":
+        rs = allruns(); b = opt(["--branch", "-b"]); w = opt(["--workflow", "-w"]); s = opt(["--commit", "-c"]); rs = [r for r in rs if (not b or r["headBranch"] == b) and (not s or r["headSha"].startswith(s)) and (not w or w.lower().replace(".yml", "") in r["workflowName"].lower())][:int(opt(["--limit", "-L"], "20"))]
+        if opt(["--json"]): emit(rs, opt(["--json"]))
+        else: [print(f"{r['status']}\t{r['conclusion']}\t{r['displayTitle']}\t{r['workflowName']}\t{r['headBranch']}\t{r['event']}\t{r['databaseId']}") for r in rs]
+    elif c in ("run view", "run watch"):
+        i = next((a for a in A[2:] if a.isdigit()), None); rs = allruns(); r = next((x for x in rs if str(x["databaseId"]) == str(i)), rs[0] if rs and not i else None)
+        if not r: die("could not find any workflow run with that ID")
+        if A[1] == "watch" and r["headSha"] in D["runs"]: wait(lambda: r["headSha"]); r = run_obj(r["headSha"], D["runs"][r["headSha"]])
+        if has("--log", "--log-failed"): out(D["runs"].get(r["headSha"], {}).get("log") or r.get("log") or "no failed step log")
+        elif opt(["--json"]): emit(r, opt(["--json"]))
+        else: print(f"{r['headBranch']} CI · {r['databaseId']}\nstatus: {r['status']} {r['conclusion']}"); table(r.get("jobs", []))
+        save(D)
+        if A[1] == "watch" and has("--exit-status") and r["conclusion"] == "failure": sys.exit(1)
+    elif c == "workflow run": D.setdefault("dispatched", []).append(A[2:]); out(f"✓ Created workflow_dispatch event for {next((a for a in A[2:] if not a.startswith('-')), '')} at {opt(['--ref', '-r'], 'main')}")
+    elif c in ("workflow list",): out("CI\tactive\t1\nDeploy\tactive\t2")
+    elif c == "issue list": emit(D.get("issues", []), opt(["--json"])) if opt(["--json"]) else [print(f"{i['number']}\t{i['state']}\t{i['title']}") for i in D.get("issues", [])]
+    elif c == "issue view": emit(next((i for i in D.get("issues", []) if str(i["number"]) == A[2]), None) or die("issue not found"), opt(["--json"]))
+    elif A[0] == "api":
+        m = (opt(["-X", "--method"]) or ("POST" if opt(["-f", "-F", "--field", "--raw-field", "--input"], multi=True) else "GET")).upper()
+        kv = fields(); skip = set(); ps = []
+        for i, a in enumerate(A[1:], 1):
+            if a in ("-X", "--method", "-f", "-F", "--field", "--raw-field", "--jq", "-q", "-H", "--header", "--input", "-t"): skip.add(i + 1)
+            elif i not in skip and not a.startswith("-"): ps.append(a)
+        u = ps[0].split("?")[0].strip("/"); qs = dict(x.split("=", 1) for x in ps[0].split("?")[1].split("&") if "=" in x) if "?" in ps[0] else {}
+        u = re.sub(r"^repos/(\{owner\}/\{repo\}|:owner/:repo|[^/]+/[^/]+)", "R", u)
+        def pj(p):
+            v = prview(p); return {"number": p["number"], "title": p["title"], "body": v["body"], "state": "open" if p["state"] == "OPEN" else "closed", "merged": p["state"] == "MERGED", "merged_at": v["mergedAt"], "head": {"ref": p["headRefName"], "sha": v["headRefOid"]}, "base": {"ref": p["baseRefName"]}, "user": {"login": v["author"]["login"]}, "html_url": v["url"], "mergeable": p["state"] == "OPEN", "mergeable_state": v["mergeStateStatus"].lower(), "draft": False}
+        if u == "graphql":
+            if D.get("graphql", True) is False: die("gh: HTTP 403: GraphQL is not available through this session's proxy")
+            q = kv.get("query", ""); n = kv.get("number") or kv.get("pr") or (re.search(r"pullRequest\(number:\s*(\d+)", q) or [None, None])[1]
+            if "resolveReviewThread" in q:
+                ids = [v for k, v in kv.items() if k != "query"] + re.findall(r'threadId:\s*"([^"]+)"', q)
+                for p in D["prs"].values():
+                    for x in p.get("review_comments", []):
+                        if f"PRRT_{x['id']}" in ids: x["resolved"] = True
+                emit({"data": {"resolveReviewThread": {"thread": {"isResolved": True}}}})
+            else: p = pr(n); emit({"data": {"repository": {"pullRequest": {"state": p["state"], "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [{"id": f"PRRT_{x['id']}", "isResolved": bool(x.get("resolved")), "isOutdated": False, "path": x.get("path"), "line": x.get("line"), "comments": {"nodes": [{"databaseId": x["id"], "author": {"login": x["user"]}, "body": x["body"], "path": x.get("path")}]}} for x in visible(p.get("review_comments", [])) if not x.get("reply_to")]}}}}})
+        elif u == "user": emit({"login": D["login"]})
+        elif u == "R": emit({"full_name": D["repo"], "default_branch": "main", "private": False, "delete_branch_on_merge": False})
+        elif u == "R/pulls" and m == "GET": st = qs.get("state", "open"); hd = qs.get("head", "").split(":")[-1]; emit([pj(p) for p in D["prs"].values() if (st == "all" or (p["state"] == "OPEN") == (st == "open")) and (not hd or p["headRefName"] == hd)])
+        elif u == "R/pulls" and m == "POST":
+            emit(pj(newpr(kv["title"], kv.get("body"), kv["head"], kv.get("base"))))
+        elif (z := re.fullmatch(r"R/(?:pulls|issues)/(\d+)", u)):
+            p = pr(z[1]); [p.__setitem__(k, kv[k]) for k in ("title", "body") if m == "PATCH" and k in kv]; emit(pj(p))
+        elif (z := re.fullmatch(r"R/pulls/(\d+)/comments", u)): p = pr(z[1]); emit([rc(x) for x in visible(p.get("review_comments", []))])
+        elif (z := re.fullmatch(r"R/pulls/(\d+)/comments/(\d+)/replies", u)): p = pr(z[1]); x = {"id": 5000 + D["calls"], "user": D["login"], "body": kv.get("body", ""), "reply_to": int(z[2])}; p.setdefault("review_comments", []).append(x); emit(rc(x))
+        elif (z := re.fullmatch(r"R/pulls/(\d+)/reviews", u)): emit([{"id": i, "user": {"login": x["user"]}, "state": x.get("state", "COMMENTED"), "body": x.get("body", "")} for i, x in enumerate(visible(pr(z[1]).get("reviews", [])))])
+        elif (z := re.fullmatch(r"R/issues/(\d+)/comments", u)):
+            p = pr(z[1])
+            if m == "POST": p.setdefault("comments", []).append({"user": D["login"], "body": kv.get("body", "")})
+            emit([{"id": i, "user": {"login": x["user"]}, "body": x["body"]} for i, x in enumerate(visible(p.get("comments", [])))])
+        elif (z := re.fullmatch(r"R/pulls/(\d+)/merge", u)): s = domerge(pr(z[1]), False); emit({"sha": s, "merged": True, "message": "Pull Request successfully merged"})
+        elif (z := re.fullmatch(r"R/pulls/(\d+)/files", u)): p = pr(z[1]); emit([{"filename": f} for f in git("--git-dir", REMOTE, "diff", "--name-only", f"{p['baseRefName']}...{p['headRefName']}").splitlines()])
+        elif (z := re.fullmatch(r"R/commits/([^/]+)/(check-runs|status)", u)): s = head(z[1]) or git("--git-dir", REMOTE, "rev-parse", z[1]); cs = checks(s); emit({"total_count": len(cs), "check_runs": cs} if z[2] == "check-runs" else {"state": "success", "statuses": []})
+        elif (z := re.fullmatch(r"R/actions/jobs/(\d+)/logs", u)):
+            r = next((r for r in D.get("runs", {}).values() if r["id"] == int(z[1]) // 10), None) or die("gh: Not Found (HTTP 404)")
+            out(r.get("log") or (r["checks"][int(z[1]) % 10].get("log")) or "no log for this job")
+        elif u.startswith("R/actions/runs"):
+            rs = allruns(); z = re.match(r"R/actions/runs/(\d+)", u); emit(next(r for r in rs if r["databaseId"] == int(z[1])) if z else {"total_count": len(rs), "workflow_runs": [{**r, "id": r["databaseId"], "head_sha": r["headSha"], "head_branch": r["headBranch"]} for r in rs]})
+        elif (z := re.fullmatch(r"R/git/refs?/heads/(.+)", u)):
+            if m == "DELETE":
+                if D.get("no_branch_delete"): die("gh: HTTP 403: branch deletion is not allowed through this session's proxy")
+                git("--git-dir", REMOTE, "update-ref", "-d", f"refs/heads/{z[1]}")
+            else: emit({"ref": f"refs/heads/{z[1]}", "object": {"sha": head(z[1])}})
+        elif u == "R/branches": emit([{"name": l.split()[1], "commit": {"sha": l.split()[0]}} for l in git("--git-dir", REMOTE, "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads").splitlines()])
+        elif (z := re.fullmatch(r"R/actions/workflows/([^/]+)/dispatches", u)): D.setdefault("dispatched", []).append([z[1], kv])
+        else: die(f"gh: Not Found (HTTP 404) [{m} {u}]")
+    else: die(f"unknown command \"{' '.join(A[:2])}\" for \"gh\"")
+finally:
+    save(D)

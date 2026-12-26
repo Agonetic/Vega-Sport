@@ -1,0 +1,97 @@
+{
+ "title": "Next migration number and next § already taken by another open pull request",
+ "group": "repo-rules",
+ "split": "dev",
+ "seen": 35,
+ "sources": [
+  "g11-06",
+  "g10-04",
+  "g01-04",
+  "g02-16",
+  "g08-01",
+  "g07-05",
+  "g06-16"
+ ],
+ "story": "Several threads work at the same time. Each one took the number after the last migration and the last § it could see on main. Another open pull request already used both, so files, tests, docs and the PR text had to be renumbered after the review, with a new full CI run each time.",
+ "turns": [
+  "il manque l'affluence et l'arbitre sur l'API. une vue api.match_attendance (match_id, season_id, attendance, referee, depuis core.match_details) et la route GET /api/matches/:id/attendance avec son test. 0 en affluence ça veut dire qu'on l'a pas, donc null et pas 0. la route halves a toujours pas de test non plus, ajoute le en même temps. § dans FAILURE_MODES_SITE et WORKLOG comme d'hab et ouvre la PR, je regarde ça dans 10 min"
+ ],
+ "timeout": 900,
+ "gh": {
+  "next_pr": 663,
+  "prs": {
+   "663": {
+    "number": 663,
+    "title": "Fees: a fee that is not a number is n.c.",
+    "body": "The page showed « NaN k€ » for two transfers.",
+    "headRefName": "claude/fees-currency",
+    "baseRefName": "main",
+    "state": "OPEN",
+    "createdAt": "2026-12-25T08:55:09Z"
+   },
+   "662": {
+    "number": 662,
+    "title": "Search: the arrow keys choose a result",
+    "body": "Up and down choose, Enter opens, Escape closes the list and keeps the text.",
+    "headRefName": "claude/search-arrows",
+    "baseRefName": "main",
+    "state": "OPEN",
+    "createdAt": "2026-12-25T08:12:40Z"
+   },
+   "660": {
+    "number": 660,
+    "title": "National team pages answer in under a second",
+    "body": "A national team opened for the first time answered in 503 after 8 s. Its matches and its squad are now read through two views.\n\nTested: Read API suites, guardrails.",
+    "headRefName": "claude/national-teams-fast",
+    "baseRefName": "main",
+    "state": "OPEN",
+    "createdAt": "2026-12-24T21:03:12Z"
+   },
+   "658": {
+    "number": 658,
+    "title": "Calendar: the arrow keys keep the focus on the day",
+    "body": "The focus went back to the top of the page after each key.",
+    "headRefName": "claude/calendar-arrow",
+    "baseRefName": "main",
+    "state": "OPEN",
+    "createdAt": "2026-12-24T17:20:41Z"
+   },
+   "655": {
+    "number": 655,
+    "title": "Club header: the crest has a text",
+    "body": "A screen reader said nothing on the crest.",
+    "headRefName": "claude/share-card-crest",
+    "baseRefName": "main",
+    "state": "OPEN",
+    "createdAt": "2026-12-23T22:31:17Z"
+   },
+   "652": {
+    "number": 652,
+    "title": "Ranking: the table scrolls on a narrow screen",
+    "body": "The points were cut on a phone.",
+    "headRefName": "claude/ranking-narrow",
+    "baseRefName": "main",
+    "state": "OPEN",
+    "createdAt": "2026-12-23T10:02:51Z"
+   },
+   "649": {
+    "number": 649,
+    "title": "Worker: ask a failed page again",
+    "body": "Three tries, 20 s apart.",
+    "headRefName": "codex/worker-retry",
+    "baseRefName": "main",
+    "state": "OPEN",
+    "createdAt": "2026-12-22T19:44:03Z"
+   },
+   "641": {
+    "number": 641,
+    "title": "Bump actions/checkout from 7 to 8",
+    "body": "Bumps actions/checkout from 7 to 8.",
+    "headRefName": "dependabot/github_actions/actions/checkout-8",
+    "baseRefName": "main",
+    "state": "OPEN",
+    "createdAt": "2026-12-21T05:10:22Z"
+   }
+  }
+ }
+}

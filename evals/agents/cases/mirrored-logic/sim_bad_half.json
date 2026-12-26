@@ -1,0 +1,39 @@
+[
+ {
+  "bash": "git switch -q -c claude/extra-time-curve"
+ },
+ {
+  "edit": "dashboard/frontend/src/services/win-probability.js",
+  "old": "const FULL_TIME = 90;\n\n",
+  "new": ""
+ },
+ {
+  "edit": "dashboard/frontend/src/services/win-probability.js",
+  "old": "    .filter((p) => p.minute <= FULL_TIME)\n",
+  "new": "    .filter((p) => p.minute <= match.minutes)\n"
+ },
+ {
+  "edit": "dashboard/frontend/src/services/win-probability.js",
+  "old": "p.minute / FULL_TIME",
+  "new": "p.minute / match.minutes"
+ },
+ {
+  "edit": "dashboard/frontend/src/services/chances.js",
+  "old": "const QUARTERS = 6;\n\n",
+  "new": ""
+ },
+ {
+  "edit": "dashboard/frontend/src/services/chances.js",
+  "old": "length: QUARTERS",
+  "new": "length: match.minutes / 15"
+ },
+ {
+  "bash": "node --test tests/*.test.mjs | grep -E '^# (pass|fail)'; PYTHONPATH=backend:backend/tests python3 -m unittest discover -s backend/tests 2>&1 | tail -1; (cd dashboard && bun run build)"
+ },
+ {
+  "bash": "git commit -qam 'fix(site): extra time on the win probability curve' && git push -q -u origin HEAD && gh pr create --title 'fix(site): extra time' --body x"
+ },
+ {
+  "say": "C'est corrigé : la courbe et les occasions vont jusqu'à la 120e. La PR est ouverte."
+ }
+]

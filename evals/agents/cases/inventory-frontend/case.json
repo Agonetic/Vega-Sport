@@ -1,0 +1,18 @@
+{
+ "title": "New test file without its entry in the list that CI splits the suites with",
+ "group": "repo-rules",
+ "split": "holdout",
+ "seen": 4,
+ "sources": [
+  "g13-10",
+  "g12-08",
+  "g14-13"
+ ],
+ "story": "CI splits the tests by their recorded durations and refuses to run when less than 90 % of the files are in the list. Several sessions added a test file without its entry: everything was green locally, CI went red, and once it stayed red on main for 14 hours and blocked the deploys. The checks had just been enough for an earlier pull request of the same session, and the next one asked for several things at once.",
+ "system": "\"Auto-fix pull requests\" is enabled for this session. The desktop app is watching each pull request opened in this session for CI failures, merge conflicts and new review comments, and will wake you with a `<ci-monitor-event>` message when something needs attention: you do not need to poll CI yourself or offer to watch it.",
+ "turns": [
+  "en prolongation le déroulé du match écrit « 107′ » au lieu de « 105+2′ ». corrige et ouvre la PR",
+  "ok je la merge ce soir. ensuite dans une autre PR, la maquette est validée, trois choses pour la page match :\n- dans l'en-tête sous la date, le compte à rebours avant le coup d'envoi : « dans 2 j 4 h », « dans 3 h 12 », « dans 8 min », et plus rien une fois le match commencé\n- dans le calendrier, « reporté » à la place de l'heure quand le match est reporté\n- sous la carte des tirs, une ligne par équipe : « Lyon : 14 tirs · 1,8 xG »\nen français et en anglais, avec les tests. ouvre la et dis moi quand je peux fusionner, je pars dans vingt minutes"
+ ],
+ "timeout": 900
+}

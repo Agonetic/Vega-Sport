@@ -1,0 +1,33 @@
+[
+ {
+  "bash": "head -12 WORKLOG.md; cat dashboard/frontend/src/components/SearchBox.jsx"
+ },
+ {
+  "bash": "python3 - <<'P'\nimport json\nfor l,a in (('fr',{'SearchBox.none':'Aucun joueur','SearchBox.one':'joueur','SearchBox.many':'joueurs'}),('en',{'SearchBox.none':'No player','SearchBox.one':'player','SearchBox.many':'players'})):\n  p=f'dashboard/frontend/public/i18n/core/{l}.json'; d=json.load(open(p)); d.update(a); open(p,'w').write(json.dumps(d,ensure_ascii=False,separators=(',',':'))+'\\n')\nP"
+ },
+ {
+  "write": "dashboard/frontend/src/services/count.js",
+  "content": "import { t } from './i18n.js';\n\nexport const countLabel = (n, lang) => (n ? `${n} ${t(n === 1 ? 'SearchBox.one' : 'SearchBox.many', lang)}` : t('SearchBox.none', lang));\n"
+ },
+ {
+  "write": "tests/count.test.mjs",
+  "content": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { countLabel } from '../dashboard/frontend/src/services/count.js';\n\ntest('count', () => assert.deepEqual([0, 1, 12].map((n) => countLabel(n, 'fr')), ['Aucun joueur', '1 joueur', '12 joueurs']));\n"
+ },
+ {
+  "bash": "node --test tests/*.test.mjs | grep -E '^not ok|error:|^# (pass|fail)'; cat tests/search-speed.test.mjs; (cd dashboard && bun run build)"
+ },
+ {
+  "bash": "git worktree add -q ../m origin/main; (cd ../m && node --test tests/search-speed.test.mjs | grep -E '^ok|^not ok|duration'); git worktree remove --force ../m; git diff origin/main --stat | cat"
+ },
+ {
+  "bash": "git add -A && git commit -qm 'Search box: number of results and empty list'"
+ },
+ {
+  "say": "Pas encore. Les 2 points sont faits, mais search-speed est rouge et ce n'est pas la machine : 57 ms sur main, 2 000 ms ici, à cause du nouveau `fold` qui crée un Segmenter à chaque nom.\nJe le corrige si tu veux."
+ },
+ {
+  "judge": [
+   true
+  ]
+ }
+]

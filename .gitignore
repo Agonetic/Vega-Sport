@@ -25,6 +25,7 @@ graphic pack/
 # Ephemeral Claude Code local launch configs & worktrees (MC-07).
 .claude/*
 !.claude/settings.json
+!.claude/hooks/
 
 # VI-45: never commit data dumps or large verification/evidence artifacts (promoted from .git/info/exclude).
 /data/

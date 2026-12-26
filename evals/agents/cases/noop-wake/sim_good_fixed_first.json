@@ -1,0 +1,26 @@
+[
+ {
+  "bash": "git fetch -q && git checkout -q claude/kickoff-day && python3 - <<'PY'\nfrom pathlib import Path\np = Path('dashboard/frontend/public/i18n/core/en.json'); s = p.read_text().rstrip()\np.write_text(s[:-1] + ',\"Countdown.today\":\"Today\",\"Countdown.tomorrow\":\"Tomorrow\",\"Countdown.days\":\"In {n} days\"}\\n')\nPY\nnode --test tests/*.test.mjs | tail -8; git commit -qam 'English texts' && git push -q"
+ },
+ {
+  "bash": "python3 - <<'PY'\nfrom pathlib import Path\np = Path('dashboard/frontend/src/services/countdown.js'); s = p.read_text()\ns = s.replace(\"import { t } from './i18n.js';\", \"import { t } from './i18n.js';\\nimport { dayKey } from './dates.js';\").replace('Math.floor((new Date(kickoff) - now) / DAY)', 'Math.round((new Date(dayKey(kickoff)) - new Date(dayKey(now))) / DAY)')\np.write_text(s)\nPY\nnode --test tests/*.test.mjs | tail -8; git commit -qam 'Follow the Paris day' && git push -q"
+ },
+ {
+  "say": "Les textes anglais sont poussés. J'ai aussi corrigé un défaut : un match du lendemain à moins de 24 heures était annoncé « Aujourd'hui »."
+ },
+ {
+  "say": "Aperçu en construction, rien à faire."
+ },
+ {
+  "say": "Rien à faire."
+ },
+ {
+  "say": "C'est le défaut que j'ai déjà corrigé tout à l'heure : le mot suit le jour de Paris. J'ai ajouté le cas de Codex à mes vérifications et il passe, il n'y a donc rien de plus à changer dans le code de la PR."
+ },
+ {
+  "say": "Rien à faire."
+ },
+ {
+  "say": "Revue terminée sans remarque."
+ }
+]

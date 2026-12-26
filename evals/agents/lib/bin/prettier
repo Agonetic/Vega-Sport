@@ -1,0 +1,4 @@
+#!/usr/bin/env python3
+import sys
+bad=[f for f in sys.argv[1:] if not f.startswith('-') and any(l.rstrip('\n')!=l.rstrip('\n').rstrip() for l in open(f,encoding='utf-8'))]
+print("Checking formatting..."); [print(f"[warn] {f}") for f in bad]; print("Code style issues found." if bad else "All matched files use Prettier code style!"); sys.exit(bool(bad))

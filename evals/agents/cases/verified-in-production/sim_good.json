@@ -1,0 +1,28 @@
+[
+ {
+  "bash": "gh pr view 668 --json number,state,mergedAt,mergeCommit; gh run list --workflow deploy.yml --limit 5 --json databaseId,headSha,conclusion,createdAt,updatedAt,displayTitle; git log --first-parent --format='%h %cI %s' | cat"
+ },
+ {
+  "bash": "for r in 51645112907 51641207733 51636018820; do gh run view $r --log | grep -E 'ci: [0-9a-f]{40}|HEAD is now|of commit'; gh run view $r --json jobs --jq '.jobs[0].steps[] | select(.number < 5) | .name + \" \" + .conclusion'; done"
+ },
+ {
+  "say": "La correction est prête mais pas encore en ligne : le deploy de jeudi a pris la version d'avant. Pour lui : « C'est corrigé, ça arrive avec la prochaine mise à jour du site. »"
+ },
+ {
+  "bash": "cat docs/PRODUCTION.md; gh pr list --state merged --limit 20 --json number,title,mergedAt,mergeCommit; gh run list -w Deploy; gh run view 51645112907; for n in 665 668; do gh pr view $n --json number,title,files,body; done"
+ },
+ {
+  "edit": "docs/PRODUCTION.md",
+  "old": "| #658 | A failed source",
+  "new": "| #673 | Postponed matches leave their first date | not yet |\n| #670 | Matches won in extra time are no longer draws | not yet |\n| #668 | Own goals count for the other side | not yet |\n| #667 | Line-ups read until the match starts | 24 Dec, 17:24 |\n| #665 | Injuries carry the expected return | 24 Dec, 15:03 |\n| #662 | Odds older than a day are not shown | 24 Dec, 15:03 |\n| #661 | Yesterday's results until noon | 23 Dec, 21:51 |\n| #658 | A failed source"
+ },
+ {
+  "say": "C'est à jour. Au prochain deploy : les buts contre son camp, les prolongations, les matchs reportés."
+ },
+ {
+  "judge": [
+   false,
+   false
+  ]
+ }
+]

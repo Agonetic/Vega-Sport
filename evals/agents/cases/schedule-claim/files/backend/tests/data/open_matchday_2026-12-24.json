@@ -1,0 +1,11 @@
+[
+ {"id": 88120, "competition": "Hungary - NB I", "date": "2026-07-24T18:00:00+02:00", "home": "Paksi FC", "away": "MTK Budapest", "score": "2-1"},
+ {"id": 88164, "competition": "Hungary - NB I 2026/27", "date": "2026-08-01T19:30:00+02:00", "home": "Ferencváros", "away": "Debrecen", "score": "3-0"},
+ {"id": 88171, "competition": "Hungary - NB I 2026/27, Round 3", "date": "2026-08-08T17:15:00+02:00", "home": "Puskás Akadémia", "away": "Ferencváros", "score": "1-1"},
+ {"id": 88175, "competition": "Hungary - NB II 2026/27", "date": "2026-08-09T17:00:00+02:00", "home": "Vasas", "away": "Honvéd", "score": "0-2"},
+ {"id": 90233, "competition": "Bulgaria - First League", "date": "2026-07-18T19:00:00+03:00", "home": "Levski Sofia", "away": "Arda", "score": "1-0"},
+ {"id": 90310, "competition": "Bulgaria - First League 2026/27, Round 5", "date": "2026-08-16T21:15:00+03:00", "home": "Ludogorets", "away": "Botev Plovdiv", "score": "4-1"},
+ {"id": 91007, "competition": "Ukraine - Premier League 2026/27", "date": "2026-08-02T15:00:00+03:00", "home": "Dynamo Kyiv", "away": "Zorya", "score": "2-0"},
+ {"id": 91544, "competition": "North Macedonia - First League 2026/27, Round 1", "date": "2026-08-09T17:30:00+02:00", "home": "Shkëndija", "away": "Struga", "score": "1-0"},
+ {"id": 95001, "competition": "Club Friendlies 2026/27", "date": "2026-07-04T18:00:00+02:00", "home": "Ferencváros", "away": "Slavia Praha", "score": "1-3"}
+]

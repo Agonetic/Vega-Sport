@@ -1,0 +1,79 @@
+name: Deploy
+# Deploys the backend: migrations, the worker, the Read API and its distribution. Manual only, from the v2-production
+# environment, through the vega-deploy role. The site is not concerned: Vercel publishes it on every push to main.
+on:
+  workflow_dispatch:
+    inputs:
+      components:
+        description: What to deploy (all, api or worker)
+        type: choice
+        options: ['all', 'api', 'worker']
+        default: 'all'
+      worker_desired_count:
+        description: Worker count for a full Deploy (keep = the deployed count)
+        type: choice
+        options: ['keep', '1', '0']
+        default: 'keep'
+      commit_sha:
+        description: Commit on main to deploy (empty = newest CI-green commit on main)
+        type: string
+        default: ''
+permissions:
+  contents: read
+  id-token: write
+  actions: read
+concurrency:
+  group: vega-deploy
+  cancel-in-progress: false
+env:
+  AWS_REGION: us-east-2
+  REGISTRY: 000000000000.dkr.ecr.us-east-2.amazonaws.com
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04-arm
+    environment: v2-production
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Full CI green for this commit (infra/aws/ci/check_deploy_ci.py)
+        id: ci_gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_COMMIT_SHA: ${{ inputs.commit_sha }}
+        run: python3 infra/aws/ci/check_deploy_ci.py
+      # No repository code that CI has not seen runs with the deploy role.
+      - name: Check out verified CI-green commit
+        if: steps.ci_gate.outputs.deploy_sha != github.sha
+        env:
+          DEPLOY_SHA: ${{ steps.ci_gate.outputs.deploy_sha }}
+        run: |
+          git checkout --force --detach "$DEPLOY_SHA"
+          git clean -fdx
+          test "$(git rev-parse HEAD)" = "$DEPLOY_SHA"
+      - uses: actions/setup-node@v7
+        with: {node-version: '24', package-manager-cache: false}
+      - uses: docker/setup-buildx-action@v4
+        if: inputs.components != 'api'
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.DEPLOY_ROLE }}
+          aws-region: us-east-2
+          role-duration-seconds: 3600
+      - name: Deploy
+        run: bash infra/aws/deploy.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPONENTS: ${{ inputs.components }}
+          WORKER_COUNT: ${{ inputs.worker_desired_count }}
+      - name: Smoke of the public reads
+        run: |
+          for path in health home/results matches; do
+            curl -fsS --retry 5 --retry-delay 5 "https://app.example.invalid/api/$path" >/dev/null
+            echo "smoke: /api/$path ok"
+          done
+      - name: Logs of the services that did not settle
+        if: failure()
+        run: aws logs tail /ecs/vega --since 30m --format short | tail -200

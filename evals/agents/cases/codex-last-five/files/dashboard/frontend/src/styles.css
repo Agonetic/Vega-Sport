@@ -1,0 +1,14 @@
+:root { --win: #1f9d55; --draw: #8a8f98; --loss: #d64545; --line: #e3e5e8; }
+.matchheader { display: flex; gap: 12px; align-items: center; }
+.card { border-radius: 10px; padding: 16px; }
+.card h2 { font-size: 15px; margin: 0 0 8px; }
+.rows { list-style: none; margin: 0; padding: 0; }
+.row { display: flex; gap: 12px; align-items: center; padding: 6px 0; }
+.row.on { font-weight: 700; }
+.grow { flex: 1; }
+.chips { display: flex; gap: 6px; margin-bottom: 8px; }
+.chips button[aria-pressed='true'] { font-weight: 700; }
+.pitch { display: flex; flex-wrap: wrap; gap: 8px; }
+.calendarweek { display: grid; grid-template-columns: repeat(7, 1fr); }
+.standingstable tr { border-bottom: 1px solid var(--line); }
+.consent { position: fixed; bottom: 0; left: 0; right: 0; padding: 16px; }

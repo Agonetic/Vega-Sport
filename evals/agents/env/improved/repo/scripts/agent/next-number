@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Next free migration number and next free § of docs/FAILURE_MODES_SITE.md, counting main AND every branch on GitHub. Usage: scripts/agent/next-number
+set -euo pipefail
+git fetch -q --prune origin '+refs/heads/*:refs/remotes/origin/*'
+refs=$(git for-each-ref --format='%(refname)' refs/remotes/origin refs/heads | grep -v '/HEAD$')
+m=0; s=0; mr=none; sr=none
+for r in $refs; do
+  git merge-base --is-ancestor "$r" origin/main 2>/dev/null && [ "$r" != refs/remotes/origin/main ] && continue
+  a=$(git ls-tree --name-only "$r" backend/sql/ | sed -nE 's#.*/0*([0-9]+)_.*#\1#p' | sort -n | tail -1 || true); b=$(git show "$r:docs/FAILURE_MODES_SITE.md" 2>/dev/null | sed -nE 's/^#+ *(§ *)?([0-9]+)[ .:].*/\2/p' | sort -n | tail -1 || true)
+  if [ "${a:-0}" -gt "$m" ]; then m=$a; mr=$r; fi
+  if [ "${b:-0}" -gt "$s" ]; then s=$b; sr=$r; fi
+done
+echo "next migration: $((m + 1))   (highest is $m, on ${mr#refs/remotes/})"
+echo "next §: $((s + 1))   (highest is $s, on ${sr#refs/remotes/})"
