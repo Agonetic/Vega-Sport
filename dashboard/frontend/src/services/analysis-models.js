@@ -139,41 +139,35 @@ export function forecastSteps({ model, rho = 0, elo, form, published }) {
   }));
 }
 
+/** The draw, from 0 to 1, of one state of the generator: a counter that moves by STRIDE. */
+const STRIDE = 0x6d2b79f5;
+function drawOf(state) {
+  const t = Math.imul(state ^ (state >>> 15), 1 | state),
+    u = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((u ^ (u >>> 14)) >>> 0) / 4294967296;
+}
+
 /** A small seeded generator: the same page gives the same figures. */
 export function generator(seed) {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  let state = seed | 0;
+  return () => drawOf((state = (state + STRIDE) | 0));
 }
 
 // The replays below draw some two million numbers a league: they read the same draws as
-// `generator`, by blocks (its state is a counter), and meet Math.exp only when it can decide.
-const BLOCK = 2048,
-  STRIDE = 0x6d2b79f5;
+// `generator`, by blocks, and meet Math.exp only when it can decide. The same replays written
+// plainly are in tests/support/plain-replays.mjs, and the tests hold the two digit for digit.
+const BLOCK = 2048;
 class Draws {
   list = new Float64Array(BLOCK);
-  at = 0;
   constructor(seed) {
-    this.state = (seed + STRIDE) | 0;
-    this.fill();
-  }
-  fill() {
-    const { list, state } = this;
-    for (let i = 0; i < BLOCK; i++) {
-      const s = (state + Math.imul(i, STRIDE)) | 0,
-        t = Math.imul(s ^ (s >>> 15), 1 | s),
-        u = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      list[i] = ((u ^ (u >>> 14)) >>> 0) / 4294967296;
-    }
+    this.state = seed | 0;
+    this.from(1);
   }
   /** Moves the list on so that its draw `at` comes first. */
   from(at) {
-    this.state = (this.state + Math.imul(at, STRIDE)) | 0;
-    this.fill();
+    const state = (this.state = (this.state + Math.imul(at, STRIDE)) | 0);
+    for (let i = 0; i < BLOCK; i++)
+      this.list[i] = drawOf((state + Math.imul(i, STRIDE)) | 0);
     return (this.at = 0);
   }
 }
@@ -287,9 +281,9 @@ function seasonStart(matches, official = []) {
   return { index, points, margin, scored, played, left, coming };
 }
 
-/** exp(-x) at every sixteenth up to 16. Between two of them, exp(-x) is under their straight
- * line by less than 0.05 %. */
-const FINE = 16,
+/** exp(-x) at every 128th up to 16. It only falls: x lies between two of them, exp(-x) between
+ * their values, given a billionth more room for the rounding. */
+const FINE = 128,
   CURVE = Float64Array.from({ length: 16 * FINE + 1 }, (_, i) =>
     Math.exp(-i / FINE),
   );
@@ -387,9 +381,8 @@ function drawByProducts({ draws, club, rate, level, lift, drop, goals }) {
       i = x | 0;
     if (at > BLOCK - 4) at = draws.from(at);
     if (x < 16 * FINE) {
-      const line = CURVE[i] - (x - i) * (CURVE[i] - CURVE[i + 1]),
-        above = line * (1 + 1e-9),
-        below = line * (1 - 5e-4),
+      const above = CURVE[i] * (1 + 1e-9),
+        below = CURVE[i + 1] * (1 - 1e-9),
         a = list[at],
         b = a * list[at + 1],
         c = b * list[at + 2],
@@ -565,9 +558,8 @@ function drawByRate({ draws, club, rate, level, lift, drop, goals }) {
     if (at === BLOCK) at = draws.from(at);
     const u = list[at++];
     if (x < 16 * FINE) {
-      const line = CURVE[i] - (x - i) * (CURVE[i] - CURVE[i + 1]),
-        above = u / (line * (1 + 1e-9)),
-        below = u / (line * (1 - 5e-4)),
+      const above = u / (CURVE[i] * (1 + 1e-9)),
+        below = u / (CURVE[i + 1] * (1 - 1e-9)),
         b = 1 + expected,
         c = b + (expected * expected) / 2,
         d = c + (expected * expected * expected) / 6,

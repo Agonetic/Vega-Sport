@@ -27,6 +27,7 @@ function seasonStart(matches, official) {
   for (const match of matches) {
     const h = at.get(match.home.id),
       a = at.get(match.away.id);
+    if (["canceled", "abandoned"].includes(match.status)) continue;
     if (match.status !== "finished") {
       start.left[h]++;
       start.left[a]++;
@@ -44,7 +45,8 @@ function seasonStart(matches, official) {
     }
   }
   for (const row of official)
-    if (at.has(row.id)) start.P[at.get(row.id)] = row.points;
+    if (at.has(row.id) && row.points !== null)
+      start.P[at.get(row.id)] = row.points;
   start.unsure = start.left.map((rest, i) =>
     Math.sqrt(rest / Math.max(1, rest + start.played[i])),
   );

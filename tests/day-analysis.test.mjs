@@ -5,7 +5,9 @@
 //  2. A day left while it loads: its reads go on in front of the next day's, and its leagues are calculated for nobody.
 //     Someone who taps through a week had seven days calculated, six thrown away.
 //  3. The slices change what is shown: the same matches, the same figures as the calculation in one go.
-//  4. A calculation that fails, or a league that has no answer, leaves the others out.
+//  4. A hidden tab's timers run once a second: someone who looks at another tab while the day is calculated came back to a
+//     day that was not ready, three seconds away on a computer.
+//  5. A calculation that fails, or a league that has no answer, leaves the others out.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -231,6 +233,36 @@ test("between two slices, the page gets a turn", async (t) => {
   t.after(() => clearInterval(ticker));
   assert.equal(await inSlices(steps), "done");
   assert.ok(turns >= 5, `${turns} turns in 500 ms of calculation`);
+});
+
+test("a hidden tab does not wait for its timers", async (t) => {
+  t.after(() => delete globalThis.document);
+  globalThis.document = { hidden: true };
+  const timer = t.mock.method(globalThis, "setTimeout");
+  let now = 0,
+    turns = 0;
+  t.mock.method(performance, "now", () => now);
+  const channel = new MessageChannel();
+  t.after(() => channel.port1.close());
+  channel.port1.onmessage = () => {
+    turns++;
+    channel.port2.postMessage(null);
+  };
+  channel.port2.postMessage(null);
+  const steps = (function* () {
+    for (let i = 0; i < 100; i++) {
+      now += 5; // each step takes 5 ms
+      yield;
+    }
+    return "done";
+  })();
+  assert.equal(await inSlices(steps), "done");
+  assert.equal(timer.mock.callCount(), 0);
+  assert.ok(turns >= 5, `${turns} turns of the page in 500 ms of calculation`);
+  // Left while hidden, it stops all the same.
+  const left = new AbortController();
+  left.abort();
+  await assert.rejects(inSlices(steps, left.signal), { name: "AbortError" });
 });
 
 test("a calculation that fails says so", async () => {
