@@ -32,6 +32,7 @@ function keep(pauses, told) {
     refused = new Set(),
     heard = new WeakSet();
   let step = 0,
+    crowd = 99,
     timer = 0,
     asking = false;
 
@@ -77,7 +78,8 @@ function keep(pauses, told) {
   /* True once the site has given an answer about this file. */
   const ask = async (url) => {
     try {
-      const answer = await fetch(url);
+      // The site's own answer: the browser keeps for a year a 404 that was only a moment's.
+      const answer = await fetch(url, { cache: "no-cache" });
       if (answer.status >= 500) throw answer;
       if (answer.ok) await answer.arrayBuffer();
       if (lost.has(url)) (answer.ok ? putBack : release)(url);
@@ -96,11 +98,16 @@ function keep(pauses, told) {
     );
   async function round() {
     timer = 0;
-    const [first, ...others] = waiting();
+    const [first, ...others] = waiting().slice(0, crowd + 1);
     if (asking || !first) return;
     asking = true;
-    if (await ask(first)) await Promise.all(others.map(ask));
-    else if (
+    if (await ask(first)) {
+      const answered = await Promise.all(others.map(ask));
+      // A site that answers one request and refuses the crowd gets half the crowd next time, not all of it.
+      crowd = answered.includes(false)
+        ? Math.floor(others.length / 2)
+        : crowd * 2 + 1;
+    } else if (
       (step === told && (await answers())) ||
       (step === pauses.length && navigator.onLine !== false)
     )
@@ -129,7 +136,11 @@ function keep(pauses, told) {
     );
   listen("error", (tag, event) => {
     const url = address(tag);
-    if (!lost.has(url) && refused.has(url)) return;
+    if (!lost.has(url)) {
+      if (refused.has(url)) return;
+      // A new trouble: what an older one left of the pauses would let this file wait for minutes, or for ever.
+      if (!lost.size || step >= pauses.length) step = 0;
+    }
     event.stopImmediatePropagation();
     lose(tag);
   });
@@ -165,7 +176,12 @@ function keep(pauses, told) {
       if (!heard.has(tag) && !came(tag, ended)) lose(tag);
   };
   missed(false);
-  addEventListener("load", () => missed(true), { once: true });
+  // A browser that keeps no record even of the page (Firefox against fingerprinting) says nothing of its files.
+  addEventListener(
+    "load",
+    () => performance.getEntriesByType("navigation").length && missed(true),
+    { once: true },
+  );
 }
 
 export const codeRetryScript = `(${keep})(${JSON.stringify(PAUSES)},${TOLD})`;
