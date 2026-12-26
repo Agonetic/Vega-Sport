@@ -591,6 +591,15 @@ def refresh_competition_season(conn, cs, *, players=None, teams=None, _locked=Fa
         _refresh_competition_season_locked(conn, cs, sid, players=players, teams=teams, defer_rollups=defer_rollups)
 
 
+@contextlib.contextmanager
+def apart(failures):
+    """A database error in one edition's work leaves its marks and does not hold back what comes after it: kept for the end."""
+    try:
+        yield
+    except psycopg.Error as error:
+        failures.append(error)
+
+
 def flush_deferred_rollups(
     conn,
     deferred_rollups=None,
@@ -623,9 +632,9 @@ def flush_deferred_rollups(
         due.add(cs)
     if not due:
         return 0
-    flushed = 0
+    flushed, failures = 0, []
     for cs in sorted(due):
-        with conn.transaction():
+        with apart(failures), conn.transaction():
             if force:
                 conn.execute("SELECT pg_advisory_xact_lock(92002, %s)", (cs,))
             elif not conn.execute("SELECT pg_try_advisory_xact_lock(92002, %s)", (cs,)).fetchone()[0]:
@@ -639,19 +648,12 @@ def flush_deferred_rollups(
                 (cs,),
             )
             conn.execute("DELETE FROM ops.deferred_edition_rollups WHERE competition_season_id = %s", (cs,))
-        if deferred_rollups is not None:
-            deferred_rollups.pop(cs, None)
-        flushed += 1
+            if deferred_rollups is not None:
+                deferred_rollups.pop(cs, None)
+            flushed += 1
+    if failures:
+        raise failures[0]
     return flushed
-
-
-@contextlib.contextmanager
-def _apart(failures):
-    """A database error in one edition's pass leaves its marks and does not hold back the editions after it: kept for the end."""
-    try:
-        yield
-    except psycopg.Error as error:
-        failures.append(error)
 
 
 def process_dirty(conn, *, limit=500, deferred_rollups=None, now=None):
@@ -693,10 +695,11 @@ def process_dirty(conn, *, limit=500, deferred_rollups=None, now=None):
         return item[1]["full"], not item[1]["teams"], min(row[0] for row in item[1]["rows"])
 
     for cs, work in sorted(by_edition.items(), key=turn):
-        if work["full"] and whole and time.monotonic() - started > WHOLE_PASSES_FOR:
+        # One or two that fail do not take the turn of the next; three, and the database itself is in trouble.
+        if work["full"] and (whole or len(failures) > 2) and time.monotonic() - started > WHOLE_PASSES_FOR:
             break
         defer = deferred_rollups is not None and not work["full"] and bool(work["players"])
-        with _apart(failures), conn.transaction():
+        with apart(failures), conn.transaction():
             if not conn.execute("SELECT pg_try_advisory_xact_lock(92002, %s)", (cs,)).fetchone()[0]:
                 continue
             if work["full"]:
@@ -742,14 +745,14 @@ def process_dirty(conn, *, limit=500, deferred_rollups=None, now=None):
                     (kind, ident),
                 )
             processed += len(work["rows"])
-            whole += work["full"]  # done: one that fails, even after a long time, does not take the turn of the next
-        if deferred_rollups is not None:
-            if defer:
-                ts = time.monotonic() if now is None else now
-                first_seen, _ = deferred_rollups.get(cs, (ts, ts))
-                deferred_rollups[cs] = (first_seen, ts)
-            elif work["full"]:
-                deferred_rollups.pop(cs, None)
+            whole += work["full"]
+            if deferred_rollups is not None:
+                if defer:
+                    ts = time.monotonic() if now is None else now
+                    first_seen, _ = deferred_rollups.get(cs, (ts, ts))
+                    deferred_rollups[cs] = (first_seen, ts)
+                elif work["full"]:
+                    deferred_rollups.pop(cs, None)
     # The appearance queue has independent invalidations (e.g. grade
     # corrections). Drain it even without edition work, preserving the
     # existing dirty-scope count consumed by the worker.

@@ -509,6 +509,53 @@ class WhistleTest(League):
                 self.assertRaises(psycopg.errors.DivisionByZero):
             calculator.process_dirty(self.db)
         self.assertEqual(taken, others[:2])
+        # A database in trouble, where each one fails after a long time: the call ends, and the next one reads the matches that ended.
+        others += [self.new_edition(f"l_77777{n}", f"Autre {n}")[0] for n in range(3, 6)]
+        for cs in others:
+            calculator.queue_edition(self.db, cs)
+        taken.clear()
+        with mock.patch.object(calculator, "refresh_competition_season", side_effect=lambda conn, cs, **k: (taken.append(cs), conn.execute("SELECT 1/0"))), \
+                mock.patch.object(calculator, "WHOLE_PASSES_FOR", -1), self.assertRaises(psycopg.errors.DivisionByZero):
+            calculator.process_dirty(self.db)
+        self.assertEqual(len(taken), 3)
+
+    def test_wr34_an_edition_that_fails_leaves_the_lists_of_the_others_and_the_cohorts_to_be_done(self):
+        """The players' list of a match that ended is counted later: an edition that fails at each call would keep it waiting for ever."""
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from vega import calculator, models
+        from vega.worker import Worker
+
+        class Refusing:
+            """The database, which refuses one statement for one edition."""
+
+            def __init__(self, conn, word, cs):
+                self.conn, self.word, self.cs = conn, word, cs
+
+            def __getattr__(self, name):
+                return getattr(self.conn, name)
+
+            def execute(self, sql, params=None, **more):
+                if self.word in str(sql) and self.cs in tuple(params or ()):
+                    return self.conn.execute("SELECT 1/0")
+                return self.conn.execute(sql, params, **more)
+
+        first, second = sorted([self.cs, self.new_edition("l_888880", "Autre")[0]])
+        for word in ("pg_try_advisory_xact_lock(92002", "agg.refresh_player_list"):
+            with self.subTest(word):
+                self.db.execute("DELETE FROM ops.deferred_edition_rollups")
+                self.db.execute(
+                    "INSERT INTO ops.deferred_edition_rollups(competition_season_id, first_queued_at, last_queued_at)"
+                    " SELECT cs, now() - interval '1 hour', now() - interval '1 hour' FROM unnest(%s::int[]) cs", ([first, second],))
+                calculator.queue_edition(self.db, first)
+                if word == "agg.refresh_player_list":
+                    self.db.execute("DELETE FROM ops.dirty_scopes")
+                worker = SimpleNamespace(calc_conn=Refusing(self.db, word, first), _deferred_rollups={}, cohort_delay=0)
+                with mock.patch.object(models, "process_cohorts", return_value=0) as cohorts:
+                    self.assertEqual(Worker.calculate(worker, defer_rollups=True), 0)
+                self.assertEqual(self.db.execute("SELECT competition_season_id FROM ops.deferred_edition_rollups").fetchall(), [(first,)])
+                self.assertEqual(cohorts.call_count, 1)
 
     def test_wr33_a_daily_pass_that_fails_has_asked_for_the_editions_played(self):
         from unittest import mock
