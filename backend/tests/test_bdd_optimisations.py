@@ -119,6 +119,22 @@ class BddOptimisationsTest(unittest.TestCase):
         )
         self.assertIn("players_search_name_trgm", plan, f"expected GIN index scan, got:\n{plan}")
 
+        # What the search compares since 281: a letter Unicode does not decompose is found typed plainly, by its own index (280).
+        with self.db.transaction():
+            self.x("INSERT INTO core.players(name) VALUES ('M. Ødegaard')")
+            self.x("INSERT INTO core.teams(name) SELECT 'SynthClub_' || g || '_' || md5(g::text) FROM generate_series(1, 5000) g")
+            self.x("INSERT INTO core.teams(name) VALUES ('FK Bodø / Glimt')")
+        for sql, name, indexes in (
+            ("SELECT name FROM api.player_keys WHERE search_key LIKE ANY(ARRAY['%odegaard%'])", "M. Ødegaard", ["players_search_key_trgm"]),
+            ("SELECT name FROM api.team_keys WHERE search_key LIKE '%bodo%' OR initials_key LIKE 'bodo%'", "FK Bodø / Glimt",
+             ["teams_search_key_trgm", "teams_initials_key"]),
+        ):
+            with self.subTest(sql=sql):
+                self.assertEqual(self.x(sql).fetchall(), [(name,)])
+                plan = "\n".join(row[0] for row in self.x("EXPLAIN " + sql).fetchall())
+                for index in indexes:
+                    self.assertIn(index, plan, f"expected an index scan, got:\n{plan}")
+
     def test_GH180_views_use_provider_ids_join_not_public_id_function(self):
         for view in ("competitions", "team_countries", "editions"):
             defn = self.x(

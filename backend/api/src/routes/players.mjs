@@ -30,6 +30,7 @@ import {
   EDITIONS_SQL,
   bindValue,
   finiteSql,
+  foldSql,
   idScopeWhere,
   likeText,
   normalizedSql,
@@ -404,7 +405,7 @@ function playerSelection(filters, values, nameSort) {
   for (const { key, min } of filters.conditions)
     thresholds.push(`${comparisonNumberSql(`d."${key}"`)}>=${comparisonNumberSql(b(min))}`);
   if (filters.q) {
-    const text = `${normalizedSql("concat_ws(' ',d.name,array_to_string(d.teams,' · '),array_to_string(d.leagues,' · '),d.search_aliases)")} LIKE ${b(`%${likeText(filters.q)}%`)}`;
+    const text = `${foldSql("concat_ws(' ',d.name,array_to_string(d.teams,' · '),array_to_string(d.leagues,' · '),d.search_aliases)")} LIKE ${b(`%${likeText(filters.q)}%`)}`;
     thresholds.push(filters.named?.length ? `(${text} OR d.internal_id=ANY(${b(filters.named)}::int[]))` : text);
   }
   const ranking = {
@@ -844,8 +845,8 @@ function fieldPatterns(text) {
   const spaces = [...text.matchAll(/ /g)].map((space) => space.index), before = spaces.filter((i) => i < start).map((i) => i + 1), after = spaces.filter((i) => i >= end);
   return [`%${text}%`, ...after.map((i) => `%${text.slice(0, i)}`), ...before.map((i) => `${text.slice(i)}%`), ...before.flatMap((i) => after.map((j) => text.slice(i, j)))];
 }
-const namedLike = (patterns, named = "") => `SELECT player_id FROM api.player_keys WHERE search_name LIKE ANY(${patterns}) OR ('joueur' LIKE ANY(${patterns}) AND (name IS NULL OR name=''))
- UNION ALL SELECT player_id FROM api.player_search_aliases WHERE ${normalizedSql("search_aliases")} LIKE ANY(${patterns})${named && `
+const namedLike = (patterns, named = "") => `SELECT player_id FROM api.player_keys WHERE search_key LIKE ANY(${patterns}) OR ('joueur' LIKE ANY(${patterns}) AND (name IS NULL OR name=''))
+ UNION ALL SELECT player_id FROM api.player_search_aliases WHERE ${foldSql("search_aliases")} LIKE ANY(${patterns})${named && `
  UNION ALL SELECT unnest(${named}::int[])`}`;
 
 /**
@@ -1271,9 +1272,9 @@ team_ids AS (
     : "";
   const teamFilterWhere = filters.teamIds?.length ? " AND r.player_id IN(SELECT player_id FROM team_filter)" : "";
   const matchingTeams = needle ? `matching_teams AS MATERIALIZED (
- SELECT team_id FROM api.team_keys WHERE search_name LIKE ANY(${needle})
+ SELECT team_id FROM api.team_keys WHERE search_key LIKE ANY(${needle})
 ), ` : "";
-  const matchingEditions = needle ? `SELECT competition_season_id FROM editions WHERE ${normalizedSql("league")} LIKE ANY(${needle})` : "";
+  const matchingEditions = needle ? `SELECT competition_season_id FROM editions WHERE ${foldSql("league")} LIKE ANY(${needle})` : "";
   // The club of his latest match is in the text of a player who played for no named one. These players are found in the indexes, then
   // their rows alone are read (every row of the season was, 6,000 blocks), and only when a club has the text.
   const unplayedClub = () => `

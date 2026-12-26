@@ -413,9 +413,9 @@ function RivalSearch({ ranking, player, rival, onPick, toggle }) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const open = query !== null;
-  const q = normalizeText(query).trim().replace(/\s+/g, " ");
+  const q = (query ?? "").trim().replace(/\s+/g, " ");
   const directory = useRivalDirectory(season, q);
-  const terms = q.split(" ");
+  const terms = normalizeText(q).split(" ");
   const matches = ranking.filter((row) => {
     if (row.playerId === player.playerId) return false;
     const text = normalizeText([row.name, row.team].join(" "));

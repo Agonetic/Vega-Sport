@@ -9,6 +9,7 @@ export const hasBoundedSearch = (manifest) =>
   manifest?.storage === "aws-relational" &&
   manifest.capabilities?.boundedSearch === true;
 
+// ø, ł, ß... leave as typed: the Read API folds them, and one older than migration 281 compares them.
 export function canonicalSearchQuery(query) {
   return String(query || "")
     .normalize("NFD")

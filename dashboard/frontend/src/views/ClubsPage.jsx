@@ -188,8 +188,9 @@ export default function ClubsPage({ Profile = DeferredProfile }) {
     clubSeason = params.get("clubSeason") || "",
     clubTeam = params.get("clubTeam") || "";
   const fromStandings = Boolean(clubLeague && clubSeason && clubTeam);
-  const search = normalizeText(useDeferredValue(query)).trim(),
-    remoteQuery = useDebouncedValue(search),
+  const typed = useDeferredValue(query).trim(),
+    search = normalizeText(typed),
+    remoteQuery = useDebouncedValue(typed),
     fantasyView = params.get("clubsView") === "fantasy",
     stylesView = params.get("clubsView") === "styles",
     savedView =

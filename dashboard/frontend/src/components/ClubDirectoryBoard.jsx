@@ -273,7 +273,8 @@ export default function ClubDirectoryBoard({
   ].join("|");
   const index =
     cursor?.scope === scope && cursor.index < total ? cursor.index : 0;
-  const waiting = full && !local && (search !== params.q || total == null);
+  const waiting =
+    full && !local && (search !== normalizeText(params.q) || total == null);
   const [mounted, setMounted] = useState(false);
   const { head, size: capacity } = usePageSize(mounted, 14);
   const trackHeader = useCallback(
