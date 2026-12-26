@@ -204,6 +204,8 @@ test("H1–H3 the home country choice: normalized, kept by the cookie, compared 
 //  RH-7 A star given on another page left the cookie as it was, so the next home was the old one → the cookie follows
 //       any choice, on any page. Someone who has chosen nothing gets no cookie from it.
 //  RH-8 The guard runs after the home it masks, or on pages without one → it is in the two home pages, before the home.
+//  RH-9 A link to « all competitions » opened by someone who keeps Europe → the shared home (Europe's matches) was shown,
+//       then taken away for every competition's: it is masked. A link that shows the same home masks nothing.
 const leagues = (...n) => n.map((i) => id("l", i));
 const list = (entries) => JSON.stringify({ version: 1, lists: [{ id: "main", entries }] });
 const stars = (clubs, players) => [
@@ -289,6 +291,20 @@ test("RH-4 the guard answers what the page answers once started", () => {
 
 test("RH-5 « location » chosen or not is the same home", () => {
   assert.equal(guard({ preferences: JSON.stringify({ homePriority: "location" }) }), undefined);
+});
+
+test("RH-9 the competitions named by the address decide, as on the page", () => {
+  // The proxy gives the shared home, made for nobody, to a cookie without a personal choice.
+  const europe = JSON.stringify({ focus: "europe", onboardingComplete: true });
+  const every = JSON.stringify({ focus: "all", onboardingComplete: true });
+  const link = (search, preferences, cookie = "") => guard({ search, preferences, made: served(cookie, search) });
+  assert.equal(link("?focus=all", europe), "true", "Europe's home, then every competition's");
+  assert.equal(link("?focus=all", null), undefined, "nothing chosen yet: Europe's matches on both sides");
+  assert.equal(link("?focus=europe", europe), undefined);
+  assert.equal(link("", europe), undefined);
+  assert.equal(link("?focus=elsewhere", europe), undefined, "neither the server nor the page follows it");
+  const kept = cookieOf({ preferences: JSON.parse(every), season: SITE });
+  for (const search of ["", "?focus=all", "?focus=europe"]) assert.equal(link(search, every, kept), undefined, search);
 });
 
 test("RH-6 the cookie holds the site's limits, and is read across releases", () => {
