@@ -67,6 +67,7 @@ Test: `tests/media-assets.test.mjs`.
 A page drawn with a match in play carries a small inline script (`services/live-first.js`, `components/LiveFirst.jsx`): it asks for `/live/config` and `/live/scores` while the HTML loads and writes the score in the place the server left. A page without a match in play has no script and asks for nothing more.
 
 - **LF-1. A visitor who leaves early.** `/live/matches/{id}` tells the feed that a match is open, and its polling follows. The script never asks for it, on the match page either; a full visit asks for it once, as before.
+- **LF-9. A base that is late.** The base says « not started » until the result comes in (seen on 26 December 2026, 21 minutes into a match). The match page goes by the kick-off for its places, not by that word; until the score comes it shows the hour, as before.
 - **LF-2. Two answers that disagree.** The page starts from the script's score and refuses an older match read. It then asks for the match again as after a missed message: twice at most, 2 s apart, one view for the feed. The match page still draws its live state in one go, with the full read.
 - **LF-3. A match that needs other words.** Over, stopped, suspended, a shoot-out, a paused feed, a score the base has taken over: the script writes nothing and the page says it, as before.
 - **LF-4. The live off, an error, no answer, a line cut.** The place stays empty and the page asks again itself. The script gives up after 15 s.
@@ -74,4 +75,4 @@ A page drawn with a match in play carries a small inline script (`services/live-
 - **LF-6. HTML kept longer than the match, another day in the address, a tab in the background.** The script asks for nothing.
 - **LF-7. The layout.** The place keeps its room, so the score moves nothing around it. The pre-match shares leave the home strip with it (GH #409).
 
-Tests: `tests/live-first.test.mjs`, `tests/use-live-match.test.mjs` (F1 to F4).
+Tests: `tests/live-first.test.mjs` (M1 for LF-9), `tests/use-live-match.test.mjs` (F1 to F4).
