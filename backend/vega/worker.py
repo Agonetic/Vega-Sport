@@ -33,7 +33,7 @@ if __name__ == "__main__" and os.getpid() == 1:
 import psycopg
 
 from . import calculator, fixture_results, media, models, planner, profiles, schedule, scope, webhooks
-from .jobs import LeaseLost, ack, claim, fail, release
+from .jobs import LeaseLost, ack, claim, fail, release, renew
 from .normalize import NormalizedFamily, NormalizationError, normalize_family, normalize_result, response_receipt
 from .pilot import DETAILS, safe_code
 from .pitchapi import MAX_RETRY_AFTER, RECOVER_AFTER, DbPacer, PitchClient, PitchError
@@ -70,6 +70,9 @@ AHEAD = 8
 AHEAD_WAIT = 1.0
 AHEAD_SLOW = 5.0
 ALONE_FOR = 60
+# The lease of a job read ahead until its turn, which gives it LEASE_SECONDS: a process killed, or a database lost, leaves
+# up to AHEAD of them, taken again a minute later. Renewed when a write before them lasts.
+HELD_SECONDS = 60
 # Answers about what was asked, not about the provider's state.
 EXPECTED = frozenset(("RESOURCE_NOT_FOUND", "PLAN_UPGRADE_REQUIRED", "INVALID_PARAMETER", "STOPPED"))
 # A lost database (worker.keep_running): first and longest wait between two
@@ -681,6 +684,10 @@ class Worker:
         if (not self.ahead_interval or self._settling or self.client._pacer is None or self.client.slowed
                 or self._provider_paused_until is not None or (self._alone_until is not None and now < self._alone_until)):
             return False
+        # A write that lasted may have outlived their leases: ours again before anything is claimed.
+        if self._held and min(job["lease_until"] for job, _ in self._held) < now + timedelta(seconds=HELD_SECONDS / 2):
+            for job, _ in self._held:
+                self._renew(job, HELD_SECONDS)
         if self._halted.is_set():  # one of those held went wrong: its turn comes, and it decides (step)
             if not self._held:
                 self._alone(ALONE_FOR)
@@ -688,7 +695,7 @@ class Worker:
         wait = 0.0
         while len(self._held) < AHEAD and wait < AHEAD_WAIT and not (self._held and self._held[-1][1] is None):
             for lane in AHEAD_LANES:
-                job = claim(self.conn, lane, now=self.clock(), lease_seconds=LEASE_SECONDS) if lane in self.lanes else None
+                job = claim(self.conn, lane, now=self.clock(), lease_seconds=HELD_SECONDS) if lane in self.lanes else None
                 if job:
                     break
             else:
@@ -710,6 +717,14 @@ class Worker:
         self._halted = threading.Event()
         until = self.clock() + timedelta(seconds=seconds)
         self._alone_until = until if self._alone_until is None else max(until, self._alone_until)
+
+    def _renew(self, job, seconds):
+        """Whether a job read ahead is still ours, leased again for `seconds`."""
+        now = self.clock()
+        if not renew(self.conn, job["id"], job["lease_token"], now=now, lease_seconds=seconds):
+            return False
+        job["lease_until"] = now + timedelta(seconds=seconds)
+        return True
 
     def _release(self, job):
         try:
@@ -738,7 +753,9 @@ class Worker:
         looked = self._read_ahead()
         while self._held:
             job, answer = self._held.popleft()
-            if answer is None or answer.sent():
+            # A job without an answer asks the provider now: not while a 429 just read says to wait.
+            ready = self._provider_paused_until is None if answer is None else answer.sent()
+            if ready and self._renew(job, LEASE_SECONDS):
                 self._answer = answer
                 return job
             self._release(job)

@@ -251,6 +251,81 @@ class ReadAheadTest(unittest.TestCase):
         self.assertEqual(self.states(), {"done": 2, "pending": 10})
         self.assertEqual(self.db.execute("SELECT count(*) FROM ops.fetch_jobs WHERE lane = 'details' AND state = 'pending' AND (attempts <> 0 OR lease_token IS NOT NULL)").fetchone()[0], 0)
 
+    def leases(self):
+        """Seconds left to each lease, by its job."""
+        return dict(self.db.execute("SELECT id, extract(epoch FROM lease_until - clock_timestamp())::float FROM ops.fetch_jobs WHERE state = 'leased'").fetchall())
+
+    def test_a_process_killed_leaves_its_jobs_a_minute_and_the_one_being_written_as_before(self):
+        self.queue("events", "lineups", "player_stats", "shots")
+        written = []
+
+        def run(job, real=self.worker.details):
+            written.append(self.leases().pop(job["id"]))
+            return real(job)
+
+        with unittest.mock.patch.object(self.worker, "details", run):
+            self.quiet(self.worker.step)
+            left = self.leases()
+            self.assertGreater(len(left), 1)
+            self.assertLessEqual(max(left.values()), 60)
+            self.drain()
+        self.assertGreater(min(written), 290)  # LEASE_SECONDS from its turn, however long it was held
+        # Nothing else than the lease holds them: another process takes them a minute later.
+        from vega.jobs import claim
+
+        self.queue("momentum", "team_stats", "heatmaps")
+        self.assertTrue(self.worker._read_ahead())
+        later, taken = datetime.now(timezone.utc) + timedelta(seconds=61), 0
+        while claim(self.db, "details", now=later):
+            taken += 1
+        self.assertEqual(taken, 9)
+
+    def test_a_write_that_lasts_loses_none_of_the_jobs_after_it(self):
+        # 61 s in one write (the calculator holding the match): the leases of those held have run out, nobody took them.
+        self.queue("events", "lineups", "player_stats", "shots")
+        self.quiet(self.worker.step)
+        held = [job["id"] for job, _ in self.worker._held]
+        self.assertGreater(len(held), 1)
+        self.db.execute("UPDATE ops.fetch_jobs SET lease_until = now() - interval '1 second' WHERE id = ANY(%s)", (held,))
+        for job, _ in self.worker._held:
+            job["lease_until"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+        self.drain()
+        self.assertEqual((self.states(), len(self.asked()), len(set(self.asked()))), ({"done": 12}, 12, 12))
+        self.assertEqual(self.db.execute("SELECT max(attempts) FROM ops.fetch_jobs WHERE lane = 'details'").fetchone()[0], 1)
+
+    def test_a_job_another_worker_took_meanwhile_is_left_to_it(self):
+        from vega.jobs import ack, claim
+
+        self.queue("events", "lineups", "player_stats", "shots")
+        self.quiet(self.worker.step)
+        held = [job["id"] for job, _ in self.worker._held]
+        self.db.execute("UPDATE ops.fetch_jobs SET lease_until = now() - interval '1 second' WHERE id = ANY(%s)", (held,))
+        taken = []
+        while len(taken) < len(held):
+            taken.append(claim(self.db, "details", now=datetime.now(timezone.utc)))
+        self.assertLessEqual(set(held) - {job["id"] for job in taken}, set())
+        ran = []
+        with unittest.mock.patch.object(self.worker, "details", lambda job, real=self.worker.details: (ran.append(job["id"]), real(job))):
+            self.drain()
+        self.assertFalse(set(ran) & set(held))
+        for job in taken:
+            ack(self.db, job["id"], job["lease_token"])
+        self.assertEqual(self.states(), {"done": 12})
+
+    def test_nothing_is_asked_while_a_429_says_to_wait_not_even_the_calendar_held(self):
+        from vega.jobs import enqueue
+
+        self.queue("summary", keys=self.keys[:1], lane="score")
+        day = "/date/" + self.kickoff.date().isoformat()
+        enqueue(self.db, "score", "calendar", target_date=self.kickoff.date(), run_after=datetime.now(timezone.utc) - timedelta(seconds=30))
+        first = "/matches/" + self.keys[0]
+        self.api.wrong = {first: [lambda: (429, {"Retry-After": "1"}, b'{"error":{"code":"RATE_LIMIT_EXCEEDED"}}')]}
+        while len(self.asked()) < 3:
+            self.quiet(self.worker.step)
+            time.sleep(0.05)
+        self.assertEqual(self.asked(), [first, first, day])
+        self.assertGreaterEqual(self.api.asked[1][0] - self.api.asked[0][0], 1)
+
     def test_nothing_is_held_when_the_planner_runs_or_an_event_is_read(self):
         # An event about a match whose job is claimed would be lost: enqueue_or_accelerate only moves a pending one.
         from vega import worker as worker_mod
@@ -277,7 +352,7 @@ class ReadAheadTest(unittest.TestCase):
         with unittest.mock.patch.object(worker_mod.planner, "plan", plan), unittest.mock.patch.object(self.worker, "step", counted):
             self.quiet(self.worker.run, stop=lambda: self.states() == {"done": 12}, plan_every=0.3, webhook_every=0.1, idle_sleep=0.05)
         self.assertGreater(max(most), 1)
-        self.assertGreater(len(held), 3)
+        self.assertGreater(len(held), 2)  # the first round's plan and events, then at least one while jobs were held
         self.assertEqual(set(held), {0})
         self.assertEqual(self.worker.done, 12)
 
