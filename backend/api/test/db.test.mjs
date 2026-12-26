@@ -135,6 +135,18 @@ test("a refused statement ends its transaction; a lost connection is not given b
   assert.deepEqual(state.released, [closed, null]);
 });
 
+// A cancel that lands on the COMMIT itself (26 December 2026, on PostgreSQL: 10 times in 44,000 statements cancelled without
+// pause): the transaction stays open and failed, and the next request of the connection was refused for it (25P02).
+test("a COMMIT the base refuses leaves no open transaction to the next statement: its connection is dropped", async () => {
+  const cancelled = Object.assign(new Error("canceling statement due to user request"), { severity: "ERROR", code: "57014" });
+  const { Pool, state } = fakePool([[], [], [{ n: 1 }], cancelled, [{ n: 2 }]]);
+  const reader = createReader("postgresql://reader@localhost/base", { Pool });
+  await assert.rejects(reader.read("SELECT 1 AS n", [], { plan: ["writtenJoins"] }), cancelled);
+  assert.deepEqual(state.released, [cancelled]);
+  assert.deepEqual(await reader.read("SELECT 2 AS n"), [{ n: 2 }]);
+  assert.deepEqual(state.released, [cancelled, null]);
+});
+
 // Incident of 20 November 2026 (VI-33): a copy of the function that sleeps keeps its
 // connection (the pool's own idle limit does not run while the copy is frozen), and the
 // login ran out of connections. The base is asked to close a session left idle.
