@@ -405,6 +405,7 @@ PUBLISH_EVERY = timedelta(minutes=5)
 PUBLISH_ENDED_AFTER = timedelta(minutes=1)
 ENDED_WITHIN = timedelta(hours=6)  # of the kick-off: an older match read late changes nothing people are waiting for
 ENDED_FOR = timedelta(minutes=30)  # past it, a match whose data never all came waits for the rhythm
+ENDED_TIMES = 3  # a cup tie can end three times (90 minutes, extra time, shoot-out); a whistle taken back more waits for the rhythm
 
 
 def publish(conn, now, *, force=False, every=None):
@@ -482,6 +483,7 @@ class Worker:
         self._last_publish_error = None  # error_code from the last publish() call if it failed (OP-01)
         self._provider_paused_until = None  # process-wide pause after DAILY_QUOTA_EXCEEDED / SUBSCRIPTION_SUSPENDED
         self._ended = {}  # matches this process saw end and has not published since -> when (ended)
+        self._ahead = Counter()  # matches published ahead of the rhythm -> how many times (ENDED_TIMES)
         self._deferred_rollups = deferred_rollups if deferred_rollups is not None else {}  # competition_season_id -> (first_seen, last_seen) monotonic timestamps (PERF-WRK-4)
         # SideProcess when the daily pass and the image copies run in a process of their own.
         self.side_process = None
@@ -1487,8 +1489,9 @@ class Worker:
     def publish(self, *, force=False):
         ended = self.ended()
         for match in ended:
-            # One publication a match at most, however late or in however many pieces the rest of its data comes.
+            # One publication a whistle at most, however late or in however many pieces the rest of its data comes.
             self._ended.pop(match, None)
+            self._ahead[match] += 1
         if ended and self.calc_enabled:
             self.match_grades()  # in this publication, not after the next planning round
         started = time.monotonic()
@@ -1816,7 +1819,7 @@ class Worker:
                 now=now,
                 summary_changed=before is not None and bytes(before) != bytes(after),
             )
-        if watch == "final" and kickoff is not None and now - kickoff < ENDED_WITHIN:
+        if watch == "final" and kickoff is not None and now - kickoff < ENDED_WITHIN and self._ahead[mid] < ENDED_TIMES:
             self._ended[mid] = now
 
     def details(self, job):
