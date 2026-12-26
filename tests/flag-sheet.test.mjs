@@ -2,7 +2,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { flagSheet, PACKAGE_SHEET, SITE_SHEET } from "../dashboard/scripts/flag-sheet.mjs";
+import { createRequire } from "node:module";
+import { brotliCompressSync } from "node:zlib";
+import { DRAWINGS, flagSheet, HEAVY, PACKAGE_SHEET, PICTURE, PICTURES, SITE_SHEET } from "../dashboard/scripts/flag-sheet.mjs";
 
 const site = fs.readFileSync(SITE_SHEET, "utf8");
 
@@ -14,11 +16,22 @@ test("the flag sheet follows the package", () => {
 test("every flag of the package has its rule and its image", () => {
   const drawn = Array.from(site.matchAll(/\.fi-([\w-]+) \{\n  background-image: url\((.+)\);\n\}/g), ([, code, url]) => {
     assert.ok(fs.existsSync(new URL(url, SITE_SHEET)), url);
-    assert.ok(url.endsWith(`/4x3/${code}.svg`), url);
+    assert.ok(url.endsWith(`/4x3/${code}.svg`) || url === `./flags/${code}.webp`, url);
     return code;
   });
   const images = fs.readdirSync(new URL("../flags/4x3/", PACKAGE_SHEET)).map((name) => name.replace(".svg", ""));
   assert.deepEqual(drawn.sort(), images.sort());
+});
+
+test("a heavy flag is a picture of half its drawing's weight at most, for three pixels a point", async () => {
+  const sharp = createRequire(new URL("../dashboard/package.json", import.meta.url))("sharp");
+  assert.deepEqual(fs.readdirSync(PICTURES).sort(), HEAVY.map((code) => `${code}.webp`).sort(), "run `node dashboard/scripts/flag-sheet.mjs`");
+  for (const code of HEAVY) {
+    const picture = fs.readFileSync(new URL(`${code}.webp`, PICTURES));
+    const { width, height } = await sharp(picture).metadata();
+    assert.deepEqual({ width, height }, PICTURE, code);
+    assert.ok(picture.length * 2 < brotliCompressSync(fs.readFileSync(new URL(`${code}.svg`, DRAWINGS))).length, code);
+  }
 });
 
 test("no part of the site draws a square flag or loads the package's own sheet", () => {
