@@ -35,12 +35,15 @@ export async function json(url, options) {
   acceptMediaPayload(url, body);
   return body;
 }
+/** Whether the page's HTML is too old to stand for this read's answer (`resourceUntil`, server/shown-until.js). */
+const outOfDate = (bootstrap, key) =>
+  Date.now() > (bootstrap?.resourceUntil?.[key] ?? Infinity);
 /** Seeds a request's SSR bootstrap map into the shared client resource cache. */
 export function seedBootstrapResources(bootstrap) {
   if (!bootstrap?.resources) return;
   const updatedAt = bootstrap.createdAt || Date.now();
   for (const [key, value] of Object.entries(bootstrap.resources)) {
-    if (value === undefined) continue;
+    if (value === undefined || outOfDate(bootstrap, key)) continue;
     cache.seed(key, value, {
       updatedAt: bootstrap.resourceTimes?.[key] ?? updatedAt,
     });
@@ -137,6 +140,8 @@ export function useResource(key, loader, enabled = true) {
             refreshing: false,
           }
         : null;
+    // Hydrated as its HTML was made, then as if the page had brought nothing.
+    const kept = seeded && !outOfDate(bootstrap, key);
     let committed = false;
     return {
       getSnapshot() {
@@ -145,7 +150,7 @@ export function useResource(key, loader, enabled = true) {
         // cache entry. Once subscribed, the cache owns pending/error states as
         // well as values; a seed must never hide a live refresh or publication.
         if (committed) return cache.peek(key) || unavailable;
-        return seeded
+        return kept
           ? cache.peekSince(key, updatedAt) || seeded
           : cache.peek(key) || unavailable;
       },
@@ -154,7 +159,7 @@ export function useResource(key, loader, enabled = true) {
       getServerSnapshot: () => (enabled ? seeded || unavailable : unavailable),
       subscribe(listener) {
         if (!enabled) return () => {};
-        if (seeded) {
+        if (kept) {
           cache.seed(key, seeded.value, { updatedAt });
           acceptMediaPayload(
             key === "manifest" ? "/api/dashboard/manifest" : "",

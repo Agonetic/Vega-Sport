@@ -298,6 +298,10 @@ export function standingsOfSeason(body, season) {
   return !body || (served && wanted && served !== wanted) ? null : body;
 }
 
+/** A season's served table in the browser's cache, which the server fills too: a new publication asks for it again. */
+export const standingsKey = (id, season, manifest) =>
+  `sportscore-standings:${id}:${season}:${manifest?.publicationVersion || manifest?.scouting?.sourceDigest || ""}`;
+
 // Moved from CompetitionStandings.jsx so the preview of a match (§ 81.2, 81.6) applies the same rule.
 /** A table the base computed from the results, as the standings read marks it. */
 export const resultDerived = (body) => body?.source === "Vega";

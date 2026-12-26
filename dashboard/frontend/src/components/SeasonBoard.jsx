@@ -84,7 +84,7 @@ export default function SeasonBoard({
   linkClub,
   competition,
   season,
-  // The reads still running that bring columns of their own: { next, final }.
+  // The reads still running that bring columns of their own: { chart, next, final }.
   awaiting = nothingAwaited,
 }) {
   const { t, td } = useI18n();
@@ -132,7 +132,7 @@ export default function SeasonBoard({
     state.view === "scatter" || Boolean(club),
   );
   if (!all.length) return null;
-  // Every match played: neither column is coming.
+  // Every match played: neither the next matches nor a final place is coming.
   const over = all.every((r) => r.played >= 2 * (all.length - 1));
 
   const pick = (id, button) => {
@@ -229,7 +229,7 @@ export default function SeasonBoard({
             ) : (
               <Table
                 {...{ ...shared, rows, all, zones, venue, last, pick, lens }}
-                awaiting={over ? nothingAwaited : awaiting}
+                awaiting={over ? { chart: awaiting.chart } : awaiting}
                 sort={state.sort}
                 direction={state.direction}
                 onSort={(patch) => update(patch)}
@@ -305,10 +305,14 @@ function Table({
   const { t, td, lang } = useI18n();
   const text = useMatchText();
   const body = useRef(null);
-  const hasXpts = all.some((r) => r.xpts != null);
+  const charted = all.some((r) => r.xpts != null);
   const hasOdds = all.some((r) => r.nextXpts != null);
   const hasPlaces = all.some((r) => r.places);
   // A column keeps its place, empty, while its read runs: added after, it pushed the whole table aside.
+  // Meanwhile the chart shows the points, already known.
+  const axis = pointsAxis(rows);
+  const chartComing = awaiting.chart && !charted && axis;
+  const hasXpts = chartComing || charted;
   const nextComing = awaiting.next && !all.some((r) => r.ahead.length);
   const placesComing = awaiting.final && !hasPlaces;
   const hasNext = nextComing || all.some((r) => r.ahead.length);
@@ -317,15 +321,14 @@ function Table({
   const uneven = classic || new Set(rows.map((r) => r.played)).size > 1;
   const available = {
     rank: true,
-    xpts: hasXpts,
-    gap: hasXpts,
+    xpts: charted,
+    gap: charted,
     next: hasOdds,
     final: hasPlaces,
   };
   const key = available[sort] ? sort : "rank";
   const ordered = sortBoard(rows, FIELD[key], direction);
   useRowMotion(body, ordered.map((r) => r.id).join());
-  const axis = hasXpts ? pointsAxis(rows) : null;
   const official = venue === "all" && !last;
   const breaks = placeBreaks(zones);
   const lenses = [
@@ -552,7 +555,7 @@ function Table({
                     >
                       {r.rank}
                     </span>
-                    <Crest club={r} />
+                    <Crest club={r} afterCode />
                     <button
                       type="button"
                       className="sb-pick"
@@ -585,10 +588,16 @@ function Table({
                 </td>
                 {hasXpts && (
                   <>
-                    <td className="sb-num sb-xp sb-soft">{fmt(r.xpts)}</td>
+                    <td className="sb-num sb-xp sb-soft">
+                      {!chartComing && fmt(r.xpts)}
+                    </td>
                     <td
                       className="sb-duel"
-                      data-tip={`${name}\n${r.earned} ${td("chart.points.points").toLowerCase()} · ${fmt(r.xpts)} xPts`}
+                      data-tip={
+                        chartComing
+                          ? undefined
+                          : `${name}\n${r.earned} ${td("chart.points.points").toLowerCase()} · ${fmt(r.xpts)} xPts`
+                      }
                     >
                       <div className="sb-plot" aria-hidden="true">
                         {axis.ticks.map((tick) => (
@@ -613,7 +622,9 @@ function Table({
                       </div>
                     </td>
                     <td className="sb-num sb-gap">
-                      <span className={tone(r.gap)}>{signed(r.gap)}</span>
+                      <span className={tone(r.gap)}>
+                        {!chartComing && signed(r.gap)}
+                      </span>
                     </td>
                   </>
                 )}

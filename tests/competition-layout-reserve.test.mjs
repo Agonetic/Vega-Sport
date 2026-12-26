@@ -16,7 +16,7 @@ test("CompetitionStandings uses StandingsTableSkeleton for served league tables 
   const src = await read("dashboard/frontend/src/components/CompetitionStandings.jsx");
   assert.match(src, /import \{ StandingsTableSkeleton \} from "\.\/CompetitionSkeleton\.jsx"/);
   const uses = src.match(/<StandingsTableSkeleton\b/g) || [];
-  assert.equal(uses.length, 2, "both external.loading and fixturesLoading branches should reserve table height");
+  assert.equal(uses.length, 3, "both external.loading and fixturesLoading branches should reserve table height, and so does a page too old");
 });
 
 test("CompetitionEdition renders CompetitionHighlightsSkeleton while overview fixtures load", async () => {

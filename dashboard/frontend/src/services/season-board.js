@@ -62,6 +62,19 @@ export function seasonBoard({
   });
 }
 
+/** The table's columns that come with the season's matches and its forecast, as the server saw them: the page's HTML
+ * opens on the table before the browser has read either. */
+export const leagueColumnsKey = (id, season) =>
+  `league-columns:${id}:${season}`;
+export function leagueColumns(matches, official, projection) {
+  const rows = seasonBoard({ matches, official, projection });
+  return {
+    chart: rows.some((r) => r.xpts != null),
+    next: rows.some((r) => r.ahead.length),
+    final: rows.some((r) => r.places),
+  };
+}
+
 /** Rank reads from first to last. Every other column starts with its highest value. */
 export function sortBoard(rows, key, direction = "desc") {
   const sign = (direction === "asc" ? -1 : 1) * (key === "rank" ? -1 : 1);

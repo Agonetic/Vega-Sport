@@ -1,8 +1,10 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useFootballData } from "../hooks/FootballContext.jsx";
+import { useHydrated } from "../hooks/useStaticRender.js";
 import { Empty, Media, Skeleton } from "./UI.jsx";
 import { StandingsTableSkeleton } from "./CompetitionSkeleton.jsx";
+import IfOld from "./IfOld.jsx";
 import { PhoneFoldToggle, usePhoneFold } from "./PhoneFold.jsx";
 import NationalFlag from "./NationalFlag.jsx";
 import { nationalFlagCode } from "../services/national-flags.js";
@@ -34,6 +36,7 @@ import {
   localizeStandingsStage,
   plainLeagueTable,
   resultDerived,
+  standingsKey,
   standingsOfSeason,
   standingsFromFixtures,
   standingsPhaseGroups,
@@ -488,6 +491,7 @@ function SportscoreTable({
                       name={row.name}
                       url={row.imageUrl}
                       fallbackUrl={club?.image_url || club?.imageUrl}
+                      afterCode
                     />
                   )}
                   <span>{row.name}</span>
@@ -560,15 +564,8 @@ function usePublishedStandings(competition, season, served) {
     historicUefa ||
     (current && Boolean(SPORTSCORE_LEAGUES[competition.id])) ||
     servedSeason;
-  const resource = useResource(
-    "sportscore-standings:" +
-      competition.id +
-      ":" +
-      season +
-      ":" +
-      (f.manifest?.publicationVersion ||
-        f.manifest?.scouting?.sourceDigest ||
-        ""),
+  const read = useResource(
+    standingsKey(competition.id, season, f.manifest),
     () => {
       const url =
         "/api/standings?competition=" +
@@ -582,6 +579,18 @@ function usePublishedStandings(competition, season, served) {
     },
     enabled,
   );
+  // A new publication asks again under another key: the table drawn stays until its answer comes.
+  const scope = `${competition.id}:${season}`;
+  const drawn = useRef(null);
+  // Not the one of a page too old, dropped as soon as it has hydrated.
+  const hydrated = useHydrated();
+  useEffect(() => {
+    if (hydrated && read.value) drawn.current = { scope, value: read.value };
+  }, [hydrated, scope, read.value]);
+  const resource =
+    enabled && read.loading && !read.value && drawn.current?.scope === scope
+      ? { ...read, loading: false, value: drawn.current.value }
+      : read;
   const external = cup
     ? resource
     : { ...resource, value: standingsOfSeason(resource.value, season) };
@@ -604,6 +613,7 @@ export default function CompetitionStandings({
   // else the one the base computes from the results), before any fixture is loaded.
   served = false,
 }) {
+  const f = useFootballData();
   const { t } = useI18n();
   const { linkClub, external, enabled, current, cup, expectTable } =
     usePublishedStandings(competition, season, served);
@@ -641,6 +651,11 @@ export default function CompetitionStandings({
       />
     );
   if (enabled && readable) {
+    const tooOld = (
+      <IfOld resource={standingsKey(competition.id, season, f.manifest)}>
+        <StandingsTableSkeleton label={t("competitions.loadingStandings")} />
+      </IfOld>
+    );
     const activePhase =
       (phaseLayout.hasPhases &&
         phaseLayout.phases.find((phase) => phase.stage === selectedStage)) ||
@@ -657,7 +672,12 @@ export default function CompetitionStandings({
         competitionId: competition.id,
         fates,
       });
-      return renderLeague(tables[0].rows, derived, linkClub, zones);
+      return (
+        <>
+          {tooOld}
+          {renderLeague(tables[0].rows, derived, linkClub, zones)}
+        </>
+      );
     }
     const counted =
       tables.reduce(
@@ -667,6 +687,7 @@ export default function CompetitionStandings({
       ) / 2;
     return (
       <div className="competition-standings">
+        {tooOld}
         {phaseLayout.hasPhases && (
           <div
             className="segmented-control standings-phases"

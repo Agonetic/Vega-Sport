@@ -18,7 +18,9 @@ const ID_PATTERNS = {
   nations: /^t_(?:[A-Za-z0-9]{6}|v\d{7})$/,
 };
 
-const loadBootstrap = cache(async (kind) => prepareDirectoryBootstrap(kind));
+const loadBootstrap = cache(async (kind, id) =>
+  prepareDirectoryBootstrap(kind, undefined, undefined, { id }),
+);
 
 function listingId(kind, raw) {
   let id = "";
@@ -35,7 +37,7 @@ export async function buildListingMetadata(kind, params) {
   const resolved = await params;
   const id = listingId(kind, resolved?.id);
   const lang = normalizeLanguage(resolved?.lang) || DEFAULT_LANGUAGE;
-  const bootstrap = id ? await loadBootstrap(kind) : null;
+  const bootstrap = id ? await loadBootstrap(kind, id) : null;
   return {
     metadata: id
       ? listingMetadata(
@@ -62,7 +64,7 @@ export async function renderListingRoute(kind, Page, params) {
   const id = listingId(kind, resolved?.id);
   const lang = normalizeLanguage(resolved?.lang) || DEFAULT_LANGUAGE;
   const [bootstrap, details] = await Promise.all([
-    loadBootstrap(kind),
+    loadBootstrap(kind, id),
     lang !== DEFAULT_LANGUAGE ? loadServerDetails(lang) : null,
   ]);
   return (
