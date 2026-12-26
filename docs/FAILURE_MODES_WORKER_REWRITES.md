@@ -61,6 +61,8 @@ Tests: `test_audit_club_aggregates.py` (WR-11), `test_grades_on_arrival.py` (WR-
 
 The sums of `real` columns depend on the order the rows are read in, before this change as after: the kept counts change some
 plans, so the last digit of some figures of `agg.team_season_stats` can move once.
+Later: the sums of a season (`agg.player_season_stats`, `agg.team_season_stats`) are made in double precision, then rounded to the
+stored `real`. The order no longer matters: a pass writes the rows that moved and no other (`test_stable_sums.py`).
 
 Tests: `test_opta_pass_links.py` (WR-17: k8; WR-22: k9, k10), `test_gh418_db_duplicates_and_team_rotation.py` (WR-23: pn110),
 `test_bdd_optimisations.py` (WR-19, 20), `test_vague2_worker_optimisations.py` (WR-21).
