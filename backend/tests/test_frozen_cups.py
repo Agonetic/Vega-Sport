@@ -5,7 +5,9 @@ Failure modes, written first: docs/audits/2026-12-25/FAILURE_MODES_FROZEN_CUPS.m
 Needs VEGA_V2_SOURCES_TEST_DSN on a disposable local base.
 """
 
+import contextlib
 from datetime import date, datetime, timedelta, timezone
+import io
 import os
 from pathlib import Path
 import sys
@@ -27,6 +29,7 @@ from vega.store import Store  # noqa: E402
 DSN = os.environ.get("VEGA_V2_SOURCES_TEST_DSN")
 SEASON, NOW = "2026/2027", datetime(2026, 12, 25, 1, tzinfo=timezone.utc)
 CUP, LEAGUE = "SCO_CUP_scottish-cup", "NIR_1_premiership"
+COMPUTED = ("agg.team_elo", "agg.dated_player_state", "ml_shadow.fixture_schedule_revisions")  # ours, on every match
 # (day, home, away, score or None, round)
 FIRST = [("2026-11-06", "Bristol Rovers", "Cambridge Utd", (1, 0), "1"), ("2026-11-07", "Accrington", "Wycombe", (0, 2), "1"),
          ("2026-11-07", "Barnet", "Tranmere", (3, 0), "1"), ("2026-11-07", "Boreham Wood", "Wigan", (0, 3), "1"),
@@ -157,6 +160,17 @@ class Base(unittest.TestCase):
         state = self.db.execute(self.STATE).fetchall()
         self.assertEqual([code for code, _ in self.read(games)], list(codes))
         self.assertEqual(self.db.execute(self.STATE).fetchall(), state)
+
+    def night(self):
+        """What a night of ours writes about every match, by the calculations themselves: its forecast, the strength of its clubs, its players' figures (none), its place in the calendar."""
+        from vega import dated_players, forecast, ml_observations, power
+        with contextlib.redirect_stdout(io.StringIO()):
+            power.refresh_elo(self.db)
+            forecast.refresh(self.db, 2026)
+            dated_players.start_round()
+            dated_players.drain(self.db)
+            ml_observations.seed_initial_schedule_observations(self.db)
+        return {table: {match for (match,) in self.db.execute(f"SELECT match_id FROM {table}")} for table in COMPUTED}
 
     def refused(self, code, games):
         state = self.db.execute(self.STATE).fetchall()
@@ -343,6 +357,36 @@ class Opta(Base):
         self.assertEqual(self.read([*FIRST, *SECOND]), [])
         self.assertEqual(self.shown(), sorted([*FIRST, *SECOND]))
         self.assertEqual([self.one("SELECT match_id FROM core.match_redirects WHERE old_match_id = %s", i) for i in own], [opta, opta])
+
+    def test_07_a_night_of_our_calculations_holds_nothing(self):
+        """The night of 26 December: 219 matches to take out, none went. Each was held by what our calculations had written about it, as they do about every match."""
+        own, coming = self.stored(*FIRST[1]), self.stored(*SECOND[0])
+        kept = [self.beside(FIRST[1], "Accrington Stanley FC", "Wycombe Wanderers Football", (0, 2)), self.beside(SECOND[0], self.club("Bristol Rovers"), "Wycombe Wanderers FC", (2, 0))]
+        self.seal()
+        elo, players, calendar = self.night().values()
+        self.assertEqual((own in elo, own in players, coming in calendar), (True, True, True))
+        games = [*FIRST, *PLAYED]
+        self.assertEqual(self.read(games), [])
+        self.assertEqual(self.shown(), sorted(games))
+        self.assertEqual([self.one("SELECT match_id FROM core.match_redirects WHERE old_match_id = %s", i) for i in (own, coming)], kept)
+        from vega.worker import elo_due
+        self.assertTrue(elo_due(self.db))  # the strengths are worked out again without it
+        elo, players, _ = self.night().values()
+        self.assertFalse({own, coming} & (elo | players))
+        self.assertFalse(elo_due(self.db))
+        self.again(games)
+
+    def test_07_a_cup_whose_strengths_another_source_gives(self):
+        """The DFB-Pokal: no strength is worked out from its rows, its six matches stayed all the same."""
+        self.FOLDER = "GER_CUP_dfb-pokal"
+        self.read([*FIRST, *SECOND])
+        own = self.stored(*FIRST[1])
+        self.beside(FIRST[1], "Accrington Stanley FC", "Wycombe Wanderers Football", (0, 2))
+        self.seal()
+        elo, players, _ = self.night().values()
+        self.assertEqual((own in elo, own in players), (False, True))
+        self.assertEqual(self.read([*FIRST, *SECOND]), [])
+        self.assertEqual(self.shown(), sorted([*FIRST, *SECOND]))
 
     def test_07_something_else_holds_it(self):
         own = self.stored(*FIRST[1])
@@ -593,6 +637,16 @@ class Withdrawn(Base):
             self.assertEqual(self.shown(), sorted(games))
             self.again(games)
             self.refused("SNAPSHOT_DROPS_RESULT", [g for g in games if g != WALES[40]])  # that match alone
+
+    def test_10_after_a_night_of_our_calculations(self):
+        """Caernarfon - Haverfordwest was still shown on 26 December: they held it too."""
+        games = [*self.without(self.GONE), (str(date.fromisoformat(self.GONE[0]) + timedelta(days=17)), *self.GONE[1:3], (0, 0), self.GONE[4])]
+        elo, players, _ = self.night().values()
+        self.assertEqual((self.id in elo, self.id in players), (True, True))
+        with patch.dict(snapshot.RETRACTIONS, {("open_matchday", self.key): "test: reviewed"}):
+            self.assertEqual(self.read(games), [])
+            self.assertEqual(self.shown(), sorted(games))
+            self.again(games)
 
     def test_10_and_the_window_slides(self):
         games = [*(g for g in self.without(self.GONE) if g[0] > WALES[5][0]), (str(date.fromisoformat(self.GONE[0]) + timedelta(days=17)), *self.GONE[1:3], (0, 0), self.GONE[4])]

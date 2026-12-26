@@ -133,8 +133,13 @@ def _claim(conn, provider, expected):
 # has no foreign key, and the forecast pass removes the rows of the forecasts gone.
 # The bookmakers' prices read for the forecast's private trial (262) hold nothing: no page reads them, and the row of a
 # match gone is read by nobody.
+# Nor does what our calculations write about every match, whoever gives it: with it, none of the 219 matches to take out of
+# eight competitions on 26 December 2026 went (FAILURE_MODES_FROZEN_CUPS.md, E). The strengths (032) are worked out again
+# when one of their matches is gone (worker.elo_due). The mark of a match whose players' figures are prepared (249) goes with
+# it; the figures themselves, where there are any, hold it. The calendar as it was known (233) is a log no page reads: it stays.
 LAPSING = ("agg.match_forecasts.match_id", "core.international_goals.match_id", "agg.match_forecast_log.match_id",
-           "agg.match_forecast_terms.match_id", "core.market_odds.match_id")
+           "agg.match_forecast_terms.match_id", "core.market_odds.match_id", "agg.team_elo.match_id",
+           "agg.dated_player_state.match_id", "ml_shadow.fixture_schedule_revisions.match_id")
 # A match's own fields that no snapshot writes (COLUMNS): another authority's facts on the parent.
 PARENT_FIELDS = ("kickoff_at", "venue_id", "referee_id", "attendance")
 

@@ -93,6 +93,37 @@ The two cases, reviewed with this change:
     the DFB-Pokal's second round; with the files read again it would do the same for the FA Cup's third round. A number names a round only when every match
     that is not in it or after it is played, and earlier: otherwise no name, and no bracket, rather than a wrong one. Tests: `tests/cup-rounds.test.mjs`.
 
+## E. What our own calculations write about every match (26 December)
+
+The first read online, at 02:05 on 26 December, refused no folder, wrote the new rounds and the reviewed scores, and took out none of the 219 matches: the 218
+shown twice (this change's 196 and the 22 of `FAILURE_MODES_EXTRA_TIME_DOUBLES.md`) and Caernarfon – Haverfordwest. A match goes when nothing else names it, and our calculations name every match:
+
+| What | Which matches | Once the match is gone |
+|---|---|---|
+| the clubs' strengths (`agg.team_elo`) | played, but for the DFB-Pokal's | worked out again the same night (`worker.elo_due`) |
+| the mark that a match's players' figures are prepared (`agg.dated_player_state`) | played, all of them since #693 (25 December, after the measures below) | goes with it (foreign key) |
+| the calendar as it was known (`ml_shadow.fixture_schedule_revisions`) | to be played | stays: an append-only log for the private forecasts |
+
+The base rebuilt for the measures below had none of the three: nothing had run on it but the reads.
+
+17. A match withdrawn, or shown twice, goes whatever a night of our calculations wrote about it. The tests run these calculations, not rows made up for them.
+18. What another authority says of it still holds it (7): odds, events, statistics, a kick-off time, a line-up forecast, another source's key.
+
+Measured on the base rebuilt as below, these calculations run before the read, the source's files of 24 December:
+
+| Folder | Before | Read without this rule, and online on 26 December | With it | Gone |
+|---|---|---|---|---|
+| Copa del Rey | 176 | 178 | 128 | 50 |
+| KNVB Beker | 165 | 165 | 104 | 61 |
+| DFB-Pokal | 66 | 66 | 60 | 6 |
+| Coppa Italia | 43 | 43 | 37 | 6 |
+| Taça de Portugal | 213 | 214 | 139 | 75 |
+| Scottish Cup | 133 | 134 | 121 | 13 |
+| Scottish League Cup | 98 | 102 | 95 | 7 |
+| Cymru Premier | 240 | 241 | 240 | 1 |
+
+219 gone, no match shown twice any more, and a second read writes nothing. Not read: production's own reasons (`ops.parse_failures`).
+
 ## Measured on production's situation rebuilt locally
 
 `save` writes the version each copy was read from last, then what production serves on 25 December is laid over it: Opta's results, days and keys, its own
