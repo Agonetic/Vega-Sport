@@ -551,3 +551,23 @@ test("J1, J2: the competitions and their seasons, read for those asked", { skip 
   const { tables } = await touched({ sql: "SELECT * FROM api.competitions c WHERE c.id IN (SELECT 'l_wideAA')", values: [] }, ["enable_seqscan=off"]);
   assert.ok(tables.competition_seasons <= 2, `competition_seasons: ${tables.competition_seasons} rows`);
 });
+
+// docs/audits/2026-12-26/FAILURE_MODES_QUICK_READS.md ----------------------------------------------------------------
+test("QR1: a match's grades name its players, one merged into another included, from its own season alone", { skip }, async () => {
+  const path = "/api/rankings/match?match=m_aaaaa1", named = ({ body }) => body.grades.map((g) => [g.playerId, g.name, g.imageUrl, g.team, g.goals, g.grade]);
+  const { body, statements } = await ask(path);
+  const wanted = await reference(`SELECT g.player_id,a.player_name,a.image_url,a.team,a.goals FROM api.match_grades g
+    LEFT JOIN api.player_appearances a ON a.season_id=2025 AND a.match_id=1 AND a.player_id=api.internal_id('player',g.player_id) WHERE g.edition_season=2025 AND g.match_key=1`);
+  const key = (r) => Object.values(r).join("|");
+  assert.ok(wanted.length >= 4);
+  assert.deepEqual(body.grades.map((g) => key([g.playerId, g.name, g.imageUrl, g.team, g.goals])).sort(), wanted.map(key).sort());
+  assert.deepEqual((await touched(one(statements, /api\.player_appearances/))).seasons, ["s2025"]);
+  // The grade of a player since merged into p_aaaab1, not computed again yet: it keeps its own id, with p_aaaab1's appearance.
+  await owner.query("INSERT INTO core.players(id,name,merged_into) VALUES (990001,'Fusionné',101); INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('player','pitchapi','p_fusion',990001); UPDATE agg.player_match_grades SET player_id=990001 WHERE season_id=2025 AND match_id=1 AND player_id=101");
+  try {
+    const merged = named(await ask(path)), before = named({ body });
+    assert.deepEqual(merged, before.map((row) => (row[0] === "p_aaaab1" ? ["p_fusion", ...row.slice(1)] : row)));
+  } finally {
+    await owner.query("UPDATE agg.player_match_grades SET player_id=101 WHERE player_id=990001; DELETE FROM core.provider_ids WHERE provider_key='p_fusion'; DELETE FROM core.players WHERE id=990001");
+  }
+});

@@ -109,7 +109,7 @@ const READS = {
   "/api/rankings/award/player": ["api.award_race", "api.award_honours", SEASON, ID],
   "/api/rankings/leagues": ["api.league_levels", "api.league_level_seasons"],
   "/api/rankings/breakouts": ["api.breakout_runs", "api.player_breakouts", SEASON],
-  "/api/rankings/match": ["api.match_detail_fixtures", "api.match_grades", "api.player_appearances", ID],
+  "/api/rankings/match": ["api.match_detail_fixtures", "api.match_grades", "api.player_appearances", ID, "api.public_id"],
   "/api/rankings/rounds": ["api.edition_keys", "api.league_rounds"],
   "/api/rankings/round": ["api.edition_keys", "api.league_rounds", "api.round_teams", "api.round_season_race"],
   "/api/rankings/fates": ["api.edition_keys", "api.league_team_fates"],
@@ -1001,19 +1001,27 @@ async function matchGrades(read, params) {
   validateParams(params, ["match"]);
   const id = params.get("match");
   if (!MATCH.test(id || "")) reject(400, "Paramètre invalide.");
-  // The match's grades, read where its statistics are (the edition's season, the match), each with the player's appearance (name, photo, team, goals), so a match the source rated no
-  // one in still lists its best players.
-  const rows = await read(
-    `SELECT g.*, a.player_name AS name, a.image_url, a.team, a.goals, a.assists,
-       f.home_team_id, f.away_team_id, f.home_raw_team_id, f.away_raw_team_id, f.home_name, f.away_name
-     FROM api.match_detail_fixtures f JOIN api.match_grades g
-       ON g.edition_season=f.season_id AND g.match_key=f.match_id
-     LEFT JOIN api.player_appearances a
-       ON a.season_id=f.season_id AND a.match_id=f.match_id AND a.player_id=api.internal_id('player',g.player_id)
-     WHERE f.match_id=api.internal_id('match',$1)
-     ORDER BY g.match_index DESC, g.player_id`,
+  // The match first: its season is a value of the second statement, which is then planned for that season's partitions alone.
+  const [fixture] = await read(
+    `SELECT f.season_id, f.match_id, f.home_team_id, f.away_team_id, f.home_raw_team_id, f.away_raw_team_id, f.home_name, f.away_name
+     FROM api.match_detail_fixtures f WHERE f.match_id=api.internal_id('match',$1)`,
     [id],
   );
+  if (!fixture) reject(404, "Donnée indisponible.");
+  // The match's grades, read where its statistics are (the edition's season, the match), each with the player's appearance (name, photo, team, goals), so a match the source rated no
+  // one in still lists its best players. The two meet on the public id, one lookup for each: api.internal_id, asked of every grade, cost more than all the rest. It is asked for
+  // the grades it alone can place: a player's since merged into another.
+  const grades = await read(
+    `WITH g AS MATERIALIZED (SELECT player_id, team_id, role, minutes, match_index, grade FROM api.match_grades WHERE edition_season=$1::smallint AND match_key=$2::integer),
+     a AS MATERIALIZED (SELECT player_id, api.public_id('player',player_id) AS public_id, player_name, image_url, team, goals, assists
+       FROM api.player_appearances WHERE season_id=$1::smallint AND match_id=$2::integer)
+     SELECT g.*, a.player_name AS name, a.image_url, a.team, a.goals, a.assists
+     FROM (SELECT *, CASE WHEN player_id IN (SELECT public_id FROM a) THEN NULL ELSE api.internal_id('player',player_id) END AS merged_into FROM g) g
+     LEFT JOIN a ON a.public_id=g.player_id OR a.player_id=g.merged_into
+     ORDER BY g.match_index DESC, g.player_id`,
+    [fixture.season_id, fixture.match_id],
+  );
+  const rows = grades.map((r) => ({ ...fixture, ...r }));
   if (!rows.length) reject(404, "Donnée indisponible.");
   // The grades shown first, best first; the others after them, by minutes.
   const shown = (r) => r.minutes >= GRADE_MINUTES || Math.abs(r.match_index) >= 1;
