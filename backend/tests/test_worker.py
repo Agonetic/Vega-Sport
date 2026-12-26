@@ -7,6 +7,7 @@ import json
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import signal
 import sys
 import tempfile
 import threading
@@ -886,6 +887,24 @@ class WorkerTest(unittest.TestCase):
         self.assertRegex(out.getvalue(), r"daily step=probable lineups error=WORKER_RUNTIMEERROR@test_worker\.py:\d+ retry_at=")
         self.assertNotIn("a player's name", out.getvalue())
         self.assertEqual(len(usuals), 19)  # the other steps ran at every pass
+
+    def test_the_collection_takes_the_probable_elevens_when_the_media_child_leaves_them(self):
+        # W11-11: the media child runs them. Down, or held by slow images for two rounds, the collection does it in its place;
+        # not while they wait after a failure, nor in the child's first round after it.
+        from vega import probable
+
+        self.assertTrue(self.worker.probable_lineups_late(), "never computed")
+        done = self.now
+        for step in ("probable lineups", "analyze"):
+            self.db.execute("INSERT INTO ops.daily_steps(step, last_success_on, last_success_at) VALUES (%s, %s, %s)", (step, done.date(), done))
+        for minutes, late in ((0, False), (15, False), (29, False), (30, True), (300, True)):
+            self.now = done + timedelta(minutes=minutes)
+            self.assertIs(self.worker.probable_lineups_late(), late, minutes)
+        retry = done + timedelta(minutes=15) + RETRY_DAILY_AFTER
+        self.db.execute("UPDATE ops.daily_steps SET retry_at=%s WHERE step='probable lineups'", (retry,))
+        for at, late in ((retry - timedelta(minutes=30), False), (retry, False), (retry + timedelta(minutes=14), False), (retry + probable.EVERY, True)):
+            self.now = at
+            self.assertIs(self.worker.probable_lineups_late(), late, at)
 
     def test_the_usual_line_ups_follow_the_ranking_and_the_matches_about_to_start_are_forecast_again(self):
         # 091: the side work writes the award year's usual line-ups when lineup.usuals_due names it; the
@@ -2665,8 +2684,8 @@ class W11WorkerDispatchTest(unittest.TestCase):
 
         client = PitchClient("pk_test_synthetic", interval=0, retries=0, transport=lambda *a: (200, {}, b"{}"), sleep=lambda _: None)
 
-        # Case 1: daily_dispatcher set (--side-work ecs) -> ticks media_process + probable_lineups + dispatcher.tick,
-        # NEVER runs daily() or synchronous mirror() on the collector thread (W11-11).
+        # Case 1: daily_dispatcher set (--side-work ecs) -> ticks media_process + dispatcher.tick, NEVER runs daily() or
+        # synchronous mirror() on the collector thread (W11-11), nor the probable elevens unless the media child is late.
         events = []
         w = Worker(Store(DummyConn()), client, clock=lambda: datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc), source_get=None)
         w.daily_dispatcher = types.SimpleNamespace(tick=lambda wk: events.append("dispatch"))
@@ -2677,17 +2696,26 @@ class W11WorkerDispatchTest(unittest.TestCase):
             loops[0] += 1
             return loops[0] > 1
 
-        with patch.object(worker_mod.planner, "plan"), \
-             patch.object(w, "lineup_forecasts"), \
-             patch.object(w, "match_grades"), \
-             patch.object(w, "probable_lineups", side_effect=lambda: events.append("probable")), \
-             patch.object(w, "daily", side_effect=lambda **kw: events.append("daily")), \
-             patch.object(w, "mirror", side_effect=lambda: events.append("mirror")), \
-             patch.object(w, "publish", side_effect=lambda: events.append("publish")), \
-             patch.object(w, "step", return_value=0), \
-             patch.object(w, "calculate"):
-            w.run(stop=stop_after_one, idle_sleep=0)
-        self.assertEqual(events, ["media_proc", "publish", "probable", "dispatch", "publish"])
+        for media, late, expected in (
+            (w.media_process, False, ["media_proc", "publish", "dispatch", "publish"]),
+            (w.media_process, True, ["media_proc", "publish", "probable", "dispatch", "publish"]),
+            (None, False, ["publish", "probable", "dispatch", "publish"]),
+        ):
+            events.clear()
+            loops[0] = 0
+            w.media_process = media
+            with patch.object(worker_mod.planner, "plan"), \
+                 patch.object(w, "lineup_forecasts"), \
+                 patch.object(w, "match_grades"), \
+                 patch.object(w, "probable_lineups_late", return_value=late), \
+                 patch.object(w, "probable_lineups", side_effect=lambda: events.append("probable")), \
+                 patch.object(w, "daily", side_effect=lambda **kw: events.append("daily")), \
+                 patch.object(w, "mirror", side_effect=lambda: events.append("mirror")), \
+                 patch.object(w, "publish", side_effect=lambda: events.append("publish")), \
+                 patch.object(w, "step", return_value=0), \
+                 patch.object(w, "calculate"):
+                w.run(stop=stop_after_one, idle_sleep=0)
+            self.assertEqual(events, expected)
 
         # Case 2: side_enabled=False (--side-work off) -> never calls daily().
         events.clear()
@@ -2802,6 +2830,43 @@ class W11WorkerDispatchTest(unittest.TestCase):
         self.assertEqual(oom_called, [True])
         self.assertEqual(len(loop_workers), 1)
         self.assertEqual(loop_workers[0].media_io, ("dl", "s3"))
+
+        # 2b. Its round refreshes the probable elevens before the images, on a calc connection opened for them alone.
+        done, calc_conns = [], []
+
+        def fake_connect(dsn):
+            conn = FakeConn()
+            if dsn == env_media["V2_CALC_DATABASE_URL"]:
+                calc_conns.append(conn)
+            return conn
+
+        def refresh(conn, now):
+            done.append(("probable", conn in calc_conns and not conn.closed))
+            return {"matches": 1, "sides": 2, "deleted": 0}
+
+        def mirror(self_w):
+            done.append(("mirror", None))
+            os.kill(os.getpid(), signal.SIGTERM)  # one round
+
+        for env, own_conn in ((env_media, True), ({k: v for k, v in env_media.items() if k != "V2_CALC_DATABASE_URL"}, False)):
+            done.clear()
+            with patch.dict(os.environ, env, clear=True), \
+                 patch.object(worker_mod, "connect", side_effect=fake_connect), \
+                 patch.object(worker_mod, "prefer_as_oom_victim"), \
+                 patch.object(worker_mod.media, "downloader"), \
+                 patch.object(worker_mod.media, "s3_writer"), \
+                 patch.object(worker_mod.Worker, "official_standings"), \
+                 patch.object(worker_mod.Worker, "match_highlights"), \
+                 patch.object(worker_mod.Worker, "mirror", mirror), \
+                 patch("vega.probable.refresh", refresh), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                before = signal.getsignal(signal.SIGTERM)
+                try:
+                    self.assertEqual(worker_mod.main(["--side-work", "media"]), 0)
+                finally:
+                    signal.signal(signal.SIGTERM, before)
+            self.assertEqual(done, [("probable", own_conn), ("mirror", None)])
+        self.assertEqual([conn.closed for conn in calc_conns], [True], "the calc connection goes with the refresh")
 
         # 3. media_loop schedules mirror() every media_every seconds and raises OperationalError if DB drops.
         now = [100.0]

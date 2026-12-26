@@ -28,6 +28,7 @@ club moved it, and all the elevens were computed and written again with the same
 | **WR-8** | A sheet changes while the run reads. | The signature is taken before the sheets are read: the next run sees another one and computes. |
 | **WR-9** | A page read again at Transfermarkt with nothing new in it moves the fingerprint (61ap). | A suspension's reading counts as recent or not, a squad's by the last appearances it is not before: what the calculation asks of the date. |
 | **WR-10** | The stored rows were changed or emptied by someone else. | Computed again (as before). |
+| **WR-10b** | Two processes refresh at the same time (the media child, the collection in its place, DailyTask). | The second waits on the rows the first replaces, then replaces them in turn (its delete of the sides sees what the first wrote): neither fails. Only on an empty table can the second meet the first's new rows: it fails, is logged and waits its hour; the first's rows stand. |
 
 Tests: `test_probable_lineups.py`, `test_gh394_speed_and_worker.py`, `test_audit_club_aggregates.py`, `test_score_vega_role_readers.py`.
 The rule W4 of `db_guardrails.py` names the function that hashes the inputs. It now names `_sheets_signature`, and fails when
