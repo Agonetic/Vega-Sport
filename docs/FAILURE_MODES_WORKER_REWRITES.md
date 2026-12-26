@@ -92,7 +92,8 @@ results (`calculator.TABLE_BEHIND_SQL`). Everything else still takes the edition
 | **WR-30** | Two matches end together; a club plays twice in a few days; a whistle arrives while the same clubs are calculated. | The marks carry a revision: a mark made during the pass stays and is taken by the next one. A club still queued explains its row: no whole pass for it. |
 | **WR-31** | What followed the whole pass no longer happens: versions, `ops.dirty_editions` (previews, projections, the home page, publication), the cohorts' percentiles, the run's record. | The same rows are marked. The histogram and the players' list follow when the edition has been quiet for 30 s, 120 s at most, as they do for a match's statistics; the request is stored (`ops.deferred_edition_rollups`). |
 | **WR-32** | The worker is killed in the middle. | One transaction per edition: nothing is written, the marks stay, the next worker does it all again. |
-| **WR-33** | A case nobody thought of leaves a wrong row until the next correction. | Every night (`models.refresh_daily`), each edition where a match ended since the last daily pass is taken whole. Clubs go first, and past 60 s the editions left wait for the next call: a match that ends during that round does not wait for it. |
+| **WR-33** | A case nobody thought of leaves a wrong row until the next correction. | Every night (`models.refresh_daily`), each edition where a match ended since the last daily pass is taken whole. It is asked for before anything else of the daily pass, so that a step that fails night after night does not take it away. |
+| **WR-34** | The whole passes are many (the night's round, a day of corrections), or one of them fails. | Clubs go first, then the editions where a match has also just ended, then the longest asked for; past 60 s the others wait for the next call. By number, an edition corrected again and again held back all those after it. An edition whose pass fails keeps its marks, and the others are done. |
 
 Points a league takes from a club are not in `agg.standings`, before as after: they come from the official table, which the views
 set beside ours. The rows being the same, so is the choice.
@@ -103,4 +104,4 @@ the last digit of a figure can differ between the two, as it already does after 
 The former worker reads these marks as a pass by club, without the table: after a rollback, the matches that ended in the last
 minutes enter the table at the next final whistle of their edition, or at once with a `competition_season` mark.
 
-Tests: `test_final_whistle.py` (WR-25 to 33), `test_audit_club_aggregates.py` (WR-26).
+Tests: `test_final_whistle.py` (WR-25 to 34), `test_audit_club_aggregates.py` (WR-26).

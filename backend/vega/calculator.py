@@ -5,9 +5,11 @@ reflected exactly. A dirty row is cleared only if its revision did not move whil
 scope was being computed; a newer correction therefore always triggers another pass.
 """
 
+import contextlib
 import re
 import time
 
+import psycopg
 from psycopg import pq
 
 from .club_indicators import PAIRED, paired_columns
@@ -502,7 +504,7 @@ def queue_edition(conn, cs):
 def queue_played_editions(conn, season):
     """Once a day (models.refresh_daily), the whole pass of each edition of our own where a match ended since the last
     daily pass: a final whistle recalculates its clubs, its players and the table only (store.save_matches), and whatever
-    that would miss does not outlive the day."""
+    that would miss does not outlive the day. Six hours more: the pass asks at its start and is dated at its end."""
     return conn.execute(
         """INSERT INTO ops.dirty_scopes(scope_kind, competition_season_id)
            SELECT 'competition_season', cs.id FROM core.competition_seasons cs
@@ -510,7 +512,7 @@ def queue_played_editions(conn, season):
              AND EXISTS (SELECT 1 FROM core.matches m
                          WHERE m.competition_season_id = cs.id AND m.first_finished_at > coalesce(
                            (SELECT max(r.started_at) FROM agg.calc_runs r WHERE r.kind = 'levels' AND r.status = 'published'
-                              AND r.cohort_definition = 'season:' || %(season)s), '-infinity') - interval '1 hour')
+                              AND r.cohort_definition = 'season:' || %(season)s), '-infinity') - interval '6 hours')
            ORDER BY cs.id
            ON CONFLICT (scope_kind, player_id, team_id, competition_season_id, cohort_id)
            DO UPDATE SET revision = ops.dirty_scopes.revision + 1, queued_at = now()""",
@@ -643,6 +645,15 @@ def flush_deferred_rollups(
     return flushed
 
 
+@contextlib.contextmanager
+def _apart(failures):
+    """A database error in one edition's pass leaves its marks and does not hold back the editions after it: kept for the end."""
+    try:
+        yield
+    except psycopg.Error as error:
+        failures.append(error)
+
+
 def process_dirty(conn, *, limit=500, deferred_rollups=None, now=None):
     """Drain ops.dirty_scopes; returns the number of scopes processed.
 
@@ -674,16 +685,18 @@ def process_dirty(conn, *, limit=500, deferred_rollups=None, now=None):
             work["players"].add((player, team))
         else:
             work["teams"].add(team)
-    processed, whole, started = 0, 0, time.monotonic()
+    processed, whole, started, failures = 0, 0, time.monotonic(), []
     # The clubs of the matches just played first; past WHOLE_PASSES_FOR the editions to take whole stay queued for the
-    # next call, so that a match that ends during the night's round of them (queue_played_editions) does not wait for all.
-    for cs, work in sorted(by_edition.items(), key=lambda item: (item[1]["full"], item[0])):
-        if work["full"]:
-            if whole and time.monotonic() - started > WHOLE_PASSES_FOR:
-                break
-            whole += 1
+    # next call, so that a match that ends during the night's round of them (queue_played_editions) does not wait for all,
+    # nor when its own edition is in that round. Then the longest asked for: by number, the last ones could wait for ever.
+    def turn(item):
+        return item[1]["full"], not item[1]["teams"], min(row[0] for row in item[1]["rows"])
+
+    for cs, work in sorted(by_edition.items(), key=turn):
+        if work["full"] and whole and time.monotonic() - started > WHOLE_PASSES_FOR:
+            break
         defer = deferred_rollups is not None and not work["full"] and bool(work["players"])
-        with conn.transaction():
+        with _apart(failures), conn.transaction():
             if not conn.execute("SELECT pg_try_advisory_xact_lock(92002, %s)", (cs,)).fetchone()[0]:
                 continue
             if work["full"]:
@@ -729,6 +742,7 @@ def process_dirty(conn, *, limit=500, deferred_rollups=None, now=None):
                     (kind, ident),
                 )
             processed += len(work["rows"])
+            whole += work["full"]  # done: one that fails, even after a long time, does not take the turn of the next
         if deferred_rollups is not None:
             if defer:
                 ts = time.monotonic() if now is None else now
@@ -741,4 +755,6 @@ def process_dirty(conn, *, limit=500, deferred_rollups=None, now=None):
     # existing dirty-scope count consumed by the worker.
     dated_players.drain(conn, limit=min(limit, 64))
     opta_pass_links.drain(conn, limit=min(limit, 32))
+    if failures:
+        raise failures[0]
     return processed

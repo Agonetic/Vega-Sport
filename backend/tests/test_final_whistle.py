@@ -1,6 +1,6 @@
 """A final whistle recalculates its two clubs, its players and the table, never the whole edition.
 
-Failure modes, written first: docs/FAILURE_MODES_WORKER_REWRITES.md §6 (WR-25 to WR-33, the numbers in the names).
+Failure modes, written first: docs/FAILURE_MODES_WORKER_REWRITES.md §6 (WR-25 to WR-34, the numbers in the names).
 The proof used everywhere: once the queue is empty, a whole pass of the edition finds nothing to change (assertSettled).
 
 DB tests need VEGA_V2_AGG_TEST_DSN (a disposable local base).
@@ -456,6 +456,73 @@ class WhistleTest(League):
             with mock.patch.object(calculator, "WHOLE_PASSES_FOR", -1):  # the time is up: one at a time, the others stay queued
                 self.assertEqual([calculator.process_dirty(self.db) for _ in range(4)], [1, 1, 1, 0])
             self.assertEqual(taken, others)
+
+    def test_wr34_a_whole_pass_waits_its_turn_and_a_match_that_ends_goes_before_the_night_s_round(self):
+        """Past WHOLE_PASSES_FOR one whole pass a call: neither an edition corrected again and again nor the round delays the others."""
+        from unittest import mock
+
+        from vega import calculator
+
+        others = [self.new_edition(f"l_66666{n}", f"Autre {n}")[0] for n in range(3)]
+        taken = []
+        with mock.patch.object(calculator, "refresh_competition_season", side_effect=lambda conn, cs, **k: taken.append(cs)), \
+                mock.patch.object(calculator, "WHOLE_PASSES_FOR", -1):
+            for cs in reversed(others):
+                calculator.queue_edition(self.db, cs)
+            for _ in range(3):
+                calculator.process_dirty(self.db)
+                calculator.queue_edition(self.db, others[0])  # a correction of the first one at each call
+            self.assertEqual(taken, others[::-1])
+            self.drain()
+            taken.clear()
+            self.save(1, 2, 0, None, None, "not_started", cs=others[2], key="m_night1")
+            for cs in others:
+                calculator.queue_edition(self.db, cs)
+            self.save(1, 2, 0, 1, 0, "finished", cs=others[2], key="m_night1")
+            calculator.process_dirty(self.db)
+            self.assertEqual(taken, [others[2]])
+
+    def test_wr34_an_edition_whose_pass_fails_does_not_hold_back_the_others(self):
+        from unittest import mock
+
+        from vega import calculator
+
+        others = [self.new_edition(f"l_77777{n}", f"Autre {n}")[0] for n in range(3)]
+        for cs in others:
+            calculator.queue_edition(self.db, cs)
+        taken = []
+
+        def take(conn, cs, **k):
+            taken.append(cs)
+            if cs == others[0]:
+                conn.execute("SELECT 1/0")
+
+        with mock.patch.object(calculator, "refresh_competition_season", side_effect=take), self.assertRaises(psycopg.errors.DivisionByZero):
+            calculator.process_dirty(self.db)
+        self.assertEqual(taken, others)
+        self.assertEqual(self.db.execute("SELECT competition_season_id FROM ops.dirty_scopes WHERE scope_kind <> 'cohort'").fetchall(), [(others[0],)])
+        for cs in others[1:]:
+            calculator.queue_edition(self.db, cs)
+        taken.clear()
+        # And when it takes all the time of the call before it fails, one more is done.
+        with mock.patch.object(calculator, "refresh_competition_season", side_effect=take), mock.patch.object(calculator, "WHOLE_PASSES_FOR", -1), \
+                self.assertRaises(psycopg.errors.DivisionByZero):
+            calculator.process_dirty(self.db)
+        self.assertEqual(taken, others[:2])
+
+    def test_wr33_a_daily_pass_that_fails_has_asked_for_the_editions_played(self):
+        from unittest import mock
+
+        from vega import calculator, models, power
+
+        with mock.patch.object(power, "refresh_players", side_effect=RuntimeError), self.assertRaises(RuntimeError):
+            models.refresh_daily(self.db, self.sid, elo=False)
+        self.assertEqual(self.queued(), {"competition_season": 1})
+        # A match that ends while a pass of three hours runs is for the next one: the pass is dated at its end.
+        self.drain()
+        models.record_daily_pass(self.db, self.sid)
+        self.db.execute("UPDATE core.matches SET first_finished_at = now() - interval '3 hours' WHERE competition_season_id=%s AND status='finished'", (self.cs,))
+        self.assertEqual(calculator.queue_played_editions(self.db, self.sid), 1)
 
 
 class RestartAndRaceTest(League):

@@ -518,6 +518,8 @@ def refresh_daily(conn, season, *, elo=True, global_models=True):
     error stops the pass where it happens, as before, a later one included."""
     from . import calculator, power
 
+    # First: a step below that fails, night after night, leaves the date it reads (record_daily_pass) and its request.
+    calculator.queue_played_editions(conn, season)
     if elo:
         power.refresh_elo(conn)
     # Compute S-1 BEFORE S when calendar-year matches of the previous award year changed (#160),
@@ -525,7 +527,6 @@ def refresh_daily(conn, season, *, elo=True, global_models=True):
     if power.previous_year_changed(conn, season):
         power.refresh_players(conn, season - 1)
     power.refresh_players(conn, season)
-    calculator.queue_played_editions(conn, season)  # before the pass is recorded: it reads the date of the last one
     record_daily_pass(conn, season)
     # The calculator keeps each edition's performance histogram (055) with its aggregates;
     # this pass recounts them all, so one missed refresh never outlives the day.
