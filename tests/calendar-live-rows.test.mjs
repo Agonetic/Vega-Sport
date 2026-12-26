@@ -152,3 +152,14 @@ test("the rest of what a row shows still draws it again", async (t) => {
   assert.deepEqual([await click("m_d"), asked.open], [["m_a", "m_d"], "m_d"]);
   assert.deepEqual([await click("m_d"), asked.open], [["m_d"], null], "a second click closes it");
 });
+
+test("were there too many matches in play, those of the day shown and the last to begin come first", async (t) => {
+  const { asked } = await calendar(t, [
+    fixture("m_a", "25T19:00", { status: "suspended" }),
+    fixture("m_b", "26T13:00"),
+    fixture("m_c", "26T15:30"),
+    fixture("m_d", "26T15:00"),
+    fixture("m_e", "26T19:00"),
+  ]);
+  assert.deepEqual(asked.ids, ["m_c", "m_d", "m_b", "m_a"]);
+});

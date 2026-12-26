@@ -894,8 +894,14 @@ export default function CalendarPage({ saved = false, record = false }) {
             now - e.kickoff <= PROVISIONAL_SPAN_MS
           );
         })
+        // The day shown, then the last to kick off: too many of them, and useLiveScores follows the first ones.
+        .sort(
+          (a, b) =>
+            (b.day === day) - (a.day === day) ||
+            (b.kickoff ?? 0) - (a.kickoff ?? 0),
+        )
         .map((e) => e.fixture.id),
-    [weekEntries, now],
+    [weekEntries, now, day],
   );
   // Their events say what the players of the visitor's squads did: read for those matches of the day shown only.
   const fantasy = useFantasySquads(),

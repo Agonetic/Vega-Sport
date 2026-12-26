@@ -15,7 +15,9 @@ import {
 } from "../services/live-client.js";
 
 const REFRESH_MS = 30_000;
-const MAX_WS_SUBS = 40;
+// AppSync takes 200 subscriptions per connection, and the page's other readers share it. Up to 108 matches were in
+// their live window at once on 31 October 2026.
+const MAX_WS_SUBS = 150;
 
 const visible = () =>
   typeof document === "undefined" || document.visibilityState !== "hidden";
@@ -30,7 +32,8 @@ const keyOf = (ids) =>
  * Shared batch live scores for scoreboard/list views (`/matchs`, `MatchNav`):
  * fetches GET /live/scores once every 30 s (NEVER calling GET /live/matches/{id}, so
  * scoreboard pages never falsely stamp detail viewer demand) and multiplexes WebSocket
- * score deltas for active IDs over the single shared AppSync connection.
+ * score deltas for active IDs over the single shared AppSync connection. Past MAX_WS_SUBS, the first of `ids` are
+ * followed by the socket; the others, like a match whose subscription AppSync refuses, by the read every 30 s.
  *
  * `eventIds`, some of `ids`: matches whose `events` the caller shows. Those, and only those, are read once by
  * GET /live/matches/{id} when they begin; the socket keeps them up to date, and a missed revision has them read again.
@@ -39,6 +42,8 @@ export default function useLiveScores(ids, enabled = true, eventIds = null) {
   const key = useMemo(() => keyOf(ids), [ids]);
   const eventKey = useMemo(() => keyOf(eventIds), [eventIds]);
   const idList = useMemo(() => (key ? key.split(",") : []), [key]);
+  const orderRef = useRef(ids);
+  orderRef.current = ids;
   const wanted = Boolean(enabled && idList.length > 0);
   const initialConfig =
     wanted && typeof peekLiveConfig === "function" ? peekLiveConfig() : null;
@@ -320,7 +325,8 @@ export default function useLiveScores(ids, enabled = true, eventIds = null) {
         scoresUnavailable = false;
         load(true);
       }, REFRESH_MS);
-      const subIds = [...new Set([...withEvents, ...idList])].slice(
+      const order = (orderRef.current || []).filter((id) => watched.has(id));
+      const subIds = [...new Set([...withEvents, ...order])].slice(
         0,
         MAX_WS_SUBS,
       );
