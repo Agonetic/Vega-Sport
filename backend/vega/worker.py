@@ -33,7 +33,7 @@ if __name__ == "__main__" and os.getpid() == 1:
 import psycopg
 
 from . import calculator, fixture_results, media, models, planner, profiles, schedule, scope, webhooks
-from .jobs import LeaseLost, ack, claim, fail, release, renew
+from .jobs import LeaseLost, ack, claim, fail, release
 from .normalize import NormalizedFamily, NormalizationError, normalize_family, normalize_result, response_receipt
 from .pilot import DETAILS, safe_code
 from .pitchapi import MAX_RETRY_AFTER, RECOVER_AFTER, DbPacer, PitchClient, PitchError
@@ -720,6 +720,8 @@ class Worker:
 
     def _renew(self, job, seconds):
         """Whether a job read ahead is still ours, leased again for `seconds`."""
+        from .jobs import renew
+
         now = self.clock()
         if not renew(self.conn, job["id"], job["lease_token"], now=now, lease_seconds=seconds):
             return False
