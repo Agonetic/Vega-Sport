@@ -474,7 +474,7 @@
   "club.metricInfo.placement": "Ciò che la precisione dei tiri aggiunge alle occasioni: positivo significa tiri piazzati meglio della media.",
   "club.metricInfo.ppda": "Passaggi avversari nella propria metà per azione difensiva (contrasto, intercetto, fallo). Più basso = pressing più aggressivo. Approssimazione: la zona delle azioni difensive non è pubblicata.",
   "club.metricInfo.xgPerShot": "Qualità media dei tiri: xG senza rigori diviso per il numero di tiri senza rigori.",
-  "club.metricInfo.xpts": "Punti attesi: ogni squadra segna secondo una distribuzione di Poisson con media pari ai propri xG.",
+  "club.metricInfo.xpts": "Punti attesi: ogni tiro conta per la sua probabilità di diventare gol. Ne derivano le possibilità di vittoria, pareggio e sconfitta, e i punti che valgono in media.",
   "club.nonPenSuffix": " (senza rig.)",
   "club.opponents": "Avversari",
   "club.partOfMatches": "{part} di {total} partite",

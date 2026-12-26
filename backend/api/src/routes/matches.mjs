@@ -22,6 +22,7 @@
 import { editionArtworkFields } from "../edition-artwork.mjs";
 import { createHash } from "node:crypto";
 import { calendarDay, matchesEtag, reject, send, validateParams } from "../http.mjs";
+import { outcomeColumn } from "../match-record.mjs";
 import { currentGeneration, editionsVersion, foldSql, generationParam, likeText, versionGate, versionParam } from "../publication.mjs";
 
 const MATCH = /^m_(?:[A-Za-z0-9]{6}|v\d{7})$/,
@@ -318,8 +319,9 @@ const NAV_FIXTURE_COLUMNS = `f.id,f.season,f.native_season,f.day,f.time_utc,f.st
  f.score_home,f.score_away,f.score_penalty_home,f.score_penalty_away,
  CASE WHEN f.status='finished' THEN (SELECT s.xg::numeric::float8 FROM api.match_team_stat_rows s WHERE s.season_id=f.season_id AND s.match_id=f.match_id AND s.team_id=f.home_internal_id AND s.period='all') END AS xg_home,
  CASE WHEN f.status='finished' THEN (SELECT s.xg::numeric::float8 FROM api.match_team_stat_rows s WHERE s.season_id=f.season_id AND s.match_id=f.match_id AND s.team_id=f.away_internal_id AND s.period='all') END AS xg_away,
+ ${outcomeColumn("f.season_id")},
  ${FORECAST_COLUMN}`;
-const NAV_SHAPE = "fixtures-season-nav-3";
+const NAV_SHAPE = "fixtures-season-nav-4";
 
 const finiteNumber = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
@@ -345,6 +347,7 @@ function navFixture(row) {
     score_penalty_away: row.score_penalty_away,
     ...(xgHome != null && { xg_home: xgHome }),
     ...(xgAway != null && { xg_away: xgAway }),
+    ...(row.outcome && { outcome: row.outcome }),
     ...(forecast && { forecast }),
     ...(rates && { rates }),
   };

@@ -23,9 +23,11 @@ const SHOT_FIELDS = `'id',x.id,'playerId',x.player_public_id,'playerName',x.play
 // `scoring`: each side's own goals for and penalty attempts (132, api.match_scoring), for the reads
 // a club profile ranks clubs with (actors.mjs); a record read without it carries neither field.
 // `goals`: the match's goal events, which its record keeps when it has no shot (assembleMatch).
-export const matchRecordColumns = ({ shots = true, players = true, teamStats = true, scoring = false, goals = false, season = "f.season_id" } = {}) => `row_to_json(f) AS fixture,
+// `outcome`: what the match's chances were worth (outcomeColumn), for the reads that add up a club's expected points.
+export const matchRecordColumns = ({ shots = true, players = true, teamStats = true, scoring = false, goals = false, outcome = false, season = "f.season_id" } = {}) => `row_to_json(f) AS fixture,
  ${scoring ? `${scoringColumn(season, "f.match_id")},` : ""}
  ${goals ? `${goalsColumn(season)},` : ""}
+ ${outcome ? `${outcomeColumn(season)},` : ""}
  (SELECT json_agg(s ORDER BY s.side DESC) FROM api.match_sides s WHERE s.season_id=${season} AND s.match_id=f.match_id) sides,
  ${teamStats ? `(SELECT to_json(t) FROM api.match_team_sides t WHERE t.season_id=${season} AND t.match_id=f.match_id AND t.team_id=f.home_internal_id AND t.period='all')` : "NULL::json"} home_stats,
  ${teamStats ? `(SELECT to_json(t) FROM api.match_team_sides t WHERE t.season_id=${season} AND t.match_id=f.match_id AND t.team_id=f.away_internal_id AND t.period='all')` : "NULL::json"} away_stats,
@@ -49,6 +51,13 @@ const goalsColumn = (season) =>
  * is not finished). One correlated read of the view per match. */
 export const scoringColumn = (season, match) =>
   `(SELECT row_to_json(v) FROM api.match_scoring v WHERE v.season_id=${season} AND v.match_id=${match}) scoring`;
+
+/** The SQL column of a played match's expected result: the chances of a home win, a draw and an away win, counted shot by
+ * shot (259, agg.match_xpts_v3), as the base counts a club's season. NULL without the two sides' xG. The away side's are
+ * the same three read backwards: the law runs once per match. */
+export const outcomeColumn = (season) =>
+  `(SELECT json_build_array(round(o.p_win::numeric,4),round(o.p_draw::numeric,4),round(o.p_loss::numeric,4)) FROM api.match_xpts o
+   WHERE f.status='finished' AND o.season_id=${season} AND o.match_id=f.match_id AND o.team_id=f.home_internal_id AND o.p_win IS NOT NULL) outcome`;
 
 /** A side's scoring (VI-23 stage 8, FAILURE_MODES §17.2): `ownGoalsFor`, the opponent's own goals in
  * its score, and `penaltyAttempts`; null when not established, 0 when established none. */
@@ -82,6 +91,7 @@ export function assembleMatch(r, { allowPending = false } = {}) {
     shots: r.shots || [],
     // The goals of a match without a shot, for its states of play (docs/calculs/09-audit-2026-11/FAILURE_MODES.md, 94).
     ...(r.goals && !r.shots?.length ? { goals: r.goals } : {}),
+    ...(r.outcome ? { outcome: r.outcome } : {}),
     stats: teamStats(strip(r.home_stats), strip(r.away_stats)),
     coverage: {
       players: Boolean(state.player_stats_ok) && n.listed > 0, playerStats: n.played > 0, grades: n.graded > 0,

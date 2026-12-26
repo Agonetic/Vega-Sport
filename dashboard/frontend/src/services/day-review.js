@@ -1,13 +1,13 @@
 // A day's results against what was expected before kick-off and against the chances created.
 // Failure modes: tests/analysis-pages.test.mjs.
-import { outcomeChances } from "./match-points.js";
+import { matchChances } from "../../../shared/match-outcome.js";
 
 const finite = Number.isFinite;
 /** The gap in expected goals from which one side clearly had the better chances. */
 export const CLEAR_GAP = 0.3;
 
 /**
- * match: {id, home: {score, xg}, away: {score, xg}, before: {home, draw, away} | null}.
+ * match: {id, home: {score, xg}, away: {score, xg}, outcome?: [home, draw, away], before: {home, draw, away} | null}.
  * Returns the result, its chance before the match, its chance from the xG, or null without a score.
  */
 export function matchVerdict(match) {
@@ -26,7 +26,7 @@ export function matchVerdict(match) {
         : "away"
       : null;
   const known = finite(home.xg) && finite(away.xg);
-  const chances = known ? outcomeChances(home.xg, away.xg) : null;
+  const chances = matchChances(match, "home", home.xg, away.xg);
   const xgGap = known ? home.xg - away.xg : null;
   const earned = chances && {
     home: chances.win,

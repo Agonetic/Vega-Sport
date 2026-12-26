@@ -58,7 +58,7 @@ test("the matches of one competition, in the demo's match shape", { skip }, asyn
   const { matches } = body.data;
   assert.equal(matches.length, 5); // the not-started match is left out
   const first = matches[0];
-  assert.deepEqual(Object.keys(first).sort(), ["away", "coverage", "date", "home", "id", "leagueId", "stats", "status", "timeUtc"]);
+  assert.deepEqual(Object.keys(first).sort(), ["away", "coverage", "date", "home", "id", "leagueId", "outcome", "stats", "status", "timeUtc"]);
   assert.deepEqual([first.id, first.leagueId, first.date, first.status], ["m_aaaaa1", "l_3FJFUl", "2025-09-01", "finished"]);
   // Each side's scoring (FAILURE_MODES §17): m1's events were read, its shot list does not match its
   // statistics; m3's goal is team 1's own goal, for team 3; m2 has no events.

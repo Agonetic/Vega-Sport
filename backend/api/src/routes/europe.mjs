@@ -32,10 +32,11 @@ import {
   versionParam,
 } from "../publication.mjs";
 import { TEAM_STAT_KEYS, teamStats } from "../team-stats.mjs";
-import { scoringColumn, sideScoring } from "../match-record.mjs";
+import { outcomeColumn, scoringColumn, sideScoring } from "../match-record.mjs";
 import { HOME_KEPT_HEADER, keptAnswer } from "./home.mjs";
 import { EUROPE_FOCUS } from "../../../../dashboard/shared/competition-scope.js";
 import { summarizeEuropeMatches } from "../../../../dashboard/shared/europe-pool.js";
+import { chancesOfGoals, outcomeChances } from "../../../../dashboard/shared/match-outcome.js";
 
 export const POOL_LEAGUES = EUROPE_FOCUS.filter((c) => c.country !== "UEFA");
 export const POOL_CUPS = EUROPE_FOCUS.filter((c) => c.country === "UEFA");
@@ -43,8 +44,9 @@ const SCOPE_IDS = EUROPE_FOCUS.map((c) => c.id).sort();
 const LEAGUE_IDS = POOL_LEAGUES.map((c) => c.id);
 // The form of a competition's pool matches (scopeVersion): to change with it.
 // 3: team physical tracking stats (distance_m, running_m, sprinting_m, walking_m, sprints).
-const MATCHES_SHAPE = "europe-matches-3";
-const SUMMARY_SHAPE = "europe-summary-3";
+// 4: each match's expected result (match-record.mjs, outcomeColumn).
+const MATCHES_SHAPE = "europe-matches-4";
+const SUMMARY_SHAPE = "europe-summary-4";
 const SUMMARY_STALE = { revalidate: 3600, error: 86400 };
 
 // The team statistics the club profiles rank (scripts/demo-europe-clubs.mjs, KEEP).
@@ -94,6 +96,25 @@ function scoringOf({ home, away, homeScore, awayScore, eventsOk, shotsOk }, goal
     homeScored - homeOwnScored + awayOwnScored === homeScore && awayScored - awayOwnScored + homeOwnScored === awayScore &&
     awayOwnShots === homeOwn && homeOwnShots === awayOwn;
   return [homeOwn, reconciled && !homeUnknown ? homePenalties : null, awayOwn, reconciled && !awayUnknown ? awayPenalties : null];
+}
+
+// What each number of goals is worth when a side has these chances, each with its probability.
+const goalsOfChances = (chances) =>
+  chances.reduce((goals, p) => [...goals, 0].map((_, n) => (goals[n] ?? 0) * (1 - p) + (goals[n - 1] ?? 0) * p), [1]);
+
+/**
+ * A match's expected result, [home win, draw, away win], by the rule of agg.match_xpts_v3 (259_halves_not_minutes.sql,
+ * which says why): that function reads the shots of one match at a time, and the summary asks for a whole season's.
+ * `shots`: a team's rows as in scoringOf, its chances last: its shots with an xG, own goals left out, those of one minute
+ * made one. A side with xG but no such shot leaves the two totals of xG to say it. Null without them.
+ */
+function outcomeOf(home, away, xgHome, xgAway, shots) {
+  if (xgHome == null || xgAway == null) return null;
+  const of = (team) => shots.find((row) => row[0] === team)?.at(-1) ?? [];
+  const [own, other] = [of(home), of(away)];
+  const byShot = own.length + other.length > 0 && (own.length > 0 || xgHome === 0) && (other.length > 0 || xgAway === 0);
+  const law = byShot ? chancesOfGoals(goalsOfChances(own), goalsOfChances(other)) : outcomeChances(xgHome, xgAway);
+  return law && [law.win, law.draw, law.loss].map((p) => Math.round(p * 1e4) / 1e4);
 }
 
 const strip = (row) => (row ? Object.fromEntries(Object.entries(row).filter(([k]) => k.startsWith("for_")).map(([k, v]) => [k.slice(4), v])) : null);
@@ -194,13 +215,20 @@ export async function composeSummary(read, params, label) {
        (SELECT json_agg(json_build_array(g.match_id,g.team_id,g.goals,g.own,g.unflagged)) FROM (
          SELECT g.match_id,g.team_id,count(*) goals,count(*) FILTER (WHERE g.is_own_goal) own,count(*) FILTER (WHERE g.is_own_goal IS NULL) unflagged
          FROM api.match_goals g WHERE g.season_id=${seasonId} AND g.match_id=${MATCH_IDS} GROUP BY g.match_id,g.team_id) g) goals,
-       (SELECT json_agg(json_build_array(x.match_id,x.team_id,x.shots,x.own,x.goals,x.own_goals,x.penalties,x.unclassified)) FROM (
-         SELECT x.match_id,x.team_id,count(*) shots,count(*) FILTER (WHERE x.is_own_goal) own,
-           count(*) FILTER (WHERE x.is_goal) goals,count(*) FILTER (WHERE x.is_goal AND x.is_own_goal) own_goals,
-           count(*) FILTER (WHERE x.situation='penalty' AND x.is_own_goal IS NOT TRUE) penalties,
-           count(*) FILTER (WHERE x.situation IS NULL AND x.is_own_goal IS NOT TRUE) unclassified
-         FROM api.match_shots x WHERE x.season_id=${seasonId} AND x.match_id=${MATCH_IDS} AND x.period IS DISTINCT FROM 'penalties'
-         GROUP BY x.match_id,x.team_id) x) shots
+       -- By minute first: the shots of one minute are one chance (outcomeOf). One reading of the shots for both.
+       (SELECT json_agg(json_build_array(x.match_id,x.team_id,x.shots,x.own,x.goals,x.own_goals,x.penalties,x.unclassified,x.chances)) FROM (
+         SELECT m.match_id,m.team_id,sum(m.shots) shots,sum(m.own) own,sum(m.goals) goals,sum(m.own_goals) own_goals,
+           sum(m.penalties) penalties,sum(m.unclassified) unclassified,
+           coalesce(json_agg(m.chance::real) FILTER (WHERE m.chance IS NOT NULL),'[]'::json) chances
+         FROM (
+           SELECT x.match_id,x.team_id,count(*) shots,count(*) FILTER (WHERE x.is_own_goal) own,
+             count(*) FILTER (WHERE x.is_goal) goals,count(*) FILTER (WHERE x.is_goal AND x.is_own_goal) own_goals,
+             count(*) FILTER (WHERE x.situation='penalty' AND x.is_own_goal IS NOT TRUE) penalties,
+             count(*) FILTER (WHERE x.situation IS NULL AND x.is_own_goal IS NOT TRUE) unclassified,
+             1-exp(sum(ln(greatest(1e-9,1-least(1,greatest(0,x.xg))))) FILTER (WHERE x.is_own_goal IS NOT TRUE AND x.xg IS NOT NULL)) chance
+           FROM api.match_shots x WHERE x.season_id=${seasonId} AND x.match_id=${MATCH_IDS} AND x.period IS DISTINCT FROM 'penalties'
+           GROUP BY x.match_id,x.team_id,x.period,x.minute,coalesce(x.minute_added,0)) m
+         GROUP BY m.match_id,m.team_id) x) shots
      FROM publication`,
     values,
     { plan: ["bitmapReads"] },
@@ -209,7 +237,8 @@ export async function composeSummary(read, params, label) {
   const teams = snapshot.teams || {},
     sidesOf = byMatch(snapshot.sides),
     goalsOf = byMatch(snapshot.goals),
-    shotsOf = byMatch(snapshot.shots);
+    shotsOf = byMatch(snapshot.shots),
+    XG = POOL_STAT_KEYS.findIndex(([key]) => key === "expected_goals");
   const matches = (snapshot.records || []).map(([key, id, leagueId, date, timeUtc, status, home, homeScore, away, awayScore, reliable, eventsOk, shotsOk]) => {
     const sides = sidesOf(key);
     // As api.match_team_sides: a side counts beside its opponent's row.
@@ -222,6 +251,7 @@ export async function composeSummary(read, params, label) {
       id, leagueId, date, timeUtc, status,
       home: { id: teams[home] ?? null, score: homeScore, ownGoalsFor: ownGoalsForHome, penaltyAttempts: penaltiesHome },
       away: { id: teams[away] ?? null, score: awayScore, ownGoalsFor: ownGoalsForAway, penaltyAttempts: penaltiesAway },
+      outcome: outcomeOf(home, away, own?.[XG], other?.[XG], shotsOf(key)),
       coverage: { teamStatsReliable: Boolean(reliable) },
       stats: POOL_STAT_KEYS.flatMap(([key], i) => own?.[i] != null || other?.[i] != null ? [{ key, home: own?.[i] ?? null, away: other?.[i] ?? null }] : []),
     };
@@ -330,7 +360,8 @@ export function createEuropeRoute(read, { clock = Date.now } = {}) {
              (SELECT to_json(t) FROM api.match_team_sides t WHERE t.season_id=f.season_id AND t.match_id=f.match_id AND t.team_id=f.home_internal_id AND t.period='all') home_stats,
              (SELECT to_json(t) FROM api.match_team_sides t WHERE t.season_id=f.season_id AND t.match_id=f.match_id AND t.team_id=f.away_internal_id AND t.period='all') away_stats,
              (SELECT d.team_stats_ok FROM api.match_detail_state d WHERE d.season_id=f.season_id AND d.match_id=f.match_id) team_stats_ok,
-             ${scoringColumn("f.season_id", "f.match_id")}
+             ${scoringColumn("f.season_id", "f.match_id")},
+             ${outcomeColumn("f.season_id")}
            FROM f) r) records
        FROM publication`,
       values,
@@ -338,9 +369,10 @@ export function createEuropeRoute(read, { clock = Date.now } = {}) {
     checkReadGeneration(params, snapshot?.generation);
     const side = (f, scoring, name) => ({ id: f[name + "_team_id"], name: f[name + "_name"], imageUrl: f[name + "_image_url"], score: f["score_" + name],
       ...sideScoring(scoring, name) });
-    const matches = (snapshot.records || []).map(({ fixture: f, home_stats, away_stats, team_stats_ok, scoring }) => ({
+    const matches = (snapshot.records || []).map(({ fixture: f, home_stats, away_stats, team_stats_ok, scoring, outcome }) => ({
       id: f.id, leagueId: f.league_id, date: f.day, timeUtc: f.time_utc, status: f.status,
       home: side(f, scoring, "home"), away: side(f, scoring, "away"),
+      ...(outcome && { outcome }),
       coverage: { teamStatsReliable: Boolean(team_stats_ok) },
       stats: teamStats(strip(home_stats), strip(away_stats), POOL_STAT_KEYS).map(({ key, home, away }) => ({ key, home, away })),
     }));

@@ -2,23 +2,26 @@
 
 Les points attendus répondent à la question : **combien de points l'équipe aurait-elle pris en moyenne si ce match était rejoué beaucoup de fois avec les mêmes occasions ?**
 
-Code : `poisson` et `outcomeChances` dans [match-points.js](../../../dashboard/frontend/src/services/match-points.js), `teamRows` dans [club-scout.js](../../../dashboard/frontend/src/services/club-scout.js). La base compte autrement, tir par tir : voir [Deux calculs](#deux-calculs).
+Code : la loi est dans la base, `agg.match_xpts_v3` ([259](../../../backend/sql/259_halves_not_minutes.sql)). L'API de lecture envoie ses trois probabilités avec chaque match joué ([match-record.mjs](../../../backend/api/src/match-record.mjs), `outcomeColumn`) ; le site les lit par `matchChances` ([match-outcome.js](../../../dashboard/shared/match-outcome.js)) et les additionne par club dans `teamRows` ([club-scout.js](../../../dashboard/frontend/src/services/club-scout.js)).
 
-## Le modèle
+## Le modèle : tir par tir
 
-Pour un match, on prend les xG d'équipe des deux camps (statistique `expected_goals`) :
-- λ<sub>A</sub> = max(0,01 ; xG de l'équipe)
-- λ<sub>B</sub> = max(0,01 ; xG de l'adversaire)
+Chaque tir est un but avec une probabilité égale à son xG, indépendamment des autres. Le nombre de buts d'une équipe est donc la somme de ses occasions, chacune réussie ou non (loi de Poisson binomiale) :
+- les tirs d'une même équipe **à la même minute de la même période** (un tir, puis le rebond) ne font qu'une occasion, de probabilité 1 − Π(1 − xG) ;
+- les tirs au but et les buts contre son camp ne comptent pas ;
+- une équipe sans tir et à 0 xG marque 0 but, à coup sûr.
 
-Chaque équipe marque un nombre de buts qui suit une **loi de Poisson** de moyenne son xG, indépendamment de l'autre :
+Deux occasions à 0,5 et une occasion à 1,0 n'ont donc pas la même valeur : la seconde donne un but certain, les premières en donnent zéro une fois sur quatre.
+
+**Quand les tirs manquent.** Une équipe qui a du xG mais aucun tir connu ne peut pas être comptée ainsi. Le match est alors compté sur les xG totaux des deux équipes : chacune marque un nombre de buts qui suit une **loi de Poisson** de moyenne son xG (`agg.xpts_v3`, et `outcomeChances` sur le site) :
 
 $$
 P(\text{l'équipe marque } k \text{ buts}) = e^{-\lambda}\,\frac{\lambda^k}{k!}, \qquad k = 0, 1, \dots, n, \quad n = \lceil \lambda + 12\sqrt{\lambda} + 12 \rceil
 $$
 
-Le support s'adapte au xG : la masse laissée au-delà de *n* buts est inférieure à 10⁻¹² (version 2, 17 novembre 2026, audit 10). La version 1 s'arrêtait à 10 buts par équipe : à 6 xG contre 6 xG, elle donnait 40,04 % de victoires pour 48,38 % de défaites, et un xG pour plus haut pouvait baisser les xPts.
+Le support s'adapte au xG : la masse laissée au-delà de *n* buts est inférieure à 10⁻¹² (audit 10).
 
-**Domaine.** Un xG négatif, `NaN` ou infini n'a pas de loi (`null`), ni un xG au-dessus de **100** pour l'un des deux camps : une garde technique, pas une limite sportive (aucun match n'en approche), qui évite qu'un taux énorme épuise le calcul ou que `exp(−750)` échoue en SQL. Un grand xG n'est jamais ramené en silence à 100.
+**Domaine.** Un xG négatif, `NaN` ou infini n'a pas de loi (`null`), ni un xG au-dessus de **100** pour l'un des deux camps : une garde technique, pas une limite sportive (aucun match n'en approche). Un grand xG n'est jamais ramené en silence à 100.
 
 ## Probabilités victoire / nul / défaite
 
@@ -28,7 +31,7 @@ P(N) = \sum_{i} P_A(i)\,P_B(i) \qquad
 P(D) = \sum_{i < j} P_A(i)\,P_B(j)
 $$
 
-Les trois sont additionnées séparément, puis divisées par leur somme (qui vaut 1 à 10⁻¹² près) : la loi est symétrique (P(V) d'un camp est P(D) de l'autre) et les xPts ne baissent jamais quand le xG pour monte. C'est une approximation numérique des sommes infinies, pas une valeur exacte. `agg.xpts_v2` (migration 130) est la même loi en SQL ; plus rien ne la lit, ni `agg.xpts_v1`.
+Les trois sont additionnées séparément, puis divisées par leur somme (qui vaut 1 à 10⁻¹² près) : la loi est symétrique, P(V) d'un camp est P(D) de l'autre. L'API n'envoie donc que celles de l'équipe à domicile, `outcome: [victoire, nul, défaite]`, arrondies à quatre décimales. Plus rien ne lit `agg.xpts_v1` ni `agg.xpts_v2`, les lois d'avant.
 
 ## Points attendus
 
@@ -42,20 +45,20 @@ Le calcul n'est fait que si **les deux xG d'équipe sont connus** et les statist
 
 ## Exemples (valeurs du code)
 
-| xG équipe | xG adversaire | P(V) | P(N) | P(D) | xPts |
-| --- | --- | --- | --- | --- | --- |
-| 1,8 | 0,9 | 58,6 % | 22,9 % | 18,5 % | **1,99** |
-| 1,0 | 1,0 | 34,6 % | 30,9 % | 34,6 % | **1,35** |
-| 0,4 | 2,6 | 3,9 % | 11,7 % | 84,5 % | **0,23** |
-| 0 | 0 | 1,0 % | 98,0 % | 1,0 % | **1,01** |
+| Occasions de l'équipe | Occasions de l'adversaire | P(V) | P(N) | P(D) | xPts | Avec les seuls xG totaux |
+| --- | --- | --- | --- | --- | --- | --- |
+| une à 1,0 | aucune | 100 % | 0 % | 0 % | **3,00** | 2,26 |
+| deux à 0,5 | aucune | 75,0 % | 25,0 % | 0 % | **2,50** | 2,26 |
+| un penalty (0,76) | huit petites (0,76 en tout) | 34,2 % | 39,5 % | 26,3 % | **1,42** | 1,32 |
+| cinq, dont un penalty (1,80 en tout) | neuf à 0,1 (0,90) | 63,5 % | 22,7 % | 13,7 % | **2,13** | 1,99 |
+| douze à 0,15 (1,80) | neuf à 0,1 (0,90) | 59,8 % | 23,0 % | 17,2 % | **2,02** | 1,99 |
+| aucune | aucune | 0 % | 100 % | 0 % | **1,00** | 1,00 |
 
-Pour 1,8 contre 0,9 : P(0, 1, 2, 3 buts) vaut 0,165 / 0,298 / 0,268 / 0,161 pour l'équipe et 0,407 / 0,366 / 0,165 / 0,049 pour l'adversaire ; on additionne les produits des cases « équipe > adversaire » pour la victoire et de la diagonale pour le nul.
-
-Le plancher de 0,01 fait qu'un match à 0 xG partout vaut presque exactement un nul attendu.
+À xG total égal, de grosses occasions valent plus de points attendus que beaucoup de petites : elles donnent plus sûrement un but ou deux.
 
 ## Victoires attendues
 
-`outcomeChances` renvoie déjà P(V), P(N) et P(D) pour chaque match. Les **victoires attendues** d'une saison s'obtiennent en les additionnant :
+Chaque match porte P(V), P(N) et P(D). Les **victoires attendues** d'une saison s'obtiennent en les additionnant :
 
 $$
 \text{Victoires attendues} = \sum_m P_m(V), \quad
@@ -63,7 +66,7 @@ $$
 \text{Défaites attendues} = \sum_m P_m(D)
 $$
 
-Aujourd'hui **le site n'affiche que les xPts** : `teamRows` ne conserve que `.xpts` et aucune page ne lit `win`, `draw` ou `loss`. Afficher des victoires attendues ne demanderait aucun nouveau modèle, seulement de garder ces trois probabilités par match.
+Aujourd'hui **aucune page n'affiche ces trois sommes**. `teamRows` garde les probabilités du match (`chances`) : la liste des matchs qui auraient mérité un autre résultat les lit, dans l'analyse d'un club.
 
 ## Utilisations sur le site
 
@@ -78,17 +81,19 @@ Aujourd'hui **le site n'affiche que les xPts** : `teamRows` ne conserve que `.xp
 
 Lecture proposée par le site : un écart positif durable signale une finition ou un gardien au-dessus de la moyenne, ou de la réussite ; ces écarts tendent à se résorber.
 
-## Deux calculs
+## Un seul calcul
 
-Les pages club, championnat, comparaison et journée appliquent la loi ci-dessus au **xG total** de chaque équipe. Le total de la saison en base (`agg.team_season_stats.xpts`, [calculator.py](../../../backend/vega/calculator.py)) et `api.match_xpts` comptent **tir par tir** (`agg.match_xpts_v3`, migration 259) : chaque tir est un but ou non selon son xG, les tirs d'une équipe à la même minute ne font qu'une occasion, sans plancher ; sans tirs connus, une loi de Poisson sur les xG totaux. Le classement « aux xPts » de l'avant-match lit ce total-là.
+Les pages club, championnat, comparaison, journée et Europe, le total de la saison en base (`agg.team_season_stats.xpts`, [calculator.py](../../../backend/vega/calculator.py)), `api.match_xpts` et le classement « aux xPts » de l'avant-match comptent de la même façon. Un club a donc un seul total et un seul rang.
 
-Les deux rangs peuvent donc différer. Mesuré le 25 décembre 2026 sur la saison 2026/2027 (Premier League, Ligue 1, LaLiga, Serie A, Bundesliga) : 0,8 point d'écart moyen sur les 56 clubs dont les deux totaux sont connus, 2,1 au plus ; 38 clubs sur 96 n'ont pas le même rang, de 4 places au plus. Manchester United : 21,6 xPts et 10ᵉ sur sa fiche, 19,9 et 13ᵉ avant un match.
+Une exception d'écriture : le résumé Europe lit toute une saison d'un coup. L'API y refait la même loi à partir des tirs qu'elle lit déjà ([europe.mjs](../../../backend/api/src/routes/europe.mjs), `outcomeOf`) au lieu d'appeler la fonction une fois par match ; `read-10x.test.mjs` (F5) compare les deux.
+
+Jusqu'au 25 décembre 2026, ces pages appliquaient une loi de Poisson au xG total de chaque équipe, avec un plancher de 0,01. Mesuré ce jour-là sur la saison 2026/2027 (Premier League, Ligue 1, LaLiga, Serie A, Bundesliga) : 0,8 point d'écart moyen avec la base sur les 56 clubs dont les deux totaux étaient connus, 2,1 au plus ; 38 clubs sur 96 n'avaient pas le même rang, de 4 places au plus. Manchester United : 21,6 xPts et 10ᵉ sur sa fiche, 19,9 et 13ᵉ avant un match.
 
 ## Hypothèses du modèle
 
-- Les buts des deux équipes sont **indépendants** et suivent chacun une loi de Poisson : pas de corrélation, pas d'effet du score sur le jeu.
-- Le xG du match résume toutes les occasions ; l'avantage du terrain n'est pas ajouté (il est déjà dans les xG observés).
-- Un xG d'équipe agrégé est utilisé, pas la liste des tirs : deux occasions à 0,5 et une occasion à 1,0 donnent le même λ.
+- Les tirs sont **indépendants** les uns des autres, sauf ceux d'une même minute : pas d'effet du score sur le jeu.
+- L'avantage du terrain n'est pas ajouté (il est déjà dans les xG observés).
+- La minute sert à reconnaître un rebond : deux occasions sans rapport dans la même minute n'en font qu'une.
 
 ## Point d'attention
 

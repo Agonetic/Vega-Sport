@@ -9,8 +9,7 @@
  * wear a « Données fictives » badge.
  */
 import { clubGround } from "./club-season.js";
-import { outcomeChances } from "./match-points.js";
-export { outcomeChances };
+import { matchChances } from "../../../shared/match-outcome.js";
 import { gameStates } from "./club-game-states.js";
 import { minuteOf } from "./match-clock.js";
 // By its namespace: the site's server ranks leagues with this file too (src/server/kept-list.js), where React has
@@ -1089,6 +1088,7 @@ export function teamRows(matches, clubId, leagueId = null) {
         ga = m[other].score;
       const own = reliable ? read(side) : null,
         opp = reliable ? read(other) : null;
+      const chances = matchChances(m, side, own?.xg, opp?.xg);
       return {
         match: m,
         side,
@@ -1099,10 +1099,8 @@ export function teamRows(matches, clubId, leagueId = null) {
         points: gf > ga ? 3 : gf === ga ? 1 : 0,
         own,
         opp,
-        xpts:
-          own?.xg != null && opp?.xg != null
-            ? (outcomeChances(own.xg, opp.xg)?.xpts ?? null)
-            : null,
+        chances,
+        xpts: chances?.xpts ?? null,
       };
     });
 }
@@ -1270,7 +1268,7 @@ export const METRICS = {
     better: 1,
     digits: 2,
     ...meanOf((x) => x.xpts),
-    info: "Points attendus : chaque camp marque selon une loi de Poisson de moyenne égale à ses xG.",
+    info: "Points attendus : chaque tir compte pour sa probabilité d’être un but. On en tire les chances de victoire, de nul et de défaite, puis les points qu’elles valent en moyenne.",
   },
   goalsFor: {
     label: "Buts marqués / match",

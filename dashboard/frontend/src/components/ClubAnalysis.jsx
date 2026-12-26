@@ -14,7 +14,6 @@ import {
   stakeOf,
 } from "../services/analysis-models.js";
 import { usePlayerPower } from "../services/ballon-dor.js";
-import { outcomeChances } from "../services/club-scout.js";
 import { useSeasonProjection } from "../services/forecasts.js";
 import { projectionZones } from "../services/standings-zones.js";
 import { clubLabel } from "./HomeCommon.jsx";
@@ -51,9 +50,8 @@ const NEXT = 8;
 
 /** The league matches with both xG, in order: what each gave and what it deserved. */
 export function deservedMatches(rows) {
-  return rows.flatMap((row) => {
-    const chances = outcomeChances(row.own?.xg, row.opp?.xg);
-    return chances
+  return rows.flatMap((row) =>
+    row.chances
       ? [
           {
             id: row.match.id,
@@ -65,12 +63,12 @@ export function deservedMatches(rows) {
             xgf: row.own.xg,
             xga: row.opp.xg,
             points: row.points,
-            gap: row.points - chances.xpts,
-            ...chances,
+            gap: row.points - row.xpts,
+            ...row.chances,
           },
         ]
-      : [];
-  });
+      : [],
+  );
 }
 
 /** Points won and deserved, one column per match, the gap of each under the lines. */

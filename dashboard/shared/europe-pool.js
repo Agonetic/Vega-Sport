@@ -2,10 +2,11 @@
  * Pure European club pool aggregation & reconstruction shared between the Read API
  * (GET /api/clubs/europe/summary) and the dashboard frontend (services/club-scout.js).
  *
- * Keeps exact metric, expected-points (Poisson xG), coverage, paired-support, position,
+ * Keeps exact metric, expected-points (match-outcome.js), coverage, paired-support, position,
  * centile, phase and Agonetic-index parity with club-scout.js while replacing 10 raw
  * /api/clubs/europe/matches downloads (~2.3 MB) with one compact summary payload.
  */
+import { matchChances } from "./match-outcome.js";
 
 export const EUROPE_STATS = {
   xg: "expected_goals",
@@ -44,55 +45,6 @@ const finite = (v) => typeof v === "number" && Number.isFinite(v);
 const num = (v) => (finite(v) ? v : null);
 const count = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
 const known = (...values) => values.every(finite);
-
-const MAX_XG = 100;
-
-function poisson(lambda) {
-  const n = Math.ceil(lambda + 12 * Math.sqrt(lambda) + 12);
-  const out = new Array(n + 1);
-  let p = Math.exp(-lambda);
-  for (let k = 0; k <= n; k++) {
-    out[k] = p;
-    p = (p * lambda) / (k + 1);
-  }
-  return out;
-}
-
-function winMass(p, q) {
-  let total = 0;
-  let below = 0;
-  for (let i = 0; i < p.length; i++) {
-    total += p[i] * below;
-    if (i < q.length) below += q[i];
-  }
-  return total;
-}
-
-export function outcomeChances(xgFor, xgAgainst) {
-  if (
-    !finite(xgFor) ||
-    !finite(xgAgainst) ||
-    xgFor < 0 ||
-    xgAgainst < 0 ||
-    xgFor > MAX_XG ||
-    xgAgainst > MAX_XG
-  )
-    return null;
-  const a = poisson(Math.max(0.01, xgFor));
-  const b = poisson(Math.max(0.01, xgAgainst));
-  const win = winMass(a, b);
-  const loss = winMass(b, a);
-  let draw = 0;
-  for (let k = 0; k < Math.min(a.length, b.length); k++) draw += a[k] * b[k];
-  const total = win + draw + loss;
-  if (!(total > 0) || !Number.isFinite(total)) return null;
-  return {
-    win: win / total,
-    draw: draw / total,
-    loss: loss / total,
-    xpts: (3 * win + draw) / total,
-  };
-}
 
 function scoringOf(row) {
   const ownGoalsFor = count(row.match?.[row.side]?.ownGoalsFor);
@@ -401,10 +353,7 @@ function teamRows(matches, clubId, leagueId) {
         points: gf > ga ? 3 : gf === ga ? 1 : 0,
         own: ownStats,
         opp: oppStats,
-        xpts:
-          ownStats?.xg != null && oppStats?.xg != null
-            ? (outcomeChances(ownStats.xg, oppStats.xg)?.xpts ?? null)
-            : null,
+        xpts: matchChances(m, side, ownStats?.xg, oppStats?.xg)?.xpts ?? null,
       };
     });
 }

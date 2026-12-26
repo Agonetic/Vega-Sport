@@ -1065,7 +1065,7 @@ const detailsFr = {
   "club.metric.ppm": "Points / match",
   "club.metric.xpts": "xPts / match",
   "club.metricInfo.xpts":
-    "Points attendus : chaque camp marque selon une loi de Poisson de moyenne égale à ses xG.",
+    "Points attendus : chaque tir compte pour sa probabilité d’être un but. On en tire les chances de victoire, de nul et de défaite, puis les points qu’elles valent en moyenne.",
   "club.metric.goalsFor": "Buts marqués / match",
   "club.metric.goalsAgainst": "Buts encaissés / match",
   "club.metric.xg": "xG / match",

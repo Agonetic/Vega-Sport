@@ -474,7 +474,7 @@
   "club.metricInfo.placement": "What shot placement adds to chances: positive means shots are better placed than average.",
   "club.metricInfo.ppda": "Opposition passes in their own half per defensive action (tackle, interception, foul). Lower = more aggressive press. Approximation: defensive action zones are not published.",
   "club.metricInfo.xgPerShot": "Average shot quality: non-penalty xG divided by non-penalty shots.",
-  "club.metricInfo.xpts": "Expected points: each side scores according to a Poisson distribution whose mean equals its xG.",
+  "club.metricInfo.xpts": "Expected points: each shot counts for its probability of being a goal. That gives the chances of a win, a draw and a defeat, then the points they are worth on average.",
   "club.nonPenSuffix": " (non-pen.)",
   "club.opponents": "Opponents",
   "club.partOfMatches": "{part} of {total} matches",

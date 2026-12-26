@@ -51,8 +51,8 @@ La phrase de production s'affiche dès que les buts **ou** les passes décisives
 
 ## Modèle de points attendus
 
-**13. Hypothèses fortes du modèle de Poisson.**
-Buts indépendants, xG d'équipe agrégé (la répartition des occasions est ignorée), plancher λ = 0,01. Ce sont des choix standard, mais ils expliquent par exemple qu'un 0-0 sans aucun tir vaille 1,01 xPts. *(La troncature à 10 buts et la défaite par complément ont été retirées le 17 novembre 2026 ; le domaine s'arrête à 100 xG par camp.)*
+**13. Hypothèses fortes du modèle.**
+Tirs indépendants, sauf ceux d'une même minute, qui ne font qu'une occasion ; aucun effet du score sur le jeu. Sans tirs connus, une loi de Poisson sur les xG totaux, qui ignore la répartition des occasions. *(Le plancher λ = 0,01, par lequel un 0-0 sans aucun tir valait 1,01 xPts, est parti des pages avec le calcul tir par tir de décembre 2026.)*
 
 ## Encore ouvert après l'audit du 16 novembre 2026
 

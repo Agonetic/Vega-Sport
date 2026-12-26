@@ -362,6 +362,66 @@ test("F3: the summary's own goals and penalties are those of api.match_scoring, 
   }
 });
 
+// agg.match_xpts_v3 reads one match at a time: the summary works the same law out from the shots it has already read.
+test("F5: the summary's expected points are those of agg.match_xpts_v3, whatever the shots give", { skip }, async () => {
+  const { summarizeEuropeMatches } = await import("../../../dashboard/shared/europe-pool.js");
+  const [HOME, AWAY, THIRD] = [1, 2, 3];
+  const shot = (team, xg, minute = 10, { period = "first_half", added = null, own = false } = {}) => [team, xg, minute, period, added, own];
+  const SHOTS = [shot(HOME, 0.4), shot(HOME, 0.3, 30), shot(AWAY, 0.2, 40)];
+  const cases = {
+    "shots apart": [SHOTS],
+    "two shots of one minute": [[shot(HOME, 0.4), shot(HOME, 0.3), shot(AWAY, 0.2, 40)]],
+    "one minute, with and without its added time": [[shot(HOME, 0.4), shot(HOME, 0.3, 10, { added: 0 }), shot(HOME, 0.1, 10, { added: 2 }), shot(AWAY, 0.2, 40)]],
+    "one minute of each half": [[shot(HOME, 0.4, 48), shot(HOME, 0.3, 48, { period: "second_half" }), shot(AWAY, 0.2, 40)]],
+    "shots without a minute": [[shot(HOME, 0.4, null), shot(HOME, 0.3, null), shot(AWAY, 0.2, 40)]],
+    "a certain goal": [[...SHOTS, shot(AWAY, 1, 60)]],
+    "an own goal": [[...SHOTS, shot(AWAY, 0.9, 60, { own: true })]],
+    "a shoot-out": [[...SHOTS, shot(HOME, 0.76, 120, { period: "penalties" })]],
+    "a shot without its xG": [[...SHOTS, shot(HOME, null, 70)]],
+    "a shot of a third club": [[...SHOTS, shot(THIRD, 0.5, 70)]],
+    "an away side without a shot, with xG": [SHOTS.slice(0, 2)],
+    "an away side without a shot nor xG": [SHOTS.slice(0, 2), [0.7, 0]],
+    "no shot, xG on both sides": [[]],
+    "no shot, no xG": [[], [0, 0]],
+    "one xG unknown": [SHOTS, [0.7, null]],
+  };
+  await owner.query("BEGIN; SET LOCAL search_path=api; SET LOCAL session_replication_role=replica");
+  try {
+    const handle = createHandler({
+      clock: () => context.now,
+      read: async (sql, values, { plan = [] } = {}) => {
+        await owner.query(["SAVEPOINT one", ...plan.map((name) => `SET LOCAL ${PLANNER_SETTINGS[name]}`)].join(";"));
+        const { rows } = await owner.query(sql, values);
+        await owner.query("ROLLBACK TO SAVEPOINT one");
+        return rows;
+      },
+    });
+    const data = async (path) => (await (await handle(new Request("https://api.test" + path))).json()).data;
+    await owner.query("UPDATE core.matches SET home_score=2,away_score=1 WHERE id=1");
+    await owner.query("UPDATE core.match_coverage SET shots='ok',team_stats='ok' WHERE match_id=1");
+    const seen = {};
+    for (const [name, [shots, xg = [0.7, 0.2]]] of Object.entries(cases)) {
+      await owner.query("DELETE FROM core.shots WHERE match_id=1");
+      for (const [i, team] of [HOME, AWAY].entries())
+        await owner.query("UPDATE core.team_match_stats SET xg=$1 WHERE match_id=1 AND period='all' AND team_id=$2", [xg[i], team]);
+      for (const [i, row] of shots.entries())
+        await owner.query("INSERT INTO core.shots(season_id,match_id,shot_no,team_id,xg,minute,period,minute_added,is_own_goal,outcome) VALUES (2025,1,$1,$2,$3,$4,$5,$6,$7,'miss')", [i + 1, ...row]);
+      const pool = await data(`/api/clubs/europe?season=${S}`), { matches } = await data(`/api/clubs/europe/matches?season=${S}&league=l_3FJFUl`);
+      assert.equal("outcome" in matches.find((m) => m.id === "m_aaaaa1"), !xg.includes(null), name);
+      const summary = await data(`/api/clubs/europe/summary?season=${S}`);
+      assert.deepEqual(summary, JSON.parse(JSON.stringify(summarizeEuropeMatches({ ...pool, matches }))), name);
+      seen[name] = summary.clubs.find((club) => club.id === "t_aaaaa1").domestic.xptsTotal;
+    }
+    // One minute is one chance, two halves are two, and shots say more than their total: the cases above are told apart.
+    const told = ["shots apart", "two shots of one minute", "a certain goal", "no shot, xG on both sides", "no shot, no xG"].map((name) => seen[name]);
+    assert.equal(new Set(told).size, told.length, JSON.stringify(seen));
+    assert.equal(seen["one minute of each half"], seen["shots apart"]);
+    assert.equal(seen["a shoot-out"], seen["shots apart"]);
+  } finally {
+    await owner.query("ROLLBACK");
+  }
+});
+
 test("F4: the summary reads the season's statistics, goals and shots once, not once a match", { skip }, async () => {
   const { statements } = await ask(`/api/clubs/europe/summary?season=${S}`);
   const { loops, seasons, temp } = await touched(one(statements, /\) records/), BY_INDEX);
