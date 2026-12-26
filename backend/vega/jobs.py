@@ -5,7 +5,7 @@ import re
 import uuid
 
 # What the players' grades of a match are made from (arrival_grades reads the four), asked for first. The statistics come
-# last: they alone make the match due for its grades, which are not computed again when another of the four comes after.
+# last: they alone make the match due for its grades, which are computed a second time when another of the four comes after.
 FIRST_FAMILIES = ("events", "lineups", "advanced_players", "player_stats")
 DETAIL_FAMILIES = (
     *FIRST_FAMILIES,

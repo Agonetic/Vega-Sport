@@ -23,7 +23,9 @@ LOCK_WAIT = "5s"  # a run writing the same year: the pass fails and the next one
 
 # The matches to grade: finished, of a PitchAPI edition, kicked off in the window, player statistics collected, whose
 # rows changed after their award year's last published run started (it did not read them), that run having kept its
-# contribution references; and not graded by the step since their rows changed, unless a run was published after.
+# contribution references; and not graded by the step since their rows changed, unless a run was published after. Their
+# rows: the statistics, and what else a grade is made from (power.PLAYER_MATCHES), which can come after them: the line-ups
+# (a player's role), the advanced figures, the events (penalties, red cards). `stats_at` is the last of the four.
 # Asked at each planning round (1,356 times a day) and most often empty: `near` finds the window's matches by index,
 # since the coalesce of the exact condition has none (a match without a kick-off time is found by its day), and `runs`
 # looks for each run's references once, not once a player row (282,000 blocks a round before, 24 Dec 2026).
@@ -48,8 +50,12 @@ JOIN core.competition_seasons cs ON cs.id = m.competition_season_id AND cs.archi
 JOIN core.match_coverage mc ON mc.season_id = m.season_id AND mc.match_id = m.id AND mc.player_stats = 'ok'
 CROSS JOIN LATERAL (SELECT extract(year FROM m.match_date - interval '7 months')::smallint AS award_season) y
 JOIN runs r ON r.award_season = y.award_season
-CROSS JOIN LATERAL (SELECT max(p.updated_at) AS stats_at FROM core.player_match_stats p
-                    WHERE p.season_id = m.season_id AND p.match_id = m.id) s
+CROSS JOIN LATERAL (SELECT greatest(max(p.updated_at),
+                      (SELECT max(o.updated_at) FROM core.lineup_players o WHERE o.season_id = m.season_id AND o.match_id = m.id),
+                      (SELECT max(o.updated_at) FROM core.player_match_advanced o WHERE o.season_id = m.season_id AND o.match_id = m.id),
+                      (SELECT max(o.updated_at) FROM core.match_events o WHERE o.season_id = m.season_id AND o.match_id = m.id)) AS stats_at
+                    FROM core.player_match_stats p WHERE p.season_id = m.season_id AND p.match_id = m.id
+                    HAVING count(*) > 0) s
 LEFT JOIN agg.match_grade_arrivals a ON a.season_id = m.season_id AND a.match_id = m.id
 WHERE coalesce(m.kickoff_at, m.match_date::timestamp AT TIME ZONE 'UTC') > %(now)s - %(window)s
   AND coalesce(m.kickoff_at, m.match_date::timestamp AT TIME ZONE 'UTC') <= %(now)s

@@ -5808,7 +5808,8 @@ kept nowhere; `agg.team_elo` of a new match exists only after the next Elo pass.
 - **Graded by the step.** A match of a PitchAPI edition (`archive_key` and `cup_key` null), `finished`, kicked off in
   the last `WINDOW` = 3 days, its `player_stats` coverage `ok`, whose award year (1 August to 31 July of its date) has a
   published players run with kept contribution references, and whose player statistics changed after that run started
-  (their latest `updated_at` later than its `started_at`: the run did not read them). Not graded again: a match the
+  (their latest `updated_at` later than its `started_at`: the run did not read them; since 26 Dec 2026, the latest of the
+  statistics', the line-ups', the advanced figures' and the events', which `stats_at` keeps: 69p). Not graded again: a match the
   step graded since its rows last changed, unless a players run of its year was published after that grading (its write
   may have replaced or removed the step's grades). At most `LIMIT` = 40 matches a pass, the oldest rows first. The
   finished matches are found by kick-off (178's index `matches_finished_kickoff`), never by reading every match.
@@ -5870,8 +5871,10 @@ Tests: `backend/tests/test_grades_on_arrival.py` (disposable local base `vega_v2
 | 69k | The players' grade status (`api.player_grade_status`) before and after the step | `pending`, then `graded` or `below_display_threshold` |
 | 69l | The run keeps its contribution references | one row per role and indicator the run fitted, of its run; the expectations rebuilt from them equal the run's (to 1e-9) |
 | 69m | The worker: a planning round; the step failing | the step called with the worker's clock; the failure logged with its code, the job taken |
-| 69n | Matches that end together, eleven families each to read, one at a time (26 Dec 2026) | the four the step reads first, for every match, `player_stats` the last of them: the step never finds the statistics without the events, the line-ups or the advanced figures, unless the provider refused one; then the rest, match by match, each family once |
+| 69n | Matches that end together, eleven families each to read, one at a time (26 Dec 2026) | the four the step reads first, for every match, `player_stats` the last of them: the step never finds the statistics without the events, the line-ups or the advanced figures, unless the provider refused one (69p); then the rest, match by match, each family once |
 | 69o | A match that has just ended, its shots or its heat maps still to read | published with its table and its grades, without waiting for them (`Worker.ended`) |
+| 69p | The line-ups, the advanced figures or the events of a match come after its statistics, already graded (26 Dec 2026) | graded again at the next round, with what the run would read: the same grades as if the four had been there; its match's and its edition's versions moved, so the next publication shows them; once, then nothing is due. Until then the step's grades stayed those of the statistics alone until the year's next run |
+| 69q | The line-ups are there, the statistics are not | not due, no arrival row, as before |
 
 Not verified: the time of a pass on production's base (measured locally only); how often production's runs move the
 step's grades (`first_z` against `z`, to read after a week).
