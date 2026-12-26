@@ -1,13 +1,16 @@
 /**
- * Red before code: docs/audits/2026-12-25/FAILURE_MODES_ENTITY_READS.md, part B, whose items name the tests.
+ * Red before code: docs/audits/2026-12-25/FAILURE_MODES_ENTITY_READS.md, part B, whose items name the tests, and
+ * docs/audits/2026-12-26/FAILURE_MODES_PLAYER_LIST.md (PL items).
  * A text searched in the directory without a condition on the matches: the season's rows; then what its statement reads.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { skip } from "./context.mjs";
-import { ask, everyPage, fold, identity, LIMIT, owner, plain, plan, scans } from "./directory-search.mjs";
+import { ask, bare, everyPage, fold, identity, LIMIT, owner, plain, plan, scans } from "./directory-search.mjs";
 
 const ROWS = [["minutes=0", false], ["minutes=1", true]];
+// Enough leagues for the players to be found first, as in the directory's own search (eleven); two of them have nobody this season.
+const TWO = "leagues=l_wideAA,l_wideBB", FOUR = `${TWO},l_absntA,l_absntB`;
 test("2026-12-25 B1-B3: one word on the season's rows: the players whose text holds it, on every page", { skip }, async () => {
   const words = ["egal", "reserviste", "31005", "31012", "31039", "ligue", "large", "joueur", "banc", "33003", "7", "la", "b", "%", "_", "zzzz"], benched = [];
   for (const [minutes, played] of ROWS) {
@@ -58,11 +61,11 @@ test("2026-12-25 B7, B8: a text in chosen leagues, and a deep page: the same pla
 const rowsOf = (nodes, relation) => scans(nodes, relation).reduce((sum, n) => sum + n["Actual Loops"] * (n["Actual Rows"] + (n["Rows Removed by Filter"] ?? 0)), 0);
 test("2026-12-25 B5: one word reads the rows of the players who have it, not the season's", { skip }, async () => {
   const season = Number((await owner.query("SELECT count(*) n FROM api.player_list_editions WHERE season_id=2025")).rows[0].n);
-  for (const word of ["33003", "31012", "zzzz"]) {
-    const { nodes, temp } = await plan(`minutes=0&limit=${LIMIT}&q=${word}`, "4MB", /players:rollup/), reads = scans(nodes, "player_list_editions").filter((n) => n["Node Type"] !== "Index Only Scan");
+  for (const [scope, word] of ["", `${FOUR}&`].flatMap((leagues) => ["33003", "31012", "zzzz"].map((q) => [leagues, q]))) {
+    const { nodes, temp } = await plan(`${scope}minutes=0&limit=${LIMIT}&q=${word}`, "4MB", /players:rollup/), reads = scans(nodes, "player_list_editions").filter((n) => n["Node Type"] !== "Index Only Scan");
     const read = reads.reduce((sum, n) => sum + n["Actual Loops"] * (n["Actual Rows"] + (n["Rows Removed by Filter"] ?? 0)), 0);
-    assert.equal(temp, 0, word);
-    assert.ok(read < season / 4, `${word}: ${read} rows of the ${season} of the season`);
+    assert.equal(temp, 0, scope + word);
+    assert.ok(read < season / 4, `${scope}${word}: ${read} rows of the ${season} of the season`);
   }
 });
 test("2026-12-25 B6: a word hundreds have, in an order that ties them: the players found are read as a list, never once per tied player", { skip }, async () => {
@@ -91,5 +94,68 @@ test("2026-12-25 B8: a deep page with a position and a grade: the list read once
     const { nodes } = await plan("pos=D&gmin=20&limit=100&page=6", "4MB", /players:rollup/, known), found = nodes.filter((n) => n["CTE Name"] === "filtered" || n["CTE Name"] === "page_prefix");
     assert.ok(found.some((n) => n["Actual Rows"] >= 500), "hundreds of players before the page");
     assert.ok(found.every((n) => n["Actual Loops"] <= 1), `the list read ${Math.max(...found.map((n) => n["Actual Loops"]))} times`);
+  }
+});
+
+test("2026-12-26 PL1: every competition by the score: the season's scores read once, not once per player", { skip }, async () => {
+  // A quarter of the players have no level: theirs is the score of the other table.
+  await owner.query("DELETE FROM agg.player_level WHERE season_id=2025 AND player_id>30000 AND player_id%4=0; UPDATE agg.player_power SET score=score/2 WHERE season_id=2025 AND player_id>30000 AND player_id%4=0; ANALYZE agg.player_level");
+  for (const query of ["sort=score", "ranking=score", "smin=10&sort=goals"]) {
+    const { nodes, temp } = await plan(`${query}&minutes=0&limit=${LIMIT}`, "4MB", /players:rollup/), reads = [...scans(nodes, "player_level"), ...scans(nodes, "player_power")];
+    assert.ok(reads.length >= 2, `${query}: both tables of scores`);
+    assert.equal(temp, 0, query);
+    const loops = Math.max(...reads.map((n) => n["Actual Loops"]));
+    assert.ok(loops <= LIMIT, `${query}: a table of scores read ${loops} times`);
+  }
+  const scores = new Map((await owner.query("SELECT k.public_id id,coalesce(l.score,w.score)::float8 score FROM api.player_keys k LEFT JOIN agg.player_level l ON l.season_id=2025 AND l.player_id=k.player_id LEFT JOIN agg.player_power w ON w.season_id=2025 AND w.player_id=k.player_id WHERE k.player_id>30001")).rows.map((r) => [r.id, r.score]));
+  const read = (await everyPage("sort=score&minutes=0")).filter((p) => scores.has(p.id));
+  assert.ok(read.length > 2900, `${read.length} players`);
+  assert.ok(read.every((p, i) => !i || scores.get(p.id) <= scores.get(read[i - 1].id)), "the order of the level, or of the other table without one");
+});
+test("2026-12-26 PL2: an order that is not the grade: the grades of the page's players, not of the season's", { skip }, async () => {
+  for (const query of ["sort=goals&basis=total", "ranking=goals", "sort=score", `${FOUR}&sort=goals`]) {
+    const { nodes } = await plan(`${query}&minutes=0&limit=${LIMIT}`, "4MB", /players:rollup/), read = rowsOf(nodes, "player_grade_editions");
+    assert.ok(read > 0 && read <= 10 * LIMIT, `${query}: ${read} grades read for ${LIMIT} players`);
+  }
+  const { players } = await ask(`sort=goals&basis=total&minutes=0&limit=${LIMIT}`), graded = new Map((await everyPage("sort=grade&basis=total&minutes=0")).map((p) => [p.id, p]));
+  assert.ok(players.some((p) => p.grade !== null));
+  for (const player of players) assert.deepEqual(player, graded.get(player.id));
+});
+test("2026-12-26 PL3: a page ordered by a number: the players of the whole list, ties, nobody's number and rounding included", { skip }, async () => {
+  // Many players with one score: they go by name, across the page's end too.
+  await owner.query("UPDATE agg.player_level SET score=50 WHERE season_id=2025 AND player_id BETWEEN 30990 AND 31050");
+  const sizes = [1, 20, 100];
+  for (const more of ["sort=goals&basis=total", "sort=goals&direction=asc&basis=total", "sort=xg", "sort=xg&direction=asc", "ranking=goals&basis=per90", "sort=finishingDelta", "sort=finishingDelta&direction=asc", "sort=score", "sort=score&direction=asc",
+    "ranking=score&group=O", "sort=grade&direction=asc", "sort=minutes&direction=asc", `${FOUR}&sort=assists`, "stats=xg:0.3&sort=xg&direction=asc"]) {
+    const all = await everyPage(`${more}&minutes=0`);
+    assert.ok(all.length > 190, `${more}: ${all.length}`);
+    for (const [i, limit] of sizes.entries()) for (const page of new Set([1, 3 - i, Math.min(Math.ceil(all.length / limit), Math.floor(500 / limit))])) {
+      const answer = await ask(`${more}&minutes=0&limit=${limit}&page=${page}`);
+      assert.deepEqual([answer.total, answer.players], [all.length, all.slice((page - 1) * limit, page * limit)], `${more}: ${limit} players, page ${page}`);
+    }
+  }
+});
+test("2026-12-26 PL4: minutes asked, whole or not: the players of the list without them who have as many", { skip }, async () => {
+  const all = await everyPage("sort=name&direction=asc&minutes=0");
+  for (const [name, value, kept] of [["minutes", 45, (p, v) => p.matches > 0 && p.minutes >= v], ["minTotalMinutes", 180, (p, v) => p.profile.minutes >= v]])
+    for (const v of [value, value + 0.5, 1]) {
+      const wanted = all.filter((p) => kept(p, v)), found = await everyPage(`sort=name&direction=asc${name === "minutes" ? "" : "&minutes=0"}&${name}=${v}`);
+      assert.ok(wanted.length > 20 && (v === 1 || wanted.length < all.length), `${name}=${v}: ${wanted.length} of ${all.length}`);
+      assert.deepEqual(identity(found), identity(wanted), `${name}=${v}`);
+    }
+});
+test("2026-12-26 PL5: a text in many leagues: the same answer as in the two that have players, and its reads whatever the planner expects", { skip }, async () => {
+  for (const more of ["minutes=0", "sort=goals&basis=total", "group=O&ranking=score&gmin=20", "teams=t_w31005,t_w31006&minutes=0", "pos=D&sort=name&direction=asc"])
+    for (const text of ["egal", "egal 7", "31005", "ligue", "la", "club large 31012", "banc", "réserviste", "zzzz"]) for (const page of [1, 2]) {
+      const query = `${more}&limit=20&page=${page}&q=${encodeURIComponent(text)}`;
+      assert.deepEqual(bare(await ask(`${FOUR}&${query}`)), bare(await ask(`${TWO}&${query}`)), query);
+    }
+  const league = Number((await owner.query("SELECT count(*) n FROM api.player_list_editions WHERE competition_season_id IN(31000,31001)")).rows[0].n);
+  for (const query of ["q=egal&group=O&ranking=goals", "q=egal%207", "q=31012&ranking=score", "q=ligue&gmin=20", "q=club%20large%2031012&gmin=20"]) for (const known of ["", UNKNOWN]) {
+    const { nodes, temp } = await plan(`${FOUR}&${query}&limit=${LIMIT}`, "4MB", /players:rollup/, known), name = `${query}, ${known ? "nothing known" : "known"}`;
+    const most = Math.max(...nodes.map((n) => n["Actual Loops"] * (n["Actual Rows"] + (n["Rows Removed by Filter"] ?? 0) + (n["Rows Removed by Join Filter"] ?? 0))));
+    assert.equal(temp, 0, name);
+    assert.ok(most < league * 10, `${name}: a step of ${most} rows for the ${league} of the leagues`);
+    for (const table of ["matches", "assets"]) assert.ok(rowsOf(nodes, table) <= 2 * LIMIT, `${name}: ${rowsOf(nodes, table)} rows of ${table}`);
   }
 });

@@ -318,6 +318,11 @@ export const playerScoreJoinSql = (season, player) => `
    WHERE lv.player_key IS NULL AND season_id=${season} AND player_key=${player}
    LIMIT 1
  ) pp ON true`;
+// The same scores for the players of every competition: a player has one row in each table, so a plain join gives them too,
+// and the planner may read the season's rows once. One lookup for each player without a level was 76,000 pages read again.
+export const everyScoreJoinSql = (season, player) => `
+ LEFT JOIN api.player_levels_keys lv ON lv.season_id=${season} AND lv.player_key=${player}
+ LEFT JOIN api.power_players_keys pp ON lv.player_key IS NULL AND pp.season_id=${season} AND pp.player_key=${player}`;
 
 async function leagueLevels(read, params) {
   validateParams(params, []);
