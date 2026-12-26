@@ -16,7 +16,7 @@ La note de match du joueur est calculée par Agonetic sur 100. [Formule et prove
 
 ## Pas encore calculé
 
-- **Victoires attendues** : le modèle les produit (`outcomeChances`), mais elles ne sont ni conservées ni affichées (voir [xPts](../03-resultats-et-points-attendus/01-points-attendus-xpts.md)).
+- **Victoires attendues** : chaque match porte ses trois probabilités (`outcome`), mais leur somme n'est affichée nulle part (voir [xPts](../03-resultats-et-points-attendus/01-points-attendus-xpts.md)).
 - **Projection entre championnats** (indice ajusté au niveau d'un autre championnat) : pas de modèle. L'onglet Projection compare les indices tels quels ([Compatibilité par niveau](../05-joueurs/06-compatibilite-par-niveau.md)).
 - **Compatibilité athlétique** : le suivi physique ne couvre que certaines compétitions (§ 8.2 des formules) ; pas de compatibilité calculée.
 

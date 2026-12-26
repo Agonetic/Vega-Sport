@@ -219,7 +219,7 @@ export async function composeSummary(read, params, label) {
        (SELECT json_agg(json_build_array(x.match_id,x.team_id,x.shots,x.own,x.goals,x.own_goals,x.penalties,x.unclassified,x.chances)) FROM (
          SELECT m.match_id,m.team_id,sum(m.shots) shots,sum(m.own) own,sum(m.goals) goals,sum(m.own_goals) own_goals,
            sum(m.penalties) penalties,sum(m.unclassified) unclassified,
-           coalesce(json_agg(round(m.chance::numeric,6)) FILTER (WHERE m.chance IS NOT NULL),'[]'::json) chances
+           coalesce(json_agg(m.chance::real) FILTER (WHERE m.chance IS NOT NULL),'[]'::json) chances
          FROM (
            SELECT x.match_id,x.team_id,count(*) shots,count(*) FILTER (WHERE x.is_own_goal) own,
              count(*) FILTER (WHERE x.is_goal) goals,count(*) FILTER (WHERE x.is_goal AND x.is_own_goal) own_goals,
