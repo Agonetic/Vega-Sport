@@ -58,6 +58,14 @@ TRANSIENT = frozenset(
     )
 )
 MAX_ATTEMPTS = 5
+# The provider did not answer: this says nothing of the match or the day that was asked for. They are not given up after
+# MAX_ATTEMPTS (seven minutes and a half), which left a match without a result, a table and statistics until the next day.
+OUTAGE = frozenset(("HTTP_SERVER_ERROR", "TRANSPORT_ERROR", "RATE_LIMIT_EXCEEDED"))
+OUTAGE_FOR = timedelta(days=2)  # of the kick-off: nobody waits for an older match, which keeps its five tries a day
+# The wait keeps doubling, to an hour. A final whistle is asked for every ten minutes at most until its 24th try (3 h 15),
+# then every hour. After the last one (a day later for a whistle) the target is given up as before.
+OUTAGE_ATTEMPTS = 45
+WHISTLE_WAIT, WHISTLE_ATTEMPTS = 600, 24
 SUMMARY_FIELDS = ("status", "home_score", "away_score", "home_penalty_score", "away_penalty_score")
 LEASE_SECONDS = 300
 # A lost database (worker.keep_running): first and longest wait between two
@@ -765,7 +773,7 @@ class Worker:
         return True
 
     def failed(self, job, code):
-        retry = code in TRANSIENT and job["attempts"] < MAX_ATTEMPTS
+        retry = code in TRANSIENT and job["attempts"] < (OUTAGE_ATTEMPTS if self._outlasts(job, code) else MAX_ATTEMPTS)
         lease = (job["id"], job["lease_token"])
         family = job["family"]
         try:
@@ -797,9 +805,20 @@ class Worker:
                             code,
                         ),
                     )
-                fail(self.conn, *lease, code, retry=retry, now=self.clock())
+                longest = WHISTLE_WAIT if family == "summary" and job["attempts"] < WHISTLE_ATTEMPTS else 3600
+                fail(self.conn, *lease, code, retry=retry, now=self.clock(), max_seconds=longest)
         except (LeaseLost, StoreError):
             self.results[(family, "LEASE_LOST")] += 1
+
+    def _outlasts(self, job, code):
+        """Whether a job waits for the end of an outage: a day's calendar, a recent match's summary, and what is read of it once
+        it is over, which nothing asks for again. The line-ups of a match to come have their own next times (planner._lineups),
+        which only a job given up takes; the backfill's and the profiles' have the next day."""
+        if code not in OUTAGE or job["lane"] not in ("score", "details"):
+            return False
+        return job["family"] == "calendar" or bool(self.conn.execute(
+            "SELECT 1 FROM core.matches WHERE id=%s AND kickoff_at > %s AND (status='finished' OR %s)",
+            (job["entity_id"], self.clock() - OUTAGE_FOR, job["family"] == "summary")).fetchone())
 
     # The calculations, the daily pass, the image copies and the planner run in the
     # collection's own process: whatever fails in them is logged and the loop goes on. An
