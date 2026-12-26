@@ -20,11 +20,11 @@ import psycopg
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from vega import calculator, models, planner, scope
+from vega import calculator, models, planner, scope, webhooks
 from vega.jobs import DETAIL_FAMILIES, claim, enqueue, enqueue_or_revive
 from vega.pitchapi import PitchClient
 from vega.store import Store, StoreError, connect_local
-from vega.worker import (ENDED_FOR, HEALTHY_AFTER, PUBLISH_ENDED_AFTER, PUBLISH_EVERY, RECOMPUTE_AFTER, RECOMPUTE_PAST_AFTER, RECONNECT_FOR, RETRY_DAILY_AFTER, SideProcess, Worker, _stop_children, connect,
+from vega.worker import (ENDED_FOR, ENDED_TIMES, HEALTHY_AFTER, PUBLISH_ENDED_AFTER, PUBLISH_EVERY, RECOMPUTE_AFTER, RECOMPUTE_PAST_AFTER, RECONNECT_FOR, RETRY_DAILY_AFTER, SideProcess, Worker, _stop_children, connect,
                             due_seasons, error_code, keep_running, main, prefer_as_oom_victim, publish, report, side_loop)
 from template_base import fresh
 
@@ -526,6 +526,67 @@ class WorkerTest(unittest.TestCase):
             for worker in pair:
                 worker.publish()
         self.assertEqual(out.getvalue().count("publication generation="), 1, out.getvalue())
+
+    def test_a_whistle_taken_back_again_and_again_ends_on_the_rhythm(self):
+        # The provider says a match has ended, that it is played again, that it has ended, every two minutes: the match
+        # goes ahead of the rhythm as often as a cup tie can end, then waits its turn like the rest.
+        kick, hurried = self.now - timedelta(hours=2), []
+        self.calendar(match("m_aaaaaa", kick, "in_play", (1, 0)), day=kick.date())
+        self.at(self.now)
+        self.api.routes.update(details("m_aaaaaa"))
+        self.drain()
+        for n in range(2 * (ENDED_TIMES + 3)):
+            self.api.routes["/matches/m_aaaaaa"] = match("m_aaaaaa", kick, "in_play" if n % 2 else "finished", (1, 0))
+            self.assertEqual(webhooks.process_event(self.db, {"event_type": "match.status", "match_key": "m_aaaaaa"}, now=self.now), "woke_summary")
+            self.drain()
+            self.assertEqual(self.watch("m_aaaaaa")[0], "waiting_final" if n % 2 else "final")
+            self.db.execute("DELETE FROM ops.dirty_scopes")  # the calculator has taken its teams
+            if self.worker.ended():
+                hurried.append(n)
+            self.worker.publish()
+            self.now += timedelta(minutes=2)
+        self.assertEqual(hurried, [2 * n for n in range(ENDED_TIMES)])
+
+    def test_a_publication_that_fails_in_its_middle_leaves_nothing_behind(self):
+        # The editions are refreshed, then the generation is refused: neither is seen, no mark is lost, and the next turn
+        # publishes both. The match does not ask again every second meanwhile.
+        x, now = self.db.execute, self.now
+        x("INSERT INTO core.competitions(id,name) VALUES (900,'League')")
+        with self.db.transaction():
+            season = Store(self.db).season("2025/2026")
+        x("INSERT INTO core.competition_seasons(id,competition_id,season_id,native_label) VALUES (900,900,%s,'x')", (season,))
+        x("INSERT INTO core.teams(id,name) VALUES (900,'A'),(901,'B')")
+        x("""INSERT INTO core.matches(id,competition_season_id,season_id,source,status,home_team_id,away_team_id,home_score,away_score,match_date,kickoff_at)
+             VALUES (900,900,%s,'pitchapi','finished',900,901,1,0,%s,%s)""", (season, now.date(), now - timedelta(hours=2)))
+        x("DELETE FROM ops.dirty_scopes")
+        x("INSERT INTO ops.resource_versions(resource_kind, resource_id, version) VALUES ('team', 990, 3)")
+        self.assertIsNotNone(publish(self.db, now, force=True))
+        x("INSERT INTO ops.resource_versions(resource_kind, resource_id, version) VALUES ('competition_season', 900, 7) ON CONFLICT (resource_kind, resource_id) DO UPDATE SET version = ops.resource_versions.version + 7")
+        x("INSERT INTO ops.dirty_editions(competition_season_id) VALUES (900)")
+
+        def state():
+            return (x("SELECT generation, published_at FROM ops.publication").fetchone(), x("SELECT count(*) FROM ops.dirty_editions").fetchone(),
+                    x("SELECT ops.version_total()").fetchone(), x("SELECT to_jsonb(e) FROM agg.editions e WHERE e.competition_season_id = 900").fetchall())
+
+        before = state()
+        x("CREATE FUNCTION public.refuse() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'refused'; END$$")
+        x("CREATE TRIGGER refuse BEFORE UPDATE ON ops.publication FOR EACH ROW EXECUTE FUNCTION public.refuse()")
+        self.worker._ended = {900: now}
+        self.worker.calc_enabled = False
+        self.now += PUBLISH_ENDED_AFTER
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.worker.publish()
+        self.assertIn("publication error=DATABASE_P0001", out.getvalue())
+        self.assertEqual((state(), self.worker._ended), (before, {}))
+        x("DROP TRIGGER refuse ON ops.publication")
+        with contextlib.redirect_stdout(out):
+            self.worker.publish()  # a minute after the last one: the match had its try
+            self.assertEqual(state(), before)
+            self.now = now + PUBLISH_EVERY
+            self.worker.publish()
+        after = state()
+        self.assertEqual((after[0][0] > before[0][0], after[1]), (True, (0,)))
 
     def test_only_a_match_that_ends_now_is_published_ahead_of_the_rhythm(self):
         # A match stopped before its end, one called off, one of the day before read late, a correction a day later: none
