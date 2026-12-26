@@ -30,7 +30,7 @@ Une régression logistique sur 26 valeurs connues le jour de l'arrivée, chacune
 | La concurrence | nombre de joueurs du club à son poste au-dessus de 1 500 minutes, minutes du premier d'entre eux |
 | Le contexte | même championnat, mercato d'hiver, arrivée dans un des cinq grands |
 
-**Le prix.** Il dit combien le club compte sur lui. Il s'ajoute au logit : une constante, un effet du prêt, un effet de ln(1 + prix en M€) et un effet de plus au-dessus de 15 M€. Ces quatre nombres partent d'un ajustement sur 3 851 arrivées de 2015 à janvier 2023 au prix public, et les arrivées de la base les corrigent. Un prix inconnu ne change rien au calcul.
+**Le prix.** Il dit combien le club compte sur lui. Il s'ajoute au logit : une constante, un effet du prêt, un effet de ln(1 + prix en M€) et un effet de plus au-dessus de 15 M€. Ces quatre nombres partent d'un ajustement sur 3 851 arrivées de 2015 à janvier 2023 au prix public, et les arrivées de la base les corrigent, dans la même régression que les 26 valeurs. Un prix inconnu ne change rien au calcul.
 
 **Bornes.** La chance affichée reste entre 3 et 92 % : au-delà, les transferts passés ne permettent pas de dire mieux.
 
@@ -48,18 +48,30 @@ La barre contient le résultat **8 fois sur 10** pour 1 200 minutes : 10ᵉ et 9
 
 Chaque mercato depuis juillet 2023 est annoncé par un modèle ajusté **uniquement sur les saisons terminées avant son ouverture**. C'est de là que viennent « Annoncé, puis arrivé », les transferts passés et leur chance annoncée. Un modèle qui ne fait pas mieux que la moyenne n'est pas publié.
 
-Mesuré le 25 décembre 2026 sur une base de travail remplie avec les fichiers publics d'Opta (saisons 2021/2022 à 2026/2027), et non sur la base du site : 10 216 arrivées pour apprendre, dont 683 au prix connu, et 1 431 recrues des cinq grands annoncées à l'avance.
+Mesuré le 26 décembre 2026 sur une base de travail remplie avec les fichiers publics d'Opta (saisons 2021/2022 à 2026/2027), avec les prix que le site publie : 10 216 arrivées pour apprendre, dont 1 776 au prix connu, et 1 431 recrues des cinq grands annoncées à l'avance.
 
 | Annoncé | Devenus titulaires | Recrues |
 | --- | --- | --- |
-| 14 % | 12 % | 210 |
-| 25 % | 25 % | 256 |
-| 35 % | 39 % | 304 |
-| 45 % | 40 % | 302 |
-| 55 % | 56 % | 216 |
-| 67 % | 59 % | 143 |
+| 14 % | 11 % | 223 |
+| 25 % | 27 % | 271 |
+| 35 % | 36 % | 278 |
+| 45 % | 44 % | 276 |
+| 55 % | 52 % | 204 |
+| 69 % | 63 % | 179 |
 
-Erreur quadratique moyenne : 0,2125, contre 0,2346 en annonçant la moyenne à tout le monde. Le gain est réel et modeste : une chance de 50 % veut dire ce qu'elle dit, une fois sur deux. Au-dessus de 60 %, le modèle est un peu trop sûr de lui.
+Erreur quadratique moyenne : 0,2100, contre 0,2346 en annonçant la moyenne à tout le monde. Le gain est réel et modeste.
+
+**Le prix compté une fois (`signing-v2`).** La première version ajustait les 26 valeurs seules, puis ajoutait l'effet du prix. Or la moyenne apprise sans le prix contient déjà les recrues payées cher : le prix comptait deux fois. Sur les mêmes 1 431 recrues :
+
+| | Première version | `signing-v2` | Arrivé |
+| --- | --- | --- | --- |
+| Chance moyenne annoncée | 41,0 % | 38,9 % | 37,6 % |
+| Annonces de 50 % et plus | 62 % annoncé, 55 % arrivé (448) | 62 % annoncé, 57 % arrivé (383) | |
+| Erreur quadratique | 0,2114 | 0,2100 | |
+
+L'erreur baisse de 0,0014, à 0,0006 près. En production, la première version annonçait 62 % et 53 % étaient titulaires, sur 491 recrues : la base de travail retrouve l'écart.
+
+**Ce qui reste.** Au-dessus de 50 %, le modèle annonce encore 5 points de trop, surtout pour les recrues arrivées depuis janvier 2025 (60 % annoncé, 50 % arrivé, 124 recrues) ; avant, l'écart est de 2 points. Quatre remèdes ont été essayés sans mieux annoncer ces recrues-là : un a priori plus fort, plus de poids aux saisons récentes, une pente propre aux cinq grands, un recalage sur les annonces déjà vérifiées.
 
 ## Limites
 

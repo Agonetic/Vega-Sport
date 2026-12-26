@@ -1,8 +1,8 @@
 """« S'il signe là »: a player's chance of being a regular at another club, and what he would do there.
 
 A regular plays more than half of the club's league minutes from his arrival to the end of its season. The chance is a
-logistic regression on the arrivals the base holds (since July 2022: each reads the twelve months before it), then moved by
-the fee, which says how much the club counts on him. What he would do is read stat by stat, per 90 minutes: his rate
+logistic regression on the arrivals the base holds (since July 2022: each reads the twelve months before it). The fee is
+one of its terms: it says how much the club counts on him. What he would do is read stat by stat, per 90 minutes: his rate
 against his league's players of his line, moved by the two leagues, the two clubs and his age, as it moved for the
 players who changed club before him.
 
@@ -31,7 +31,7 @@ from psycopg.types.json import Jsonb
 from .lineup import year_of
 from .sources.tm_history import LEAGUES
 
-MODEL_VERSION = "signing-v1"
+MODEL_VERSION = "signing-v2"
 FIVE = tuple(sorted(LEAGUES.values()))  # the destinations served: the five big leagues' PitchAPI keys
 REFIT_AFTER = timedelta(days=30)
 FIRST_WINDOW = date(2022, 7, 1)  # the first with twelve months of players before it: the base starts in July 2021
@@ -144,13 +144,11 @@ def chance(model, player, club, winter, fee=0.0, loan=False):
 # Fits -----------------------------------------------------------------------------------------------------------------
 
 
-def logistic(X, y, *, offset=None, mean=None, precision=None, steps=40):
+def logistic(X, y, *, mean, precision, steps=40):
     """Coefficients at the maximum of the posterior: Newton's steps, a normal prior of `mean` and `precision` (a matrix)."""
-    offset = np.zeros(len(y)) if offset is None else offset
-    mean = np.zeros(X.shape[1]) if mean is None else np.asarray(mean, float)
     beta = mean.copy()
     for _ in range(steps):
-        p = sigmoid(offset + X @ beta)
+        p = sigmoid(X @ beta)
         gradient = X.T @ (y - p) - precision @ (beta - mean)
         step = np.linalg.solve((X.T * (p * (1 - p))) @ X + precision, gradient)
         beta += step
@@ -160,18 +158,17 @@ def logistic(X, y, *, offset=None, mean=None, precision=None, steps=40):
 
 
 def fit_chance(arrivals):
-    """{mean, scale, coef, intercept, fee} from arrivals ({x, y, fee, loan})."""
+    """{mean, scale, coef, intercept, fee} from arrivals ({x, y, fee, loan}). The features and the fee are fitted together:
+    a fee added to a fit without it counts twice, as the average chance already holds the arrivals it was paid for."""
     X, y = np.array([a["x"] for a in arrivals]), np.array([a["y"] for a in arrivals], float)
     mean, scale = X.mean(0), X.std(0)
     scale = np.where(scale > 1e-9, scale, 1.0)
-    Z = np.c_[np.ones(len(X)), (X - mean) / scale]
-    beta = logistic(Z, y, precision=np.diag([1e-6] + [RIDGE] * X.shape[1]))
-    priced = [i for i, a in enumerate(arrivals) if a["fee"] is not None]
-    fee = np.array(FEE_PRIOR)
-    if priced:
-        F = np.array([fee_terms(arrivals[i]["fee"], arrivals[i]["loan"]) for i in priced])
-        fee = logistic(F, y[priced], offset=(Z @ beta)[priced], mean=FEE_PRIOR, precision=np.linalg.inv(np.array(FEE_PRIOR_COV)))
-    return {"mean": mean.tolist(), "scale": scale.tolist(), "coef": beta[1:].tolist(), "intercept": float(beta[0]), "fee": fee.tolist()}
+    fees = np.array([(0.0,) * 4 if a["fee"] is None else fee_terms(a["fee"], a["loan"]) for a in arrivals])
+    own = 1 + X.shape[1]
+    precision = np.diag([1e-6] + [RIDGE] * (own - 1) + [0.0] * 4)
+    precision[own:, own:] = np.linalg.inv(np.array(FEE_PRIOR_COV))
+    beta = logistic(np.c_[np.ones(len(X)), (X - mean) / scale, fees], y, mean=np.r_[np.zeros(own), FEE_PRIOR], precision=precision)
+    return {"mean": mean.tolist(), "scale": scale.tolist(), "coef": beta[1:own].tolist(), "intercept": float(beta[0]), "fee": beta[own:].tolist()}
 
 
 def score(model, arrivals):
