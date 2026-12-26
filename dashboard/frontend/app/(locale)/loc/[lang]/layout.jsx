@@ -158,20 +158,26 @@ export default async function LocaleRootLayout({ params, children }) {
           dangerouslySetInnerHTML={{ __html: themeScript }}
         />
       </head>
-      <body>
-        <I18nProvider
-          initialLang={lang}
-          initialSource="route"
-          {...(initialMessages ? { initialMessages } : {})}
-        >
-          <ThemeRecovery />
-          <Consent />
-          {paywallMode() === "preview" && <PlanPreview />}
-          <Suspense fallback={<ShellFallback />}>
-            <Providers>{children}</Providers>
-          </Suspense>
-        </I18nProvider>
-      </body>
+      {/* No client component of this layout outside a boundary: they all wait for the layout's files, and there React
+          starts the whole page again and again, without a pause, until the last one is there. Around the body, not in
+          it: only there does React always send the content, never the fallback
+          (docs/audits/2026-12-26/FAILURE_MODES_START_SPIN.md). */}
+      <Suspense fallback={null}>
+        <body>
+          <I18nProvider
+            initialLang={lang}
+            initialSource="route"
+            {...(initialMessages ? { initialMessages } : {})}
+          >
+            <ThemeRecovery />
+            <Consent />
+            {paywallMode() === "preview" && <PlanPreview />}
+            <Suspense fallback={<ShellFallback />}>
+              <Providers>{children}</Providers>
+            </Suspense>
+          </I18nProvider>
+        </body>
+      </Suspense>
     </html>
   );
 }
