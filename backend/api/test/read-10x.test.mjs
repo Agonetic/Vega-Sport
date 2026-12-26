@@ -4,7 +4,7 @@
  * read: what it touches is bounded by the page it answers, not by the season.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import pg from "pg";
 import { context, skip } from "./context.mjs";
@@ -420,6 +420,15 @@ test("F5: the summary's expected points are those of agg.match_xpts_v3, whatever
   } finally {
     await owner.query("ROLLBACK");
   }
+});
+
+// The cases of F3 say what the rule gives today, not what a later one would. Changed in SQL alone, the summary (the /clubs page)
+// and the matches would count differently, and a summary kept under the same release would stay.
+test("F6: the rule the summary repeats is written once in SQL: changed there, it changes in europe.mjs too", () => {
+  const sql = new URL("../../sql/", import.meta.url);
+  const writes = /\bVIEW\s+(IF\s+EXISTS\s+)?"?(agg|api)"?\s*\."?match_scoring\b/i;
+  assert.deepEqual(readdirSync(sql).filter((file) => file.endsWith(".sql") && writes.test(readFileSync(new URL(file, sql), "utf8"))), ["132_match_scoring.sql"],
+    "another migration writes match_scoring: change scoringOf (src/routes/europe.mjs) with it, give F3 the new cases, then name the migration here");
 });
 
 test("F4: the summary reads the season's statistics, goals and shots once, not once a match", { skip }, async () => {

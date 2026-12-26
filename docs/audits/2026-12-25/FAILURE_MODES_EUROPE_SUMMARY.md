@@ -1,6 +1,6 @@
 # Failure modes: the summary of the big clubs, rebuilt for each first visitor
 
-Written with the code (25 December 2026). Tests: `backend/api/test/read-10x.test.mjs` (F1 to F4), `home-snapshots.test.mjs` (ES-B…, ES-C…),
+Written with the code (25 December 2026). Tests: `backend/api/test/read-10x.test.mjs` (F1 to F6), `home-snapshots.test.mjs` (ES-B…, ES-C…),
 `edge-logs.test.mjs` (GH149-a), `backend/tests/test_home_snapshots.py` (ES-D…), `tests/europe-pool.test.mjs`.
 
 `GET /api/clubs/europe/summary` is read by `/clubs` and by the club pages: the clubs of the seven big leagues, their figures and their ranks,
@@ -15,7 +15,8 @@ worker (B), served while it is exactly what a live read would give (C). No new t
 
 - **A1.** `api.match_scoring` says a side's own goals and penalties by looking one match up in five tables. The summary now counts the goals and the
   shots of all its matches in one reading each, and applies the same rule itself. The two must agree on what a source can give: a shoot-out, a goal
-  without its flag, of a third club or of nobody, a shot missing or without a situation, events or shots not read (F3, nineteen cases).
+  without its flag, of a third club or of nobody, a shot missing or without a situation, events or shots not read (F3, nineteen cases). On 26 December
+  the two were compared on 52,000 random matches: no difference. A later migration that changes the rule in SQL alone fails F6.
 - **A2.** The lists are joined in the read API, not in SQL. The planner takes the list of matches for one row, and may compare every row of two lists
   with each other: a first version ran for two minutes on one of the test bases.
 - **A3.** Nothing says how many matches a list of identifiers names: the planner counts ten, and walks an index a page at a time for 1,600. This
@@ -43,6 +44,9 @@ worker (B), served while it is exactly what a live read would give (C). No new t
 - **C2.** Nothing kept (the worker off, no key, an empty table, the first minutes of a release, whose rows are its own): read live.
 - **C3.** The row is unreadable, or replaced between the two statements: read live, one line in the log, never an error.
 - **C4.** The worker stops: the day is in the version, a row serves until midnight UTC at most.
+  With the worker writing a day of 24 matches, whistles taken back and details in pieces, 2,347 kept answers were each compared with the live
+  one in the same instant of the base: no difference (26 December). What escapes the version is a write made by hand, and a migration that
+  changes a view without a change of the read API: until midnight UTC too.
 - **C5.** A club's name and image are not in the version. They wait a day at most, as for whoever holds the answer today (`publication.mjs`). So do
   the numbers of the publication in the answer (`generation`, its date): those of its reading.
 - **C6.** Two workers cross (a Deploy): the newest by the read API's clock stays, as for the homes.
