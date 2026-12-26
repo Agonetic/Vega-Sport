@@ -69,9 +69,10 @@ A page drawn with a match in play carries a small inline script (`services/live-
 - **LF-1. A visitor who leaves early.** `/live/matches/{id}` tells the feed that a match is open, and its polling follows. The script never asks for it, on the match page either; a full visit asks for it once, as before.
 - **LF-2. Two answers that disagree.** The page starts from the script's score and refuses an older match read. It then asks for the match again as after a missed message: twice at most, 2 s apart, one view for the feed. The match page still draws its live state in one go, with the full read.
 - **LF-3. A match that needs other words.** Over, stopped, suspended, a shoot-out, a paused feed, a score the base has taken over: the script writes nothing and the page says it, as before.
-- **LF-4. The live off, an error, no answer, a line cut.** The place stays empty and the page asks again itself. The script gives up after 15 s.
-- **LF-5. A page's code that never comes.** Nothing would follow the match: the score goes away after a minute.
+- **LF-4. The live off, an error, no answer, a line cut.** The place stays empty and the page asks again itself. The script gives up after 15 s; the page does not wait that long: 3 s after the script asked, an answer still missing is asked again. Until 26 December it waited, so a read of the script that got stuck held the score 16 s, or 35 to 40 s on the home and the calendar, instead of 5 to 7.
+- **LF-5. A page's code that never comes, a page that slept.** Nothing would follow the match: the score goes away after a minute. A locked phone stops the timers, not the match: a page seen again after more than a minute drops the score at once, and an answer read after such a sleep is not written.
 - **LF-6. HTML kept longer than the match, another day in the address, a tab in the background.** The script asks for nothing.
 - **LF-7. The layout.** The place keeps its room, so the score moves nothing around it. The pre-match shares leave the home strip with it (GH #409).
+- **LF-8. « Back » from another site.** While such a page loads, Chrome answers its reads from its own cache, however old (a tab put away by the phone should follow the same rule). The script always reads during the load: until 26 December, the home and the calendar showed the score of the last visit for 30 s. Neither the script nor the page reads a score from that cache any more; the edge's 2 s copy still serves them.
 
 Tests: `tests/live-first.test.mjs`, `tests/use-live-match.test.mjs` (F1 to F4).

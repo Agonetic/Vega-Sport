@@ -9,11 +9,20 @@
 //  S3 Each place gets its side, its own match's; words without a side are only uncovered.
 //  S4 A score that needs other words, that the base has taken over, or whose feed is paused stays for the page.
 //  S5 Live off, a refusal, an answer that is cut or never comes: no score, and no error.
-//  S6 Without the page's code the score goes away after a minute.
+//  S6 Without the page's code the score goes away after a minute, the time the page slept counted (a phone locked, a page
+//     kept for « back »: its timers stop); an answer read after such a sleep is not written.
+//  S7 Whatever the feed says of a match, the script writes a score only if the page would show that same score, of a match
+//     under way (match-live.js), and it never writes one of a match over, stopped, not started or in a shoot-out.
+//  S8 Nothing the page puts in the script can close it.
+//  S9 A score is never read from the browser's own cache, by the script or by the page: on « back », Chrome gives the last
+//     visit's answer, however old, to every read made while the page loads.
 //  C1 The page starts from both answers: no second read of the settings, none of the scores while they are fresh; older
 //     than 2 s they are shown and read again.
 //  C2 An answer still on its way is waited for, not asked twice.
 //  C3 A read the script could not make is made by the page; another origin's answers are not taken.
+//  C4 A read of the script that never answers, or fails while the page waits for it, holds nothing: the page asks itself 3 s
+//     after the script did, once for all its cards.
+//  C5 What the script asked long ago (a page with no live match to follow) is not taken: « live off » may be over.
 //  H1 The home's strip has its places, its script in the server's HTML only, and still opens on its anchor: the anchor
 //     script looks for the strip right before itself.
 import test from "node:test";
@@ -22,6 +31,7 @@ import vm from "node:vm";
 import { compile, React, renderToStaticMarkup } from "./support/render-component.mjs";
 import { liveFirstScript } from "../dashboard/frontend/src/services/live-first.js";
 import * as live from "../dashboard/frontend/src/services/live-client.js";
+import { liveStatus, liveTickState } from "../dashboard/frontend/src/services/match-live.js";
 
 const NOW = Date.parse("2026-12-26T16:00:00Z"), MIN = 60_000;
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -31,19 +41,24 @@ const state = (over = {}) => ({
 });
 const ON = { enabled: true, http: "h", realtime: "r", key: "k" };
 
-/** Runs the inline script in a page of its own: { places, reads, window, later } (later: the timers, by delay). */
-function page({ kickoffs = [NOW - 40 * MIN], drawn, search = "", hidden = false, answer = {}, window = {}, places = [["m_live01", "home"], ["m_live01", "away"], ["m_live01", "both"], ["m_live01", null]] } = {}) {
+/** Runs the inline script in a page of its own: { places, reads, window, later, wake } (later: the timers, by delay; wake:
+ * the page seen again `ms` after it opened). */
+function page({ kickoffs = [NOW - 40 * MIN], drawn, search = "", hidden = false, answer = {}, window = {}, fetcher, places = [["m_live01", "home"], ["m_live01", "away"], ["m_live01", "both"], ["m_live01", null]] } = {}) {
   const made = places.map(([id, side]) => ({
     hidden: true, textContent: side ? "" : "words", getAttribute: (name) => (name === "data-live-first" ? id : side),
   }));
-  const reads = [], later = new Map();
+  const reads = [], later = new Map(), heard = [];
+  let now = NOW;
+  const addEventListener = (type, fn) => heard.push([type, fn]);
+  Object.assign(window, { addEventListener });
   const sandbox = {
-    window, location: { search }, document: { hidden, querySelectorAll: (q) => (q === "[data-live-first]" ? made : []) },
+    window, location: { search }, document: { hidden, addEventListener, querySelectorAll: (q) => (q === "[data-live-first]" ? made : []) },
     URLSearchParams, AbortController, Promise, Number, JSON,
-    Date: class extends Date { static now() { return NOW; } },
+    Date: class extends Date { static now() { return now; } },
     setTimeout: (fn, ms) => later.set(ms, fn),
     fetch: async (url, options) => {
       reads.push(url);
+      if (fetcher) return fetcher(url, options);
       assert.deepEqual({ ...options.headers }, { Accept: "application/json" }, "a simple request: no preflight");
       const body = url.endsWith("/config") ? (answer.config ?? ON) : (answer.scores ?? { matches: { m_live01: state(answer.state) } });
       if (body === "hang") return new Promise((_, reject) => options.signal.addEventListener("abort", () => reject(new Error("aborted"))));
@@ -52,7 +67,8 @@ function page({ kickoffs = [NOW - 40 * MIN], drawn, search = "", hidden = false,
     },
   };
   vm.runInNewContext(liveFirstScript(kickoffs, drawn), sandbox);
-  return { places: made, reads, window, later, shown: () => made.filter((p) => !p.hidden).map((p) => p.textContent) };
+  const wake = (ms, type) => { now = NOW + ms; for (const [name, fn] of heard) if (name === type) fn(); };
+  return { places: made, reads, window, later, wake, shown: () => made.filter((p) => !p.hidden).map((p) => p.textContent) };
 }
 
 test("S1 S3 the settings and the scores, once and together; each place its own side", async () => {
@@ -123,6 +139,57 @@ test("S6 without the page's code the score goes away after a minute", async () =
   assert.deepEqual(p.shown(), []);
 });
 
+test("S6 a page that slept does not wake up with an old score", async () => {
+  for (const type of ["visibilitychange", "pageshow"]) {
+    const p = page();
+    await tick();
+    p.wake(20_000, type);
+    assert.equal(p.shown().length, 4, "seen again soon: the score stays");
+    p.wake(10 * MIN, type);
+    assert.deepEqual(p.shown(), [], type);
+  }
+  // Half-time is not judged by its age elsewhere (S4): the answer itself came before the sleep.
+  const p = page({ answer: { state: { status: "half_time" } } });
+  p.wake(10 * MIN, "visibilitychange");
+  await tick();
+  assert.deepEqual(p.shown(), []);
+});
+
+test("S7 the script never writes a score the page would not show", async () => {
+  const seen = { written: 0, left: 0 };
+  const all = [];
+  // The feed's own statuses and periods (backend/vega/live/model.py), then two it does not have.
+  for (const status of ["in_play", "half_time", "scheduled", "finished", "abandoned", "suspended", undefined])
+    for (const period of [null, "first_half", "second_half", "extra_time", "penalties"])
+      for (const suspended of [false, true])
+        for (const score of ["live", "core", undefined])
+          for (const age of [10_000, 170_000, 190_000, 3 * 60 * MIN])
+            for (const [home, away, penalties] of [[0, 0], [3, 1], [null, null], ["1", 0], [1, undefined], [2, 2, { home: 3, away: 2 }]])
+              all.push(state({ status, period, suspended, penalties: penalties ?? null, families: score && { score }, freshAt: new Date(NOW - age).toISOString(), updatedAt: new Date(NOW - age).toISOString(), minute: 60, score: { home, away } }));
+  const matches = Object.fromEntries(all.map((one, i) => ["m_" + i, one]));
+  const p = page({ places: all.flatMap((_, i) => [["m_" + i, "home"], ["m_" + i, "away"]]), answer: { scores: { matches } } });
+  await tick();
+  all.forEach((one, i) => {
+    const [home, away] = p.places.slice(2 * i, 2 * i + 2), says = JSON.stringify(one);
+    assert.equal(home.hidden, away.hidden, says);
+    const card = liveTickState(one, { isLive: true, now: NOW }), match = liveStatus(one, NOW);
+    const underWay = one.status && one.period !== "penalties" && !card.penalties && (card.tone === "live" || card.clock === "common.halfTime");
+    // Both ways: what the page shows of a match under way, the script writes, and nothing else.
+    assert.equal(!home.hidden, Boolean(card.scores && underWay), says);
+    seen[home.hidden ? "left" : "written"] += 1;
+    if (home.hidden) return;
+    assert.deepEqual([home.textContent, away.textContent], card.scores, says);
+    assert.ok(["live", "pause"].includes(match.tone) && !card.isOver, says);
+  });
+  assert.ok(seen.written > 20 && seen.left > 20, JSON.stringify(seen));
+});
+
+test("S8 nothing the page puts in the script can close it", () => {
+  const source = liveFirstScript([NOW], { day: "</script><script>alert(1)</script>" });
+  assert.doesNotMatch(source, /<\/script|<script/);
+  assert.match(source, /\\u003c\/script>/);
+});
+
 const settle = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 async function client(first, fn) {
   const before = globalThis.window;
@@ -151,7 +218,7 @@ test("C1 the page starts from both answers", async () => {
 test("C2 an answer still on its way is waited for", async () => {
   let arrive;
   const scores = new Promise((resolve) => { arrive = resolve; });
-  await client({ at: 0, config: Promise.resolve(ON), scores }, async ({ reads, fetcher }) => {
+  await client({ at: Date.now(), config: Promise.resolve(ON), scores }, async ({ reads, fetcher }) => {
     const config = await live.loadLiveConfig({ fetcher });
     const asked = Promise.all([live.readLiveScores({ config, fetcher }), live.readLiveScores({ config, fetcher })]);
     assert.ok(live.pendingLiveScores(""));
@@ -164,14 +231,71 @@ test("C2 an answer still on its way is waited for", async () => {
 });
 
 test("C3 what the script could not read, the page reads; another origin's answers are left", async () => {
-  await client({ at: 0, config: Promise.resolve(null), scores: Promise.resolve(null) }, async ({ reads, fetcher }) => {
+  await client({ at: Date.now(), config: Promise.resolve(null), scores: Promise.resolve(null) }, async ({ reads, fetcher }) => {
     const config = await live.loadLiveConfig({ fetcher });
     assert.equal(live.liveConfigured(config), true);
     assert.equal((await live.readLiveScores({ config, fetcher })).matches.m_live01.revision, 9);
     assert.deepEqual(reads, ["/live/config", "/live/scores"]);
   });
-  await client({ origin: "https://other", at: 0, config: Promise.resolve(ON), scores: Promise.resolve({ matches: {} }) }, async ({ reads, fetcher }) => {
+  await client({ origin: "https://other", at: Date.now(), config: Promise.resolve(ON), scores: Promise.resolve({ matches: {} }) }, async ({ reads, fetcher }) => {
     await live.loadLiveConfig({ fetcher });
+    assert.deepEqual(reads, ["/live/config"]);
+  });
+});
+
+test("S9 a score is never read from the browser's own cache", async () => {
+  const modes = {};
+  const fetcher = async (url, options) => {
+    modes[url.replace(/^.*\/live\//, "")] = options.cache;
+    return { ok: true, status: 200, headers: new Map(), json: async () => ({ match: "m_live01", matches: {} }) };
+  };
+  const p = page({ fetcher });
+  await tick();
+  assert.equal(p.reads.length, 2);
+  assert.equal(modes.scores, "no-store", "the script");
+  delete modes.scores;
+  live.clearLiveScoresCache();
+  await live.readLiveScores({ config: { origin: "" }, fetcher });
+  await live.readLive("m_live01", { config: { origin: "" }, fetcher });
+  live.clearLiveScoresCache();
+  assert.equal(modes.scores, "no-store", "the page");
+  assert.equal(modes["matches/m_live01"], "no-store");
+});
+
+test("C4 a read of the script that hangs or fails holds nothing", async () => {
+  const hang = () => new Promise(() => {});
+  const slowly = (fetcher) => async (url) => { await tick(); return fetcher(url); };
+  // Asked 3 s ago or more: the page does not wait at all.
+  await client({ at: Date.now() - 3_000, config: hang(), scores: hang() }, async ({ reads, fetcher }) => {
+    const config = await live.loadLiveConfig({ fetcher });
+    assert.equal(live.liveConfigured(config), true);
+    const cards = await Promise.all([1, 2, 3].map(() => live.readLiveScores({ config, fetcher: slowly(fetcher) })));
+    assert.deepEqual(cards.map((body) => body.matches.m_live01.revision), [9, 9, 9]);
+    assert.deepEqual(reads, ["/live/config", "/live/scores"]);
+  });
+  // Asked just before: it waits the rest of the 3 s, no more.
+  await client({ at: Date.now() - 2_900, config: hang(), scores: hang() }, async ({ reads, fetcher }) => {
+    const asked = live.loadLiveConfig({ fetcher });
+    await settle();
+    assert.deepEqual(reads, []);
+    assert.equal(live.liveConfigured(await asked), true);
+    assert.deepEqual(reads, ["/live/config"]);
+  });
+  // It fails while the cards wait for it: asked again at once, not at the next refresh, 30 s later.
+  let fail;
+  await client({ at: Date.now(), config: Promise.resolve(ON), scores: new Promise((resolve) => { fail = resolve; }) }, async ({ reads, fetcher }) => {
+    const config = await live.loadLiveConfig({ fetcher });
+    const cards = [1, 2].map(() => live.readLiveScores({ config, fetcher }));
+    fail(null);
+    assert.deepEqual((await Promise.all(cards)).map((body) => body.matches.m_live01.revision), [9, 9]);
+    assert.deepEqual(reads, ["/live/scores"]);
+  });
+});
+
+test("C5 what the script asked long ago is not taken", async () => {
+  const off = Promise.resolve({ enabled: false });
+  await client({ at: Date.now() - 20 * MIN, config: off, scores: Promise.resolve(null) }, async ({ reads, fetcher }) => {
+    assert.equal(live.liveConfigured(await live.loadLiveConfig({ fetcher })), true);
     assert.deepEqual(reads, ["/live/config"]);
   });
 });
