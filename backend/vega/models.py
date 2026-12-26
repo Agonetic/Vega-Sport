@@ -516,7 +516,7 @@ def refresh_daily(conn, season, *, elo=True, global_models=True):
     recounts included, and the rejection is raised then, so that the worker logs the season's
     step as failed and waits before trying again (VI-23 stage 4, FAILURE_MODES §10.3). Any other
     error stops the pass where it happens, as before, a later one included."""
-    from . import power
+    from . import calculator, power
 
     if elo:
         power.refresh_elo(conn)
@@ -525,6 +525,7 @@ def refresh_daily(conn, season, *, elo=True, global_models=True):
     if power.previous_year_changed(conn, season):
         power.refresh_players(conn, season - 1)
     power.refresh_players(conn, season)
+    calculator.queue_played_editions(conn, season)  # before the pass is recorded: it reads the date of the last one
     record_daily_pass(conn, season)
     # The calculator keeps each edition's performance histogram (055) with its aggregates;
     # this pass recounts them all, so one missed refresh never outlives the day.

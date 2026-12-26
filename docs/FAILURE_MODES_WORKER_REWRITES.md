@@ -74,3 +74,33 @@ without 265 and 267: the migrations go first, as always.
 | ID | Failure mode | Expected |
 |---|---|---|
 | **WR-24** | A migration meets a long read of the API. 264, 266 and 267 change a table the API reads: they wait 3 seconds at most (`lock_timeout`), a read can last 8. The migration fails, and the Deploy leaves the worker and the backfill stopped until the next one succeeds. | Not while matches are played, nor at 23:00 or 02:00 in Paris (22:00 and 01:00 UTC: the Panna sync and the daily task, which the Deploy waits for, up to 60 minutes each). After a failure, start the Deploy again: each file is committed alone, those already applied are skipped. 265 no longer waits for the readers. |
+
+## 6. The final whistle: two clubs, their players and the table, not the whole edition
+
+A match that ended queued its two clubs and its whole edition, only so that the table was written again: every season row of
+the league was read and counted, 8 leagues that end together waited for one another. The first whistle of a match now queues its
+clubs and the players of the match (`store.save_matches`), and the pass by club writes the table when it finds it behind the
+results (`calculator.TABLE_BEHIND_SQL`). Everything else still takes the edition whole.
+
+| ID | Failure mode | Expected |
+|---|---|---|
+| **WR-25** | The pass by club leaves a row the whole pass would have written: a table, a season's statistics, a histogram, the players' list, a percentile. | Once the queue is empty, a whole pass finds nothing to change, whether the statistics are stored before the whistle, after it, or never. |
+| **WR-26** | A write that is no first whistle is taken for one: a corrected score, a result taken back or awarded, extra time played after a final whistle, a match first seen finished, a club or an edition that changes with it, a match linked to another source's. | The edition whole, as before. A first whistle is a known match between its two known clubs, in its own edition, never finished before (`first_finished_at`). |
+| **WR-27** | The table of an archive, of another source's cup, or of an old edition whose matches the base no longer has in full is written again from what is left. | Archives and those cups are taken whole, as before. A pass by club looks at a table only where a match of these clubs ended in the last 7 days. |
+| **WR-28** | Groups, a final played after the groups, the first match of a season (no row yet), its last one. | The table's own query, not a copy of it: the same groups, the same order, the same rows. |
+| **WR-29** | The edition was never calculated, or its table was already wrong for a club that did not play. | A row that differs and that no queued club explains asks for the whole pass, at the next call. |
+| **WR-30** | Two matches end together; a club plays twice in a few days; a whistle arrives while the same clubs are calculated. | The marks carry a revision: a mark made during the pass stays and is taken by the next one. A club still queued explains its row: no whole pass for it. |
+| **WR-31** | What followed the whole pass no longer happens: versions, `ops.dirty_editions` (previews, projections, the home page, publication), the cohorts' percentiles, the run's record. | The same rows are marked. The histogram and the players' list follow when the edition has been quiet for 30 s, 120 s at most, as they do for a match's statistics; the request is stored (`ops.deferred_edition_rollups`). |
+| **WR-32** | The worker is killed in the middle. | One transaction per edition: nothing is written, the marks stay, the next worker does it all again. |
+| **WR-33** | A case nobody thought of leaves a wrong row until the next correction. | Every night (`models.refresh_daily`), each edition where a match ended since the last daily pass is taken whole. Clubs go first, and past 60 s the editions left wait for the next call: a match that ends during that round does not wait for it. |
+
+Points a league takes from a club are not in `agg.standings`, before as after: they come from the official table, which the views
+set beside ours. The rows being the same, so is the choice.
+
+A `real` sum depends on the order the rows are read in (§4). The pass by club and the whole pass read them by different plans, so
+the last digit of a figure can differ between the two, as it already does after each match's statistics.
+
+The former worker reads these marks as a pass by club, without the table: after a rollback, the matches that ended in the last
+minutes enter the table at the next final whistle of their edition, or at once with a `competition_season` mark.
+
+Tests: `test_final_whistle.py` (WR-25 to 33), `test_audit_club_aggregates.py` (WR-26).

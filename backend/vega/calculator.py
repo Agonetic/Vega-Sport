@@ -408,7 +408,7 @@ WHERE t.competition_season_id = %(cs)s AND (%(all)s OR t.team_id = ANY(%(teams)s
 PLAYER_SQL, PLAYER_STALE_SQL = _player_sql()
 TEAM_SQL, TEAM_STALE_SQL = _team_sql()
 
-STANDINGS_SQL = """
+_TABLE = """
 WITH played AS (
   SELECT CASE WHEN r.stage = 'group' THEN 'group' END AS stage, m.group_name, x.team_id, x.gf, x.ga
   FROM core.matches m
@@ -425,6 +425,9 @@ WITH played AS (
     3 * count(*) FILTER (WHERE gf > ga) + count(*) FILTER (WHERE gf = ga) AS points
   FROM played GROUP BY stage, group_name, team_id
 )
+"""
+
+STANDINGS_SQL = _TABLE + """
 INSERT INTO agg.standings AS target (competition_season_id, stage, group_name, team_id, position, played, won, drawn, lost, goals_for, goals_against, points)
 SELECT %(cs)s, t.stage, t.group_name, t.team_id,
   row_number() OVER (PARTITION BY t.stage, t.group_name
@@ -456,11 +459,63 @@ WHERE s.competition_season_id = %(cs)s
   )
 """
 
+# What a pass by club finds wrong in the stored table of an edition of our own where a match of these clubs has just ended:
+# the rows a result moved, and among them those no queued club explains (another club's result, a row left without a match).
+# An older edition's table is never touched here: it can hold clubs whose matches the base no longer has.
+TABLE_BEHIND_SQL = _TABLE + """, live AS (
+  SELECT 1 FROM core.competition_seasons cs
+  WHERE cs.id = %(cs)s AND cs.archive_key IS NULL AND cs.cup_key IS NULL
+    AND EXISTS (SELECT 1 FROM core.matches m WHERE m.competition_season_id = cs.id
+                  AND m.first_finished_at > now() - interval '7 days'
+                  AND (m.home_team_id = ANY(%(teams)s::integer[]) OR m.away_team_id = ANY(%(teams)s::integer[])))
+)
+SELECT count(*), count(*) FILTER (WHERE t.team_id IS NULL OR NOT (
+    t.team_id = ANY(%(teams)s::integer[])
+    OR EXISTS (SELECT 1 FROM ops.dirty_scopes d WHERE d.scope_kind = 'team_season' AND d.competition_season_id = %(cs)s
+                 AND d.team_id = t.team_id)))
+FROM totals t
+FULL JOIN (SELECT * FROM agg.standings WHERE competition_season_id = %(cs)s) s
+  ON s.team_id = t.team_id AND coalesce(s.stage, '') = coalesce(t.stage, '') AND coalesce(s.group_name, '') = coalesce(t.group_name, '')
+WHERE EXISTS (SELECT 1 FROM live)
+  AND (t.played, t.won, t.drawn, t.lost, t.goals_for, t.goals_against)
+      IS DISTINCT FROM (s.played, s.won, s.drawn, s.lost, s.goals_for, s.goals_against)
+"""
+
 # Whole-edition rollups (performance_distribution, player_list) are debounced during rapid
 # incremental match updates (PERF-WRK-4): flush once an edition has been quiet for
 # ROLLUP_QUIET_SECONDS or has waited ROLLUP_MAX_AGE_SECONDS since its first dirty pass.
 ROLLUP_QUIET_SECONDS = 30.0
 ROLLUP_MAX_AGE_SECONDS = 120.0
+WHOLE_PASSES_FOR = 60.0  # seconds of one call after which the editions still to take whole wait for the next one
+
+
+def queue_edition(conn, cs):
+    """Ask for the edition's whole pass, after the present one."""
+    conn.execute(
+        """INSERT INTO ops.dirty_scopes(scope_kind, competition_season_id) VALUES ('competition_season', %s)
+           ON CONFLICT (scope_kind, player_id, team_id, competition_season_id, cohort_id)
+           DO UPDATE SET revision = ops.dirty_scopes.revision + 1, queued_at = now()""",
+        (cs,),
+    )
+
+
+def queue_played_editions(conn, season):
+    """Once a day (models.refresh_daily), the whole pass of each edition of our own where a match ended since the last
+    daily pass: a final whistle recalculates its clubs, its players and the table only (store.save_matches), and whatever
+    that would miss does not outlive the day."""
+    return conn.execute(
+        """INSERT INTO ops.dirty_scopes(scope_kind, competition_season_id)
+           SELECT 'competition_season', cs.id FROM core.competition_seasons cs
+           WHERE cs.season_id = %(season)s AND cs.archive_key IS NULL AND cs.cup_key IS NULL
+             AND EXISTS (SELECT 1 FROM core.matches m
+                         WHERE m.competition_season_id = cs.id AND m.first_finished_at > coalesce(
+                           (SELECT max(r.started_at) FROM agg.calc_runs r WHERE r.kind = 'levels' AND r.status = 'published'
+                              AND r.cohort_definition = 'season:' || %(season)s), '-infinity') - interval '1 hour')
+           ORDER BY cs.id
+           ON CONFLICT (scope_kind, player_id, team_id, competition_season_id, cohort_id)
+           DO UPDATE SET revision = ops.dirty_scopes.revision + 1, queued_at = now()""",
+        {"season": season},
+    ).rowcount
 
 
 def _refresh_competition_season_locked(conn, cs, sid, *, players=None, teams=None, defer_rollups=False):
@@ -505,6 +560,13 @@ def _refresh_competition_season_locked(conn, cs, sid, *, players=None, teams=Non
     if full:
         conn.execute(STANDINGS_SQL, {"cs": cs})
         conn.execute(STANDINGS_STALE_SQL, {"cs": cs})
+    elif teams:
+        # A final whistle queues its two clubs, not its edition (store.save_matches): the table follows here.
+        behind, unexplained = conn.execute(TABLE_BEHIND_SQL, team_args).fetchone()
+        if behind:
+            conn.execute(STANDINGS_SQL, {"cs": cs})
+        if unexplained:
+            queue_edition(conn, cs)
     if full or teams:
         preview_insights.refresh_competition_season(conn, cs, sid, teams=None if teams is None else set(teams))
     if (full or pairs) and not defer_rollups:
@@ -612,8 +674,14 @@ def process_dirty(conn, *, limit=500, deferred_rollups=None, now=None):
             work["players"].add((player, team))
         else:
             work["teams"].add(team)
-    processed = 0
-    for cs, work in sorted(by_edition.items()):
+    processed, whole, started = 0, 0, time.monotonic()
+    # The clubs of the matches just played first; past WHOLE_PASSES_FOR the editions to take whole stay queued for the
+    # next call, so that a match that ends during the night's round of them (queue_played_editions) does not wait for all.
+    for cs, work in sorted(by_edition.items(), key=lambda item: (item[1]["full"], item[0])):
+        if work["full"]:
+            if whole and time.monotonic() - started > WHOLE_PASSES_FOR:
+                break
+            whole += 1
         defer = deferred_rollups is not None and not work["full"] and bool(work["players"])
         with conn.transaction():
             if not conn.execute("SELECT pg_try_advisory_xact_lock(92002, %s)", (cs,)).fetchone()[0]:
