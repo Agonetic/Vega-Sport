@@ -605,7 +605,7 @@ class Worker:
 
     def fetch(self, family, endpoint, params=None, *, job=None):
         """One provider call; every attempt lands in ops.fetch_log with the job target."""
-        late = job is not None and job["attempts"] > MAX_ATTEMPTS
+        late = bool(job) and job.get("attempts", 1) > MAX_ATTEMPTS
         if late:
             kept = self.client.retries, self.client.timeout
             self.client.retries, self.client.timeout = 0, LATE_TIMEOUT
