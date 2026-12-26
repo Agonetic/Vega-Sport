@@ -1,4 +1,4 @@
-// docs/FAILURE_MODES_SITE_SPEED.md, CR-1 to CR-7: the clubs' page brings the first rows of its board in its HTML. On main
+// docs/FAILURE_MODES_SITE_SPEED.md, CR-1 to CR-8: the clubs' page brings the first rows of its board in its HTML. On main
 // it held a skeleton, and the browser read 570 KB once all the page's code had started: there, all of these fail.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -140,12 +140,14 @@ function board(first) {
   };
   const Nothing = () => null;
   const module = (value) => ({ __esModule: true, default: value });
-  const buttons = [];
+  const buttons = [],
+    rows = [];
   const stubs = {
     react: {
       ...React,
       createElement: (type, props, ...children) => {
         if (type === "button") buttons.push(props);
+        if (type === "tr" && props?.key) rows.push(props);
         return React.createElement(type, props, ...children);
       },
     },
@@ -183,8 +185,7 @@ function board(first) {
     "components/Icon.jsx": module(Nothing),
     "components/UI.jsx": {
       Empty: Nothing,
-      Media: ({ name, afterCode }) =>
-        React.createElement("img", { alt: name, "data-late": afterCode }),
+      Media: ({ name }) => React.createElement("img", { alt: name }),
       Skeleton: ({ kind }) => React.createElement("i", null, `wait ${kind}`),
     },
   };
@@ -205,7 +206,9 @@ function board(first) {
   };
   return {
     state,
+    stubs,
     buttons,
+    rows,
     drawn: (over) => React.createElement(Board, { ...props, ...over }),
     html: (over) =>
       renderToStaticMarkup(React.createElement(Board, { ...props, ...over })),
@@ -213,12 +216,17 @@ function board(first) {
 }
 const tableOf = (html) =>
   html.match(/<table class="rb-table">.*?<\/nav>/s)?.[0];
-/** The table without what makes a name open its club before the code runs. */
+/** The table without what makes a name open its club before the code runs, and without its crests (CR-7). */
 const plain = (table) =>
   table.replace(
-    / (type="(submit|button)"|form="first-clubs"|name="id"|value="t_[^"]+")/g,
+    / (type="(submit|button)"|form="first-clubs"|name="id"|value="t_[^"]+")|<span class="crest" aria-hidden="true"><\/span>|<img [^>]*>/g,
     "",
   );
+/** The rows of a page made just now, for a board drawn with the real clock. */
+const young = async () => ({
+  ...(await served()).resources[KEY],
+  until: Date.now() + 60_000,
+});
 const asRead = () => ({ read: true, details: defaultI18nContext.details });
 
 test("CR-3: the first rows are the board's own: nothing changes when it is read", async () => {
@@ -259,7 +267,7 @@ test("CR-4: another board than the first one waits, as before", async () => {
 
 test("CR-5: the script keeps the skeleton for a visitor who opens on something else", async () => {
   const { firstClubsScript } = await src("services/club-board.js");
-  const own = ({ search = "", local = {}, session = {} } = {}) => {
+  const own = ({ search = "", local = {}, session = {}, until = NOW } = {}) => {
     const storage = (values) => ({
       getItem: (key) =>
         key in values
@@ -269,7 +277,8 @@ test("CR-5: the script keeps the skeleton for a visitor who opens on something e
           : null,
     });
     const dataset = {};
-    vm.runInNewContext(firstClubsScript(SEASON), {
+    vm.runInNewContext(firstClubsScript(SEASON, until), {
+      Date: { now: () => NOW },
       location: { search },
       localStorage: storage(local),
       sessionStorage: storage(session),
@@ -293,6 +302,8 @@ test("CR-5: the script keeps the skeleton for a visitor who opens on something e
     preferences({ defaultSeason: "2025/2026" }),
     saved("clubs"),
     season("2025/2026"),
+    // CR-8: everyone, once the page is too old.
+    { until: NOW - 1 },
   ])
     assert.equal(own(visitor), true, JSON.stringify(visitor));
   for (const visitor of [
@@ -307,42 +318,46 @@ test("CR-5: the script keeps the skeleton for a visitor who opens on something e
     assert.equal(own(visitor), false, JSON.stringify(visitor));
 });
 
-test("CR-6: a club chosen before the board is read is the one it shows", async (t) => {
-  const { resources } = await served();
-  const page = board(resources[KEY]);
+test("CR-6: a club chosen before the board is read is the one it shows, wherever the board has it", async (t) => {
+  const rows = await young();
+  // The page was made before the last matches: the board read since has them in another order.
+  const third = rows.rows[2];
+  const older = { ...rows, rows: [third, ...rows.rows.filter((row) => row !== third)] };
   const root = await mount(t);
   Object.assign(window, { matchMedia: () => ({ matches: false }) });
-  const render = () => {
-    page.buttons.length = 0;
-    return root.render(page.drawn());
-  };
-  const names = () => page.buttons.filter((b) => b.className === "rb-pick");
-  await render();
-  const third = names()[2];
-  let stopped = false;
-  await root.act(() =>
-    third.onClick({ preventDefault: () => (stopped = true) }),
-  );
+  const away = { closest: () => null };
+  let stopped = 0;
+  for (const [first, at, choose] of [
+    [rows, 2, ({ name }) => name.onClick({ preventDefault: () => stopped++ })],
+    [older, 0, ({ name }) => name.onClick({ preventDefault: () => stopped++ })],
+    // Its row, beside its name.
+    [older, 0, ({ row }) => row.onClick({ target: away })],
+  ]) {
+    const page = board(first);
+    const key = String(Math.random());
+    const render = () => {
+      page.buttons.length = page.rows.length = 0;
+      return root.render(React.cloneElement(page.drawn(), { key }));
+    };
+    const names = () => page.buttons.filter((b) => b.className === "rb-pick");
+    const chosen = () => names().findIndex((b) => b["aria-pressed"]);
+    await render();
+    assert.equal(names()[at].value, third.id);
+    await root.act(() => choose({ name: names()[at], row: page.rows[at] }));
+    await render();
+    assert.equal(chosen(), at);
+    Object.assign(page.state, asRead());
+    await render();
+    await render();
+    assert.equal(chosen(), 2);
+    assert.equal(names()[2].type, "button");
+  }
   // The page stays: the form is only for a page whose code has not come.
-  assert.equal(stopped, true);
-  await render();
-  assert.equal(
-    names().findIndex((b) => b["aria-pressed"]),
-    2,
-  );
-  assert.equal(names()[2].value, third.value);
-  Object.assign(page.state, asRead());
-  await render();
-  assert.equal(
-    names().findIndex((b) => b["aria-pressed"]),
-    2,
-  );
-  assert.equal(names()[2].type, "button");
+  assert.equal(stopped, 2);
 });
 
 test("CR-6: a page turned before the board is read waits for its rows", async (t) => {
-  const { resources } = await served();
-  const other = board(resources[KEY]);
+  const other = board(await young());
   const next = await mount(t);
   await next.render(other.drawn());
   const turn = other.buttons.findLast((b) => b["aria-label"] === "Suivants");
@@ -355,31 +370,33 @@ test("CR-6: a page turned before the board is read waits for its rows", async (t
   );
 });
 
-test("CR-7: the rows' crests wait for the page's code, their place is kept", async (t) => {
-  const { resources } = await served();
-  const html = board(resources[KEY]).html();
-  assert.equal(html.match(/<img [^>]*data-late="true"/g)?.length, 14);
+test("CR-7: the rows' crests come with the board, their place is kept", async (t) => {
+  // Asked for as the code started, they shared the line with the board's 570 KB: it came 0.7 s later than before.
+  const page = board(await young());
+  const crests = (html) => [
+    html.match(/<span class="crest" aria-hidden="true"><\/span>/g)?.length ?? 0,
+    html.match(/<img /g)?.length ?? 0,
+  ];
+  assert.deepEqual(crests(page.html()), [14, 0]);
   let images = 0;
-  const image = { __esModule: true, default: () => (images++, null) };
-  const { Media } = tree({
-    "components/ApiImage.jsx": image,
-    "components/DirectMediaImage.jsx": image,
-  })("components/UI.jsx");
-  const crest = (props) =>
-    React.createElement(Media, {
-      name: "Paris",
-      url: "https://cdn.pitchapi.dev/a.webp",
-      kind: "club",
-      ...props,
-    });
-  renderToStaticMarkup(crest());
-  assert.equal(images, 1);
-  assert.equal(
-    renderToStaticMarkup(crest({ afterCode: true })),
-    '<span aria-hidden="true" class="crest"></span>',
-  );
-  assert.equal(images, 1);
-  // Drawn by the browser, it does not wait.
-  await (await mount(t)).render(crest({ afterCode: true }));
-  assert.equal(images, 2);
+  page.stubs["components/UI.jsx"].Media = () => (images++, null);
+  const root = await mount(t);
+  await root.render(page.drawn());
+  assert.equal(images, 0);
+  Object.assign(page.state, asRead());
+  await root.render(page.drawn());
+  assert.ok(images >= 14);
+});
+
+test("CR-8: rows too old give way to the skeleton, as before", async (t) => {
+  const { resources } = await served();
+  assert.equal(resources[KEY].until, NOW + 12 * 3600_000);
+  const old = { ...resources[KEY], until: Date.now() - 1 };
+  const page = board(old);
+  // Its HTML is hydrated as it was made, under the skeleton (firstClubsScript).
+  assert.match(page.html(), /<table/);
+  const root = await mount(t);
+  page.buttons.length = 0;
+  await root.render(page.drawn());
+  assert.equal(page.buttons.some((b) => b.className === "rb-pick"), false);
 });

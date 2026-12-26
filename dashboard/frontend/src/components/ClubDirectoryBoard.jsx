@@ -10,6 +10,7 @@ import { supportsCompactRead } from "../services/compact-reads.js";
 import { EUROPE_FOCUS } from "../../../shared/competition-scope.js";
 import ClubDirectoryForm from "./ClubDirectoryForm.jsx";
 import useCompactRead from "../hooks/useCompactRead.js";
+import { useHydrated } from "../hooks/useStaticRender.js";
 import { clubMetric, clubSummary } from "../services/club-analysis.js";
 import {
   firstClubsKey,
@@ -223,7 +224,7 @@ function useDirectoryPage(params, enabled, total, page, limit) {
  * React renders itself never runs.
  */
 const FIRST_FORM = "first-clubs";
-function FirstClubs({ season }) {
+function FirstClubs({ season, until }) {
   return (
     <>
       <form id={FIRST_FORM} action="/clubs" hidden />
@@ -233,7 +234,7 @@ function FirstClubs({ season }) {
         dangerouslySetInnerHTML={{
           __html:
             typeof window === "undefined"
-              ? `<script>${firstClubsScript(season)}</script>`
+              ? `<script>${firstClubsScript(season, until)}</script>`
               : "",
         }}
       />
@@ -294,8 +295,11 @@ export default function ClubDirectoryBoard({
     !details?.["club.col.centile"] || pool.status !== "ready" || rating.loading;
   // The rows the page's HTML brings stand for the board as it opens, until the browser has read the whole of it.
   const seeded = useResourceBootstrap()?.resources?.[firstClubsKey(f.season)];
+  // Drawn as the page's HTML has them, then left out when it is too old (server/first-clubs.js).
+  const hydrated = useHydrated();
   const first =
     seeded?.lang === lang &&
+    !(hydrated && Date.now() > seeded.until) &&
     !full &&
     unread &&
     !failed &&
@@ -432,6 +436,15 @@ export default function ClubDirectoryBoard({
     if (ready) chosen.current = null;
     if (club) board.select(club);
   }, [Boolean(ready)]);
+  const choose = (club) => {
+    chosen.current = club.id;
+    board.select(club);
+  };
+  const openRow = (club) => ({
+    onClick: (event) => {
+      if (!event.target.closest("a,button")) choose(club);
+    },
+  });
   const open = (club) => ({
     type: "submit",
     form: FIRST_FORM,
@@ -439,8 +452,7 @@ export default function ClubDirectoryBoard({
     value: club.id,
     onClick: (event) => {
       event.preventDefault();
-      chosen.current = club.id;
-      board.select(club);
+      choose(club);
     },
   });
   return (
@@ -468,7 +480,7 @@ export default function ClubDirectoryBoard({
             <Empty>{t("clubs.emptyFiltered")}</Empty>
           ) : (
             <>
-              {first && <FirstClubs season={f.season} />}
+              {first && <FirstClubs season={f.season} until={first.until} />}
               <table className="rb-table">
                 <thead ref={trackHeader}>
                   <tr>
@@ -493,15 +505,19 @@ export default function ClubDirectoryBoard({
                 </thead>
                 <tbody>
                   {board.visible.map((c) => (
-                    <tr key={c.id} {...board.rowProps(c)}>
+                    <tr
+                      key={c.id}
+                      {...board.rowProps(c)}
+                      {...(first && openRow(c))}
+                    >
                       <td>
                         <button {...board.pickProps(c)} {...(first && open(c))}>
-                          <Media
-                            name={c.name}
-                            url={c.imageUrl}
-                            kind="club"
-                            afterCode
-                          />
+                          {first ? (
+                            // Its place: asked for with the board, the crests made it, and the profile, come later.
+                            <span className="crest" aria-hidden="true" />
+                          ) : (
+                            <Media name={c.name} url={c.imageUrl} kind="club" />
+                          )}
                           <span className="rb-name">
                             {c.name}
                             <span className="rb-phone rb-sub">

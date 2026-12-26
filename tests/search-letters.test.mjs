@@ -113,7 +113,7 @@ test("the clubs' page sends the text as typed and shows its answer", async (t) =
     },
     "next/link": module(Nothing),
     "next/navigation": { useSearchParams: () => new URLSearchParams() },
-    "hooks/useStaticRender.js": { useStaticQuery: (query) => query },
+    "hooks/useStaticRender.js": { useHydrated: () => true, useStaticQuery: (query) => query },
     "hooks/FootballContext.jsx": {
       useFootball: () => football,
       useFootballData: () => football,

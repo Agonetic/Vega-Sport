@@ -48,18 +48,30 @@ function finishAfterPage(read) {
 
 /**
  * Reads `path` with `fetchJson` (pageReader) beside the page's own reads, `budgetMs` long at most. The page waits for it
- * `waitMs` at most, from now: the function returned gives the answer, else the last one kept, `keptS` seconds old at
- * most, else null. A late answer is kept for the next making of the page.
+ * `waitMs` at most, from now: the function returned gives the answer (null when the API has none for this address),
+ * else the last one kept, else undefined. Neither is ever older than `keptS` seconds, an outage included. A late answer
+ * is kept for the next making of the page. `revalidate`: as pageReader.
  */
-export function readBeside(fetchJson, path, { waitMs, budgetMs, keptS }) {
-  let answer;
-  const read = fetchJson(path, { signal: AbortSignal.timeout(budgetMs) })
-    .catch(() => null)
-    .then((body) => {
-      answer = body;
-    });
+export function readBeside(
+  fetchJson,
+  path,
+  { waitMs, budgetMs, keptS, revalidate },
+) {
+  let answer, readAt;
+  const read = fetchJson(path, {
+    signal: AbortSignal.timeout(budgetMs),
+    ...(revalidate && { revalidate }),
+    onKept: (at) => {
+      readAt = at;
+    },
+  }).then(
+    (body) => {
+      if (!(Date.now() - readAt > keptS * 1000)) answer = body ?? null;
+    },
+    () => {},
+  );
   const late = new Promise((resolve) => setTimeout(resolve, waitMs));
-  const kept = fetchJson.kept?.(path, keptS) ?? null;
+  const kept = fetchJson.kept?.(path, keptS);
   return async () => {
     await Promise.race([read, late]);
     if (answer !== undefined) return answer;
@@ -79,7 +91,7 @@ const nextKeep = (read, key, options) =>
  * `onHeaders`: the answer's `date` and `age`, as sent then. `onKept(at)`: the answer is older than `revalidate`, it was
  * read at `at`; the page must not pass it off as new.
  *
- * `kept(path, maxAge)`: the body of the last answer, `maxAge` seconds old at most, without asking the API; null
+ * `kept(path, maxAge)`: the body of the last answer, `maxAge` seconds old at most, without asking the API; undefined
  * without one.
  */
 export function pageReader({
@@ -128,7 +140,7 @@ export function pageReader({
     )().catch(() => null);
     return answer && Date.now() - answer.at <= maxAge * 1000
       ? answer.body
-      : null;
+      : undefined;
   };
   return read;
 }

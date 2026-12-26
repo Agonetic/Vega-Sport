@@ -39,7 +39,8 @@ export function sortClubs(rows, sort, direction) {
 
 /**
  * Runs in the page's HTML, before its code. A visitor who opens the page on something else (another view or season, a
- * country of their own, their saved clubs) keeps the skeleton: the rows would give way to theirs a moment later.
+ * country of their own, their saved clubs) keeps the skeleton: the rows would give way to theirs a moment later. So does
+ * everyone once the page is too old (`until`).
  */
-export const firstClubsScript = (season) =>
-  `try{var g=function(s,k){return JSON.parse(s.getItem(k)||"null")||{}},p=g(localStorage,${JSON.stringify(PREFERENCES_KEY)}),r=g(localStorage,"statarena.research.v1"),d=${JSON.stringify(season)},s=g(sessionStorage,"statarena:page-seasons:v1")["/clubs"]||p.defaultSeason;if(/[?&](clubsView|clubTeam|season|id|v)=./.test(location.search)||/^[A-Z]{3}$/.test(p.homeCountry)||s&&s!==d||(r.lists||[]).some(function(l){return(l.entries||[]).some(function(e){return e.kind==="clubs"})}))document.documentElement.dataset.ownClubs=""}catch{}`;
+export const firstClubsScript = (season, until) =>
+  `try{var g=function(s,k){return JSON.parse(s.getItem(k)||"null")||{}},p=g(localStorage,${JSON.stringify(PREFERENCES_KEY)}),r=g(localStorage,"statarena.research.v1"),d=${JSON.stringify(season)},s=g(sessionStorage,"statarena:page-seasons:v1")["/clubs"]||p.defaultSeason;if(Date.now()>${Number(until)}||/[?&](clubsView|clubTeam|season|id|v)=./.test(location.search)||/^[A-Z]{3}$/.test(p.homeCountry)||s&&s!==d||(r.lists||[]).some(function(l){return(l.entries||[]).some(function(e){return e.kind==="clubs"})}))document.documentElement.dataset.ownClubs=""}catch{}`;

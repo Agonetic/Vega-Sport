@@ -17,6 +17,8 @@ import { currentSeason } from "./report-data.js";
 
 // What a page made for the first time waits for them, from the start of its reads; the API gives up a read after 8 s.
 const READ = Object.freeze({ waitMs: 300, budgetMs: 8000, keptS: 86_400 });
+// A page kept by the hosting can be served much later: past this, the clubs have played again (a skeleton, as before).
+const SHOWN_MS = 12 * 3600_000;
 // The HTML draws 14 rows; a tall window has room for more.
 const ROWS = 24;
 
@@ -77,6 +79,7 @@ export function readFirstClubs(lang, fetchJson = serverJson, now = Date.now()) {
               ...bootstrap.resources,
               [firstClubsKey(season)]: {
                 ...first,
+                until: now + SHOWN_MS,
                 lang: pageLang,
                 texts: Object.fromEntries(
                   CLUB_TABLE_TEXTS.map((key) => [key, texts[key]]),
