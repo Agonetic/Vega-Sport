@@ -23,6 +23,7 @@ Le [compte rendu de validation](VERIFICATION.md) contient les preuves : tests, p
 **Collecte.** Le planificateur crée chaque minute les travaux dus :
 - le calendrier `/date` de J−1 à J+7, une fois par jour ;
 - le score à coup d'envoi +105 min, puis toutes les 2 min jusqu'à +150, toutes les 15 min jusqu'à +4 h, toutes les heures pendant 2 jours et chaque jour jusqu'à +7 jours ; un statut reporté, annulé ou attribué arrête la surveillance, et une nouvelle date la relance ;
+- quand le fournisseur ne répond pas (erreur 5xx, délai dépassé, 429), le résultat, les données d'un match terminé et le calendrier du jour restent demandés, de moins en moins souvent, pendant un jour (`worker.OUTAGE`) ; toute autre erreur garde ses cinq essais au plus ;
 - un match encore « non commencé » six heures après son coup d'envoi et qu'aucune surveillance ne suit (elle s'est arrêtée après une semaine, ou le match n'a jamais été vu dans un calendrier de son jour) : son résumé une fois par jour. Le fournisseur répond par une nouvelle date, qui relance la surveillance, ou par la même, et le match est noté `score_never_final` ;
 - les compositions 48 h avant le match, 50 et 25 minutes avant le coup d'envoi (le onze confirmé corrige le pronostic) et au coup d'envoi, le h2h une fois avant le match ;
 - au statut `finished`, les 12 familles de détail, puis la correction à +24 h, qui refait les détails si le fournisseur a changé le match ;
