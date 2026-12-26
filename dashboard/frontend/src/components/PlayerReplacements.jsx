@@ -677,7 +677,9 @@ function Comparison({ reference, candidate, season, inline = false }) {
           <dd>
             {candidate.age == null
               ? "—"
-              : td("player.bio.ageYears", { age: candidate.age })}
+              : td(pluralKey("player.bio.ageYears", candidate.age), {
+                  age: candidate.age,
+                })}
           </dd>
           {reference.age != null && candidate.age != null && (
             <Delta
@@ -803,7 +805,11 @@ export default function PlayerReplacements({ fallback }) {
             <p className={s.referenceMeta}>
               {subtitle(reference, t) && <span>{subtitle(reference, t)}</span>}
               {reference.age != null && (
-                <span>{td("player.bio.ageYears", { age: reference.age })}</span>
+                <span>
+                  {td(pluralKey("player.bio.ageYears", reference.age), {
+                    age: reference.age,
+                  })}
+                </span>
               )}
               {reference.value_eur != null && (
                 <span>
@@ -935,7 +941,9 @@ export default function PlayerReplacements({ fallback }) {
                     <span className={s.ageCol}>
                       {row.age == null
                         ? "—"
-                        : td("player.bio.ageYears", { age: row.age })}
+                        : td(pluralKey("player.bio.ageYears", row.age), {
+                            age: row.age,
+                          })}
                     </span>
                     <span className={s.value}>
                       {formatMarketAmount(row.value_eur, locale, td)}

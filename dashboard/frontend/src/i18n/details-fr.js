@@ -331,7 +331,8 @@ const detailsFr = {
   "match.dateTbd": "Date à venir",
   "match.matchesPlayed_one": "{count} match joué",
   "match.matchesPlayed_other": "{count} matchs joués",
-  "match.playedOf": "{played} joués sur {total}",
+  "match.playedOf_one": "{played} joué sur {total}",
+  "match.playedOf_other": "{played} joués sur {total}",
   "match.matchesUpcoming_one": "{count} match à venir",
   "match.matchesUpcoming_other": "{count} matchs à venir",
   "match.searchTeamPlaceholder": "Rechercher une équipe",
@@ -1972,7 +1973,8 @@ const detailsFr = {
   "player.styleTag.saves": "Beaucoup d’arrêts",
   "player.styleTag.goalsPrevented": "Évite des buts",
   "player.bio.age": "Âge",
-  "player.bio.ageYears": "{age} ans",
+  "player.bio.ageYears_one": "{age} an",
+  "player.bio.ageYears_other": "{age} ans",
   "player.bio.height": "Taille",
   "player.bio.foot": "Pied fort",
   "player.bio.footLeft": "Gauche",
@@ -2323,6 +2325,8 @@ const detailsFr = {
     "Ce que ses actions ajoutent aux chances que la possession finisse en but",
   "player.actions.xtLabel": "Menace attendue (xT)",
   "player.actions.xtHint": "Le danger des zones où il amène le ballon",
+  "player.actions.vaepHint":
+    "Ce que ses actions changent aux chances de marquer et d’encaisser",
   "player.actions.offDef": " · offensif {off} · défensif {def}",
   "player.actions.note":
     "Valeurs calculées action par action. Elles ne sont pas corrigées du niveau du championnat : le joueur est situé parmi les joueurs de sa propre compétition{unplaced}. Le score Agonetic ne les utilise pas.",

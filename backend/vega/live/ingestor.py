@@ -1412,11 +1412,15 @@ class Ingestor:
                 self.log(f"live provider={self.adapter.name} match={match} outcome=match_fence_deferred scope=refresh")
 
     def _effective_span(self, state, now):
+        if state.get("status") == "scheduled":
+            return MAX_LIVE_SPAN  # not begun: it still may
+        span = MATCH_SPAN
         if state.get("status") in ("in_play", "half_time"):
             last_live = _when(state.get("last_live_contact_at"))
             if last_live is not None and (now - last_live) <= WEATHER_CONTACT_WINDOW:
-                return MAX_LIVE_SPAN
-        return MATCH_SPAN
+                span = MAX_LIVE_SPAN
+        began = _when(state.get("began_at"))
+        return max(span, began + MATCH_SPAN - _when(state["kickoff_at"])) if began is not None else span
 
     def _needs_normal_polling(self, state, now):
         """True when a match would still be actively polled on its normal lifecycle (ignoring staging recovery)."""
@@ -1631,11 +1635,12 @@ class Ingestor:
                                 due_items.append(fresh_state)
                 else:
                     # If span expired naturally without terminal status, mark forced_finish=True before hand_over.
+                    # A match that never began is not over: only core says what became of it (_refresh_tracked).
                     if (
                         not state.get("staging")
                         and not state.get("key_retired")
                         and not state.get("out_of_scope")
-                        and state["status"] not in ("finished", "abandoned")
+                        and state["status"] not in ("scheduled", "finished", "abandoned")
                         and now >= kickoff + self._effective_span(state, now)
                     ):
                         self._force_finish(state, now)
@@ -1646,7 +1651,7 @@ class Ingestor:
                         and not self._explicit_cancellations()
                     ):
                         self._finalize_provisional(state, now)
-                    if not state.get("staging"):
+                    if not state.get("staging") and state["status"] != "scheduled":
                         self.hand_over(state, now)
                     settled = (
                         (bool(state.get("core_complete_at")) and not state.get("pending_handoff_funnel"))
@@ -1730,6 +1735,7 @@ class Ingestor:
                     s["status"] == "scheduled"
                     and s.get("core_status") in ("in_play", "suspended")
                     and (kickoff_dt is None or fresh_now >= kickoff_dt)
+                    and self._needs_polling(s, fresh_now)
                 )
                 if is_live_in_play or is_core_in_play_missing_live:
                     ref = (
@@ -2999,6 +3005,8 @@ class Ingestor:
             candidate.pop("finished_at", None)
         elif eff_status == "finished" and not candidate.get("finished_at"):
             candidate["finished_at"] = _iso(now)
+        if state.get("status") == "scheduled" and eff_status in ("in_play", "half_time"):
+            candidate["began_at"] = _iso(now - timedelta(minutes=eff_minute or 0))
         # PL-65 & PL-66 & R2-P2-9: persist half_time_since across rollovers, resetting on a distinct break (e.g. extra-time HT)!
         if eff_status == "half_time":
             prev_min = state.get("minute") or 0

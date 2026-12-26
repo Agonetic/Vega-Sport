@@ -303,7 +303,7 @@ export function ModelPanel({ match, past, answer, canReplay }) {
                 <tr>
                   <th>{td("match.vx.trend")}</th>
                   <th>1</th>
-                  <th>N</th>
+                  <th>{td("match.oddsDrawShort")}</th>
                   <th>2</th>
                 </tr>
               </thead>

@@ -270,6 +270,7 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
           isEnding: isEnding(sub),
           amount: price.unit_amount,
           interval: price.recurring.interval,
+          ...(next === UNREAD && { isNextUnread: true }),
           ...(next?.price && levelOf(next.price) >= LEVELS.plus && { next: { level: levelOf(next.price), amount: next.price.unit_amount, interval: next.price.recurring.interval } }),
           readAt,
         },

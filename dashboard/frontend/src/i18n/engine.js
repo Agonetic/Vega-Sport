@@ -6,6 +6,7 @@ import {
   LANGUAGE_META,
   localeOf,
   normalizeLanguage,
+  textOf,
 } from "./config.js";
 import frCoreMessages from "./messages-core/fr.js";
 import { loadCorePack } from "./messages-loader.js";
@@ -94,10 +95,10 @@ export async function loadMessages(lang) {
 export function translate(messages, key, vars, lang = getActiveLanguage()) {
   const dict = messages || getActiveMessages() || frCoreMessages;
   const raw =
-    dict[key] ??
-    getCachedExtra(lang)?.[key] ??
-    frCoreMessages[key] ??
-    getCachedExtra(DEFAULT_LANGUAGE)?.[key] ??
+    textOf(dict, key) ??
+    textOf(getCachedExtra(lang), key) ??
+    textOf(frCoreMessages, key) ??
+    textOf(getCachedExtra(DEFAULT_LANGUAGE), key) ??
     key;
   if (!vars || typeof raw !== "string") return raw;
   return (
@@ -181,8 +182,21 @@ export function languageMeta(lang = getActiveLanguage()) {
   return LANGUAGE_META[normalizeLanguage(lang) || DEFAULT_LANGUAGE];
 }
 
-export function pluralKey(base, count) {
-  return count === 1 ? `${base}_one` : `${base}_other`;
+const pluralRules = new Map();
+/** The key of the text that goes with `count` in the active language (Russian has four). `digits`: the decimals shown,
+ * when they are fixed (« 1.0 points », « 5,0 очка »). */
+export function pluralKey(base, count, digits) {
+  const locale = activeLocale();
+  const id = `${locale}|${digits}`;
+  let rules = pluralRules.get(id);
+  if (!rules) {
+    rules = new Intl.PluralRules(locale, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+    pluralRules.set(id, rules);
+  }
+  return `${base}_${rules.select(count)}`;
 }
 
 /** Locale-aware ordinal (1er/2e, 1st/2nd/3rd/4th, 1º, 1., 1e, 1-е). */

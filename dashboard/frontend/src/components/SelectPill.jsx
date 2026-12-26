@@ -4,13 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "./Icon.jsx";
 import SettingsPicker from "./SettingsPicker.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
-
-const fold = (text = "") =>
-  String(text)
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
+import { normalizeText } from "../services/format.js";
 
 function SelectPane({
   label,
@@ -25,7 +19,7 @@ function SelectPane({
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const activeRef = useRef(null);
-  const needle = fold(query);
+  const needle = normalizeText(query).trim();
 
   useEffect(() => {
     const node = activeRef.current;
@@ -34,7 +28,8 @@ function SelectPane({
     if (!searchable) node.focus({ preventScroll: true });
   }, [searchable]);
 
-  const matches = (option) => !needle || fold(option.label).includes(needle);
+  const matches = (option) =>
+    !needle || normalizeText(option.label).includes(needle);
   const filteredStandalone = useMemo(
     () => (options || []).filter(matches),
     [options, needle],

@@ -10,7 +10,7 @@ const archive = "/api/read/archive?season=2015/2016";
 test("archive page: listing, competitions, summary, pagination", { skip }, async () => {
   const { response, body } = await get(archive);
   assert.equal(response.status, 200);
-  assert.match(response.headers.get("etag"), /^W\/"archive-v2-/);
+  assert.match(response.headers.get("etag"), /^W\/"archive-v3-/);
   const { data, meta, pagination } = body;
   assert.deepEqual(data.competitions, [
     { id: "2015-16/en.1", name: "English Premier League 2015/16", country: "Angleterre", matches: 4, withGoals: 3, goals: 4 },

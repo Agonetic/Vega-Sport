@@ -18,16 +18,10 @@
 import { createHash } from "node:crypto";
 import { matchesEtag, reject, send, validateParams } from "../http.mjs";
 import { createDataVersions } from "../data-versions.mjs";
-import { readPageArgs } from "../publication.mjs";
+import { foldSql, foldText, readPageArgs } from "../publication.mjs";
 import { editionArtworkFields } from "../edition-artwork.mjs";
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
-const normalizeText = (value) =>
-  String(value ?? "")
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLocaleLowerCase("fr");
-const norm = (column) => `regexp_replace(normalize(lower(coalesce(${column},'')),NFD),'[̀-ͯ]','','g')`;
 const pair = (a, b) => (a != null && b != null ? [a, b] : null);
 
 /** The notes of shared/openfootball-history.js and shared/archive.js, from typed columns. */
@@ -114,7 +108,7 @@ export async function archiveRead(req, params, read) {
   const seasonYear = Number(season.slice(0, 4));
   const meta = await archiveMeta(read, season);
   if (params.has("version") && params.get("version") !== meta.version) reject(409, "Les archives ont été actualisées. Rechargez la première page.");
-  const etag = `W/"archive-v2-${hash([meta.version, [...params].sort(([a], [b]) => a.localeCompare(b))])}"`;
+  const etag = `W/"archive-v3-${hash([meta.version, [...params].sort(([a], [b]) => a.localeCompare(b))])}"`;
   if (!matchKey && (req.method === "HEAD" || matchesEtag(req.headers.get("if-none-match"), etag))) return send(req, null, 200, { etag, ttl: 3600 });
   const verifySameVersion = (snap) => {
     if (buildArchiveMeta(season, snap).version !== meta.version)
@@ -156,11 +150,11 @@ export async function archiveRead(req, params, read) {
     };
     return send(req, { data, meta }, 200, { etag, ttl: 3600, maxBytes: 512 * 1024 });
   }
-  const needle = normalizeText(q).trim();
-  const filter = `($2='all' OR m.competition_id=$2) AND ($3='' OR position($3 IN ${norm("m.team1||' '||m.team2")})>0
-     OR EXISTS(SELECT 1 FROM api.archive_goals g WHERE g.season_id=m.season_id AND g.match_id=m.match_id AND position($3 IN ${norm("g.player")})>0)
+  const needle = foldText(q).trim();
+  const filter = `($2='all' OR m.competition_id=$2) AND ($3='' OR position($3 IN ${foldSql("m.team1||' '||m.team2")})>0
+     OR EXISTS(SELECT 1 FROM api.archive_goals g WHERE g.season_id=m.season_id AND g.match_id=m.match_id AND position($3 IN ${foldSql("g.player")})>0)
      OR EXISTS(SELECT 1 FROM api.archive_match_aliases a WHERE a.season_id=m.season_id AND a.match_id=m.match_id
-          AND position($3 IN ${norm("a.former_home||' '||a.former_away")})>0))`;
+          AND position($3 IN ${foldSql("a.former_home||' '||a.former_away")})>0))`;
   // Single atomic CTE snapshot: overview + total + clamped page + version check (PERF-API-3: 5 -> 2 queries).
   const [snap] = await read(
     `WITH snap AS (

@@ -1,3 +1,4 @@
+import { foldLetters } from "../../shared/fold-letters.js";
 import { playerSearchAliases } from "./services/player-aliases.js";
 
 const currentLocale = () =>
@@ -9,10 +10,12 @@ const currentLocale = () =>
 export const isNumber = (value) =>
   typeof value === "number" && Number.isFinite(value);
 export const normalizeText = (value) =>
-  String(value ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("fr");
+  foldLetters(
+    String(value ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLocaleLowerCase("fr"),
+  );
 const collator = new Intl.Collator("fr");
 /** Same order as `a.localeCompare(b, "fr")`, without building a collator per call. */
 export const compareText = (a, b) => collator.compare(a, b);

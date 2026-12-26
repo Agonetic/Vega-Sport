@@ -163,9 +163,9 @@ export function formatDayMonthIso(iso, locale = "fr-FR") {
 const RESULT_LETTER = Object.freeze({
   fr: { V: "V", N: "N", D: "D" },
   en: { V: "W", N: "D", D: "L" },
-  es: { V: "V", N: "E", D: "D" },
+  es: { V: "G", N: "E", D: "P" },
   de: { V: "S", N: "U", D: "N" },
-  it: { V: "V", N: "P", D: "S" },
+  it: { V: "V", N: "N", D: "P" },
   nl: { V: "W", N: "G", D: "V" },
   pt: { V: "V", N: "E", D: "D" },
   ru: { V: "В", N: "Н", D: "П" },

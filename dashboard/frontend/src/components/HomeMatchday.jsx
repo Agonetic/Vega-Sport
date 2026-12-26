@@ -56,6 +56,7 @@ import {
   shortDay,
 } from "./HomeCommon.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
+import { localizeCountry } from "../i18n/countries.js";
 
 const ShotLog = lazy(() => import("./HomeShotLog.jsx"));
 
@@ -407,10 +408,10 @@ function ComingTick({ match: m, competitions, f, anchor, now, deferImages }) {
   );
 }
 
-/** A national teams' result: the flags, the French names, the tournament; no expected goals. */
+/** A national teams' result: the flags, the names, the tournament; no expected goals. */
 function NationalTick({ match: m }) {
   const f = useFootballData();
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   return (
     <div className="home-tick">
       <div className="home-tick-top">
@@ -425,7 +426,7 @@ function NationalTick({ match: m }) {
           body = (
             <>
               <NationalFlag name={team.name} season={m.date.slice(0, 4)} />
-              <span>{nationalTeamLabel(team.name)}</span>
+              <span>{localizeCountry(nationalTeamLabel(team.name), lang)}</span>
               <b>{team.score}</b>
             </>
           );

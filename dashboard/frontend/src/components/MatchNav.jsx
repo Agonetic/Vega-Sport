@@ -487,7 +487,10 @@ function Picker({
     if (n === g.matches.length)
       return td(pluralKey("match.matchesPlayed", n), { count: n });
     return n
-      ? td("match.playedOf", { played: n, total: g.matches.length })
+      ? td(pluralKey("match.playedOf", n), {
+          played: n,
+          total: g.matches.length,
+        })
       : td("match.upcomingLower");
   };
   const groupLabel = (g) => localizeRoundLabel(g.label, td, locale);

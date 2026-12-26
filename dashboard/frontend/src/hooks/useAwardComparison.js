@@ -24,11 +24,12 @@ async function findPlayers(season, q, page, v, signal) {
   );
   const crests = new Map(data.teams?.map((t) => [t.id, t.imageUrl]));
   // A surname match like Doué should precede a substring like Ngapandouetnbu.
+  const needle = normalizeText(q);
   const priority = ({ name }) => {
     const text = normalizeText(name);
-    if (text === q) return 0;
-    if (text.split(" ").includes(q)) return 1;
-    return text.includes(q) ? 2 : 3;
+    if (text === needle) return 0;
+    if (text.split(" ").includes(needle)) return 1;
+    return text.includes(needle) ? 2 : 3;
   };
   return {
     rows: [...data.players]

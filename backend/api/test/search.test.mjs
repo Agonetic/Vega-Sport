@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import pg from "pg";
 import { get, skip } from "./context.mjs";
 import { WORD_SEPARATORS, WORD_SPLIT } from "../src/routes/search.mjs";
+import { normalizeText } from "../../../dashboard/frontend/src/model.js";
 
 const search = (q, season = "2025/2026") => get(`/api/search?season=${encodeURIComponent(season)}&q=${encodeURIComponent(q)}`);
 const found = (body, kind) => body[kind].map((r) => [r.id, r.rank]);
@@ -78,7 +79,7 @@ test("search: season membership, short queries, validation and 304", { skip }, a
   const first = await search("elie");
   const again = await get("/api/search?season=2025%2F2026&q=elie", { "if-none-match": first.response.headers.get("etag") });
   assert.equal(again.response.status, 304);
-  assert.match(first.response.headers.get("etag"), /^W\/"search-v3-/);
+  assert.match(first.response.headers.get("etag"), /^W\/"search-v4-/);
 });
 
 test("search ranks whole words of a name first, wherever they stand, then a fragment by the share of its word", { skip }, async () => {
@@ -128,6 +129,51 @@ test("search ranks a name holding every term before one that needs the club or t
   // An alias is exact typed whole only; with another word it is one whole word among them.
   assert.deepEqual(found((await search("cr7 test")).body, "players"), [["p_aaaab4", 1]]);
   assert.deepEqual(found((await search("cr7 racing")).body, "players"), [["p_aaaab4", 2]]);
+});
+
+// Names of 2026/2027 (GET /api/read/players and /api/read/clubs, December 2026) and what a visitor types.
+const LETTERS = {
+  players: [
+    ["M. Ødegaard", "odegaard"], ["Łukasz Zjawiński", "lukasz"], ["N. Đorđević", "dordevic"], ["E. Kılınç", "kilinc"],
+    ["R. Højlund", "hojlund"], ["A. Guðmundsson", "gudmundsson"], ["Þórri Mar Þórisson", "thorisson"],
+  ],
+  clubs: [
+    ["FK Bodø / Glimt", "bodo"], ["FK Bodø / Glimt", "bodö"], ["FC København", "kobenhavn"], ["SC Preußen 06 Münster", "preussen"],
+    ["FC Nordsjælland", "nordsjaelland"], ["US Vandœuvre", "vandoeuvre"],
+  ],
+};
+
+test("a letter Unicode does not decompose is found typed plainly or as it is, wherever a name is searched", { skip }, async () => {
+  const read = async (path, q) => (await get(`${path}&season=2025/2026&q=${encodeURIComponent(q)}`)).body.data;
+  const as = async (kind, key, names, check) => {
+    const [{ id, name }] = (await owner.query(`SELECT ${kind}_id id,name FROM api.${kind}_keys WHERE public_id=$1`, [key])).rows;
+    const rename = (written) => owner.query(`UPDATE core.${kind}s SET name=$2 WHERE id=$1`, [id, written]);
+    try {
+      for (const [written, typed] of names) {
+        await rename(written);
+        for (const q of [typed, written, written.toUpperCase()]) await check(q, `${q}: ${written}`);
+        const [stored] = (await owner.query(`SELECT search_key,search_name FROM api.${kind}_keys WHERE ${kind}_id=$1`, [id])).rows;
+        assert.equal(stored.search_key, normalizeText(written));
+        // What the read API of the previous Deploy compares does not change under it.
+        assert.equal(stored.search_name, written.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase());
+      }
+    } finally {
+      await rename(name);
+    }
+  };
+  await as("player", "p_aaaab1", LETTERS.players, async (q, label) => {
+    assert.deepEqual((await search(q)).body.players.map((p) => p.id), ["p_aaaab1"], label);
+    for (const scope of ["leagues=all", "league=l_3FJFUl", "leagues=all&venue=home"])
+      assert.deepEqual((await read(`/api/read/players?${scope}&minutes=0`, q)).players.map((p) => p.playerId), ["p_aaaab1"], `${label} ${scope}`);
+  });
+  await as("team", "t_aaaaa3", LETTERS.clubs, async (q, label) => {
+    assert.deepEqual((await search(q)).body.clubs.map((c) => c.id), ["t_aaaaa3"], label);
+    assert.deepEqual((await read("/api/read/clubs?leagues=all", q)).clubs.map((c) => c.id), ["t_aaaaa3"], label);
+    assert.ok((await read("/api/fixtures?status=all", q)).matches.length > 0, label);
+  });
+  await as("team", "t_aaaaa3", [["Ørn Horsens", "oh"]], async () => {
+    for (const q of ["oh", "øh"]) assert.deepEqual(found((await search(q)).body, "clubs"), [["t_aaaaa3", 0]], q);
+  });
 });
 
 test("search cuts a name into words at the characters that cut the terms", () => {
