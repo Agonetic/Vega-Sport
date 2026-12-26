@@ -5870,6 +5870,8 @@ Tests: `backend/tests/test_grades_on_arrival.py` (disposable local base `vega_v2
 | 69k | The players' grade status (`api.player_grade_status`) before and after the step | `pending`, then `graded` or `below_display_threshold` |
 | 69l | The run keeps its contribution references | one row per role and indicator the run fitted, of its run; the expectations rebuilt from them equal the run's (to 1e-9) |
 | 69m | The worker: a planning round; the step failing | the step called with the worker's clock; the failure logged with its code, the job taken |
+| 69n | Matches that end together, eleven families each to read, one at a time (26 Dec 2026) | the four the step reads first, for every match, `player_stats` the last of them: the step never finds the statistics without the events, the line-ups or the advanced figures, unless the provider refused one; then the rest, match by match, each family once |
+| 69o | A match that has just ended, its shots or its heat maps still to read | published with its table and its grades, without waiting for them (`Worker.ended`) |
 
 Not verified: the time of a pass on production's base (measured locally only); how often production's runs move the
 step's grades (`first_z` against `z`, to read after a week).

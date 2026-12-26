@@ -4,16 +4,16 @@ from datetime import datetime, timedelta, timezone
 import re
 import uuid
 
+# What the players' grades of a match are made from (arrival_grades reads the four), asked for first. The statistics come
+# last: they alone make the match due for its grades, which are not computed again when another of the four comes after.
+FIRST_FAMILIES = ("events", "lineups", "advanced_players", "player_stats")
 DETAIL_FAMILIES = (
+    *FIRST_FAMILIES,
     "shots",
-    "events",
-    "lineups",
     "momentum",
     "team_stats",
-    "player_stats",
     "player_halves",
     "advanced",
-    "advanced_players",
     "network",
     "heatmaps",
     "h2h",
@@ -337,8 +337,10 @@ def h2h_already_collected(conn, match_id):
     )
 
 
-def after_finished(conn, match_id, finished_at, *, detail_priority=0, correction_priority=0):
-    """Enqueue match detail families immediately and a correction check at +24h.
+def after_finished(conn, match_id, finished_at, *, detail_priority=0, rest_priority=None, correction_priority=0):
+    """Enqueue match detail families immediately and a correction check at +24h. FIRST_FAMILIES get `detail_priority`,
+    the others `rest_priority` (the same without it): lower, the first ones of every match that has just ended come
+    before the rest of any of them.
 
     Call only after acknowledging the active summary job in the same transaction,
     so its active-target uniqueness does not suppress the correction job.
@@ -353,7 +355,7 @@ def after_finished(conn, match_id, finished_at, *, detail_priority=0, correction
             entity_type="match",
             entity_id=match_id,
             run_after=instant,
-            priority=detail_priority,
+            priority=detail_priority if rest_priority is None or family in FIRST_FAMILIES else rest_priority,
         )
         for family in DETAIL_FAMILIES
         if not (skip_h2h and family == "h2h")
