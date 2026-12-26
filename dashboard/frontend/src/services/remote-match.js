@@ -23,3 +23,7 @@ export async function loadRemoteMatch(id, client, read, options = {}) {
     (await client.request("matches/" + encodeURIComponent(id), options)).data,
   );
 }
+
+/** A finished match whose summary has its statistics, the last family to reach the base. */
+export const isFull = (match) =>
+  match?.status === "finished" && Boolean(match.stats?.length);

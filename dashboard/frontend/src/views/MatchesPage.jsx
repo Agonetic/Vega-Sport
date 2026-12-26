@@ -11,7 +11,7 @@ const LazyDetail = lazy(loadMatchDetail);
 import MatchSkeleton from "../components/MatchSkeleton.jsx";
 import { useResource, primeResource, json } from "../services/resources.js";
 import { loadMatchNav } from "../services/match-nav.js";
-import { loadRemoteMatch } from "../services/remote-match.js";
+import { isFull, loadRemoteMatch } from "../services/remote-match.js";
 import {
   matchResourceKey,
   validateMatchPublication,
@@ -85,7 +85,13 @@ function RemoteDetail({ id, Detail }) {
       : resource;
   return (
     <AsyncState resource={shown} loading={<MatchSkeleton />}>
-      {(match) => <Detail key={match.id} match={match} />}
+      {/* The details reach the base after the score: with them, the final page is drawn afresh. */}
+      {(match) => (
+        <Detail
+          key={isFull(match) ? `${match.id}:full` : match.id}
+          match={match}
+        />
+      )}
     </AsyncState>
   );
 }
