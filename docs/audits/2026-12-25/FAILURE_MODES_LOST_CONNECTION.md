@@ -17,16 +17,24 @@ error screen took its place. Measured on a phone at 150 ms and 1.6 Mb/s, a cut o
   failed, and what waited for the old one hears that it came. The browser already holds the file by then: one download.
 - **LC-2.** Seventy files lost, a thousand visitors, and a site that comes back: a storm. One request at a time asks for all the files, after
   0.2, 0.5, 1, 2, 3, 5, 5 then 10 s, twenty at most, each pause drawn at ±25 %. The others are asked when that one has been answered.
+  A site in trouble may answer that one and refuse the crowd behind it: a page of seventy files then sent some 2,500 requests. Each crowd refused
+  makes the next one half as large (316 requests, and the page still comes).
 - **LC-3.** The file no longer exists: the page is older than the deployment. A 4xx is final and told at once to the bundler, whose own single
   retry passes through, then the site's error screen comes, with its button that loads the page again (CN-7, `docs/FAILURE_MODES_TOOLS.md`).
   Nothing reloads by itself, so nothing can loop. A file the page starts with has no such screen: the page stays without answer, as before.
+  Seen on 26 December 2026: the hosting still serves the files of older deployments, and answers a missing one with a 404 to be kept for a year.
+  So the site itself is asked, not the browser's memory: a 404 of one moment no longer leaves the page dead at every visit.
 - **LC-4.** The site answers 5xx: LC-2's count, not seventy files at each turn.
 - **LC-5.** The file failed before the script ran: an inline script waits for the styles above it. The script looks at what the browser recorded
   (a request that ended with status 0; a style without rules, which Chromium says by an exception), then once more when the page has ended
   loading, for Safari records only the files that came. Its record of a file held in its cache has neither status nor size: that is not a loss.
+  Firefox set against fingerprinting (Tor, LibreWolf) records nothing, not even the page: every file that came before the script looked lost, was
+  asked again and ran twice. Nothing is concluded from the silence of such a browser; what is heard failing is still asked again.
 - **LC-6.** A tool's code does not come and the tap waits for ever. After five tries, some seven seconds, one question to the site
   (`/robots.txt`): if it answers, the bundler is told and the error screen comes, as it did at once. If nothing answers, the line is down: the
   page stays readable, for two minutes.
+  A file lost later starts the pauses from the first one. Before, it went on where the last trouble had stopped: told after two minutes instead
+  of seven seconds, or, once the pauses were used up, neither asked again nor told: the tool turned for ever.
 - **LC-7.** The file comes and the browser refuses it as code (a proxy's page in its place). Four times, then it is told.
 - **LC-8.** The browser says it is offline, or the tab sleeps: timers run out for nothing. The return of the connection and of the tab start the
   count again, at once.

@@ -10,7 +10,7 @@ const A = "/_next/static/chunks/a.js", B = "/_next/static/chunks/b.js", C = "/_n
 const settled = async () => { for (let i = 0; i < 12; i++) await new Promise((done) => setImmediate(done)); };
 
 /** A document of script and style tags, a clock that only runs when told, and a site that answers `site(url, n)`. */
-function page({ files = [A, B, CSS], site, seen = {}, before = () => {} }) {
+function page({ files = [A, B, CSS], site, seen = {}, records = true, before = () => {} }) {
   const listeners = {}, windows = {}, head = [], sent = [], ran = [], timers = [];
   let clock = 0, id = 0;
   // A tag's « load » and « error » pass by the document, not by the window.
@@ -52,8 +52,8 @@ function page({ files = [A, B, CSS], site, seen = {}, before = () => {} }) {
   before(state);
   new Function("document", "addEventListener", "navigator", "performance", "fetch", "setTimeout", "clearTimeout", "Event", codeRetryScript)(
     document, hear(windows), { get onLine() { return state.online; } },
-    { getEntriesByName: (url) => (seen[url.replace("https://site", "")] ? [seen[url.replace("https://site", "")]] : []) },
-    async (url) => { sent.push({ url, at: clock }); const answer = site(url, sent.length); if (!answer) throw new TypeError("Failed to fetch"); return { ok: answer < 400, status: answer, arrayBuffer: async () => new ArrayBuffer(1) }; },
+    { getEntriesByName: (url) => (seen[url.replace("https://site", "")] ? [seen[url.replace("https://site", "")]] : []), getEntriesByType: () => (records ? [{}] : []) },
+    async (url, options) => { sent.push({ url, at: clock }); const answer = site(url, sent.length, options); if (!answer) throw new TypeError("Failed to fetch"); return { ok: answer < 400, status: answer, arrayBuffer: async () => new ArrayBuffer(1) }; },
     (act, ms) => { timers.push({ act, at: clock + ms, id: ++id }); return id; }, (which) => { const at = timers.findIndex((t) => t.id === which); if (at >= 0) timers.splice(at, 1); },
     class { constructor(type) { this.type = type; } },
   );
@@ -102,6 +102,24 @@ test("LC-2 a thousand pages cut at the same instant do not come back at the same
   assert.ok(new Set(first.map((at) => Math.round(at / 5))).size > 8);
 });
 
+test("LC-2 a site that answers one request and refuses the crowd gets fewer and fewer at a time, and the page comes", async () => {
+  const files = Array.from({ length: 70 }, (_, i) => `/_next/static/chunks/${i}.js`);
+  let last;
+  const p = page({ files, site: () => { const { at } = p.sent.at(-1); if (at === last) return 503; last = at; return 200; } });
+  for (const url of files) p.lose(url);
+  await p.pass(3_600_000);
+  assert.equal(p.ran.length, files.length);
+  // The whole page asked at each turn made 2,500.
+  assert.ok(p.sent.length < 5 * files.length, `${p.sent.length} requests`);
+});
+
+test("LC-2 once the line is back, seventy files are asked at once and come together", async () => {
+  const files = Array.from({ length: 70 }, (_, i) => `/_next/static/chunks/${i}.js`), p = page({ files, site: () => 200 });
+  for (const url of files) p.lose(url);
+  await p.pass(250);
+  assert.deepEqual([p.sent.length, p.ran.length], [70, 70]);
+});
+
 test("LC-3 a file that the site no longer has (another deployment) is told at once and never asked again", async () => {
   const p = page({ site: () => 404 });
   let told = 0;
@@ -115,6 +133,13 @@ test("LC-3 a file that the site no longer has (another deployment) is told at on
   assert.equal(told, 2);
   await p.pass(3_600_000);
   assert.equal(p.sent.length, 1);
+});
+
+test("LC-3 a 404 that the browser remembers from another day is not believed: the site is asked", async () => {
+  const p = page({ site: (url, n, { cache } = {}) => (cache === "no-cache" ? 200 : 404) });
+  p.lose(A);
+  await p.pass(1000);
+  assert.deepEqual(p.ran, [A]);
 });
 
 test("LC-4 a site in trouble (5xx) is not asked for seventy files at each turn", async () => {
@@ -151,6 +176,16 @@ test("LC-5 a file that came, heard or on record, is not asked again", async () =
   assert.deepEqual([p.sent, p.ran], [[], []]);
 });
 
+test("LC-5 a browser that keeps no record of the files (Firefox against fingerprinting) does not get them all run twice", async () => {
+  const p = page({ records: false, site: () => 200 });
+  await p.say("load");
+  await p.pass(60_000);
+  assert.deepEqual([p.sent, p.ran], [[], []]);
+  p.lose(A);
+  await p.pass(1000);
+  assert.deepEqual(p.ran, [A], "what it hears failing is still asked again");
+});
+
 test("LC-6 while the line is down the page is left as it is, for two minutes", async () => {
   const p = page({ site: () => 0 });
   const later = p.add("/_next/static/chunks/later.js");
@@ -180,6 +215,20 @@ test("LC-6 a file that does not come although the site answers is told after som
   const before = p.sent.length;
   await p.pass(60_000);
   assert.ok(p.sent.length > before && p.sent.slice(before).every(({ url }) => url === A));
+});
+
+test("LC-6 a second trouble, minutes later, is told as soon as the first, even after the first used all the pauses", async () => {
+  for (let [first, answer] of [["told", 200], ["down for an hour", 0]]) {
+    const p = page({ site: (url) => (url === "/robots.txt" ? answer : 0) }), told = [];
+    const lost = (url) => { const tag = p.add(url); tag.addEventListener("error", () => { told.push(url); tag.remove(); }); p.lose(url); };
+    lost("/_next/static/chunks/one.js");
+    await p.pass(3_600_000);
+    assert.equal(told.length, 1, first);
+    answer = 200;
+    lost("/_next/static/chunks/two.js");
+    await p.pass(16_000);
+    assert.equal(told.length, 2, first);
+  }
 });
 
 test("LC-7 a file that comes and that the browser still refuses is not put back for ever", async () => {
