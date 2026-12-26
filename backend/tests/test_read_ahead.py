@@ -350,7 +350,7 @@ class ReadAheadTest(unittest.TestCase):
             return worked
 
         with unittest.mock.patch.object(worker_mod.planner, "plan", plan), unittest.mock.patch.object(self.worker, "step", counted):
-            self.quiet(self.worker.run, stop=lambda: self.states() == {"done": 12}, plan_every=0.3, webhook_every=0.1, idle_sleep=0.05)
+            self.quiet(self.worker.run, stop=lambda: self.states() == {"done": 12}, plan_every=0.1, webhook_every=0.02, idle_sleep=0.05)
         self.assertGreater(max(most), 1)
         self.assertGreater(len(held), 2)  # the first round's plan and events, then at least one while jobs were held
         self.assertEqual(set(held), {0})
