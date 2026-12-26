@@ -61,6 +61,8 @@ def match(x, cid, season, mid, home, away, kickoff, *, status="finished", stats=
             x("INSERT INTO core.lineup_players(season_id,match_id,team_id,player_id,is_starter,position_id) VALUES(%s,%s,%s,%s,true,%s)",
               (season, mid, team, pid, position))
             x(STATS, player_row(season, mid, team, pid, position, 90 if slot < 9 else 75, group == "G", assists=assists))
+            x("""INSERT INTO core.player_match_advanced(season_id,match_id,team_id,player_id,progressive_passes,progressive_carries)
+                 VALUES(%s,%s,%s,%s,%s,%s)""", (season, mid, team, pid, (pid + mid) % 7, (pid * 3 + mid) % 5))
 
 
 def edition(x, cid, season, label, key, *, cup=False):
@@ -347,6 +349,83 @@ class GradesOnArrivalTest(unittest.TestCase):
         with self.db.transaction():
             self.db.execute("""UPDATE core.player_match_stats SET touches = touches - 40, chances_created = chances_created - 4
                                WHERE season_id=2026 AND match_id=%s AND player_id=%s""", (self.M, player))
+
+    def keep(self, table):
+        """M's rows of `table`, put back as they are after the test."""
+        saved = self.db.execute(f"SELECT * FROM core.{table} WHERE season_id=2026 AND match_id=%s", (self.M,)).fetchall()
+
+        def back():
+            with self.db.transaction(), self.db.cursor() as cur:
+                cur.execute(f"DELETE FROM core.{table} WHERE season_id=2026 AND match_id=%s", (self.M,))
+                if saved:
+                    cur.executemany(f"INSERT INTO core.{table} VALUES ({', '.join(['%s'] * len(saved[0]))})", saved)
+
+        self.addCleanup(back)
+        return saved
+
+    def test_69p_what_comes_after_the_statistics_grades_the_match_again(self):
+        """The line-ups, the advanced figures or the events of a match can come minutes after its statistics, which it is graded
+        with: a second time then, once, and its page and its players' follow."""
+        from vega.worker import PUBLISH_EVERY, publish
+
+        x, starter, scorer = self.db.execute, self.home * 100 + 5, self.home * 100 + 9
+        late = {
+            # Placed by the line-ups alone, as the provider's statistics are, and not where he plays the rest of the year.
+            "lineup_players": lambda: x("""INSERT INTO core.lineup_players(season_id,match_id,team_id,player_id,is_starter,position_id)
+                                           VALUES(2026,%s,%s,%s,true,93)""", (self.M, self.home, starter)),
+            "player_match_advanced": lambda: x("""INSERT INTO core.player_match_advanced(season_id,match_id,team_id,player_id,progressive_passes,progressive_carries)
+                                                  VALUES(2026,%s,%s,%s,14,9)""", (self.M, self.home, starter)),
+            "match_events": lambda: x("""INSERT INTO core.match_events(season_id,match_id,team_id,player_id,seq,event_type,minute,period)
+                                         VALUES(2026,%s,%s,%s,1,'red_card',30,'first_half')""", (self.M, self.home, scorer)),
+        }
+        x("UPDATE core.match_coverage SET events='ok' WHERE match_id=%s", (self.M,))
+        self.addCleanup(x, "UPDATE core.match_coverage SET events='pending' WHERE match_id=%s", (self.M,))
+        for table, arrive in late.items():
+            with self.subTest(table):
+                self.keep(table)
+                x(f"DELETE FROM core.{table} WHERE season_id=2026 AND match_id=%s AND player_id IN (%s, %s)", (self.M, starter, scorer))
+                x("UPDATE core.player_match_stats SET position_id=NULL WHERE match_id=%s AND player_id=%s", (self.M, starter))
+                self.addCleanup(x, "UPDATE core.player_match_stats SET position_id=62 WHERE match_id=%s AND player_id=%s", (self.M, starter))
+                self.race(self.M)
+                self.assertEqual(self.step_now()["matches"], 1)
+                first, versions = self.grades(self.M), (self.version(self.M), self.edition_version())
+                self.assertEqual(self.step_now()["matches"], 0)
+                arrive()
+                publish(self.db, NOW, force=True)
+                self.assertEqual(self.step_now()["matches"], 1)
+                second = self.grades(self.M)
+                player = scorer if table == "match_events" else starter
+                self.assertGreater(abs(second[player][0] - first[player][0]), 0.01)
+                self.assertAlmostEqual(second[player][6], first[player][0], delta=1e-6)
+                if table == "lineup_players":
+                    self.assertEqual((first[player][1], second[player][1]), ("winger", "centre_forward"))
+                # The page: its match's and its edition's versions moved, and the next publication takes them.
+                self.assertEqual((self.version(self.M), self.edition_version()), tuple(v + 1 for v in versions))
+                self.assertIsNotNone(publish(self.db, NOW + PUBLISH_EVERY))
+                # Graded with what the run would read: the grades of a match whose four kinds were there from the start.
+                self.race(self.M)
+                self.step_now()
+                self.assertEqual({p: g[:5] for p, g in self.grades(self.M).items()}, {p: g[:5] for p, g in second.items()})
+                # Once: nothing more is due, nor written.
+                self.assertEqual(self.step_now(), {"matches": 0, "players": 0})
+
+        with self.subTest("the year's run read the statistics without them"):
+            x("DELETE FROM agg.match_grade_arrivals")
+            x("UPDATE core.player_match_stats SET updated_at = %s - interval '1 minute' WHERE match_id=%s", (self.year_run[1], self.M))
+            for table in late:
+                x(f"UPDATE core.{table} SET updated_at = %s - interval '1 minute' WHERE season_id=2026 AND match_id=%s", (self.year_run[1], self.M))
+            self.assertEqual(self.step_now()["matches"], 0)
+            x("UPDATE core.lineup_players SET updated_at = clock_timestamp() WHERE season_id=2026 AND match_id=%s", (self.M,))
+            self.assertEqual([self.step_now()["matches"] for _ in range(2)], [1, 0])
+
+    def test_69q_a_match_whose_statistics_have_not_come_waits_for_them(self):
+        self.race(self.M)
+        self.keep("player_match_stats")
+        self.db.execute("DELETE FROM core.player_match_stats WHERE season_id=2026 AND match_id=%s", (self.M,))
+        self.db.execute("UPDATE core.lineup_players SET updated_at = clock_timestamp() WHERE season_id=2026 AND match_id=%s", (self.M,))
+        self.assertEqual(self.step_now(), {"matches": 0, "players": 0})
+        self.assertIsNone(self.arrival(self.M))
+        self.db.execute("UPDATE core.lineup_players SET updated_at = %s - interval '1 minute' WHERE season_id=2026 AND match_id=%s", (self.year_run[1], self.M))
 
     def test_69g_a_run_that_read_before_the_rows_spares_the_step_s_grades(self):
         # The run of 25 Nov: it reads the year, the match's rows arrive, the step grades them, the run writes.

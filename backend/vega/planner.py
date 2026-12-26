@@ -68,7 +68,8 @@ PRIORITY = {
     "calendar": 10,
     "lineups_kickoff": 9,
     "lineups_announced": 9,
-    "details": 8,
+    "details": 8,  # jobs.FIRST_FAMILIES, of every match that has just ended
+    "details_rest": 7,  # then the others, match by match
     "lineups_forecast": 5,
     "missed": 2,  # this rule's alone: _missed counts its day by it
     "h2h": 1,
@@ -403,7 +404,7 @@ def after_summary(conn, match_id, *, kickoff_at, status, now, summary_changed=Fa
     Returns the new watch state. Caller owns the transaction (the same one as the ack,
     so the next summary job is not blocked by the active-target uniqueness).
     """
-    from .jobs import DETAIL_FAMILIES, after_finished, h2h_already_collected
+    from .jobs import DETAIL_FAMILIES, FIRST_FAMILIES, after_finished, h2h_already_collected
 
     instant = _aware(now)
     row = conn.execute(
@@ -427,7 +428,7 @@ def after_summary(conn, match_id, *, kickoff_at, status, now, summary_changed=Fa
                         entity_type="match",
                         entity_id=match_id,
                         run_after=instant,
-                        priority=PRIORITY["details"],
+                        priority=PRIORITY["details" if family in FIRST_FAMILIES else "details_rest"],
                     )
         elif state == "corrected":
             new_state = state
@@ -438,6 +439,7 @@ def after_summary(conn, match_id, *, kickoff_at, status, now, summary_changed=Fa
                 match_id,
                 instant,
                 detail_priority=PRIORITY["details"],
+                rest_priority=PRIORITY["details_rest"],
                 correction_priority=PRIORITY["summary"],
             )
     elif status in TERMINAL:
