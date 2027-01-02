@@ -249,14 +249,12 @@ test("Spanish ranks, one-day injuries and one-minute appearances agree", async (
       td("player.chart.injuryBarAria", { label: "Gripe", days: n }),
       "Gripe, duración en días: " + n,
     );
-    for (const key of [
-      "player.adv.tooFewMinutes",
-      "player.overview.minMinutesNeeded",
-    ]) {
-      const notice = td(key, { minutes: n, min: 450 });
-      assert.ok(notice.startsWith(n + " min "));
-      assert.ok(notice.includes("450"));
-    }
+    const notice = td("player.overview.minMinutesNeeded", {
+      minutes: n,
+      min: 450,
+    });
+    assert.ok(notice.startsWith(n + " min "));
+    assert.ok(notice.includes("450"));
   }
 });
 

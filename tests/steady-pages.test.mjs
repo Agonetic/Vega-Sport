@@ -186,6 +186,4 @@ test("P7 a wait for a block taller than the screen, with another under it, keeps
   assert.match(rule(await read("skeletons.css"), ".skeleton-screen") || "", /min-height: 100vh/);
   // A club's « Informations » is empty until it is seen.
   assert.match(rule(await read("team-pages.css"), ".club-overview-info:empty") || "", /min-height: 100vh/);
-  // A player with too few minutes gets one line, known before the comparisons are read: nothing is held.
-  assert.match(await read("components/PlayerAdvancedStats.jsx"), /<Skeleton\s+className=\{role && enoughMinutes \? "skeleton-screen" : ""\}/);
 });

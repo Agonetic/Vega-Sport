@@ -143,10 +143,18 @@ try {
         );
       assert.equal(await clipped(), false);
       await save("totals");
-      await click(el(".ps-stat-views button").nth(1));
-      await el(".ps-shots-split").scrollIntoViewIfNeeded();
-      await el(".ps-shot-compare").waitFor();
-      await save("maps");
+      await el(".ps-action-models").waitFor();
+      await click(el('.player-bar button[data-value="450"]'));
+      await el('input[name="minimum"]').fill("530");
+      await click(el('[data-pane="minutes"] button[type=submit]'));
+      await el('.player-bar button[data-value="530"]').waitFor();
+      await click(el('.player-bar button[data-value="530"]'));
+      await click(
+        el('[data-pane="minutes"] button').filter({ hasText: /^450/ }),
+      );
+      await el('.player-bar button[data-value="450"]').waitFor();
+      await tab("scouting", ".ps-shot-compare");
+      await save("pitch");
       const penalty = el('.ps-shot-breakdown [data-situation="penalty"]');
       await click(penalty);
       assert.equal(await penalty.getAttribute("aria-pressed"), "true");
@@ -156,6 +164,7 @@ try {
       await click(modes.nth(2));
       await click(el("button.ps-shot-line").first());
       await save("trend");
+      await tab("stats", ".ps-pass-yield");
       await click(el(".ps-stat-views button").last());
       await el(".ps-context .psc-table").waitFor();
       await el(".ps-splits .data-table").waitFor();
@@ -169,29 +178,10 @@ try {
       await save("period");
       await dimension("score");
       await save("score");
-      await tab("advanced", '[data-role-index="creation"]');
-      await click(el('[data-axis="creation"]'));
-      await el('[data-role-parts="creation"]').waitFor();
-      await el(".ps-action-models").waitFor();
-      assert.equal(await el(".ps-pass-map").count(), 0);
       assert.doesNotMatch(
         await el("body").innerText(),
         /Rechargez la première page|90 min\/match/,
       );
-      await save("advanced");
-      await click(el('.player-bar button[data-value="450"]'));
-      await el('input[name="minimum"]').fill("530");
-      await click(el('[data-pane="minutes"] button[type=submit]'));
-      await el('.player-bar button[data-value="530"]').waitFor();
-      await el("[data-role-index]").first().waitFor();
-      await click(el(".ps-adv-tabs button").nth(2));
-      await el(".ps-dist-tools").waitFor();
-      await save("distribution");
-      await click(el('.player-bar button[data-value="530"]'));
-      await click(
-        el('[data-pane="minutes"] button').filter({ hasText: /^450/ }),
-      );
-      await el('.player-bar button[data-value="450"]').waitFor();
       await tab("physical", ".ps-context .psc-table");
       await save("physical");
       if (width >= 1100) {

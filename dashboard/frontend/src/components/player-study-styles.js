@@ -126,12 +126,6 @@ export const playerStudyStyles = `
 
 .ps-key{flex-wrap:wrap}
 .ps-key span{display:inline-flex;align-items:center;gap:6px}
-.ps-role-history{height:36px;display:flex;align-items:end;gap:3px;flex-basis:100%}
-.ps-role-history a{height:100%;display:flex;align-items:end;flex:1}
-.ps-role-history a:before{content:"";position:relative;bottom:var(--base);height:var(--h);width:100%;background:var(--ps-blue);opacity:.4}
-.ps-role-history a:is([data-lead=true],:hover,:focus-visible):before{opacity:1}
-.ps-role-analysis [data-role-parts]>div{align-content:center}
-@media(min-width:640px){.ps-page .ps-role-analysis ul{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}}
 .ps-page .ps-selected .ps-open,.ps-duel{font:inherit;background:none;border:0;color:var(--ink-strong);cursor:pointer;padding:0}
 .ps-page .ps-selected .ps-open{position:relative;white-space:nowrap;min-height:32px}
 .ps-game{position:relative;transform:translate(0);clip-path:inset(0)}
@@ -151,6 +145,11 @@ export const playerStudyStyles = `
 @media(max-width:374px){
  :root .ps-page table.ps-metrics-table thead th{padding-inline:1px;font-size:10px}
  .ps-page .ps-metrics-table td:last-child span{display:block}
+}
+@media(min-width:801px){.ps-metrics-table .ps-spread{display:none}}
+@media(max-width:800px){
+ .ps-page .ps-metrics-table tr:has(+.ps-spread)>*{border-bottom:0}
+ :root .ps-page table.ps-metrics-table .ps-spread td{padding:0 2px 7px}
 }
 .ps-page .data-table tr[data-selected=true],.ps-match-log tbody tr:hover{background:var(--ps-tint)}
 .ps-match-log tbody tr[data-selected=true] td:first-child{box-shadow:inset 2px 0 var(--ps-blue)}
@@ -177,7 +176,6 @@ export const playerStudyStyles = `
 .ps-zones button:hover:not(:disabled){background:var(--ps-tint)}
 .ps-zones button:disabled{cursor:default}
 .ps-events time{color:var(--muted)}
-@media(min-width:990px){.ps-page .ps-shots-split{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}}
 @media(max-width:960px){.ps-page .ps-game-grid{grid-template-columns:minmax(0,1fr);gap:12px}}
 @media(max-width:590px){
  .ps-month-end{display:none}

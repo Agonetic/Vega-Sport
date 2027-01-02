@@ -1,3 +1,14 @@
+# A player's three tabs of figures become two (2 January 2027, `claude/fiche-joueur-onglets`)
+
+The owner asked for a before and an after, then chose « Oui, comme sur les images ». Not on the public site until he has tried it on the beta. The site's code only: no Deploy.
+
+- **Nine tabs instead of ten.** « Statistics », « Scouting » and « Advanced stats » told the same figures up to a dozen times. Two are left: **Statistics** (every figure) and **Pitch** (shots, chances, passes, zones). The old addresses still open the right tab.
+- **Statistics:** one table. A subscriber reads where the player stands among his peers in its column, under the row on a phone, and can sort every figure by percentile. The value of his actions sits under it. A free visitor keeps what he had.
+- **Pitch:** the season's shot map and zones are open to all; the goal, the filters, the past seasons, the chances and each match are Plus; the passes are Pro. Nothing paid became free, nothing free became paid. A goalkeeper has it too: the shots he faced, his zones, his partners.
+- **Gone for good:** the lists « against his position », the summary by role with its radar (the same marks are in the overview), the tiles by family. Their figures are in the table.
+- Words in eight languages, offers, guides and tests follow.
+- Trap: a `PlanGate` whose props come from a spread is not seen by the test that compares locks and offers: write `feature` and `says` on the tag.
+
 # The players' ranking finds a name wherever it ranks (2 January 2027, `claude/recherche-classement`)
 
 - Found while writing the first post on X (« Vinícius Júnior is the 782nd best player in the world »): on the players' Power Ranking, « Vinicius » answered that no player matched. The field only read the rows loaded, ranks 1 to 100.
