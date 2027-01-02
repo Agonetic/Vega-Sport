@@ -58,6 +58,15 @@ test("pressing Down before results arrive keeps the first result reachable", asy
   assert.deepEqual(p.picked, ["p"]);
 });
 
+test("a player found shows his club and his photo: six players can share a name", async t => {
+  const p = await picker(t, true);
+  await p.type("Vinicius"); await p.wait();
+  // As /api/search answers.
+  await p.answer(0, [{ kind: "players", id: "p_2LE0rN", name: "Vinícius Júnior", imageUrl: "https://cdn.test/v.webp", meta: "Real Madrid", rank: 1 }]);
+  const { item } = p.menu.find(option).props.children.props;
+  assert.deepEqual([item.name, item.meta, item.imageUrl], ["Vinícius Júnior", "Real Madrid", "https://cdn.test/v.webp"]);
+});
+
 for (const player of [false, true]) {
   const subject = player ? "player" : "club";
   test(subject + " suggestions and results cannot pick the other side after reopening", async t => {
