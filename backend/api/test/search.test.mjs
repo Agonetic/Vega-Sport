@@ -5,7 +5,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
 import { context, counting, get, skip } from "./context.mjs";
-import { createSearchRoute, WORD_SEPARATORS, WORD_SPLIT } from "../src/routes/search.mjs";
+import { createSearchRoute, WELL_KNOWN, WORD_SEPARATORS, WORD_SPLIT } from "../src/routes/search.mjs";
 import { normalizeText } from "../../../dashboard/frontend/src/model.js";
 
 const search = (q, season = "2025/2026") => get(`/api/search?season=${encodeURIComponent(season)}&q=${encodeURIComponent(q)}`);
@@ -110,8 +110,8 @@ test("search: season membership, short queries, validation and 304", { skip }, a
   const again = await get("/api/search?season=2025%2F2026&q=elie", { "if-none-match": first.response.headers.get("etag") });
   assert.equal(again.response.status, 304);
   const tag = first.response.headers.get("etag");
-  assert.match(tag, /^W\/"search-v5-/);
-  const old = await get("/api/search?season=2025%2F2026&q=elie", { "if-none-match": tag.replace("-v5-", "-v4-") });
+  assert.match(tag, /^W\/"search-v6-/);
+  const old = await get("/api/search?season=2025%2F2026&q=elie", { "if-none-match": tag.replace("-v6-", "-v5-") });
   assert.equal(old.response.status, 200);
   assert.deepEqual(old.body, first.body);
 });
@@ -146,6 +146,38 @@ test("search ranks whole words of a name first, wherever they stand, then a frag
   assert.equal(mes.playersHasMore, true);
   // Typed characters are literal.
   for (const q of ["me%si", "mes_i", "m\\essi"]) assert.deepEqual((await search(q)).body.players, [], q);
+});
+
+test("a well-known player comes first under any of his names, and keeps his rank", { skip }, async () => {
+  const value = (id, eur, at = "2024-01-01", source = "transfermarkt") => owner.query("INSERT INTO core.player_market_values(player_id,valued_at,value_eur,source,as_of) VALUES ($1,$2,$3,$4,'2025-01-01')", [id, at, eur, source]);
+  // (player, public id, name): as the source stores them; all of them played in 2025/2026.
+  const people = [[9020, "p_vinic1", "Vinicius"], [9021, "p_vinic2", "Vinícius"], [9022, "p_vinabn", "Abner Vinícius"], [9023, "p_vinjun", "Vinícius Júnior"], [9024, "p_vinita", "Vinicius Tavares"]];
+  for (const [id, key, name] of people) {
+    await owner.query("INSERT INTO core.players(id,name) VALUES ($1,$2)", [id, name]);
+    await owner.query("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('player','pitchapi',$1,$2)", [key, id]);
+    await owner.query("INSERT INTO core.lineup_players(season_id,match_id,team_id,player_id,is_starter) VALUES (2025,4,2,$1,true)", [id]);
+  }
+  const before = [["p_vinic1", 0], ["p_vinic2", 0], ["p_vinabn", 1], ["p_vinita", 1], ["p_vinjun", 1]];
+  assert.deepEqual(found((await search("vinicius")).body, "players").sort(), [...before].sort());
+  assert.notEqual(found((await search("vinicius")).body, "players")[0][0], "p_vinjun");
+  try {
+    // The dearest day of a career counts, not the last; under the bound, or from another source, nothing does.
+    await value(9023, 200e6);
+    await value(9023, 5e6, "2025-01-01");
+    await value(9022, WELL_KNOWN - 1);
+    await value(9024, 90e6, "2024-01-01", "pitchapi");
+    for (const text of ["vinicius", "VINÍCIUS", "vinici", "vin"]) assert.equal(found((await search(text)).body, "players")[0][0], "p_vinjun", text);
+    assert.deepEqual(found((await search("vinicius")).body, "players").slice(0, 3), [["p_vinjun", 1], ["p_vinic1", 0], ["p_vinic2", 0]]);
+    // Not before a player whose name answers better: a fragment of his is no name of his.
+    assert.deepEqual(found((await search("vinicius tavares")).body, "players"), [["p_vinita", 0]]);
+    await value(9024, 30e6);
+    assert.deepEqual(found((await search("vinicius")).body, "players").slice(0, 2), [["p_vinjun", 1], ["p_vinita", 1]]);
+  } finally {
+    await owner.query("DELETE FROM core.player_market_values WHERE player_id BETWEEN 9020 AND 9024");
+    await owner.query("DELETE FROM core.lineup_players WHERE player_id BETWEEN 9020 AND 9024");
+    await owner.query("DELETE FROM core.provider_ids WHERE entity_type='player' AND entity_id BETWEEN 9020 AND 9024");
+    await owner.query("DELETE FROM core.players WHERE id BETWEEN 9020 AND 9024");
+  }
 });
 
 test("search ranks a name holding every term before one that needs the club or the league", { skip }, async () => {

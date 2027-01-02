@@ -72,11 +72,11 @@ async function searchItems({ term, season, generation, player, lang }, signal) {
       signal,
       generation,
     });
-    return players.map(({ id, name, image_url, team }) => ({
+    return players.map(({ id, name, imageUrl, meta }) => ({
       id,
       name,
-      imageUrl: image_url,
-      meta: team,
+      imageUrl,
+      meta,
     }));
   }
   const result = await readCompact(

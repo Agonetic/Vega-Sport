@@ -153,12 +153,12 @@ function ReferenceSearch({ season, onPick }) {
             >
               <Media
                 name={player.name}
-                url={player.image_url}
+                url={player.imageUrl}
                 className="crest"
               />
               <span>
                 <strong>{player.name}</strong>
-                {player.team && <small>{player.team}</small>}
+                {player.meta && <small>{player.meta}</small>}
               </span>
             </li>
           ))}
