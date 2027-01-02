@@ -29,6 +29,7 @@ import {
 import { percentileRanks, PIZZA_KEYS } from "../services/player-cohort.js";
 import { gradeTone, matchGrade10, seasonGrade } from "../services/grades.js";
 import {
+  DistributionStrip,
   LineChart,
   PercentileBadge,
   PercentileBar,
@@ -42,6 +43,7 @@ import {
 import { PlayStyleCard } from "./PlayerStyleCards.jsx";
 import { clubStyles as c } from "./ClubScoutUI.jsx";
 import { Hint, Term } from "./Hint.jsx";
+import SelectPill from "./SelectPill.jsx";
 import { explain } from "../services/glossary.js";
 import { seasonShort } from "../services/previous-season.js";
 import usePreviousSeason from "../hooks/usePreviousSeason.js";
@@ -1254,7 +1256,7 @@ export default function PlayerScoutOverview({
                         <button
                           type="button"
                           className={s.profileLink}
-                          onClick={() => onTab("advanced")}
+                          onClick={() => onTab("stats")}
                         >
                           {td("player.overview.seeAdvanced")}
                         </button>
@@ -1690,9 +1692,27 @@ export function PlayerGames({
 export function PlayerScoutStats({ profile, cohorts, mode, ready }) {
   const { t, td, lang, locale } = useI18n();
   const everyFigure = useAccess("playerStats") === "open";
+  const [sort, setSort] = useState("family");
   const glossary = useGlossary(lang);
   const group = profile.role?.group;
-  const sections = scoutFamilies(group);
+  const families = scoutFamilies(group);
+  const ranked = (key) => advancedMetric(profile, key, cohorts)?.percentile;
+  // By percentile, every indicator is in one table; those without a rank close it.
+  const sections =
+    sort === "family" || !everyFigure || !ready
+      ? families
+      : [
+          {
+            id: "all",
+            keys: [...new Set(families.flatMap((family) => family.keys))].sort(
+              (a, b) => {
+                const [p, q] = [ranked(a), ranked(b)];
+                if (p == null || q == null) return (p == null) - (q == null);
+                return sort === "desc" ? q - p : p - q;
+              },
+            ),
+          },
+        ];
   const sameUnit = (key, metric) =>
     mode === "per90" || metric.unit
       ? metric.dist[2]
@@ -1713,7 +1733,21 @@ export function PlayerScoutStats({ profile, cohorts, mode, ready }) {
   return (
     <div className={s.overview}>
       <div className={s.block}>
-        <ToneLegend />
+        <div className={s.statTools}>
+          <ToneLegend />
+          {everyFigure && (
+            <SelectPill
+              label={td("player.adv.sort")}
+              value={sort}
+              onChange={setSort}
+              options={[
+                { value: "family", label: td("player.adv.sortFamily") },
+                { value: "desc", label: td("player.adv.sortDesc") },
+                { value: "asc", label: td("player.adv.sortAsc") },
+              ]}
+            />
+          )}
+        </div>
         {mode !== "per90" && (
           <p className={s.note}>{td("player.x.per90Note")}</p>
         )}
@@ -1731,7 +1765,11 @@ export function PlayerScoutStats({ profile, cohorts, mode, ready }) {
         return (
           <section className={s.block} key={section.id}>
             <div className={s.sectionHead}>
-              <h2>{localizePlayerFamily(section.id, td, section.title)}</h2>
+              <h2>
+                {section.id === "all"
+                  ? td("player.adv.all")
+                  : localizePlayerFamily(section.id, td, section.title)}
+              </h2>
               <p>
                 {average == null
                   ? td("player.stats.unranked")
@@ -1846,7 +1884,12 @@ export function PlayerScoutStats({ profile, cohorts, mode, ready }) {
                               : "—"}
                           </td>
                           <td className={s.barCell}>
-                            {metric ? (
+                            {metric && everyFigure ? (
+                              <DistributionStrip
+                                metric={{ ...metric, label: displayLabel }}
+                                showLabels={false}
+                              />
+                            ) : metric ? (
                               <PercentileBar value={metric.percentile} />
                             ) : (
                               <span style={{ color: "var(--muted-light)" }}>

@@ -69,7 +69,6 @@ const FIRST_PAGE = Object.freeze({ key: "", page: 1 });
 const OTHER_PROFILE_VIEWS = [
   "stats",
   "scouting",
-  "advanced",
   "games",
   "similar",
   "compare",
@@ -132,7 +131,9 @@ function squadRead(params, manifest, fantasy) {
 export default function PlayersPage({ Profile = DeferredProfile, Transfer }) {
   const { t } = useI18n();
   const params = useStaticQuery(useSearchParams());
+  // « Stats avancées » joined « Statistiques »: its old links open it.
   const requested = params.get("playerView") || "overview";
+  const profileView = requested === "advanced" ? "stats" : requested;
   const f = useFootball(),
     fData = useFootballData(),
     fFilters = useFootballFilters(),
@@ -387,9 +388,6 @@ export default function PlayersPage({ Profile = DeferredProfile, Transfer }) {
   const supportsCohortFilters =
     Boolean(id) && f.manifest?.capabilities?.playerCohortFilters === true;
   const subjectGroup = subject?.role?.group;
-  // The profile omits Scouting for keepers, even on an old direct link.
-  const profileView =
-    requested === "scouting" && subjectGroup === "G" ? "overview" : requested;
   const overview = Boolean(id && !OTHER_PROFILE_VIEWS.includes(profileView));
   const {
     params: cohortParams,
@@ -411,8 +409,7 @@ export default function PlayersPage({ Profile = DeferredProfile, Transfer }) {
     // So are these tabs: locked, nobody is compared.
     viewLocked =
       similarLocked ||
-      (!everyFigure &&
-        ["analysis", "scouting", "advanced"].includes(profileView));
+      (!everyFigure && profileView === "analysis");
   const needsCohort =
     f.compactMode &&
     !viewLocked &&
@@ -422,8 +419,6 @@ export default function PlayersPage({ Profile = DeferredProfile, Transfer }) {
         ([
           "similar",
           "compare",
-          "advanced",
-          "scouting",
           "evolution",
           "games",
           "physical",
@@ -431,7 +426,7 @@ export default function PlayersPage({ Profile = DeferredProfile, Transfer }) {
           (((overview && radarEligible) || profileView === "stats") &&
             comparisonIntent === comparisonKey))
       : false);
-  const cohortTab = ["similar", "compare", "advanced", "stats"].includes(
+  const cohortTab = ["similar", "compare", "stats"].includes(
     profileView,
   );
   const cohort = useCompactRead("players", cohortParams, {

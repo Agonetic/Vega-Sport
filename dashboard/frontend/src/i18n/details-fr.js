@@ -1796,6 +1796,7 @@ const detailsFr = {
   "player.tab.compare": "Comparaison",
   "player.tab.similar": "Profils similaires",
   "player.tab.evolution": "Carrière et marché",
+  "player.tab.pitch": "Terrain",
   "player.tab.scouting": "Scouting",
   "player.tab.games": "Matchs",
   "player.analysisAria": "Analyse du joueur",

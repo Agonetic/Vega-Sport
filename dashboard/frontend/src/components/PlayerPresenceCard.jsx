@@ -14,7 +14,7 @@ import { pluralKey } from "../i18n/engine.js";
 import { formatLocalizedNumber } from "../i18n/formatters.js";
 import s from "./PlayerScout.module.css";
 
-export default function PlayerPresenceCard({ id, rows }) {
+export default function PlayerPresenceCard({ id, rows, width }) {
   const f = useFootballData();
   const { t, td, locale } = useI18n();
   const heading = useId();
@@ -75,7 +75,7 @@ export default function PlayerPresenceCard({ id, rows }) {
     for (const [x, y, actions] of data.cells) grid[y][x] = actions;
     content = (
       <>
-        <HeatmapPitch grid={grid} />
+        <HeatmapPitch grid={grid} width={width} />
         <p className={s.note} style={{ marginTop: 12 }}>
           {td(pluralKey("player.presence.actions", data.actions), {
             count: formatLocalizedNumber(data.actions, 0, locale),
