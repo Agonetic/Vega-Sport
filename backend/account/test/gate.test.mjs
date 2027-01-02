@@ -163,6 +163,15 @@ test("G18: a rule with a condition applies when one of its parameters is named, 
   assert.throws(() => compileRules([{ prefix: "/api/a", level: 2, query: ["x"] }, { prefix: "/api/a", level: 3, query: ["y"] }]), /twice/);
 });
 
+test("G19: a rule can be lifted until a second, and only until then", () => {
+  const held = compileRules([{ prefix: "/api/a", level: 3, free: 200 }, { prefix: "/api", level: 2 }]);
+  const level = (now) => minimumLevel("/api/a", held, [], now);
+  assert.deepEqual([100, 199, 200, 201].map(level), [2, 2, 3, 3]);
+  // No clock: nothing is open by mistake.
+  for (const now of [undefined, null, Number.NaN]) assert.equal(level(now), 3);
+  for (const free of [[], [100, 200], "200", 1.5, 0, -1, null]) assert.throws(() => compileRules([{ prefix: "/api/a", level: 2, free }]), /free/, String(free));
+});
+
 test("the shipped table compiles; what the site shows to everyone is in none of its rules", () => {
   const shipped = compileRules(ACCESS_RULES);
   assert.ok(shipped.length > 10);

@@ -10,7 +10,12 @@
  * The site hides; the gate at the edge (infra/aws/api.yaml, EdgeGate) and src/server/reserved-analyses.js protect.
  */
 import { subscribeTo } from "./browser-state.js";
-import { FEATURES, LEVELS, levelOfRead } from "../../../shared/plan-access.js";
+import {
+  FEATURES,
+  LEVELS,
+  freeUntil,
+  levelOfRead,
+} from "../../../shared/plan-access.js";
 
 export const PLANS_PATH = "/offres";
 export const PASS_HEADER = "X-Vega-Pass";
@@ -81,10 +86,11 @@ export function levelNow(account, mode, plan) {
 }
 /**
  * "open" | "pending" | "locked" | "error" for a feature of the grid. `match`: the one the page is about; `weekly`: the
- * one a free account opened this week.
+ * one a free account opened this week. Open to all for a while (`free` in the grid), it waits for no plan.
  */
-export function accessTo(feature, level, { match, weekly } = {}) {
+export function accessTo(feature, level, { match, weekly, now } = {}) {
   if (level === null) return "pending";
+  if (freeUntil(FEATURES[feature], now)) return "open";
   if (level === "error") return "error";
   const { level: wanted, weekly: byMatch } = FEATURES[feature];
   const own = byMatch && level === 1 && Boolean(match) && weekly === match;
@@ -128,12 +134,18 @@ export class PlanRequired extends Error {
 
 /**
  * A read of the public API. A public one goes as it is. A reserved one is not sent without the right level; it carries
- * the pass, renewed once when the gate refuses it (expired, or a plan that changed meanwhile).
+ * the pass, renewed once when the gate refuses it (expired, or a plan that changed meanwhile). Open to all for a while,
+ * it goes as a public one; a gate that refuses it all the same (older than the site, or past the hour) gets the pass.
  */
 export async function readWithPlan(input, options, send) {
   const mode = paywallMode();
-  const level = mode ? levelOfRead(input) : 0;
+  const level = mode ? levelOfRead(input, Infinity) : 0;
   if (!level) return send(options);
+  if (!levelOfRead(input)) {
+    const response = await send(options);
+    if (response.status !== 401 && response.status !== 403) return response;
+    await response.body?.cancel().catch(() => {});
+  }
   if (mode === "preview") {
     const played = { level: levelNow(null, mode, playedPlan()) };
     if (played.level === LEVELS.free) played.match = playedMatch();

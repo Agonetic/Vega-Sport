@@ -75,6 +75,7 @@ required), refuse `403` (valid pass, level too low), or answer a CORS preflight.
 | G11 | A prefix rule and a longer, more specific rule both match. | The longest matching prefix decides. A rule matches whole path segments only (`/api/read/player` does not match `/api/read/players`). |
 | G17 | A rule names a path with an id in the middle (`/api/players/*/physical`). | `*` stands for exactly one segment; it is refused first, last or twice in a row, where it could open or close more than the rule says. |
 | G18 | One path serves two features, told apart by a parameter (`/similar`: neighbours; with `limit`, the search). | A rule may name parameters: it applies when one of them is present, whatever its case or its encoding. A name that cannot be decoded counts as present. |
+| G19 | A rule lifted for a while (`free`, in the grid) is lifted for good, or by a missing clock. | It is lifted until that second only; without the time, it holds. A value that is not a whole second is refused when the rules are read. |
 | G12 | The header does not hold exactly one token (empty, two tokens, a list, a blank around it), or the pass is sent in `Authorization`. | Treated as no pass. |
 | G13 | A preflight (`OPTIONS`), which a browser sends before any read that carries a pass. | Answered by the gate for every path: `204`, allowed methods and headers (including `X-Vega-Pass`), `Access-Control-Max-Age`. No pass is required for a preflight and the origin is not called. |
 | G14 | A refusal is stored by a shared cache and served to an entitled account. | Every refusal says `Cache-Control: no-store`. |
@@ -327,6 +328,7 @@ Written on 24 Dec 2026, before the function. The grid is `dashboard/shared/plan-
 | E12 | On without a key (every subscriber refused), or a third value. | The Deploy stops before changing anything. A Deploy of the worker or the alerts alone does not read the switch. |
 | E13 | The switch cannot be read (a refused right, a throttled call): taken as absent, the Deploy would open the reserved reads. | The Deploy stops before changing anything; only a parameter that does not exist reads as off. |
 | E14 | A read that groups others is reserved when they are not, or open when one of them is reserved. | `/api/nations/lines` asks what the reads it stands for ask: nothing. |
+| E15 | A read open to all for a while stays open after its last second, or opens another with it. | The function looks at its own clock at each request: no Deploy closes it. Before, no pass is asked; after, its plan's. |
 
 Turning it on takes effect for the answers already cached too: the gate runs before the cache. Browsers keep what
 they already hold.

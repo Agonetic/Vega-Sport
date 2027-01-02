@@ -109,6 +109,11 @@
   --an-a: var(--ink-strong);
 }
 
+:root [data-tool="transfer"] > .tr-free {
+  color: var(--muted);
+  text-align: right;
+}
+
 :root .tr {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

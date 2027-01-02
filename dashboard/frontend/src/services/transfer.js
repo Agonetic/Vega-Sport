@@ -1,4 +1,5 @@
 // « S'il signe là »: what the page works out from the API's answer (backend/api/src/routes/signing.mjs), at the price chosen.
+import { calendarDayText } from "./calendar-format.js";
 import { clubLabel } from "./club-names.js";
 
 /** Where the site's own example is read, and one club's part of it: open to all, whoever asks. */
@@ -6,6 +7,12 @@ export const exampleAddress = (club) =>
   `signing-example${club && `?club=${club}`}`;
 /** The name of a read, in the browser and in the page's HTML (server/transfer-example.js). */
 export const signingKey = (address) => `transfer:${address}`;
+
+/** The last day of a time that ends at `until` (in seconds), midnight in Paris: « 1er février ». */
+export const lastDay = (until, lang) => {
+  const day = calendarDayText(new Date((until - 1) * 1000), lang);
+  return lang === "fr" ? day.replace(/^1 /, "1er ") : day;
+};
 
 /** The clubs of an answer, named as the site names them. */
 export function named(body) {

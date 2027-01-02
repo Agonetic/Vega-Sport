@@ -15,6 +15,7 @@
  * `exports`: the same server makes the file and refuses it without the plan; the table on screen is free.
  * `query`: the read belongs to the feature only when one of these parameters is present. `depth`: the same read is public
  *   without it, on the main figures alone, and the read API gives the rest with `depth=full` (docs/COMPTES_SITE.md section 16).
+ * `free`: until which second everyone opens it, without an account; from there on its plan alone, by itself.
  */
 export const LEVELS = { free: 1, plus: 2, pro: 3 };
 
@@ -89,7 +90,8 @@ export const FEATURES = {
   },
   simulator: { level: 3, reads: ["/api/forecasts/swap"] },
   // One player, the site's choice, is open to all: /api/forecasts/signing-example.
-  transfer: { level: 3, reads: ["/api/forecasts/signing"] },
+  // All of them are, to the end of 1 February 2027 in Paris: the owner's choice for the January window, made once.
+  transfer: { level: 3, reads: ["/api/forecasts/signing"], free: 1801522800 },
   // Every pass of a player's season, with its place: the Passing view of his scouting page.
   passMaps: { level: 3, reads: ["/api/players/*/passes"] },
   // Who is good despite few minutes; one name, the site's choice, is open to all: /api/finds/<season>.
@@ -98,10 +100,19 @@ export const FEATURES = {
   exports: { level: 3, reads: [], analysis: "shot-zones-file" },
 };
 
-/** The reserved reads, one per line: { path, level, query? }. */
+/** When a feature open to all goes back to its plan, in seconds; 0 when its plan alone opens it. */
+export const freeUntil = ({ free }, now = Date.now()) =>
+  free * 1000 > now ? free : 0;
+
+/** The reserved reads, one per line: { path, level, query?, free? }. */
 export const accessRules = (features = FEATURES) =>
-  Object.values(features).flatMap(({ level, reads, query }) =>
-    reads.map((path) => ({ path, level, ...(query && { query }) })),
+  Object.values(features).flatMap(({ level, reads, query, free }) =>
+    reads.map((path) => ({
+      path,
+      level,
+      ...(query && { query }),
+      ...(free && { free }),
+    })),
   );
 
 const RULES = accessRules().map((rule) => ({
@@ -110,7 +121,7 @@ const RULES = accessRules().map((rule) => ({
 }));
 
 /** The level a read of the site asks for (0: public). The gate decides; this only spares a refused read. */
-export function levelOfRead(url) {
+export function levelOfRead(url, now = Date.now()) {
   const [path, search = ""] = String(url)
     .replace(/^https?:\/\/[^/]+/, "")
     .split("#")[0]
@@ -122,6 +133,7 @@ export function levelOfRead(url) {
   for (const rule of RULES)
     if (
       rule.level > level &&
+      !freeUntil(rule, now) &&
       rule.parts.length <= parts.length &&
       rule.parts.every((part, i) => part === "*" || part === parts[i]) &&
       (!rule.query || rule.query.some((name) => params.has(name)))

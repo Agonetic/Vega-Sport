@@ -220,6 +220,7 @@ const config = {
     "/*": ["./public/i18n/**"],
     "/api/rapport/image": ["./src/server/fonts/**"],
     "/api/og": ["./src/server/fonts/**"],
+    "/api/og/transfer": ["./src/server/fonts/**"],
   },
   outputFileTracingExcludes: {
     "/*": ["../../data/**/*", "../outputs/**/*", "../.env", "../.env.*"],

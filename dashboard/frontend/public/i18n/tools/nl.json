@@ -521,5 +521,6 @@
   "market.same": "Dezelfde favoriet als de bookmakers: {team}",
   "market.less": "Agonetic gelooft minder in {team} dan de bookmakers",
   "market.other": "Wij hebben een andere favoriet dan de bookmakers",
-  "market.even": "Geen echte favoriet, niet voor ons en niet voor de bookmakers"
+  "market.even": "Geen echte favoriet, niet voor ons en niet voor de bookmakers",
+  "transfer.everyone": "Voor iedereen open tot en met {date}"
 }

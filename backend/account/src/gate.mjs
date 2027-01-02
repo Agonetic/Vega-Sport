@@ -56,20 +56,22 @@ export function normalisePath(path) {
 /**
  * The rules checked and ordered. Throws on a rule that could be misread: an unknown level, a prefix
  * named twice under the same condition, a prefix that is not already normal. `query`: the rule
- * applies only when one of these parameters is present, whatever its value and its case.
+ * applies only when one of these parameters is present, whatever its value and its case. `free`: until
+ * which second the rule does not apply, its read being everyone's.
  */
 export function compileRules(rules) {
   if (!Array.isArray(rules)) throw new Error("rules: a list required");
   const seen = new Set();
   const compiled = rules.map((rule) => {
-    const { prefix, level, query } = rule ?? {};
+    const { prefix, level, query, free } = rule ?? {};
     if (typeof prefix !== "string" || !PREFIX.test(prefix) || normalisePath(prefix) !== prefix) throw new Error(`invalid prefix: ${prefix}`);
     if (level !== 2 && level !== 3) throw new Error(`invalid level for ${prefix}: ${level}`);
     if (query !== undefined && !(Array.isArray(query) && query.length && query.every((name) => typeof name === "string" && PARAM.test(name)))) throw new Error(`invalid query for ${prefix}`);
+    if (free !== undefined && !(Number.isInteger(free) && free > 0)) throw new Error(`invalid free time for ${prefix}`);
     const key = `${prefix}${query ? "?" : ""}`;
     if (seen.has(key)) throw new Error(`prefix named twice: ${key}`);
     seen.add(key);
-    return { prefix, level, parts: prefix.slice(1).split("/"), query: query ? query.map((name) => name.toLowerCase()) : null };
+    return { prefix, level, parts: prefix.slice(1).split("/"), query: query ? query.map((name) => name.toLowerCase()) : null, free: free ?? null };
   });
   // Longest first; a rule with a condition before the same path without one.
   return compiled.sort((a, b) => b.parts.length - a.parts.length || Number(!a.query) - Number(!b.query) || (a.prefix < b.prefix ? -1 : 1));
@@ -78,13 +80,14 @@ export function compileRules(rules) {
 /**
  * The minimum level of a normalised path: the most specific rule that matches whole segments.
  * `params`: the names of the request's query parameters. A name that cannot be decoded counts as
- * every condition: a doubt never lowers the level.
+ * every condition: a doubt never lowers the level. `now`, in seconds: without it, no rule is lifted.
  */
-export function minimumLevel(path, rules, params = []) {
+export function minimumLevel(path, rules, params = [], now = Number.NaN) {
   const parts = path.split("/").slice(1);
   let names;
-  for (const { level, parts: wanted, query } of rules) {
+  for (const { level, parts: wanted, query, free } of rules) {
     if (wanted.length > parts.length || !wanted.every((part, i) => part === "*" || part === parts[i])) continue;
+    if (free && Number.isFinite(now) && now < free) continue;
     if (!query) return level;
     names ??= params.map(paramName);
     if (names.some((name) => name === null || query.includes(name))) return level;
@@ -124,7 +127,7 @@ export function decide(request, { rules, keyring, now }) {
   const normal = normalisePath(path);
   if (normal === null || typeof method !== "string") return respond(400, { code: "INVALID_PATH", message: "Chemin invalide.", retry: false });
   if (method === "OPTIONS") return respond(204);
-  const minimum = minimumLevel(normal, rules, Array.isArray(params) ? params : []);
+  const minimum = minimumLevel(normal, rules, Array.isArray(params) ? params : [], now);
   const token = heldToken(headers);
   const pass = token ? verifyPass(token, keyring, now) : null;
   const level = pass?.ok ? pass.level : 0;

@@ -9,7 +9,7 @@ import pg from "pg";
 import { context, skip } from "./context.mjs";
 import { createReader } from "../src/db.mjs";
 import { createHandler } from "../src/handler.mjs";
-import { FEW_MATCHES, WORD_SPLIT } from "../src/routes/search.mjs";
+import { FEW_MATCHES, WELL_KNOWN, WORD_SPLIT } from "../src/routes/search.mjs";
 
 const SEASON = "2025/2026", fold = (text) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 const PIECES = ["Al", "Ali", "Alin", "Balin", "Li", "Lin", "Lina", "Fernand", "Fernandez", "Fernandes", "O'Lin", "Lin-Al", "Lî", "Al+", "(li", "Li|m", "Fernandinho", "Zz"];
@@ -22,6 +22,8 @@ const NAMES = [
 const SHARES = ["Abdelkadirou", ...["Un", "Deux", "Trois", "Quatre", "Cinq", "Six", "Sept", "Huit"].map((x) => `Zon ${x}`)], EVERYONE = [...NAMES, null, ...SHARES];
 // Aliases of one word and of two; the last player has an alias and no name.
 const ALIASES = [[3, "li9"], [3, "pibe"], [40, "ali"], [41, "ali"], [77, "fernand"], [120, "o rei"], [121, "zz"], [NAMES.length, "sansnom"], [NAMES.length, "lin"]];
+// [player, the values of his career]: one in thirteen was once worth the bound or more, two of them the same, others never; one is worth less today.
+const VALUES = EVERYONE.flatMap((_, i) => (i % 13 ? (i % 29 ? [] : [[i + 1, [WELL_KNOWN - 1]]]) : [[i + 1, i % 26 ? [WELL_KNOWN] : [WELL_KNOWN + i * 1e5, 1e6]]]));
 
 let owner, reader, people;
 before(async () => {
@@ -47,11 +49,15 @@ before(async () => {
   await owner.query("INSERT INTO core.lineup_players(season_id,match_id,team_id,player_id,is_starter) SELECT 2025,320006,32007,40000+p,true FROM generate_series($1::int,$2::int) p", [NAMES.length + 2, EVERYONE.length]);
   await owner.query("INSERT INTO core.lineup_players(season_id,match_id,team_id,player_id,is_starter) SELECT 2025,320007+p%$2::int,32009,40000+p,false FROM generate_series(1,$1::int,23) p", [NAMES.length, FEW_MATCHES + 1]);
   await owner.query("INSERT INTO core.entity_names(entity_type,entity_id,name,normalized,kind,source) SELECT 'player',40001+p,a,a,'alias','vega' FROM unnest($1::int[],$2::text[]) x(p,a)", [ALIASES.map(([p]) => p), ALIASES.map(([, a]) => a)]);
+  await owner.query(`INSERT INTO core.player_market_values(player_id,valued_at,value_eur,source,as_of)
+    SELECT 40000+(x->>0)::int,date '2024-01-01'+n::int,v::bigint,'transfermarkt','2025-10-01' FROM jsonb_array_elements($1::jsonb) x CROSS JOIN LATERAL jsonb_array_elements_text(x->1) WITH ORDINALITY y(v,n)`, [JSON.stringify(VALUES)]);
   await owner.query("COMMIT; ANALYZE");
   people = (await owner.query(`SELECT k.player_id,k.public_id id,k.name,k.search_name judged,coalesce(al.search_aliases,'') aliases,row_number() OVER (ORDER BY k.name) place,x.contexts
     FROM api.player_keys k LEFT JOIN api.player_search_aliases al ON al.player_id=k.player_id
     JOIN (SELECT player_id,array_agg(DISTINCT t.search_name||chr(10)||e.league) contexts FROM api.player_match_keys a JOIN api.edition_keys e ON e.competition_season_id=a.competition_season_id
       LEFT JOIN api.team_keys t ON t.team_id=a.team_id WHERE a.season_id=2025 GROUP BY 1) x ON x.player_id=k.player_id`)).rows;
+  const worth = new Map(VALUES.map(([p, values]) => [40000 + p, Math.max(...values)]).filter(([, value]) => value >= WELL_KNOWN));
+  for (const person of people) person.worth = worth.get(person.player_id) ?? 0;
   reader = createReader(process.env.VEGA_V2_API_NODE_TEST_DSN, { role: "vega_read", max: 1 });
 });
 after(() => Promise.all([owner?.end(), reader?.end()]));
@@ -71,12 +77,13 @@ function wanted(text) {
     if (missing.length && !person.contexts.some((context) => missing.every((term) => fold(context.split("\n")[0]).includes(term) || fold(context.split("\n")[1]).includes(term)))) continue;
     const whole = fits.every((fit, i) => fit?.size === terms[i].length);
     const exact = person.judged === needle || own.join(" ") === words.join(" ") || (words.length === 1 && fits[0].alias);
+    const tier = exact ? 0 : whole ? 1 : missing.length ? 3 : 2;
     const letters = terms.reduce((sum, term, i) => sum + (fits[i] ? term.length : 0), 0);
-    rows.push({ id: person.id, name: person.name, key: [exact ? 0 : whole ? 1 : missing.length ? 3 : 2, missing.length, -letters / held.reduce((sum, fit) => sum + fit.size, 0),
-      -held.filter((fit) => fit.begins).length, Number(person.place)] });
+    rows.push({ id: person.id, name: person.name, tier, key: [tier < 2 ? -person.worth : 0, tier, missing.length, -letters / held.reduce((sum, fit) => sum + fit.size, 0),
+      -held.filter((fit) => fit.begins).length, -person.worth, Number(person.place)] });
   }
-  const order = (a, b) => { for (let i = 0; i < a.key.length; i++) if (a.key[i] !== b.key[i] && (i < 4 || a.name !== b.name)) return a.key[i] - b.key[i]; return a.id < b.id ? -1 : 1; };
-  return { rows: rows.sort(order).map((row) => [row.id, Math.min(row.key[0], 2)]), matching: rows.length };
+  const order = (a, b) => { for (let i = 0; i < a.key.length; i++) if (a.key[i] !== b.key[i] && (i < 6 || a.name !== b.name)) return a.key[i] - b.key[i]; return a.id < b.id ? -1 : 1; };
+  return { rows: rows.sort(order).map((row) => [row.id, Math.min(row.tier, 2)]), matching: rows.length };
 }
 async function ask(text) {
   const statements = [];

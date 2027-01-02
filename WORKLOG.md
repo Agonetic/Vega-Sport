@@ -1,6 +1,6 @@
 # Repeated or useless charts taken out (2 January 2027, `claude/rangement-graphiques`)
 
-The owner said yes to the list « to take out » of the review of every chart. On the beta first; he looks at it before the public site. The site's code only: no Deploy.
+The owner said yes to the list « to take out » of the review of every chart. He tried it on the beta, asked for the changes told below, then accepted all of it for the public site. The site's code only: no Deploy.
 
 - **Out, said elsewhere or not telling anything:** « what if the model dared more? » (Accuracy), the form tab of a match to come (the same curves are under the forecast), the list of events of the Board (the timeline above says it), « from threat to goal » and the cloud of style and impact, a player's grade by the strength of the opponent, a player's projection, a club's advanced statistics, « close scores » of the national teams.
 - **Kept from the advanced statistics:** three cards (goals against xG, chances, both boxes), now under a club's Statistics. The old address opens that tab.
@@ -13,6 +13,27 @@ The owner said yes to the list « to take out » of the review of every chart. O
 - Trap: a text whose key is built at run time (`match.vx.${…}`) looks unused to a search. One had been taken out and put back.
 - Trap: the browser tests measure the footer with the cookie banner open unless the choice is stored first.
 - Next list of the review: the charts to merge.
+
+# « S'il signe là » open to all for the January window (2 January 2027, `claude/mercato-ouvert`)
+
+- Question (owner): how to make the site known on Twitter. A post that works makes people want to try their own player, and that click fell on the plans' page.
+- Choice (owner): any player, without an account, to the end of 1 February in Paris; then Pro again.
+- One number in the grid (`free`), read by the gate at the edge and by the site. Nothing to do on the day: each looks at its clock.
+- A shared link now shows the transfer, in its title and its image, instead of our logo. Only while the tool is open: an image would give a paid figure away.
+- During the opening, anyone can copy this tool's figures: that is what open means. Nothing else opens with it.
+- To put online: the site, then a Deploy of the API at once. Between the two, a visitor who picks a player is refused; a Pro subscriber is not.
+- To try it on a machine: the public API refuses every player but the site's example until the Deploy.
+- The page that shows nothing has 183 bytes left in its budget.
+
+# A search finds the player people mean (2 January 2027, `claude/recherche-joueurs`)
+
+- Found while opening « S'il signe là » for the transfer window: « Vinicius » gave four players stored as Vinicius and two others, not Vinícius Júnior. Same for Dembélé, Martínez, Álvarez, Silva, Williams. At equal relevance the alphabet chose the six shown.
+- Now a player once worth 25 M€ or more comes first under any of his names, the dearest first. The others keep their order. Rules: part D of `docs/audits/2026-12-23/FAILURE_MODES_GLOBAL_SEARCH_FULL_NAMES.md`.
+- Checked with the site's real names and values on 18 names, by replaying the rule on the public answers: Cristiano, Kane, Julián, Lautaro, Bernardo, Nico, Ferran, Gabriel Magalhães, Darwin come first. Each was lower or missing.
+- Trap: the index `signing_price_range` only holds values of 25 M€ and more. A lower bound would read the whole table at each search.
+- Agon and the MCP server used to trust the first player listed when nobody below had the same rank: a player below with a better rank now counts as a namesake too.
+- The pickers of a player (« S'il signe là », the comparison, the replacements) read two fields the search no longer sends, so namesakes showed neither club nor photo. They do.
+- To put online: the site with the merge, then a Deploy (`api`; the assistant and the MCP server for the third point, not urgent).
 
 # The title race to its end, and a match that says its story (2 January 2027, `claude/trois-blocs`)
 
