@@ -1,3 +1,14 @@
+# « S'il signe là » open to all for the January window (2 January 2027, `claude/mercato-ouvert`)
+
+- Question (owner): how to make the site known on Twitter. A post that works makes people want to try their own player, and that click fell on the plans' page.
+- Choice (owner): any player, without an account, to the end of 1 February in Paris; then Pro again.
+- One number in the grid (`free`), read by the gate at the edge and by the site. Nothing to do on the day: each looks at its clock.
+- A shared link now shows the transfer, in its title and its image, instead of our logo. Only while the tool is open: an image would give a paid figure away.
+- During the opening, anyone can copy this tool's figures: that is what open means. Nothing else opens with it.
+- To put online: the site, then a Deploy of the API at once. Between the two, a visitor who picks a player is refused; a Pro subscriber is not.
+- To try it on a machine: the public API refuses every player but the site's example until the Deploy.
+- The page that shows nothing has 183 bytes left in its budget.
+
 # The title race to its end, and a match that says its story (2 January 2027, `claude/trois-blocs`)
 
 After the review of every chart, the owner tried three blocks on the beta and kept two. No Deploy.

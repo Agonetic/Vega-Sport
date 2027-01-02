@@ -13,7 +13,7 @@ import { publicPathname } from "../dashboard/frontend/src/services/route-data.js
 import * as findsList from "../dashboard/frontend/src/services/finds-list.js";
 import * as stylesList from "../dashboard/frontend/src/services/styles-list.js";
 import { EUROPE_FOCUS } from "../dashboard/shared/competition-scope.js";
-import { levelOfRead } from "../dashboard/shared/plan-access.js";
+import { FEATURES, levelOfRead } from "../dashboard/shared/plan-access.js";
 import { PROFILES, rate } from "../dashboard/frontend/src/services/finds.js";
 import { tree } from "./support/render-tree.mjs";
 
@@ -45,8 +45,9 @@ const served = (proxy, address, headers) => {
   return to && new URL(to, SITE).pathname;
 };
 
-test("SP-1 a tool's address gets the page made for its view", async () => {
+test("SP-1 a tool's address gets the page made for its view", async (t) => {
   const proxy = await loadProxy();
+  t.mock.timers.enable({ apis: ["Date"], now: FEATURES.transfer.free * 1000 });
   for (const [address, page] of [
     ["/joueurs?playersView=finds", "/loc/fr/joueurs/v/finds"],
     ["/joueurs?season=2026%2F2027&focus=europe&playersView=finds&poste=M", "/loc/fr/joueurs/v/finds"],
@@ -58,6 +59,11 @@ test("SP-1 a tool's address gets the page made for its view", async () => {
     ["/matchs?season=2026%2F2027&tab=record", "/loc/fr/matchs/v/record"],
   ])
     assert.equal(served(proxy, address), page, address);
+  // While « S'il signe là » is open to all, the transfer that an address names has its own page, for its head alone.
+  t.mock.timers.reset();
+  t.mock.timers.enable({ apis: ["Date"], now: FEATURES.transfer.free * 1000 - 1 });
+  assert.equal(served(proxy, "/joueurs?playersView=transfer&joueur=p_0pG7uM&club=t_21IR9d&prix=45&vue=affiche"), "/loc/fr/joueurs/v/transfer~p_0pG7uM~t_21IR9d~45");
+  assert.equal(served(proxy, "/joueurs?playersView=transfer"), "/loc/fr/joueurs/v/transfer-example");
 });
 
 test("SP-2 an id comes first; the rest keeps the directory", async () => {
@@ -96,6 +102,8 @@ test("SP-3 the internal address never shows", async () => {
     assert.equal(to.searchParams.get(name), view);
     assert.equal(publicPathname(internal), publicPath);
   }
+  const shared = new URL(proxy(request(`${SITE}/loc/fr/joueurs/v/transfer~p_0pG7uM~t_21IR9d~45`)).headers.get("location"));
+  assert.equal(shared.pathname + shared.search, "/joueurs?playersView=transfer&joueur=p_0pG7uM&club=t_21IR9d&prix=45");
   const unknown = new URL(proxy(request(`${SITE}/loc/fr/joueurs/v/nothing`)).headers.get("location"));
   assert.equal(unknown.pathname + unknown.search, "/joueurs");
 });

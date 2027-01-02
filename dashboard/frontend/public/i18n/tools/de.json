@@ -506,5 +506,6 @@
   "market.same": "Gleicher Favorit wie bei den Buchmachern: {team}",
   "market.less": "Agonetic traut {team} weniger zu als die Buchmacher",
   "market.other": "Wir haben einen anderen Favoriten als die Buchmacher",
-  "market.even": "Kein klarer Favorit, weder für uns noch für die Buchmacher"
+  "market.even": "Kein klarer Favorit, weder für uns noch für die Buchmacher",
+  "transfer.everyone": "Für alle offen bis {date}"
 }

@@ -1,9 +1,11 @@
 "use client";
 // « S'il signe là »: a player at each club of the five big leagues, on a map, then the poster of one transfer.
 // Figures: backend/vega/signing.py and backend/api/src/routes/signing.mjs; failure modes:
-// docs/FAILURE_MODES_SIGNING.md. Without the plan, the player the API chooses is open to all.
+// docs/FAILURE_MODES_SIGNING.md. Without the plan, the player the API chooses is open to all; every player is while the
+// grid says so (`free`, dashboard/shared/plan-access.js).
 import React, { useEffect, useMemo, useState } from "react";
-import { useAccess } from "../../hooks/useAccess.js";
+import { FEATURES, freeUntil } from "../../../../shared/plan-access.js";
+import { useAccess, useLevel } from "../../hooks/useAccess.js";
 import useBoxWidth from "../../hooks/useBoxWidth.js";
 import useCrestColours from "../../hooks/useCrestColours.js";
 import { useHydrated } from "../../hooks/useStaticRender.js";
@@ -17,6 +19,7 @@ import { readState, writeState } from "../../services/tool-state.js";
 import {
   chanceAt,
   exampleAddress,
+  lastDay,
   named,
   signingKey,
   spread,
@@ -520,6 +523,19 @@ function Poster({
   );
 }
 
+/** Until when a visitor whose plan does not open the tool has it: it must not close on them without a word. */
+function OpenToAll() {
+  const { lang } = useI18n();
+  const { tl } = useTools();
+  const level = useLevel();
+  const until = freeUntil(FEATURES.transfer);
+  return until && level < FEATURES.transfer.level && level !== null ? (
+    <p className="tr-free">
+      {tl("transfer.everyone", { date: lastDay(until, lang) })}
+    </p>
+  ) : null;
+}
+
 function Tool() {
   const { t } = useI18n();
   const { tl } = useTools();
@@ -629,6 +645,7 @@ function Tool() {
           </>
         )}
       </div>
+      <OpenToAll />
       {!club ? (
         <Empty>{tl("transfer.none")}</Empty>
       ) : (
