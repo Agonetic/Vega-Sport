@@ -3685,7 +3685,7 @@ def _covers_stored_events(cur, sid, mid, rows, known_keys, pair_pids=None, *, kn
     signed = [key for key, report in reports().items() if report.get("scored_penalties")]
     # Player-only rewrites cannot verify a staff identity or a complete
     # same-minute order. Leave these sheets to the full match reader.
-    signed.extend(k for k, r in sheets().items() if r.get("staff_bookings") or r.get("ties"))
+    signed.extend(k for k, r in sheets().items() if r.get("staff_bookings") or r.get("ties") or r.get("untimed"))
     if signed and cur.execute(
         """SELECT 1 FROM core.provider_ids WHERE entity_type='match' AND provider='opta'
              AND entity_id=%s AND provider_key=ANY(%s) LIMIT 1""", (mid, signed),

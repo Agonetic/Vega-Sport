@@ -1,0 +1,215 @@
+[
+  {
+    "match": "cepfyfamijpmqhj0ryannd9uc",
+    "season": 2021,
+    "date": "2022-06-13",
+    "competition": "Tunisian_Cup",
+    "clubs": ["7e9mqrwskwqkmws3uyl7dz97u", "1owjf2cxeccbbsfcus5g9nsqr"],
+    "half": [2, 1],
+    "result": ["2-4", "2-2", "2-4", null],
+    "untimed": [
+      ["home", "d8ngr543ek5wx308ec2ac94dm", "first_half", "goal"],
+      ["away", "cgot6yill09u1tfela74gpgq1", "first_half", "goal"],
+      ["home", "1j4syadhvnmv42xsvu6tuwxzo", "first_half", "goal"],
+      ["away", "9yoq0046hts2n9l6xlwysy2fp", "second_half", "goal"],
+      ["away", "4r48azel8tynvxfuq087l9exh", "extra_time", "goal"],
+      ["away", "1jhyjxt13a6pr6b09fpfmwbv8", "extra_time", "penalty"]
+    ],
+    "sources": [
+      "https://www.mosaiquefm.net/mobile/fr/football/1058057/coupe-de-tunisie-le-css-passe-au-dernier-carre",
+      "https://gate.ahram.org.eg/News/3548889.aspx",
+      "https://fr.besoccer.com/match/cs-sfaxien/as-rejiche/2022503919"
+    ]
+  },
+  {
+    "match": "dpt239l0ziko38wufcru7vk0k",
+    "season": 2021,
+    "date": "2022-06-07",
+    "competition": "Tunisian_Cup",
+    "clubs": ["7s9ufaeo82ocija9hj82cixaz", "25ts9gzqoq19m95udz7hjz1d7"],
+    "half": [1, 0],
+    "result": ["2-1", "1-1", "2-1", null],
+    "untimed": [
+      ["home", "a70znqbxmilko8a8h8sqr6bx1", "first_half", "goal"],
+      ["away", "5x8hitd4jen2jedfi6axt1s7o", "second_half", "penalty"],
+      ["home", "2h6as448d67ud1dtpgg2as3fu", "extra_time", "goal"]
+    ],
+    "sources": [
+      "https://www.jawharafm.net/ar/article/%D9%83%D8%A3%D8%B3-%D8%AA%D9%88%D9%86%D8%B3--%D9%87%D9%84%D8%A7%D9%84-%D8%A7%D9%84%D8%B4%D8%A7%D8%A8%D8%A9-%D9%8A%D8%AA%D8%A3%D9%87%D9%84-%D8%B9%D9%84%D9%89-%D8%AD%D8%B3%D8%A7%D8%A8--%D8%A7%D9%84%D8%AA%D8%B1%D8%AC%D9%8A-%D8%A7%D9%84%D8%AC%D8%B1%D8%AC%D9%8A%D8%B3%D9%8A-/96/218885",
+      "https://fr.besoccer.com/match/chebba/zarzis/2022500403",
+      "https://www.kooora.com/%D9%83%D8%B1%D8%A9-%D9%82%D8%AF%D9%85/%D8%A3%D8%AE%D8%A8%D8%A7%D8%B1/%D8%A8%D8%A7%D9%84%D8%B5%D9%88%D8%B1-%D9%87%D9%84%D8%A7%D9%84-%D8%A7%D9%84%D8%B4%D8%A7%D8%A8%D8%A9-%D9%8A%D9%84%D9%82%D9%8A-%D8%AA%D8%B1%D8%AC%D9%8A-%D8%AC%D8%B1%D8%AC%D9%8A%D8%B3-%D8%AE%D8%A7%D8%B1%D8%AC-%D9%83%D8%A7%D8%B3-%D8%AA%D9%88%D9%86%D8%B3/1145939"
+    ]
+  },
+  {
+    "match": "e8oqvn60y1spli83iwghz6uc4",
+    "season": 2021,
+    "date": "2022-06-03",
+    "competition": "Tunisian_Cup",
+    "clubs": ["9s0ojv8sdlnx3g7ugpyddejlz", "8uspwtlw2da5l8x4ga4mtq8fo"],
+    "half": [0, 0],
+    "result": ["1-0", "0-0", "1-0", null],
+    "untimed": [
+      ["home", "9c9op8ig88d9hs31k6njch0r8", "extra_time", "goal"]
+    ],
+    "sources": [
+      "https://africanmanager.com/foot-coupe-de-tunisie-16e-le-c-africain-elimine-letoile-du-sahel/",
+      "https://echaabnews.tn/2022/06/03/%D8%A7%D9%84%D8%A3%D9%81%D8%B1%D9%8A%D9%82%D9%8A-%D9%8A%D9%82%D8%B5%D9%8A-%D8%A7%D9%84%D9%86%D8%AC%D9%85-%D9%88%D9%8A%D8%AA%D8%A3%D9%87%D9%84-%D8%A5%D9%84%D9%89-%D8%AB%D9%85%D9%86-%D9%86%D9%87%D8%A7/",
+      "https://www.kawarji.com/amp/actu-72665-coupe-de-tunisie-le-club-africain-dernier-qualifie-pour-les-huitiemes-de-finale.html"
+    ]
+  },
+  {
+    "match": "7wfkgzudzv94l7eifx96zh05w",
+    "season": 2023,
+    "date": "2024-05-08",
+    "competition": "Tunisian_Cup",
+    "clubs": ["ed28wb9ds6ossyofew6keox56", "3s830ae09zdviu2cnqxixflq1"],
+    "half": [0, 0],
+    "result": ["2-1", "1-1", "2-1", null],
+    "untimed": [
+      ["home", "1aiaqikgyc3exf29x117iuj8", "second_half", "goal"],
+      ["away", "3bmzeljhv32c0bng6xc8jcdzp", "second_half", "penalty"],
+      ["home", "4i8bbpsfqak8d5gc16s8xq6tw", "extra_time", "goal"]
+    ],
+    "sources": [
+      "https://e-s-tunis.com/en/news/2024/05/08/15212-ock-vs-est-2-1-a-p-a-costly-lack-of-efficiency",
+      "https://jdwel.com/match/150768",
+      "https://www.kawarji.com/amp/actu-85136-l-oc-kerkenah-elimine-l-esperance-de-tunis-de-la-coupe-de-tunisie.html"
+    ]
+  },
+  {
+    "match": "7yaog5h8qx73th1s2vt51ptec",
+    "season": 2023,
+    "date": "2024-04-21",
+    "competition": "Tunisian_Cup",
+    "clubs": ["64yzt1whjqx5l3lhqi6yyhkv", "e55woymqqkg5kb2jw6rd07k0g"],
+    "half": [0, 0],
+    "result": ["1-0", "0-0", "1-0", null],
+    "untimed": [
+      ["home", "ej0z4fzlvfqc0c0lrj4v4wv84", "extra_time", "goal"]
+    ],
+    "sources": [
+      "https://www.kawarji.com/actu-84811-coupe-de-tunisie-16emes-quatre-clubs-de-ligue-1-elimines-ce-dimanche-l-etoile-du-sahel-au-bout-des-prolongations-a-bouchemma.html",
+      "https://jdwel.com/match/150774"
+    ]
+  },
+  {
+    "match": "7xo7pp7vrsouf9vpr3ny6e39w",
+    "season": 2023,
+    "date": "2024-04-21",
+    "competition": "Tunisian_Cup",
+    "clubs": ["9zmmqwhokhxt1qlmtoxs9ky22", "8uspwtlw2da5l8x4ga4mtq8fo"],
+    "half": [0, 0],
+    "result": ["0-1", "0-0", "0-1", null],
+    "untimed": [
+      ["away", "3mgxyu2pm3rxlnclit591dses", "extra_time", "goal"]
+    ],
+    "sources": [
+      "https://www.kawarji.com/actu-84811-coupe-de-tunisie-16emes-quatre-clubs-de-ligue-1-elimines-ce-dimanche-l-etoile-du-sahel-au-bout-des-prolongations-a-bouchemma.html",
+      "https://jdwel.com/match/150772"
+    ]
+  },
+  {
+    "match": "7xd5vacu2uzlrpv25rypsh8no",
+    "season": 2023,
+    "date": "2024-04-21",
+    "competition": "Tunisian_Cup",
+    "clubs": ["15yc5clzoxt89y8iis8n09r6k", "b4sh4mqtzhx4qn6y81cmn0org"],
+    "half": [0, 0],
+    "result": ["0-2", "0-0", "0-2", null],
+    "untimed": [
+      ["away", "7jfo7em57dfs3bk1f9q7b3i8k", "extra_time", "goal"],
+      ["home", "8v1swaeykxqs1xj381fhctpg4", "extra_time", "own_goal"]
+    ],
+    "sources": [
+      "https://www.kawarji.com/actu-84811-coupe-de-tunisie-16emes-quatre-clubs-de-ligue-1-elimines-ce-dimanche-l-etoile-du-sahel-au-bout-des-prolongations-a-bouchemma.html",
+      "https://jdwel.com/match/150771"
+    ]
+  },
+  {
+    "match": "7w4mc2p75xfk5pehjg8d4iv4k",
+    "season": 2023,
+    "date": "2024-04-19",
+    "competition": "Tunisian_Cup",
+    "clubs": ["1owjf2cxeccbbsfcus5g9nsqr", "cbkl7ahrcwzkn5a23dbs99msw"],
+    "half": [0, 0],
+    "result": ["0-1", "0-0", "0-1", null],
+    "untimed": [
+      ["away", "36vyfalxiilkxp385ss1imk9g", "extra_time", "goal"]
+    ],
+    "sources": [
+      "https://www.mosaiquefm.net/mobile/fr/football/1262864/coupe-de-tunisie-l-asm-elimine-le-css",
+      "https://jdwel.com/match/150767",
+      "https://www.tntsports.co.uk/football/coupe-de-tunisie/2023-2024/cs-sfaxien-as-marsa_mtc1508336/live.shtml"
+    ]
+  },
+  {
+    "match": "sp9roi8gaoiu2kcjprtip72s",
+    "season": 2023,
+    "date": "2024-06-26",
+    "competition": "Tunisian_Cup",
+    "clubs": ["5hmybs0j0a1p9lf1019ff6h06", "9s0ojv8sdlnx3g7ugpyddejlz"],
+    "half": [0, 0],
+    "result": ["2-1", "1-1", "2-1", null],
+    "untimed": [
+      ["home", "x5m0b462zlb4kp8v42lwp9m1", "second_half", "goal"],
+      ["away", "9c9op8ig88d9hs31k6njch0r8", "second_half", "goal"],
+      ["home", "90dcab1f1ivgvcqc7obhb0e1g", "extra_time", "goal"]
+    ],
+    "sources": [
+      "https://www.cab-officiel.com/matches/coupe-tunisie-2024-cabizertin-clubafricain/",
+      "https://www.mosaiquefm.net/mobile/fr/football/1285547/coupe-de-tunisie-le-cab-rejoint-le-st-en-finale",
+      "https://jdwel.com/match/160777"
+    ]
+  },
+  {
+    "match": "c22i1zsmpadidx601j5syu1p0",
+    "season": 2023,
+    "date": "2024-06-21",
+    "competition": "Tunisian_Cup",
+    "clubs": ["5hmybs0j0a1p9lf1019ff6h06", "ag1k8btjl5z3hpm6k7g06g2hg"],
+    "half": [0, 0],
+    "result": ["1-0", "0-0", "1-0", null],
+    "untimed": [
+      ["home", "2ic2vdc35juucc437zpcrdn1l", "extra_time", "penalty"]
+    ],
+    "sources": [
+      "https://www.cab-officiel.com/matches/coupe-tunisie-2024-cab-ben-arous/",
+      "https://www.kawarji.com/amp/actu-85950-coupe-de-tunisie-le-club-athletique-bizertin-premier-qualifie-pour-les-demi-finales.html",
+      "https://jdwel.com/match/152342"
+    ]
+  },
+  {
+    "match": "3e5czgp3b09f5m22jukkr7cic",
+    "season": 2024,
+    "date": "2025-04-05",
+    "competition": "Tunisian_Cup",
+    "clubs": ["3wol9j7h9eo6h66b0rdf0srnb", "9ky0yzm1e0qbk592xpwu4agro"],
+    "half": [0, 0],
+    "result": ["1-0", "0-0", "1-0", null],
+    "untimed": [
+      ["home", "3e2xnvq5ovsmx2tk46du3bqj8", "extra_time", "goal"]
+    ],
+    "sources": [
+      "https://radiomarina.net/articles/30150",
+      "https://www.mosaiquefm.net/mobile/fr/football/1398739/coupe-de-tunisie-l-usbg-passe-aux-depens-du-cab-l-ob-elimine",
+      "https://www.lapresse.tn/2025/04/06/coupe-de-tunisie-seiziemes-de-finale-le-croissant-de-msaken-mystifie-lob/"
+    ]
+  },
+  {
+    "match": "3eiaw2o38y538zct5rvdca4no",
+    "season": 2024,
+    "date": "2025-04-03",
+    "competition": "Tunisian_Cup",
+    "clubs": ["bihc94wkvvjsv0q6o40bi8zys", "9iegppyj316hc0erhd5pxybys"],
+    "half": [0, 0],
+    "result": ["0-1", "0-0", "0-1", null],
+    "untimed": [
+      ["away", "4vtuakks98tu3cynfajt9kutw", "extra_time", "goal"]
+    ],
+    "sources": [
+      "https://www.babnet.net/cadredetail-305878.asp",
+      "https://fr.besoccer.com/match/manouba/cs-khniss/2025286721",
+      "https://www.sofascore.com/football/match/js-manouba-club-khnis/hfddsFYHi"
+    ]
+  }
+]
