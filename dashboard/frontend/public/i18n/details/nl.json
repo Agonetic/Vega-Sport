@@ -2821,6 +2821,7 @@
   "analysis.club.findConceded": "xG tegen per wedstrijd: eerste {count}, dan laatste {count}",
   "analysis.evo.tab": "Ontwikkeling",
   "analysis.signing.tab": "Versterking",
+  "match.bench": "Wanneer aanvallen?",
   "analysis.evo.deserved": "Verdiende punten",
   "analysis.evo.few": "Er zijn minstens 10 competitiewedstrijden met xG nodig",
   "analysis.evo.findLevel": "xG per wedstrijd sinds {date}, bij gelijke tegenstander",

@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const [root = "http://127.0.0.1:3313", width = "1440", groups = ""] = process.argv.slice(2), Q = "season=2026%2F2027&focus=europe";
 const J=`/joueurs?${Q}`,C=`/clubs?${Q}`,M=`/matchs?${Q}`,N=`/nations?${Q}`,K=`${C}&id=t_1cpjqO&clubView=`,P=`${J}&id=p_217YMB&playerView=`,A=`${M}&id=m_2ATpSk&competition=l_0bfbkO&view=`,V=`${M}&id=m_38RvUl&competition=l_4WFCIZ&preview=`;
-const PAGES={tools:{pepites:`${J}&playersView=finds`,pepitesM:`${J}&playersView=finds&poste=M&moins=300`,comparer:`${J}&playersView=compare`,comparer1:`${J}&duel=p_217YMB`,duel:`${J}&duel=p_217YMB,p_0pG7uM`,styles:`${C}&clubsView=styles`,recruter:K+"signing",precision:`${M}&tab=record`},
+const PAGES={tools:{pepites:`${J}&playersView=finds`,pepitesM:`${J}&playersView=finds&poste=M&moins=300`,comparer:`${J}&playersView=compare`,comparer1:`${J}&duel=p_217YMB`,duel:`${J}&duel=p_217YMB,p_0pG7uM`,styles:`${C}&clubsView=styles`,recruter:K+"signing",precision:`${M}&tab=record`,attaquer:V+"bench",attaquerJoue:A+"analyses#bench"},
 analyses:{fiabilite:P+"reliability",niveau:P+"analysis",merites:K+"analysis",evolution:K+"evolution",tournants:A+"analyses",jour:`${M}&dayView=analysis&day=2026-12-20`,nationA:`${N}&id=t_2ysHaw&nationView=analysis`,avantA:V+"analysis",menace:A+"analyses#threat",occasions:A+"analyses#chances"},
 joueur:Object.fromEntries(["overview","games","stats","advanced","physical","compare","similar","evolution"].map(k=>["j-"+k,P+k])),
 club:Object.fromEntries(["overview","stats","style","matches","squad","compare","similar","info"].map(k=>["c-"+k,K+k])),

@@ -11,6 +11,7 @@ import {
   elevenAt,
   onBoard,
   onHalf,
+  touchSurface,
 } from "../dashboard/frontend/src/services/match-board.js";
 
 test("added time stays in its half, and the second half starts after the first", () => {
@@ -122,3 +123,8 @@ test("the probabilities step at a goal and hold their last value", () => {
   assert.deepEqual([chancesAt(points, 9).home, chancesAt(points, 99).home, chancesAt(null, 5)], [0.5, 0.8, null]);
 });
 
+test("the touches become a surface between 0 and 1, highest where he played", () => {
+  const surface = touchSurface({ cells: [[15, 0, 4]], grid: { cell_length_m: 105 / 16, cell_width_m: 68 / 12 } });
+  assert.equal(Math.max(...surface.flat()), 1);
+  assert.ok(surface.at(-1)[1] > 0.5 && surface[0].at(-1) < 0.01);
+});

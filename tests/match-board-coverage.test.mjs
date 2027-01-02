@@ -88,23 +88,3 @@ test("A five-player summary list still defers to the complete published rankings
   const best = await page.mount(node.type, node.props);
   assert.deepEqual(best.all((e) => e.type === "strong").map((e) => e.props.children), ratings.slice(0,5).map((r) => r.name));
 });
-
-test("The event list keeps its current marker and jumps to an earlier play", async (t) => {
-  const { view, page } = await board(t);
-  const node = view.find(named("Feed"));
-  const moments = [
-    { id: "c", kind: "card", at: 5, minute: 5, card: "yellow" },
-    { id: "s", kind: "shot", at: 6, minute: 6 },
-    { id: "g", kind: "goal", at: 8, minute: 8, score: "1–0" },
-  ];
-  const props = { ...node.props, moments };
-  const feed = await page.mount(node.type, props);
-  const list = () => feed.all((e) => e.type === "li");
-  assert.deepEqual(list().map((e) => e.props["data-last"]), [undefined, true]);
-  await feed.fire((e) => e.type === "button");
-  const now = view.find(named("Feed")).props.now;
-  assert.equal(now, 5);
-  await feed.render({ ...props, now });
-  assert.equal(list()[0].props["data-last"], true);
-  assert.equal(list()[1].props["data-ahead"], true);
-});

@@ -197,17 +197,6 @@
 :root .an-note a:hover {
   text-decoration: underline;
 }
-:root .tool-policy {
-  cursor: crosshair;
-  touch-action: pan-y;
-}
-:root .tool-form {
-  display: grid;
-  flex: 1;
-  align-content: start;
-  gap: 14px;
-  padding-top: 4px;
-}
 :root .tool-teams .segmented-control button {
   display: inline-flex;
   align-items: center;
@@ -252,14 +241,6 @@
 }
 :root .tool-reds button[aria-pressed="true"] i {
   background: light-dark(#c3322b, #f0544c);
-}
-:root .tool-plans .an-row {
-  --cols: minmax(120px, 280px) minmax(0, 1fr) 60px;
-  min-height: 46px;
-}
-:root .tool-plans .an-head {
-  min-height: 26px;
-  grid-template-columns: auto;
 }
 :root .tool-three {
   display: flex;
@@ -414,15 +395,6 @@
   :root .tool-bar .tool-range {
     width: 100%;
     margin-left: 0;
-  }
-  :root .tool-plans .an-row {
-    --cols: minmax(0, 1fr) 52px;
-    row-gap: 4px;
-    padding-block: 8px;
-  }
-  :root .tool-plans .tool-three {
-    grid-column: 1/-1;
-    grid-row: 2;
   }
   :root .tool-worth .an-row {
     --cols: 22px minmax(0, 1fr) minmax(0, 0.9fr) 48px;
@@ -624,4 +596,215 @@
 :root .tool-prices :is(th, td):not(:first-child) {
   width: 21%;
   text-align: right;
+}
+/* « Quand attaquer ? »: the side on the bench in its own colour, the rest in grey. */
+:root .bench {
+  --an-b: var(--chart-other);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+:root .bench[data-side="home"] {
+  --an-a: var(--home);
+}
+:root .bench[data-side="away"] {
+  --an-a: var(--away);
+}
+:root .bench .an-grid {
+  grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
+}
+.bench-board {
+  position: relative;
+  display: grid;
+  flex: 1;
+  gap: 10px;
+  padding: 6px 0 22px;
+}
+.bench-board > div {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  align-items: stretch;
+  min-height: 52px;
+}
+.bench-board > div > button {
+  padding: 0 10px 0 0;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  line-height: 1.25;
+  text-align: left;
+  color: var(--muted);
+  cursor: pointer;
+}
+.bench-board > [data-on] > button {
+  font-weight: 600;
+  color: var(--ink-strong);
+}
+.bench-board > div > div {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+/* The moment shown beside: a line across its row. */
+.bench-board > [data-on] > div::after {
+  content: "";
+  position: absolute;
+  inset: -5px auto -5px var(--now);
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--ink-strong);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.bench-board span {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  padding-left: 12px;
+  border-radius: 3px;
+  container-type: inline-size;
+  background: var(--an-b);
+  font-size: 13px;
+  white-space: nowrap;
+  color: light-dark(#fff, #0e0f12);
+}
+.bench-board span[data-plan="open"] {
+  background: var(--an-a);
+}
+.bench-board span[data-plan="usual"] {
+  background: var(--an-soft);
+  color: var(--ink-strong);
+}
+.bench-board span b {
+  font-weight: 600;
+}
+.bench-board span small {
+  display: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+/* Too narrow for the words: the minute alone, then nothing. */
+@container (max-width: 190px) {
+  .bench-board [data-plan="usual"] b:not(:only-child) {
+    display: none;
+  }
+  .bench-board [data-plan="usual"] small {
+    display: block;
+  }
+}
+@container (max-width: 128px) {
+  .bench-board [data-plan] b:not(:only-child),
+  .bench-board [data-plan="usual"] b {
+    display: none;
+  }
+  .bench-board [data-plan] small {
+    display: block;
+  }
+}
+@container (max-width: 76px) {
+  .bench-board [data-plan] b {
+    display: none;
+  }
+}
+@container (max-width: 26px) {
+  .bench-board [data-plan] small {
+    display: none;
+  }
+}
+.bench-board [data-real-score] {
+  position: absolute;
+  bottom: -2px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--ink-strong);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+/* A dismissal changes the advice from its minute on. */
+.bench-board:has([data-red]) {
+  padding-top: 20px;
+}
+.bench-board [data-red] {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  width: 8px;
+  height: 11px;
+  margin-left: -4px;
+  border-radius: 2px;
+  background: var(--danger);
+}
+.bench-board > [aria-hidden] {
+  position: absolute;
+  inset: auto 0 0 124px;
+  display: block;
+  min-height: 16px;
+}
+.bench-board > [aria-hidden] small {
+  position: absolute;
+  font-size: 11px;
+  color: var(--muted);
+  transform: translateX(-50%);
+}
+.bench-board > [aria-hidden] small:first-child {
+  transform: none;
+}
+:root .bench-choices {
+  margin-top: 10px;
+}
+:root .bench-choices .an-row {
+  --cols: minmax(0, 1fr) auto;
+  row-gap: 6px;
+  align-content: center;
+  padding-block: 9px;
+}
+:root .bench-choices .tool-three {
+  grid-column: 1/-1;
+}
+:root .bench #bench-plans .tool-verdict {
+  margin: 4px 0 12px;
+}
+:root .bench #bench-plans .tool-verdict strong {
+  font-size: 21px;
+}
+:root .bench #bench-plans .tool-verdict p {
+  min-height: 21px;
+}
+.bench-means {
+  padding-top: 12px;
+  border-top: 1px solid var(--an-line);
+}
+.bench-means > p {
+  margin: 0;
+  font-size: 13px;
+  text-wrap: pretty;
+}
+.bench-settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 32px;
+  padding: 4px 0 6px;
+}
+@media (max-width: 760px) {
+  :root .bench .an-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bench-board > div {
+    grid-template-columns: 78px minmax(0, 1fr);
+    min-height: 46px;
+  }
+  .bench-board > div > button {
+    font-size: 12px;
+  }
+  .bench-board span {
+    padding-left: 8px;
+    font-size: 12px;
+  }
+  .bench-board > [aria-hidden] {
+    left: 78px;
+  }
+  .bench-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

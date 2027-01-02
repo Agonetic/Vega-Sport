@@ -24,6 +24,7 @@ import useMatchAnalysis, {
 } from "../hooks/useMatchAnalysis.js";
 import { clubLabel } from "./HomeCommon.jsx";
 import {
+  hasBench,
   probabilityLines,
   shareTriplet,
   winProbabilityResource,
@@ -73,6 +74,7 @@ const lazyView = (name) =>
   lazy(() => loadViews().then((m) => ({ default: m[name] })));
 const MatchThreat = lazyView("MatchThreat");
 const MatchTurns = lazyView("MatchTurns");
+const Bench = lazy(() => import("./tools/Bench.jsx"));
 const ForecastCheck = lazy(() => import("./tools/ForecastCheck.jsx"));
 
 /** The row of /offres of a reserved topic, where its name is another. */
@@ -596,6 +598,7 @@ export default function MatchAnalyses({
   const has = {
     ...available,
     turns: !!game,
+    bench: !!review && hasBench(past),
     chances: available.chances || !!lens?.finishes.length,
     threat: locked ? available.threat : !!lens?.surface,
     pressing: !!data?.defence?.length || available.pressing,
@@ -609,6 +612,7 @@ export default function MatchAnalyses({
       !!review &&
       (review.loadingShots ||
         (askedOdds && review.xgModel && probabilities.loading)),
+    bench: !!review && askedOdds && probabilities.loading,
     pressing: pending.pressing || loading || !!review?.loadingShots,
     sequences: pending.sequences || loading,
     threat: !!review && (loading || review.loadingShots),
@@ -814,7 +818,7 @@ export default function MatchAnalyses({
   return shell(
     <>
       {failed && <Missing read={failed} />}
-      {review && !["models", "turns"].includes(current) && (
+      {review && !["models", "turns", "bench"].includes(current) && (
         <LensTools
           {...{ layers, layer, lens, range, match }}
           onLayer={(layer) => change({ layer, finish: null })}
@@ -834,6 +838,11 @@ export default function MatchAnalyses({
             {...{ match, game, images }}
             players={people}
           />
+        </Suspense>
+      )}
+      {current === "bench" && (
+        <Suspense fallback={wait}>
+          <Bench key={match.id} match={match} live={past} />
         </Suspense>
       )}
       {current === "chances" &&

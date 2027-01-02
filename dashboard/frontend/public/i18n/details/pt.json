@@ -2821,6 +2821,7 @@
   "analysis.club.findConceded": "xG sofrido por jogo: primeiros {count}, depois últimos {count}",
   "analysis.evo.tab": "Evolução",
   "analysis.signing.tab": "Reforçar",
+  "match.bench": "Quando atacar",
   "analysis.evo.deserved": "Pontos merecidos",
   "analysis.evo.few": "São necessários pelo menos 10 jogos do campeonato com xG",
   "analysis.evo.findLevel": "xG por jogo desde {date}, com adversário igual",

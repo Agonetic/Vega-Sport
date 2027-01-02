@@ -259,34 +259,30 @@ const styles = `
  .power-ranking-page .rb .rb-score-track{display:none}
  :root main.power-ranking-page>.power-tabs{margin-bottom:2px}
 }
-.rb .rb-balance{display:grid;gap:12px;margin:15px 0 20px}
-.rb .rb-balance>div{display:grid;grid-template-columns:34px minmax(0,1fr) 125px minmax(0,1fr) 34px;gap:6px;align-items:center;text-align:center}
-.rb .rb-balance span{color:var(--muted);font-size:11.5px}
-.rb .rb-balance b{font-weight:500;text-align:left}
-.rb .rb-balance b:last-child{text-align:right}
-.rb .rb-balance meter{width:100%;height:8px;appearance:none;border:0;background:transparent;--fill:var(--chart-other)}
-.rb .rb-balance meter:first-of-type{transform:scaleX(-1);--fill:var(--blue)}
-.rb .rb-balance meter::-webkit-meter-bar{background:transparent;height:8px;border:0;border-radius:0}
-.rb .rb-balance meter::-webkit-meter-optimum-value{background:var(--fill);border-radius:0 3px 3px 0}
-.rb .rb-balance meter::-moz-meter-bar{background:var(--fill);border-radius:0 3px 3px 0}
+.rb .rb-season{display:grid;gap:16px;margin:16px 0 18px}
+.rb .rb-season :is(dl,dd){margin:0}
+.rb .rb-season>dl{display:grid;gap:9px}
+.rb .rb-season>dl>div{display:grid;grid-template-columns:62px minmax(0,1fr) 52px;gap:10px;align-items:center}
+.rb .rb-season dt{color:var(--muted);font-size:12px}
+.rb .rb-season>dl dd{display:flex;gap:2px}
+.rb .rb-season>dl dd:last-child{justify-content:flex-end;font-weight:500}
+.rb .rb-season dd>i{height:8px;background:var(--club)}
+.rb .rb-season dd>i:last-of-type{border-radius:0 3px 3px 0}
+.rb .rb-season dd>i[data-tone=other]{background:var(--chart-other)}
+.rb .rb-season dd>i[data-tone=rest]{background:var(--chart-rest)}
+.rb .rb-span>div{position:relative;height:12px;margin:0 6px}
+.rb .rb-span>div:before{content:"";position:absolute;inset:5px -6px;background:var(--chart-rest)}
+.rb .rb-span>div i{position:absolute;top:0;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--club);border:2px solid var(--club)}
+.rb .rb-span>div i[data-at=start]{background:var(--surface);border-color:var(--chart-other)}
+.rb .rb-span>dl{display:flex;justify-content:space-between;margin-top:7px}
+.rb .rb-span>dl>div:nth-child(n+2){text-align:center}
+.rb .rb-span>dl>div:last-child{text-align:right}
+.rb .rb-span dt[data-at]:before{content:"";display:inline-block;width:8px;height:8px;margin-right:5px;border-radius:50%;border:2px solid var(--chart-other)}
+.rb .rb-span dt[data-at=now]:before{border-color:var(--club);background:var(--club)}
+.rb .rb-span dd{font-weight:500}
+.rb .rb-step{display:flex;align-items:center}
+.rb .rb-small tr[data-selected]{background:var(--tint);font-weight:550}
 @media(max-width:1140px) and (min-width:931px){.rb .power-ranking-table .rb-position{display:none}}
-/* A club's profile is one line above the table: beside it, its four figures left half a column empty. Its height is
-   held while the ranking is read. */
-@media(min-width:931px){
- :root .power-ranking-page .rb[data-kind=clubs]{--profile:84px}
- :root .power-ranking-page .rb[data-kind=clubs] .rb-columns{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;row-gap:10px}
- .power-ranking-page .rb[data-kind=clubs][data-expanded=false] .rb-columns{grid-template-rows:1fr;padding-top:calc(var(--profile) + 10px)}
- .power-ranking-page .rb[data-kind=clubs] .rb-detail{order:-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;height:var(--profile)}
- .power-ranking-page .rb[data-kind=clubs] .rb-detail>.rb-panel{display:grid;grid-template-columns:1.1fr .95fr 1.25fr .95fr;gap:28px;align-items:center;border-top:0}
- .power-ranking-page .rb[data-kind=clubs] .rb-detail .rb-heading{display:none}
- .power-ranking-page .rb[data-kind=clubs] .rb-detail :is(.rb-facts,.rb-balance,.rb-nav){margin:0}
- .power-ranking-page .rb[data-kind=clubs] .rb-detail .rb-nav{flex-direction:column;justify-content:center;align-items:flex-end;padding:0}
-}
-@media(min-width:931px) and (max-width:1250px){
- .power-ranking-page .rb[data-kind=clubs] .rb-detail{gap:18px}
- .power-ranking-page .rb[data-kind=clubs] .rb-detail>.rb-panel{grid-template-columns:1fr 1fr 1.3fr;gap:18px}
- .power-ranking-page .rb[data-kind=clubs] .rb-detail .rb-small{display:none}
-}
 @media(max-width:930px){
  .power-ranking-page .rb .power-ranking-table{table-layout:fixed;width:100%}
  :root .power-ranking-page .rb .power-ranking-table tr>.rb-score-head{width:26%}
@@ -319,8 +315,6 @@ const styles = `
  .power-ranking-page .rb .rb-tools .rb-filter{padding-inline:7px;gap:4px;flex-basis:128px}
  :root main.power-ranking-page .rb .rb-tools .home-settings-segment{padding-inline:7px;gap:4px}
  .power-ranking-page .rb .rb-tools .rb-filter input::placeholder{font-size:11px}
- .power-ranking-page .rb .rb-balance>div{grid-template-columns:27px 1fr 106px 1fr 27px;gap:4px}
- .power-ranking-page .rb .rb-balance span{font-size:10px}
 }
  :root .power-ranking-page .rb .power-ranking-table :is(td,th){height:42px;padding-inline:5px;width:auto}
 :root .power-ranking-page .rb .power-ranking-table th{height:32px}

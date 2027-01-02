@@ -10,6 +10,7 @@ A tool starts from a question the site's models can answer, shows how sure the a
 | « Styles de jeu » | clubs, `clubsView=styles` |
 | « Recruter » | a club, « Analyse », `clubView=signing` |
 | « Précision » | calendar, `tab=record` |
+| « Quand attaquer ? » | a coming match, `preview=bench`; a finished one, « Analyses », `#bench` |
 | « Prévu et réel » | a finished match, « Analyses », `#models` |
 | « Agonetic face aux bookmakers » | a coming match with odds, « Pronostic » |
 
@@ -17,9 +18,20 @@ A tool starts from a question the site's models can answer, shows how sure the a
 
 Used by « Fiabilité », « Comparer » and « Pépites »: `docs/FAILURE_MODES_RELIABILITY.md`.
 
-## 2. « Attaquer ou défendre »: taken out
+## 2. « Quand attaquer ? »: when to attack, when to defend (`services/bench.js`, `tests/bench.test.mjs`)
 
-The tool said when a side should open the game up. 86 % of its squares gave the same advice, attack when behind and defend when ahead, and at 0–0 the advice turned with the starting setting (17 matches worked out again on 2 January 2027). It is gone from the coming match and from the analyses of a finished one. Do not bring it back without an advice that a reader could not guess.
+At each minute and score a side can attack, play its usual game or defend. Each choice multiplies both sides' goal rates; the reader sets by how much. A choice is worth what it gives when held until the next goal, the best one being followed after; the advice is the choice worth most. All of it with the site's live model (`inplay-v3`): the same hazards, the same stoppage time.
+
+- **BT-1. A second live model.** When the choices change nothing, holding any of them gives the chances of `ctmcOutcome`, to 1e-9; a choice that is right at every score gives those of the live model at its pace.
+- **BT-2. A best plan that is not.** From any minute and score, changing choice at will is worth at least as much as any choice held.
+- **BT-3. Attack for its own sake.** A choice that changes nothing is never advised: at equal value the usual game stays.
+- **BT-4. Points and a knockout tie confused.** In a league a draw is worth 1 of 3; in a tie it is worth half, for extra time. A cup without a table opens on the chance of going through.
+- **BT-5. A side sent down to nine.** Dismissals change the rates as in the live model. On a finished match the board marks their minute, where the advice can change.
+- **BT-6. Chances past 100 %.** The three chances add up to 1 for every choice.
+- **BT-7. Advice nobody understands.** Seen by the owner on 29 December 2026 (« Banc de touche »: three figures without a subject, settings before the answer) and on 2 January 2027 (« Attaquer ou défendre »: a large grey and black board, and four plans beside it). He keeps the tool, better drawn, better ordered and with a name that says more. The page now answers its title in one sentence: from which minute to attack when level, or for how long it was right at the real score. Then the board, one row per score with its words on it, the three choices at the moment picked, and last the assumptions.
+- **BT-8. Two answers on one page.** The board, the sentence and the three bars read the same figures. Before, the board followed the best plan minute by minute and the bars a plan kept to the end: level at the 70th minute, one said to play as usual where the other gave more points to defending.
+
+Ahead one defends, behind one attacks: that is most of the board, and a reader knows it. What he cannot guess is the row « level », which is why the sentence speaks of it. It depends on the assumptions (17 matches worked out again on 2 January 2027), so they are written on the page.
 
 ## 3. « Précision »: can our percentages be believed? (`services/forecast-record.js`, `tests/forecast-record.test.mjs`)
 
@@ -73,13 +85,17 @@ Seven style axes, the club page's own, standardised within each league, on the t
 - **LK-7. A link that names nobody.** Seen on 24 December 2026: pressed before the squad was read, « Recruter » asked for the player « null ». The way in waits for the player.
 - **LK-6. Settings left behind.** Leaving a tool for another view of the same page takes its own parameters out of the address, and only those.
 
-## 8. Tools on their pages (`components/navigation.js`, `services/duel.js`, `tests/tool-places.test.mjs`)
+## 8. Tools on their pages (`components/navigation.js`, `services/duel.js`, `services/bench.js`, `tests/tool-places.test.mjs`)
 
 - **PL-1. A tool nobody finds.** Seen on 24 December 2026: the comparison opened only from a tray, with two players already in it. Every tool is a tab of its page; those of the players and clubs pages are in the header's menus too.
 - **PL-2. Two pages lit in a menu.** « Tous les joueurs » and « Pépites » share an address: only the view on show is marked, and « Tous les joueurs » leaves the others.
 - **PL-3. A comparison with one player.** `duel` with one player opens « Comparer » with him in place, not the directory. The same player twice, or an id that is not one, is left out.
 - **PL-4. The wrong player taken out.** Changing one side of a comparison keeps the other where it is.
 - **PL-10. An empty comparison.** With no player, the page offers pairs of the same position that follow each other in the ranking within two points, each player once; with one, those nearest to him by score. A provisional rank is never offered, nor is he offered to himself.
+- **PL-5. A score that did not happen.** On a finished match the bench follows the real score, minute by minute, from the side chosen: the last step is the final score, seen from the other side it is the opposite.
+- **PL-6. Minutes counted with hindsight.** « Minutes to attack » counts those where the advice at the real score was to attack. It says nothing of what the coach did.
+- **PL-9. A dismissal forgotten.** On a finished match the board uses, at each minute, the players still on the pitch at that minute.
+- **PL-7. A match the model did not follow.** Without goal rates there is no bench tab. After extra time neither: the model stops at 90 minutes.
 - **PL-8. A club nobody can estimate.** « Recruter » says that no estimate exists instead of waiting.
 
 ## 9. Found while walking the site (`services/nations.js` `sameScale`, `tests/nation-elo-scale.test.mjs`)

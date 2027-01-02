@@ -42,6 +42,7 @@ import {
   elevenAt,
   onBoard,
   onHalf,
+  touchSurface,
 } from "../services/match-board.js";
 import {
   ballTrack,
@@ -711,6 +712,241 @@ function SoFar({ totals, label }) {
   );
 }
 
+/* --------------------------------------------------------- activity zones */
+/** A team's touches as a relief that turns under the finger. */
+function Relief({ surface, side, flat, angle, onAngle }) {
+  const canvas = useRef(null);
+  const [box, width] = useWidth(500);
+  const [theme, setTheme] = useState("");
+  const drag = useRef(null);
+  useEffect(() => {
+    const root = document.documentElement,
+      { body } = document;
+    // The crests are read after the first drawing: the page then puts the two colours on `body`.
+    const read = () =>
+      setTheme(
+        [
+          root.dataset.theme,
+          ...["--chart-home", "--chart-away"].map((name) =>
+            body.style.getPropertyValue(name),
+          ),
+        ].join(),
+      );
+    read();
+    const observer = new MutationObserver(read);
+    observer.observe(root, { attributeFilter: ["data-theme", "style"] });
+    observer.observe(body, { attributeFilter: ["style"] });
+    return () => observer.disconnect();
+  }, []);
+  const height = Math.round(Math.min(340, width * 0.66));
+  useEffect(() => {
+    const node = canvas.current,
+      ctx = node.getContext("2d");
+    const probe = document.createElement("canvas").getContext("2d", {
+      willReadFrequently: true,
+    });
+    const solid = (colour) => {
+      probe.clearRect(0, 0, 1, 1);
+      probe.fillStyle = colour;
+      probe.fillRect(0, 0, 1, 1);
+      return [...probe.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+    };
+    const css = getComputedStyle(node);
+    const high = solid(css.color),
+      low = solid(css.backgroundColor),
+      ink = css.outlineColor;
+    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    node.width = width * ratio;
+    node.height = height * ratio;
+    ctx.scale(ratio, ratio);
+    const columns = surface.length - 1,
+      rows = surface[0].length - 1;
+    const turn = flat ? 0 : (angle * Math.PI) / 180,
+      tilt = flat ? 1 : 0.5,
+      scale = Math.min(width / (flat ? 106 : 126), height / (flat ? 70 : 74)),
+      lift = flat ? 0 : 25;
+    const project = (x, y, z) => {
+      const a = x - 52.5,
+        b = y - 34,
+        p = a * Math.cos(turn) - b * Math.sin(turn),
+        q = a * Math.sin(turn) + b * Math.cos(turn);
+      return [
+        width / 2 + p * scale,
+        height / 2 + (flat ? 0 : 26) + q * tilt * scale - z * lift * scale,
+        q,
+      ];
+    };
+    const value = (x, y) => {
+      const a = Math.max(0, Math.min(columns - 1e-6, (x / 105) * columns)),
+        b = Math.max(0, Math.min(rows - 1e-6, (y / 68) * rows)),
+        i = Math.floor(a),
+        j = Math.floor(b),
+        u = a - i,
+        v = b - j;
+      return (
+        surface[i][j] * (1 - u) * (1 - v) +
+        surface[i + 1][j] * u * (1 - v) +
+        surface[i][j + 1] * (1 - u) * v +
+        surface[i + 1][j + 1] * u * v
+      );
+    };
+    const shapes = [];
+    const corner = (i, j) =>
+      project((i / columns) * 105, (j / rows) * 68, surface[i][j]);
+    for (let i = 0; i < columns; i++)
+      for (let j = 0; j < rows; j++) {
+        const points = [
+          corner(i, j),
+          corner(i + 1, j),
+          corner(i + 1, j + 1),
+          corner(i, j + 1),
+        ];
+        const level = ((surface[i][j] + surface[i + 1][j + 1]) / 2) ** 0.8;
+        shapes.push({
+          depth: (points[0][2] + points[2][2]) / 2,
+          points,
+          fill: `rgb(${low.map((c, k) => Math.round(c + (high[k] - c) * level)).join()})`,
+        });
+      }
+    const line = (x0, y0, x1, y1, parts) => {
+      for (let k = 0; k < parts; k++) {
+        const at = (n) => [
+          x0 + ((x1 - x0) * n) / parts,
+          y0 + ((y1 - y0) * n) / parts,
+        ];
+        const points = [at(k), at(k + 1)].map(([x, y]) =>
+          project(x, y, value(x, y) + 0.012),
+        );
+        shapes.push({ depth: (points[0][2] + points[1][2]) / 2 + 2.2, points });
+      }
+    };
+    line(0, 0, 105, 0, 48);
+    line(105, 0, 105, 68, 32);
+    line(0, 68, 105, 68, 48);
+    line(0, 0, 0, 68, 32);
+    line(52.5, 0, 52.5, 68, 32);
+    for (const [goal, edge, a, b] of [
+      [0, 16.5, 13.84, 54.16],
+      [0, 5.5, 24.84, 43.16],
+      [105, 88.5, 13.84, 54.16],
+      [105, 99.5, 24.84, 43.16],
+    ]) {
+      line(goal, a, edge, a, 8);
+      line(edge, a, edge, b, 18);
+      line(edge, b, goal, b, 8);
+    }
+    for (let k = 0; k < 40; k++) {
+      const at = (n) => [
+        52.5 + 9.15 * Math.cos((n * Math.PI) / 20),
+        34 + 9.15 * Math.sin((n * Math.PI) / 20),
+      ];
+      line(...at(k), ...at(k + 1), 1);
+    }
+    shapes.sort((a, b) => a.depth - b.depth);
+    ctx.lineJoin = "round";
+    for (const { points, fill } of shapes) {
+      ctx.beginPath();
+      points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.globalAlpha = fill ? 1 : 0.5;
+      ctx.strokeStyle = fill || ink;
+      ctx.lineWidth = fill ? 0.7 : 1;
+      if (fill) {
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      ctx.stroke();
+    }
+  }, [surface, side, flat, angle, width, height, theme]);
+  return (
+    <div ref={box}>
+      <canvas
+        ref={canvas}
+        className={s.relief}
+        data-side={side}
+        data-flat={flat || undefined}
+        style={{ height }}
+        onPointerDown={(e) => {
+          if (flat) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { x: e.clientX, angle };
+        }}
+        onPointerMove={(e) => {
+          if (drag.current)
+            onAngle(drag.current.angle - (e.clientX - drag.current.x) * 0.4);
+        }}
+        onPointerUp={() => (drag.current = null)}
+        onPointerCancel={() => (drag.current = null)}
+      />
+    </div>
+  );
+}
+
+function Zones({ match }) {
+  const { w } = useWords();
+  const heat = useMatchSection(match, "heatmaps").data;
+  const [view, setView] = useState("relief");
+  const [angle, setAngle] = useState(-24);
+  const teams = useMemo(
+    () =>
+      SIDES.map((side) => {
+        const team = heat?.teams?.find((t) => t.side === side);
+        return {
+          side,
+          surface: team?.cells?.length
+            ? touchSurface({
+                // Seen from above with the attack to the right, his right is at the bottom.
+                cells: team.cells.map(([x, y, n]) => [
+                  x,
+                  heat.grid.width - 1 - y,
+                  n,
+                ]),
+                grid: heat.grid,
+              })
+            : null,
+        };
+      }).filter((team) => team.surface),
+    [heat],
+  );
+  if (!teams.length) return null;
+  return (
+    <Tile
+      title={w("zones")}
+      aside={
+        <Segments
+          label={w("zones")}
+          value={view}
+          onChange={setView}
+          items={["flat", "relief"].map((key) => [key, w(key)])}
+        />
+      }
+      className={s.zones}
+    >
+      <div className={s.reliefs}>
+        {teams.map(({ side, surface }) => (
+          <figure key={side}>
+            <Relief
+              {...{ surface, side, angle }}
+              onAngle={setAngle}
+              flat={view === "flat"}
+            />
+            <figcaption>
+              <Media
+                url={match[side].imageUrl}
+                name={match[side].name}
+                size={20}
+                className="crest"
+              />
+              {clubLabel(match[side].name)}
+              <small>{w("attack")} →</small>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </Tile>
+  );
+}
+
 function Best({ match, grades, rows, leaderPool, onPlayer }) {
   const { w, td } = useWords();
   const byId = new Map(rows.map((row) => [row.id, row]));
@@ -778,44 +1014,6 @@ function Best({ match, grades, rows, leaderPool, onPlayer }) {
             </li>
           );
         })}
-      </ol>
-    </Tile>
-  );
-}
-
-function Feed({ moments, now, onGo }) {
-  const { w } = useWords();
-  const told = moments.filter((m) => m.kind !== "shot");
-  const last = told.findLast((m) => m.at <= now);
-  return (
-    <Tile title={w("feed")} className={s.feed}>
-      <ol>
-        {told.map((m) => (
-          <li
-            key={m.id}
-            data-ahead={m.at > now || undefined}
-            data-last={m === last || undefined}
-          >
-            <button type="button" onClick={() => onGo(m.at)}>
-              <b>{minuteOf(m)}′</b>
-              <i
-                data-kind={m.kind}
-                data-card={m.card}
-                data-side={m.gains || m.side}
-              />
-              <span>
-                {m.kind === "change" && m.cameOn ? (
-                  <>
-                    {m.cameOn?.name} <small>↔ {m.name}</small>
-                  </>
-                ) : (
-                  m.name || w(m.card || m.kind)
-                )}
-              </span>
-              {m.kind === "goal" && <strong>{m.score}</strong>}
-            </button>
-          </li>
-        ))}
       </ol>
     </Tile>
   );
@@ -1042,8 +1240,8 @@ export default function MatchBoard({ match, review, past, leaderPool }) {
           <GoalMoves {...{ moves, match, number, w, photo, onPlay }} />
         </Tile>
       )}
+      <Zones match={match} />
       <Best {...{ match, grades, rows, leaderPool }} onPlayer={open} />
-      <Feed moments={moments} now={now} onGo={head.go} />
     </div>
   );
 }

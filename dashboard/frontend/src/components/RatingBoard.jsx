@@ -370,6 +370,7 @@ export function Facts({ items }) {
     </dl>
   );
 }
+/** `ladder`: in the order of the ranking, the selected row among its neighbours. */
 export function Nearby({
   rows,
   selected,
@@ -378,6 +379,7 @@ export function Nearby({
   scoreLabel,
   subject,
   limit,
+  ladder = false,
   render,
 }) {
   const gap = (r) => r.score - selected.score;
@@ -385,8 +387,9 @@ export function Nearby({
   const near = rows
     .filter((r) => r !== selected && Number.isFinite(r.score))
     .sort((a, b) => Math.abs(gap(a)) - Math.abs(gap(b)))
-    .slice(0, limit);
+    .slice(0, ladder ? limit - 1 : limit);
   if (!near.length) return null;
+  if (ladder) (near.push(selected), near.sort((a, b) => a.rank - b.rank));
   return (
     <Panel accent title={title} tools={<span>{context}</span>}>
       <table className="rb-table rb-small">
@@ -399,12 +402,22 @@ export function Nearby({
         </thead>
         <tbody>
           {near.map((r) => (
-            <tr key={r.id || r.playerId}>
-              <td>{render(r)}</td>
-              <td>{fmt(r.score)}</td>
+            <tr
+              key={r.id || r.playerId || r.teamId}
+              data-selected={r === selected || undefined}
+            >
               <td>
-                <Delta value={gap(r)} />
+                {ladder ? (
+                  <span className="rb-step">
+                    <span className="rb-number">{r.rank}</span>
+                    {render(r)}
+                  </span>
+                ) : (
+                  render(r)
+                )}
               </td>
+              <td>{fmt(r.score)}</td>
+              <td>{r === selected ? "–" : <Delta value={gap(r)} />}</td>
             </tr>
           ))}
         </tbody>

@@ -5,6 +5,7 @@ import { openPage } from "./support/drive-component.mjs";
 import { React, renderToStaticMarkup, defaultI18nStub } from "./support/render-component.mjs";
 import { tree } from "./support/render-tree.mjs";
 import { accessTo } from "../dashboard/frontend/src/services/plan-access.js";
+import { minuteOf } from "../dashboard/frontend/src/services/match-clock.js";
 import { matchTimeline } from "../dashboard/frontend/src/services/match-gaps.js";
 import { reviewShots } from "../dashboard/frontend/src/services/match-summary.js";
 
@@ -449,15 +450,14 @@ test("a paid viewer with no passes in the filtered competition sees the empty st
   assert.equal(props(page, "Missing").read.value, null);
 });
 
-test("the public replay keeps stoppage time distinct from the next period in the feed and highlighted moment", async (t) => {
+test("the public replay keeps stoppage time distinct from the next period on the timeline and in the highlighted moment", async (t) => {
   const yellow = (minute, period, minute_added) => ({ ...goal, event_type: "yellowcard", minute, period, minute_added });
   const { board } = pages(t, { events: [
     yellow(47, "second_half"), yellow(90, "second_half", 6),
     yellow(107, "extra_first_half"), yellow(123, "extra_second_half"),
   ] });
   const page = await board({ ...fixture, shots: [attempt(47, "first_half")] });
-  const feed = render(page.find(byName("Feed")));
-  assert.deepEqual([...feed.matchAll(/<b>([^<>]+)′<\/b>/g)].map((hit) => hit[1]), ["45+2", "47", "90+6", "105+2", "120+3"]);
+  assert.deepEqual(props(page, "Controls").moments.map((m) => String(minuteOf(m))), ["45+2", "47", "90+6", "105+2", "120+3"]);
   assert.match(render(page.find(byName("Moment"))), /45\+2′/);
 });
 
