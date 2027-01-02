@@ -1101,15 +1101,20 @@ def _write_events(conn, sid, matches: dict[int, list[tuple[Event, Event]]]) -> N
                WHERE e.season_id = %s AND e.match_id = n.mid AND e.seq = n.seq""",
             ([m for m, _s in moved], [s for _m, s in moved], sid))
     if writes:
-        conn.execute(
+        updated = conn.execute(
             """UPDATE core.match_events e
-               SET seq = n.seat, period = n.period::core.period, team_id = n.team, is_own_goal = n.own, updated_at = now()
-               FROM unnest(%s::integer[], %s::smallint[], %s::smallint[], %s::text[], %s::integer[], %s::boolean[])
-                 AS n(mid, seq, seat, period, team, own)
-               WHERE e.season_id = %s AND e.match_id = n.mid AND e.seq = n.seq""",
+               SET seq = n.seat, period = n.period::core.period, team_id = n.team, is_own_goal = n.own,
+                   minute = CASE WHEN n.untimed THEN NULL ELSE e.minute END, updated_at = now()
+               FROM unnest(%s::integer[], %s::smallint[], %s::smallint[], %s::text[], %s::integer[],
+                           %s::boolean[], %s::boolean[]) AS n(mid, seq, seat, period, team, own, untimed)
+               WHERE e.season_id = %s AND e.match_id = n.mid AND e.seq = n.seq
+                 AND (NOT n.untimed OR (e.event_type='goal' AND e.minute=0 AND e.minute_added IS NULL))""",
             ([mid for mid, _o, _n in writes], [old.seq if old.seq == new.seq else -1 - old.seq for _m, old, new in writes],
              [new.seq for *_x, new in writes], [new.period for *_x, new in writes], [new.team for *_x, new in writes],
-             [new.own for *_x, new in writes], sid))
+             [new.own for *_x, new in writes],
+             [old.minute == 0 and new.minute is None for _m, old, new in writes], sid))
+        if updated.rowcount != len(writes):
+            raise RuntimeError("The events changed before the reviewed write")
 
 
 def seat_events(conn, sid: int, mids, *, facts=None, appended: bool = True, inserted=None, only_own_goals: bool = False,
@@ -1131,10 +1136,12 @@ def seat_events(conn, sid: int, mids, *, facts=None, appended: bool = True, inse
     reviews = reviewed_own_goals.load(conn, events, facts)
     from . import reviewed_clocks
     seats = {}
-    clocks = reviewed_clocks.published(conn, sid, events, facts, seats=seats)
+    sequences = set()
+    clocks = reviewed_clocks.published(conn, sid, events, facts, seats=seats, sequences=sequences)
     out = {}
     for mid, stored in events.items():
         replaceable = {i for i, e in enumerate(stored) if mid in bare and e.period != "penalties"
+                       and not (mid in confirmed and e.minute is None)
                        and (mid, e.seq) not in added_time
                        and not (facts[mid].extra and e.period == "extra_time" and (e.minute or 0) >= 90)}
         rows = [Row(e.kind, e.minute, None, e.scorer(facts[mid]), e.player,
@@ -1162,6 +1169,9 @@ def seat_events(conn, sid: int, mids, *, facts=None, appended: bool = True, inse
             changes = _reviewed_seats(stored, settled, extra, seats=seats.get(mid), appended=appended, inserted=additions)
         else:
             changes = _seat(stored, settled, seats=seats.get(mid), appended=appended, inserted=additions)
+        if mid in sequences and any(old.kind == "goal" for old, _ in changes):
+            out[mid] = Match([], "unproven")
+            continue
         if only_own_goals and not any((old.team, old.own) != (new.team, new.own) for old, new in changes):
             changes = []
         out[mid] = Match(changes, settled.proof)
@@ -1376,7 +1386,8 @@ def _settle_match_rows(conn, sid, mids, halves, facts, dry_run, found, *, review
     own_reviews = reviewed_own_goals.load(conn, events, facts)
     from . import reviewed_clocks
     seats = {}
-    published_clocks = reviewed_clocks.published(conn, sid, events, facts, seats=seats)
+    sequences = set()
+    published_clocks = reviewed_clocks.published(conn, sid, events, facts, seats=seats, sequences=sequences)
     confirmed = reviewed_results.applied(conn, mids)
     if not reviewed_only and not withdrawal:
         from .extra_time import settle_extra_time
@@ -1484,6 +1495,8 @@ def _settle_match_rows(conn, sid, mids, halves, facts, dry_run, found, *, review
                     match, changes = None, []
             else:
                 changes = _seat(stored, match, codes, seats=tie_seats, raw=raw, facts=facts[mid])
+            if mid in sequences and any(old.kind == "goal" for old, _ in changes):
+                match, changes = None, []
         # A disputed goal cannot supply a period to a shot. The shot's own
         # raw action is independent and can still supply its period below.
         settled = match.halves if match else []

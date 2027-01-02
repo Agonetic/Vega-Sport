@@ -12,7 +12,8 @@ import json
 from pathlib import Path
 from typing import NamedTuple
 
-from . import halves, reviewed_own_goals, reviewed_results as results
+from . import halves, reviewed_own_goals, reviewed_results as results, untimed_goals
+from .. import match_reports
 
 
 _SOURCE = Path(__file__).parents[1] / "sources/data/reviewed_event_periods.json"
@@ -101,6 +102,7 @@ def sheets():
                 sheet["clocks"].append(row)
             elif existing != row:
                 raise ValueError("Conflicting conversion clock")
+    untimed_goals.include(book)
     return book
 
 
@@ -123,6 +125,8 @@ def _bind(conn, changes, *, replayed=None):
     players = {("player", key) for group in rows.values() for row in group for key in row[2:4] if key}
     players.update(("player", k) for c in changes for g in c.sheet.get("ties", ())
                    for event in g for k in event[2:4] if k)
+    players.update(("player", g[1]) for c in changes for g in c.sheet.get("untimed", ()))
+    players.update(("team", k) for c in changes if "untimed" in c.sheet for k in c.sheet["clubs"])
     owners = reviewed_own_goals.confirmed_owners(conn, players)
     def resolve(c, group, *, ordered=False):
         bound = {}
@@ -137,6 +141,10 @@ def _bind(conn, changes, *, replayed=None):
 
     out, ties = {}, {}
     for c in changes:
+        if "untimed" in c.sheet:
+            if goals := untimed_goals.bind(c.sheet, owners):
+                out[c.mid] = goals
+            continue
         lookup = resolve(c, rows[c.mid])
         if lookup is None:
             continue
@@ -281,7 +289,7 @@ class Penalty(NamedTuple):
     seq: int
     team: int
     player: int
-    minute: int
+    minute: int | None
     before: bool | None
 
 
@@ -302,12 +310,24 @@ def plan(conn, changes, held, *, lock, replay=False):
             lookup, ties = _bind(conn, games.values(), replayed=stored)
         facts = halves.facts_of(conn, mids)
         reviews = reviewed_own_goals.load(conn, mids, facts)
-        evidence = halves._own_goal_evidence(conn, sid, mids) if reviews else {}
         marked = [m for m, r in reviews.items() if r and r.scored_penalties]
+        unclocked = [mid for mid, c in games.items() if "untimed" in c.sheet]
+        evidence = halves._own_goal_evidence(conn, sid, mids if reviews else unclocked) if reviews or unclocked else {}
+        reports = match_reports.load(conn, sid, unclocked) if unclocked else {}
+        scorers = {("player", a.player) for group in reports.values() for a in group if a.kind == "goal" and a.player}
+        owners = reviewed_own_goals.confirmed_owners(conn, scorers, provider="transfermarkt")
         flags = {(mid, seq): value for mid, seq, value in conn.execute(
             """SELECT match_id,seq,is_penalty FROM core.match_events
                WHERE season_id=%s::smallint AND match_id=ANY(%s) AND event_type='goal'""",
             (sid, marked))} if marked else {}
+        plain = defaultdict(dict)
+        if unclocked and not replay:
+            for mid, seq, flag in conn.execute(
+                    """SELECT match_id,seq,is_penalty FROM core.match_events
+                       WHERE season_id=%s::smallint AND match_id=ANY(%s) AND event_type='goal'
+                         AND source_minute IS NULL AND minute_added IS NULL AND player_name IS NULL
+                         AND score_disagreement IS NULL""", (sid, unclocked)):
+                plain[mid][seq] = flag
         raw = halves._stored_actions(conn, sid, mids, lock=lock)
         shots = defaultdict(list)
         for mid, *shot in conn.execute(
@@ -331,6 +351,29 @@ def plan(conn, changes, held, *, lock, replay=False):
             game, original = facts[mid], stored.get(mid, [])
             if mid not in eligible or mid not in lookup or not original and not replay:
                 held[c.key] = "clock_identity"
+                continue
+            if "untimed" in c.sheet:
+                # This report identifies every original goal without a clock.
+                # It cannot overrule new actions, scoring attempts, or a timed list.
+                goals = lookup[mid]
+                if ((sid, mid) in raw or shots[mid] or mid in reviews or mid in evidence
+                        or mid in reports and not untimed_goals.agrees(goals, reports[mid], c.home, owners)):
+                    held[c.key] = "clock"
+                    continue
+                if replay:
+                    # The locked list is checked against the incoming rows in
+                    # reviewed_replays.permits, including any subsequent real times.
+                    continue
+                pairs = untimed_goals.project(goals, original, game, plain[mid])
+                if pairs is None:
+                    held[c.key] = "clock"
+                elif pairs:
+                    events.setdefault(sid, {})[mid] = pairs
+                    pending = [Penalty(old.seq, new.seq, g.team, g.player, None, plain[mid][old.seq])
+                               for (old, new), g in zip(pairs, goals, strict=True)
+                               if g.penalty and not plain[mid][old.seq]]
+                    if pending:
+                        penalties[mid] = pending
                 continue
             rows = [halves.Row(e.kind, e.minute, None, e.scorer(game), e.player, e.period, own=bool(e.own))
                     for e in original]
@@ -381,7 +424,7 @@ def plan(conn, changes, held, *, lock, replay=False):
     return events, penalties
 
 
-def held_conversions(conn, selected, *, lock):
+def held_replays(conn, selected, *, lock):
     """Revalidate the same fixture, event and shot checks on a file replacement."""
     if not selected:
         return set()
@@ -395,19 +438,20 @@ def mark_penalties(conn, sid, mid, pending):
         updated = conn.execute(
             """UPDATE core.match_events SET is_penalty=true,updated_at=now()
                WHERE season_id=%s::smallint AND match_id=%s AND seq=%s AND event_type='goal'
-                 AND team_id=%s AND player_id=%s AND minute=%s AND NOT coalesce(is_own_goal,false)
+                 AND team_id=%s AND player_id=%s AND minute IS NOT DISTINCT FROM %s::smallint AND NOT coalesce(is_own_goal,false)
                  AND is_penalty IS NOT DISTINCT FROM %s AND is_penalty IS NOT TRUE""",
             (sid, mid, p.seq, p.team, p.player, p.minute, p.before))
         if updated.rowcount != 1:
             raise RuntimeError("The reviewed penalty changed")
 
 
-def published(conn, sid, mids, facts, *, seats=None):
+def published(conn, sid, mids, facts, *, seats=None, sequences=None):
     """A replay may carry forward an approved period only on the same published sheet."""
     ids = [m for m in mids if facts[m].extra]
     if not ids:
         return {}
-    candidates = {key: r for key, r in sheets().items() if r["season"] == sid}
+    candidates = {key: r for key, r in sheets().items()
+                  if r["season"] == sid and ("untimed" not in r or sequences is not None)}
     if not candidates:
         return {}
     keys = [k for k, in conn.execute(
@@ -418,6 +462,7 @@ def published(conn, sid, mids, facts, *, seats=None):
     if not keys:
         return {}
     changes, _, _ = results._plan(conn, {k: candidates[k] for k in keys}, False)
+    sequences_only = {c.mid for c in changes if "untimed" in c.sheet}
     bound, ties = _bind(conn, changes)
     for mid in _named_cards(conn, sid, changes):
         bound.pop(mid, None)
@@ -425,6 +470,12 @@ def published(conn, sid, mids, facts, *, seats=None):
     stored = halves._events(conn, sid, sorted(bound), added_time=added) if bound else {}
     out = {}
     for mid, lookup in bound.items():
+        if mid in sequences_only:
+            # An independently reviewed order is stronger than clock sorting,
+            # even if all the missing minutes have since been filled in.
+            if untimed_goals.published(lookup, stored.get(mid, ())):
+                sequences.add(mid)
+            continue
         present = Counter((e.kind, e.scorer(facts[mid]), e.player, e.related, e.minute, e.period)
                           for e in stored.get(mid, ()))
         if all(present[(*key, stamp.phase)] == 1 for key, stamp in lookup.items()):
