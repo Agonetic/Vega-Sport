@@ -86,7 +86,7 @@ const MATCH = "chart.form.match",
   PREVIEW = "match.tab.preview",
   ANALYSIS = "analysis.tab",
   STATS = "player.tab.stats",
-  ADVANCED = "player.tab.advanced";
+  PITCH = "player.tab.pitch";
 export const PLAN_PLACES = {
   exact: [MATCH, PREVIEW],
   chances: [MATCH, ANALYSES],
@@ -108,17 +108,17 @@ export const PLAN_PLACES = {
   costs: [MATCH, PREVIEW, ANALYSIS],
   csv: [MATCH, ANALYSES, "match.review.chances"],
   scope: [PLAYER, STATS],
-  advanced: [PLAYER, ADVANCED],
-  scouting: [PLAYER, "player.tab.scouting"],
+  advanced: [PLAYER, STATS],
+  scouting: [PLAYER, PITCH],
   roles: [PLAYER, "player.tab.overview"],
   level: [PLAYER, ANALYSIS],
   reliability: [PLAYER, ANALYSIS],
   contexts: [PLAYER, STATS],
   compareAll: ["nav.players", "research.compare"],
-  actions: [PLAYER, ADVANCED],
-  partners: [PLAYER, ADVANCED],
+  actions: [PLAYER, STATS],
+  partners: [PLAYER, PITCH],
   halves: [PLAYER, STATS, "player.x.paneContext"],
-  faced: [PLAYER, STATS, "player.x.paneMaps"],
+  faced: [PLAYER, PITCH],
   physical: [PLAYER, "player.tab.physical"],
   models: ["nav.players", "research.compare", "player.cmp.models"],
   follow: [PLAYER, "player.tab.games"],
@@ -127,7 +127,7 @@ export const PLAN_PLACES = {
   replacements: ["nav.players", "players.replacementTab"],
   swap: [PLAYER, ANALYSIS],
   transfer: ["nav.players", "nav.transfer"],
-  passMaps: [PLAYER, "player.tab.scouting"],
+  passMaps: [PLAYER, PITCH],
   clubStats: [CLUB, "club.tab.stats"],
   style: [CLUB],
   trends: [CLUB, ANALYSIS],
@@ -269,12 +269,12 @@ const COPY = {
         "Les chiffres entre deux dates, face aux joueurs de clubs du même niveau",
       ],
       advanced: [
-        "Stats avancées",
+        "Indicateurs",
         "Tous ses chiffres face aux joueurs du même poste",
       ],
       scouting: [
-        "Scouting",
-        "Finition, création et jeu sans ballon. Les cartes de passes sont réservées à Pro.",
+        "Terrain",
+        "Ses tirs dans le but, ses occasions et son jeu match par match. Les cartes de passes sont réservées à Pro.",
       ],
       roles: [
         "Profil statistique",
@@ -530,12 +530,12 @@ const COPY = {
         "The numbers between two dates, against players from clubs of the same level",
       ],
       advanced: [
-        "Advanced stats",
+        "Metrics",
         "Every number against players in the same position",
       ],
       scouting: [
-        "Scouting",
-        "Finishing, chance creation and off-ball play. Pass maps require Pro.",
+        "Pitch",
+        "Shots in the goal, chances and play match by match. Pass maps require Pro.",
       ],
       roles: [
         "Statistical profile",
@@ -776,12 +776,12 @@ const COPY = {
         "Los datos entre dos fechas, frente a jugadores de clubes del mismo nivel",
       ],
       advanced: [
-        "Estadísticas avanzadas",
+        "Indicadores",
         "Todos sus datos frente a los jugadores de su puesto",
       ],
       scouting: [
-        "Scouting",
-        "Definición, creación y juego sin balón. Los mapas de pases requieren Pro.",
+        "Campo",
+        "Sus tiros en la portería, sus ocasiones y su juego partido a partido. Los mapas de pases requieren Pro.",
       ],
       roles: [
         "Perfil estadístico",
@@ -1043,12 +1043,12 @@ const COPY = {
         "Die Zahlen zwischen zwei Daten, im Vergleich zu Spielern gleich starker Clubs",
       ],
       advanced: [
-        "Erweiterte Stats",
+        "Kennzahlen",
         "Alle Zahlen im Vergleich zu Spielern derselben Position",
       ],
       scouting: [
-        "Scouting",
-        "Abschluss, Chancen und Spiel ohne Ball. Passkarten gibt es mit Pro.",
+        "Spielfeld",
+        "Schüsse im Tor, Chancen und Spiel Partie für Partie. Passkarten gibt es mit Pro.",
       ],
       roles: [
         "Statistikprofil",
@@ -1298,12 +1298,12 @@ const COPY = {
         "I numeri tra due date, rispetto a giocatori di club dello stesso livello",
       ],
       advanced: [
-        "Statistiche avanzate",
+        "Indicatori",
         "Tutti i suoi numeri rispetto ai giocatori dello stesso ruolo",
       ],
       scouting: [
-        "Scouting",
-        "Finalizzazione, creazione e gioco senza palla. Le mappe dei passaggi richiedono Pro.",
+        "Campo",
+        "I suoi tiri nella porta, le sue occasioni e il suo gioco partita per partita. Le mappe dei passaggi richiedono Pro.",
       ],
       roles: [
         "Profilo statistico",
@@ -1565,12 +1565,12 @@ const COPY = {
         "De cijfers tussen twee datums, naast spelers van clubs van hetzelfde niveau",
       ],
       advanced: [
-        "Geavanceerde stats",
+        "Statistieken",
         "Elk cijfer naast spelers op dezelfde positie",
       ],
       scouting: [
-        "Scouting",
-        "Afwerking, kansen creëren en spel zonder bal. Passkaarten vereisen Pro.",
+        "Veld",
+        "Zijn schoten in het doel, zijn kansen en zijn spel per wedstrijd. Passkaarten vereisen Pro.",
       ],
       roles: [
         "Statistisch profiel",
@@ -1817,12 +1817,12 @@ const COPY = {
         "Os números entre duas datas, diante de jogadores de clubes do mesmo nível",
       ],
       advanced: [
-        "Stats avançadas",
+        "Indicadores",
         "Todos os seus números diante dos jogadores da mesma posição",
       ],
       scouting: [
-        "Scouting",
-        "Finalização, criação e jogo sem bola. Os mapas de passes exigem Pro.",
+        "Campo",
+        "Seus chutes no gol, suas chances e seu jogo partida a partida. Os mapas de passes exigem Pro.",
       ],
       roles: [
         "Perfil estatístico",
@@ -2062,13 +2062,10 @@ const COPY = {
         "Период и уровень клубов",
         "Показатели между двумя датами на фоне игроков из клубов того же уровня",
       ],
-      advanced: [
-        "Продвинутая статистика",
-        "Все показатели на фоне игроков той же позиции",
-      ],
+      advanced: ["Показатели", "Все показатели на фоне игроков той же позиции"],
       scouting: [
-        "Скаутинг",
-        "Завершение, создание моментов и игра без мяча. Карты передач доступны с Pro.",
+        "Поле",
+        "Удары в створ, моменты и игра матч за матчем. Карты передач доступны с Pro.",
       ],
       roles: [
         "Статистический профиль",

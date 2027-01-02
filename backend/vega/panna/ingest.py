@@ -40,7 +40,7 @@ from .catalog import (
     safe_smallint,
     safe_str,
 )
-from . import reviewed_own_goals, reviewed_replays, reviewed_results, shot_boundaries
+from . import reviewed_own_goals, reviewed_replays, reviewed_results, shot_boundaries, untimed_goals
 from .extra_time import settle_extra_time
 from .halves import ACTIONS, KeptHalves, RawHalves, Row, _by_season, _without_raw, credit_own_goals, facts_of, order_halves
 from .shot_evidence import goal_action, prior_credits, same_credit, shot_outcome as _map_shot_outcome, taker_label
@@ -1554,9 +1554,13 @@ def _ev_sort_key(x: tuple) -> tuple:
         _opt_num(x[6]), _opt_num(x[7]), bool(x[8]), bool(x[9]),
     )
 
-def _with_kept_halves(evs: list[tuple], kept: KeptHalves, vmid: int) -> list[tuple] | None:
+def _with_kept_halves(evs: list[tuple], kept: KeptHalves, vmid: int, sheet=None) -> list[tuple] | None:
     """The event rows of a match in the order of play, with the half stored for them, else the one that is certain (PN-126,
     PN-134), and their proven own goals credited (PN-144)."""
+    if sheet and sheet.untimed:
+        # A previous first-half guess came from the same 00:00 placeholders.
+        # A complete, independently confirmed scorer sequence supersedes that guess.
+        return untimed_goals.ordered(sheet.untimed, evs)
     told = kept.events(vmid, [Row(r[3], r[4], r[1], r[2], r[6], own=r[8]) for r in evs],
                        partners=[r[7] for r in evs] if vmid in kept.clocks else None)
     if told is None or (vmid in kept.own_reviews and len(evs) > 32767):
@@ -1649,7 +1653,7 @@ def load_events(
             for (sid, vmid, omid), evs in chunk:
                 if (omid, vmid) not in live_cur_pairs or not replays.clocks.permits(omid):
                     continue
-                evs = _with_kept_halves(evs, kept, vmid)
+                evs = _with_kept_halves(evs, kept, vmid, sheets.get(vmid))
                 if evs is None or not reviewed_replays.permits(sheets, vmid, evs, kept.facts.get(vmid)):
                     continue
                 touched.add((vmid, sid))
@@ -5624,7 +5628,7 @@ def repair_opta_events(
                     raw_evs = by_match.pop(key)
                     if not replays.clocks.permits(omid):
                         continue
-                    evs_sorted = _with_kept_halves(raw_evs, kept, vmid)
+                    evs_sorted = _with_kept_halves(raw_evs, kept, vmid, sheets.get(vmid))
                     if evs_sorted is None or not reviewed_replays.permits(sheets, vmid, evs_sorted, kept.facts.get(vmid)):
                         continue
                     proposed[key] = _event_rows(sid, vmid, evs_sorted)

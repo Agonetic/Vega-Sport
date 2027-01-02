@@ -1,11 +1,15 @@
 # Scouting d'un joueur et tableau d'un match
 
-Onglet « Scouting » de la fiche joueur ([PlayerScouting.jsx](../../../dashboard/frontend/src/components/PlayerScouting.jsx), calculs dans [player-scouting.js](../../../dashboard/frontend/src/services/player-scouting.js) et [player-passes.js](../../../dashboard/frontend/src/services/player-passes.js)) et onglet « Tableau » d'un match fini ([MatchBoard.jsx](../../../dashboard/frontend/src/components/MatchBoard.jsx), [match-board.js](../../../dashboard/frontend/src/services/match-board.js), [ball-track.js](../../../dashboard/frontend/src/services/ball-track.js)). Tout se calcule dans le navigateur à partir des lectures du site.
+Onglet « Terrain » de la fiche joueur (« Scouting » jusqu'au 2 janvier 2027) ([PlayerScouting.jsx](../../../dashboard/frontend/src/components/PlayerScouting.jsx), calculs dans [player-scouting.js](../../../dashboard/frontend/src/services/player-scouting.js) et [player-passes.js](../../../dashboard/frontend/src/services/player-passes.js)) et onglet « Tableau » d'un match fini ([MatchBoard.jsx](../../../dashboard/frontend/src/components/MatchBoard.jsx), [match-board.js](../../../dashboard/frontend/src/services/match-board.js), [ball-track.js](../../../dashboard/frontend/src/services/ball-track.js)). Tout se calcule dans le navigateur à partir des lectures du site.
 
 | Bloc | Offre | Lecture |
 | --- | --- | --- |
-| Finition, Occasions, Création, Sans ballon | Plus (depuis le 29 décembre 2026) | tirs et statistiques de la saison |
+| Tirs : la carte de la saison | tous | tirs de la saison |
+| Tirs : dans le but, filtres, saisons passées, match par match ; Occasions | Plus (depuis le 29 décembre 2026) | tirs et statistiques de la saison |
+| Zones : la carte de la saison | tous | carte de chaleur de la saison |
+| Zones : match par match et mesure à suivre | Plus | statistiques de la saison |
 | Passes | Pro | `/api/players/{id}/passes` |
+| Partenaires de passe, tirs subis d'un gardien | Plus | `/api/players/{id}/partners`, `/api/players/{id}/faced` |
 | Tableau du match | tous | tirs, compositions, événements et probabilités du match |
 | Ballon et buts depuis le premier ballon | Plus | `/api/matches/{id}/advanced/actions` |
 

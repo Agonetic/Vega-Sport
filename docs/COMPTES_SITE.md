@@ -416,9 +416,9 @@ figures are free, digging is paid.
 
 | Plan | Opens |
 | --- | --- |
-| Visitor | Scores, tables, archives, rankings. A match: summary, line-ups, shot map, chances of winning. A player or a club: the season's main figures, percentiles. The likeliest final place. One example of each tool that finds players. |
+| Visitor | Scores, tables, archives, rankings. A match: summary, line-ups, shot map, chances of winning. A player or a club: the season's main figures, percentiles; a player's shot map and zones of the season. The likeliest final place. One example of each tool that finds players. |
 | Free account | Favourites, 3 lists of 10 players, « Suivi », one match's whole analysis a week. |
-| Plus | Every analysis of a match, every figure, periods and levels, « Stats avancées », « Scouting », physical, similar players; a club's style and trends; exact scores, the chance of each final place; 100 lists of 30. |
+| Plus | Every analysis of a match, every figure with its distribution, periods and levels, « Terrain » (his shots in the goal, his chances, his matches one by one), physical, similar players; a club's style and trends; exact scores, the chance of each final place; 100 lists of 30. |
 | Pro | « Pépites », a replacement, « S'il signe là », « Recruter », match plan, simulations, passes on the pitch, exports. |
 
 **Open to all for a while.** A feature of the grid may carry `free`, the second until which everyone has it, without an account; then its plan alone

@@ -56,7 +56,7 @@ function pages(t, { level = 1, season = "2017/2018", events = [], passData, hist
       return page.mount(type, props);
     },
     board: (match, review = shotReview(match), past) => page.mount(load("components/MatchBoard.jsx").default, { match, review, past }),
-    scout: (match, rows = [row]) => page.mount(load("components/PlayerScouting.jsx").default, { id, profile: { rows }, matches: [match].flat() }),
+    scout: (match, rows = [row]) => page.mount(load("components/PlayerScouting.jsx").default, { id, profile: { rows }, matches: [match].flat(), zones: () => "zones", shotMap: "season map" }),
   };
 }
 
@@ -233,7 +233,7 @@ test("the replay keeps an explicit inside-box decision when the shot map has no 
 });
 
 test("an unknown shot target does not become an off-target attempt in the scouting percentage", async (t) => {
-  const { scout } = pages(t);
+  const { scout } = pages(t, { level: 2 });
   const page = await scout({ ...fixture, shots: [
     attempt(11, "first_half"),
     attempt(23, "first_half", { isGoal: false, type: undefined, isOnTarget: null }),
@@ -245,13 +245,25 @@ test("an unknown shot target does not become an off-target attempt in the scouti
 });
 
 test("the shot map announces a save and a miss with the same labels as the detail", async (t) => {
-  const { scout } = pages(t);
+  const { scout } = pages(t, { level: 2 });
   const page = await scout({ ...fixture, shots: [
     attempt(27, "first_half", { isGoal: false, type: "AttemptSaved" }),
     attempt(32, "first_half", { isGoal: false, type: "Miss", isOnTarget: false }),
   ] });
   assert.match(page.html(), /aria-label="27′ scout.saved"/);
   assert.match(page.html(), /aria-label="32′ scout.noGoal"/);
+});
+
+test("a free visitor keeps the season's shot map, with the offer beside it and no figure of a match", async (t) => {
+  const { scout } = pages(t);
+  const page = await scout({ ...fixture, shots: [attempt(27, "first_half")] });
+  assert.match(page.html(), /data-part="free"/);
+  assert.match(page.html(), />season map</);
+  assert.match(page.html(), />gate</);
+  for (const part of ["finishing", "supply", "zones"]) {
+    await page.fire(byName("Segments"), "onChange", part);
+    for (const name of ["Finishing", "Supply", "Zones", "MatchStrip"]) assert.ok(!page.has(byName(name)), part + " " + name);
+  }
 });
 
 test("a card or change with no known team does not go on the home side", async (t) => {
@@ -295,7 +307,7 @@ for (const [plan, level] of [["pending", null], ["free", 1], ["plus", 2], ["pro"
 }
 
 test("scouting includes the season reader's extra-time shots but never penalties in a shootout", async (t) => {
-  const { scout } = pages(t);
+  const { scout } = pages(t, { level: 2 });
   const page = await scout({ ...fixture, shots: [
     attempt(99, "extra_first_half"), attempt(116, "extra_second_half", { isGoal: false }),
     attempt(121, "penalties"), attempt(122, "penalty_shootout"),
@@ -305,7 +317,7 @@ test("scouting includes the season reader's extra-time shots but never penalties
 });
 
 test("the scouting strip and verdict do not score unmeasured shots as zero xG", async (t) => {
-  const { scout } = pages(t);
+  const { scout } = pages(t, { level: 2 });
   const page = await scout({ ...fixture, shots: [attempt(22, "first_half", { xg: null })] });
   const { games, value } = props(page, "MatchStrip");
   assert.equal(value(games[0]).part, null);
@@ -314,7 +326,7 @@ test("the scouting strip and verdict do not score unmeasured shots as zero xG", 
 });
 
 test("the scouting strip follows the same finishing filter as its goals and xG", async (t) => {
-  const { scout, finishing } = pages(t);
+  const { scout, finishing } = pages(t, { level: 2 });
   const page = await scout({ ...fixture, shots: [
     attempt(22, "first_half", { isGoal: false }), attempt(72, "second_half", { situation: "Penalty", xg: 0.79 }),
   ] });
@@ -332,7 +344,7 @@ test("the scouting strip follows the same finishing filter as its goals and xG",
 });
 
 test("the scouting map and intervals use the period and added time, and skip unknown minutes", async (t) => {
-  const { scout, finishing } = pages(t);
+  const { scout, finishing } = pages(t, { level: 2 });
   const page = await scout({ ...fixture, shots: [
     attempt(48, "first_half", { minuteAdded: 3 }), attempt(45, "second_half", { isGoal:false }), attempt(null, null, { isGoal:false }),
   ] });
@@ -346,14 +358,14 @@ test("the finishing history includes only completed appearances from prior seaso
   const matches = ["finished","cancelled","awarded","suspended"].map(status => ({
     ...fixture, id:status, status, shots:[attempt(7,"first_half")],
   }));
-  const { scout, finishing } = pages(t, { history:{ matches, appearances:matches.map(m => ({...row,matchId:m.id})) } });
+  const { scout, finishing } = pages(t, { level: 2, history:{ matches, appearances:matches.map(m => ({...row,matchId:m.id})) } });
   const page = await scout({ ...fixture, shots:[attempt(4,"first_half")] });
   const past = props(await finishing(page),"FinishingRun").seasons[0];
   assert.deepEqual(past.games.map(g => g.id), ["finished"]);
 });
 
 test("a transfer without the right club is never attributed to the away team", async (t) => {
-  const { scout } = pages(t);
+  const { scout } = pages(t, { level: 2 });
   const page = await scout(fixture, [{ ...row, teamId: "Other" }]);
   assert.ok(!page.has(byName("Finishing")));
 });
@@ -384,7 +396,7 @@ test("a missing opening curve does not reveal the first future point", async (t)
 });
 
 test("no shot feed is unknown in scouting, a measured zero stays zero", async (t) => {
-  const { scout } = pages(t);
+  const { scout } = pages(t, { level: 2 });
   const missing = await scout(fixture, [{ ...row, shots: 4 }]);
   const { games, value } = props(missing, "MatchStrip");
   assert.equal(value(games[0]).part, null);
@@ -429,7 +441,7 @@ test("passes from a prior season cannot populate this season's scouting report",
 
 test("the scouting totals cover only measured games while the match selector keeps every appearance", async (t) => {
   const match2 = { ...fixture, id: "m_cccccc", shots: [attempt(14, "first_half")] };
-  const { scout } = pages(t);
+  const { scout } = pages(t, { level: 2 });
   const page = await scout([fixture, match2], [row, { ...row, matchId: match2.id }]);
   assert.equal(props(page, "MatchStrip").games.length, 2);
   assert.deepEqual(props(page, "Finishing").scope.map((game) => game.id), [match2.id]);

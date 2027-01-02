@@ -112,7 +112,7 @@ try {
       for (const key of [
         "overview",
         "stats",
-        "advanced",
+        "scouting",
         "physical",
         "compare",
         "similar",

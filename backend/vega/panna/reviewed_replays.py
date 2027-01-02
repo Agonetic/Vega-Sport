@@ -3,7 +3,7 @@
 from collections import Counter, defaultdict
 from typing import NamedTuple
 
-from . import reviewed_own_goals, reviewed_results
+from . import reviewed_own_goals, reviewed_results, untimed_goals
 from .catalog import safe_smallint, safe_str
 from ..league_meetings import published_goal_keys
 
@@ -12,6 +12,7 @@ class Sheet(NamedTuple):
     events: Counter
     result: bool
     signed_goals: bool
+    untimed: tuple = ()
 
 
 class ClockSource:
@@ -24,6 +25,11 @@ class ClockSource:
         self.required = {}
         self.expected = {}
         for key, sheet in self.reviewed.items():
+            if "untimed" in sheet:
+                # Only a complete set of original keys can supply or improve these clocks.
+                self.required[key] = {("goal", sheet["clubs"][side == "away"], actor, None)
+                                      for side, actor, *_ in sheet["untimed"]}
+                continue
             if not (sheet.get("staff_bookings") or sheet.get("ties")):
                 continue
             clubs = sheet["clubs"]
@@ -61,6 +67,20 @@ class ClockSource:
                 self.held.add(key)
         actor = field("player_off_id") if kind == "substitution" else field("player_id")
         partner = field("player_on_id") if kind == "substitution" else None
+        if "untimed" in (sheet := self.reviewed[key]):
+            signature = kind, side, actor, partner
+            if kind != "goal":
+                signature += (minute, second)
+            season = sheet["season"]
+            if (kind == "goal" and (signature not in self.required[key] or field("event_type") != "goal")
+                    or side not in sheet["clubs"] or not actor or kind == "substitution" and not partner
+                    or signature in self.seen[key] or minute is None or second is None
+                    or not 0 <= second < 60 or not 0 <= minute <= 150
+                    or "competition" in cols and field("competition") != sheet["competition"]
+                    or "season" in cols and field("season") != f"{season}-{season + 1}"):
+                self.held.add(key)
+            self.seen[key].add(signature)
+            return
         signature = kind, side, actor, partner, minute
         if signature in self.expected[key]:
             if self.expected[key][signature] != second or signature in self.seen[key]:
@@ -108,13 +128,17 @@ class Replays:
         protected = {m: {p for row in self.clocks.seen[k] for p in row[2:4] if p}
                      for m, (_, k) in picked.items() if k in self.clocks.keys}
         names.update(("player", p) for players in protected.values() for p in players)
+        sequences = {m: self.clocks.reviewed[picked[m][1]] for m in clocked
+                     if "untimed" in self.clocks.reviewed[picked[m][1]]}
+        names.update(("team", k) for sheet in sequences.values() for k in sheet["clubs"])
         owners = reviewed_own_goals.confirmed_owners(conn, names)
         held = {mid for mid, items in actors.items() if any(owners.get(("player", k)) != p for k, p in items)}
         held.update(m for m, players in protected.items() if any(("player", p) not in owners for p in players))
-        conversions = {m: picked[m][1] for m in signed if own_reviews[m].scored_penalties}
-        if conversions:
+        recheck = {m: picked[m][1] for m in signed if own_reviews[m].scored_penalties}
+        recheck.update((m, picked[m][1]) for m in sequences)
+        if recheck:
             from . import reviewed_clocks
-            held.update(reviewed_clocks.held_conversions(conn, conversions, lock=lock))
+            held.update(reviewed_clocks.held_replays(conn, recheck, lock=lock))
         # A reviewed score gives no authority over another provider's events.
         held.update(mid for mid, in conn.execute(
             """SELECT match_id FROM ops.family_provenance WHERE match_id=ANY(%s)
@@ -123,6 +147,13 @@ class Replays:
                UNION ALL SELECT match_id FROM core.match_redirects WHERE match_id=ANY(%s)""",
             (mids, mids, sorted(clocked))))
         sheets = {mid: None if mid in held else Sheet(Counter(), mid in applied, mid in signed) for mid in mids}
+        for mid, sheet in sequences.items():
+            goals = untimed_goals.bind(sheet, owners)
+            if mid in held or mid not in applied or not goals:
+                sheets[mid] = None
+                held.add(mid)
+            else:
+                sheets[mid] = sheets[mid]._replace(untimed=goals)
         by_season = defaultdict(list)
         for mid in mids:
             if mid not in held:

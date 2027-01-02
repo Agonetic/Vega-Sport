@@ -734,7 +734,7 @@ export function PositionsPitch({ positions, total }) {
   );
 }
 
-export function HeatmapPitch({ grid }) {
+export function HeatmapPitch({ grid, width = 600 }) {
   const { td } = useI18n();
   const rows = grid.length,
     cols = grid[0].length;
@@ -742,7 +742,7 @@ export function HeatmapPitch({ grid }) {
   const w = 105 / cols,
     h = 68 / rows;
   return (
-    <div className={s.chart} style={cap(600)}>
+    <div className={s.chart} style={cap(width)}>
       <svg
         viewBox="0 0 105 68"
         role="img"

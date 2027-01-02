@@ -22,7 +22,7 @@
     "verdict verdict verdict"
     "map mouth filter"
     "map quality filter"
-    "run peers minutes";
+    "run run minutes";
   grid-template-rows: repeat(4, auto) 1fr auto;
 }
 .root[data-part="finishing"] > .bar0 {
@@ -46,11 +46,9 @@
 .runTile {
   grid-area: run;
 }
-.peerTile {
-  grid-area: peers;
-}
 .bar0,
 .stripTile,
+.wide,
 .root > .verdict {
   grid-column: 1 / -1;
 }
@@ -545,36 +543,10 @@
 }
 
 /* ------------------------------------------------------- his position */
-.peers {
-  display: grid;
-  flex: 1;
-  align-content: space-around;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.peers li {
-  display: grid;
-  grid-template-columns: minmax(0, 8.5em) 3.6em minmax(60px, 1fr) 3em;
-  align-items: center;
-  gap: 8px;
-  min-height: 30px;
-}
-.peers li > span {
-  line-height: 1.2;
-}
-.peers b,
 .figures b {
   font-weight: 620;
   text-align: right;
   white-space: nowrap;
-}
-.peers em,
-.figures em {
-  color: var(--muted);
-  font-style: normal;
-  text-align: right;
 }
 
 /* -------------------------------------------------------------- passing */
@@ -731,12 +703,6 @@
 .root[data-part="supply"] {
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr);
 }
-.shootersTile {
-  grid-row: span 2;
-}
-.supplyPeers {
-  grid-column: span 2;
-}
 .shooters {
   display: grid;
   gap: 9px;
@@ -829,9 +795,22 @@
   text-align: right;
 }
 
-/* ------------------------------------------- creating, without the ball */
-.root:is([data-part="creating"], [data-part="ball"]) {
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+/* ------------------------------------------- zones */
+.root:is([data-part="zones"], [data-part="keeper"], [data-part="free"]) {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
+.root[data-part="keeper"] > .zonesTile {
+  grid-column: 1 / -1;
+}
+.beside > * {
+  height: 100%;
+  margin: 0;
+}
+.side {
+  margin: 10px 0 4px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .figures {
   display: grid;
@@ -844,11 +823,11 @@
 }
 .figures button {
   display: grid;
-  grid-template-columns: minmax(0, 14em) 4.6em minmax(80px, 1fr) 3.4em;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 14px;
   width: 100%;
-  min-height: 44px;
+  min-height: 34px;
   padding: 0 10px;
   border: 0;
   border-radius: 9px;
@@ -889,8 +868,7 @@
       "mouth filter"
       "quality filter"
       "minutes filter"
-      "run run"
-      "peers peers";
+      "run run";
   }
   .root[data-part="passing"] {
     grid-template-areas:
@@ -903,7 +881,6 @@
       "rose length";
   }
   .shootersTile,
-  .supplyPeers,
   .figuresTile,
   .zonesTile {
     grid-column: 1 / -1;
@@ -926,8 +903,7 @@
       "mouth"
       "quality"
       "minutes"
-      "run"
-      "peers";
+      "run";
   }
   .root[data-part="passing"] {
     grid-template-areas:
@@ -984,9 +960,5 @@
   }
   .shooters small {
     display: none;
-  }
-  .figures button {
-    grid-template-columns: minmax(0, 1fr) 4em 25% 2.6em;
-    gap: 8px;
   }
 }

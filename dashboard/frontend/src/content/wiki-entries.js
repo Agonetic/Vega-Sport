@@ -241,7 +241,7 @@ export const WIKI_ENTRIES = Object.freeze([
         "Positionne un joueur sur 100 dans chaque rôle tactique de son poste (présence offensive, percussion, création, construction, récupération, défense de surface…) à partir des statistiques par 90 minutes pondérées pour ce rôle.",
       howToRead:
         "Permet d’identifier le style d’un joueur (ex. milieu créateur plutôt que récupérateur) et ses points forts / points faibles face aux pairs du même poste.",
-      where: "Fiche joueur (Vue d’ensemble & Scouting)",
+      where: "Fiche joueur (Vue d’ensemble)",
     },
     en: {
       title: "Role Agonetic Index & Statistical Profile",
@@ -249,7 +249,7 @@ export const WIKI_ENTRIES = Object.freeze([
         "Scores a player out of 100 in each tactical role of their position (box presence, ball carrying, creation, build-up, ball winning, box defending…) using role-weighted per-90 percentiles.",
       howToRead:
         "Highlights how a player contributes (e.g. creator vs ball winner) along with their highest and lowest positional strengths.",
-      where: "Player profile (Overview & Scouting)",
+      where: "Player profile (Overview)",
     },
   },
   {
