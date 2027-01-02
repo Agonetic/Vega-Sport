@@ -31,6 +31,7 @@ import { NationsRankingView } from "../components/PowerRankingUI.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { useStaticQuery } from "../hooks/useStaticRender.js";
 import useCrestColours from "../hooks/useCrestColours.js";
+import useDebouncedValue from "../hooks/useDebouncedValue.js";
 import { useEntryState } from "../hooks/useEntryState.js";
 import { number, normalizeText } from "../services/format.js";
 import {
@@ -41,6 +42,7 @@ import {
   useClubRanking,
   useWholeRanking,
 } from "../services/power-ranking.js";
+import { useRankingSearch } from "../services/ranking-search.js";
 import { useNations } from "../services/nations.js";
 import { Term } from "../components/Hint.jsx";
 import { defaultRankingTab, rankingTabs } from "../services/route-data.js";
@@ -207,11 +209,24 @@ function PowerTable({ season, role, players = false, roleFilter }) {
     ...new Set(source.map((r) => r.country).filter(Boolean)),
   ].sort();
   const needle = normalizeText(query.trim());
-  const rows = source.filter(
+  const loaded = source.filter(
     (r) =>
       (country === "all" || country === r.country) &&
       normalizeText([r.name, r.team, r.country].join(" ")).includes(needle),
   );
+  // The rows loaded are a page of the ranking: a name is looked for in all of it.
+  const settled = useDebouncedValue(needle, 200);
+  const named = useRankingSearch(players ? season : "", settled);
+  const beyond = (
+    needle && settled === needle && named.value ? named.value : []
+  )
+    .filter((r) => !role || r.role === role)
+    .filter((r) => !source.some((known) => known.playerId === r.playerId));
+  const rows = beyond.length
+    ? [...loaded, ...beyond].sort((a, b) => a.rank - b.rank)
+    : loaded;
+  const searching =
+    players && needle.length > 1 && (settled !== needle || named.loading);
   const preferred =
     !players &&
     f.preferencesReady &&
@@ -231,7 +246,7 @@ function PowerTable({ season, role, players = false, roleFilter }) {
   const extent = players
     ? Math.max(
         1,
-        ...source.flatMap((row) =>
+        ...[...source, ...beyond].flatMap((row) =>
           [row.own, row.club].filter(Number.isFinite).map(Math.abs),
         ),
       )
@@ -259,6 +274,9 @@ function PowerTable({ season, role, players = false, roleFilter }) {
       ? f.href("/joueurs/", { id: item.playerId })
       : f.href("/clubs/", { id: item.teamId });
   const resource = players ? first : clubs;
+  const failed = [resource, more && second, needle && named].find(
+    (read) => read?.error,
+  );
   const name = (item, showRole = false) => (
     <>
       {players ? (
@@ -282,6 +300,17 @@ function PowerTable({ season, role, players = false, roleFilter }) {
   const record = (team) =>
     [team.wins, team.draws, team.losses].map((n) => n ?? "–").join("–");
   const range = fmt(offset + 1, 0) + "–" + fmt(offset + source.length, 0);
+  // « Close scores » of a player found elsewhere are those around him, not of the page loaded.
+  const away = beyond.includes(r);
+  const around = useWholeRanking(away ? season : "", {
+    page: away ? Math.ceil(r.rank / PLAYERS_PER_PAGE) : 1,
+  });
+  const peers = (away ? around.value?.rows || [] : source).filter(
+    (v) => !players || (v.role === r?.role && v.playerId !== r?.playerId),
+  );
+  const ranks = away
+    ? [peers[0]?.rank, peers.at(-1)?.rank].map((n) => fmt(n, 0)).join("–")
+    : range;
   const label = players
     ? t("players.filterAria") + (source.length ? " · " + range : "")
     : t("clubs.searchAria");
@@ -365,6 +394,7 @@ function PowerTable({ season, role, players = false, roleFilter }) {
               </div>
               {players &&
                 needle &&
+                !beyond.length &&
                 source.length > 0 &&
                 amount > source.length && (
                   <span className="rb-count">{range}</span>
@@ -544,15 +574,16 @@ function PowerTable({ season, role, players = false, roleFilter }) {
               ))}
             </tbody>
           </table>
-          {(resource.loading || (second.loading && more)) &&
+          {(resource.loading || (second.loading && more) || searching) &&
           !board.visible.length ? (
             <Skeleton kind="table" lines={size} />
           ) : null}
-          {resource.error || (more && second.error) ? (
-            <button onClick={resource.error ? resource.retry : second.retry}>
-              {t("errors.retry")}
-            </button>
-          ) : !resource.loading && !rows.length && !(more && second.loading) ? (
+          {failed ? (
+            <button onClick={failed.retry}>{t("errors.retry")}</button>
+          ) : !resource.loading &&
+            !searching &&
+            !rows.length &&
+            !(more && second.loading) ? (
             <Empty>
               {needle || country !== "all"
                 ? t(players ? "players.emptyFiltered" : "clubs.emptyFiltered")
@@ -658,7 +689,7 @@ function PowerTable({ season, role, players = false, roleFilter }) {
               )}
             </Panel>
             <Nearby
-              rows={players ? source.filter((v) => v.role === r.role) : source}
+              rows={peers}
               selected={r}
               limit={Math.max(5, board.size - (players ? 9 : 8))}
               ladder={!players}
@@ -666,7 +697,7 @@ function PowerTable({ season, role, players = false, roleFilter }) {
               scoreLabel={score}
               context={
                 players
-                  ? [td("player.scompare.samePosition"), range].join(" · ")
+                  ? [td("player.scompare.samePosition"), ranks].join(" · ")
                   : td("club.backAllClubs")
               }
               subject={entity}
