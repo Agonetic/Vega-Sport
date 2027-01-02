@@ -125,6 +125,41 @@ test("a tied or incomplete kick count is not a finished decision on either route
   }
 });
 
+test("the public curve must reach both published scores, even when the final total alone fits", { skip }, async (t) => {
+  const ask = counting();
+  const cases = [
+    ["an extra-time winner listed at kick-off", [1, 0], [0, 0], [home(0, "first_half")], false],
+    ["one placeholder alongside a verified late goal", [1, 1], [0, 0], [home(0, "first_half"), away(110, "extra_time")], false],
+    ["the right total credited to the wrong side at 90", [2, 1], [1, 1], [home(22), home(76), away(115, "extra_time")], false],
+    ["a scored goal with no minute", [1, 0], [0, 0], [home(null, "extra_time")], false],
+    ["a genuine first-minute goal followed by an equaliser and a winner", [2, 1], [1, 1], [
+      home(0, "first_half"), away(93, "second_half"), home(110, "extra_time"),
+    ], true],
+    ["a goal at the restart of extra time", [1, 0], [0, 0], [home(90, "extra_time")], true],
+  ];
+  const ids = [];
+  for (const [, final, regular, events] of cases)
+    ids.push(await play({ final, regular, extra: final, events }));
+  const group = await ask("/api/forecasts/live?matches=" + ids.join(","));
+  assert.deepEqual([group.status, group.statements.length], [200, 2]);
+  for (const [i, [name, final, regular, , supported]] of cases.entries()) {
+    await t.test(name, async () => {
+      const id = ids[i];
+      const curve = await ask("/api/forecasts/live?match=" + id);
+      assert.equal(curve.status, supported ? 200 : 404);
+      assert.deepEqual(group.body.matches[id], supported ? curve.body : null);
+      if (supported) {
+        assert.deepEqual(curve.body.points[90].score, regular);
+        assert.deepEqual(curve.body.points[120].score, final);
+      }
+      const summary = await ask("/api/matches/" + id + "/summary");
+      assert.equal(summary.status, 200);
+      const { home, away, regulation } = summary.body.data.match;
+      assert.deepEqual([home.score, away.score, regulation], [...final, regular]);
+    });
+  }
+});
+
 test("single and grouped curves distinguish regulation, extra time and shoot-outs", { skip }, async (t) => {
   const ask = counting();
   const ids = [];
