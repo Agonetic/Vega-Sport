@@ -11,7 +11,7 @@ import { createKeyring, signPass } from "../src/pass.mjs";
 
 const read = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
 const API_YAML = read("infra/aws/api.yaml");
-const NOW = 1_795_000_000;
+const NOW = 1_825_000_000; // October 2027: no read is open to all for a while (E15 looks at those that were)
 const KEYS = { k1: randomBytes(32), k2: randomBytes(48) };
 const ring = createKeyring({ current: "k1", keys: KEYS });
 const rules = compileRules(ACCESS_RULES);
@@ -32,13 +32,13 @@ const PARAMETER = Object.entries(KEYS).map(([name, key]) => `${name}:${key.toStr
 const source = sourceOf("EdgeGate");
 const deployed = source.replaceAll("${PassKeys}", PARAMETER);
 
-function load() {
+function load(now = NOW) {
   const logged = [];
   const context = vm.createContext({
     cf: { logCustomData: (value) => logged.push(value) },
     crypto,
     Buffer,
-    Date: { now: () => NOW * 1000 },
+    Date: { now: () => now * 1000 },
   });
   vm.runInContext(deployed.replace(/^import .*$/gm, "") + "\n;globalThis.handler = handler; globalThis.rules = RULES;", context);
   return { run: (event) => context.handler(event), logged, rules: JSON.parse(JSON.stringify(context.rules)) };
@@ -57,7 +57,7 @@ const event = (path, { method = "GET", held, params = [] } = {}) => ({
 /** The function's answer in the words of gate.mjs. */
 function ask(path, options = {}) {
   const sent = event(path, options);
-  const out = edge.run(sent);
+  const out = (options.on || edge).run(sent);
   if (out.uri !== undefined) return { action: "forward" };
   const headers = Object.fromEntries(Object.entries(out.headers).map(([name, { value }]) => [name, value]));
   return { action: "respond", status: out.statusCode, headers, body: out.body ? out.body.data : "" };
@@ -71,7 +71,7 @@ function forge(claims, header = { alg: "HS256", typ: "JWT", kid: "k1" }, key = K
 const example = (rule) => rule.prefix.replaceAll("*", "p_4NUmpH");
 
 test("E1: the function's list is the grid's, in the gate's order", () => {
-  const expected = rules.map(({ parts, level, query }) => [parts.join("/"), level, ...(query ? [query] : [])]);
+  const expected = rules.map(({ parts, level, query, free }) => [parts.join("/"), level, ...(query || free ? [query] : []), ...(free ? [free] : [])]);
   const paste = expected.map((rule) => `          ${JSON.stringify(rule).replaceAll('"', "'").replaceAll(",", ", ")}`).join(",\n");
   assert.deepEqual(edge.rules, expected, `infra/aws/api.yaml, EdgeGate, RULES must read:\n${paste}`);
 });
@@ -122,6 +122,28 @@ test("E3: every feature with a read is refused to a visitor, and opened by its o
     assert.equal(ask(path, { params, held: pass(rule.level - 1) }).status, 403, path);
     assert.equal(ask(path, { params, held: pass(rule.level) }).action, "forward", path);
     assert.equal(ask(path, { params, held: pass(4) }).action, "forward", `${path}, founder`);
+  }
+});
+
+test("E15: a read open to all for a while needs no pass to its last second, then its plan again", () => {
+  const during = ACCESS_RULES.filter((rule) => rule.free);
+  assert.ok(during.length, "no read is open for a while: nothing is tried here");
+  for (const rule of during) {
+    const until = rule.free, path = example(rule);
+    for (const [now, open] of [[until - 30 * 86_400, true], [until - 1, true], [until, false], [until + 365 * 86_400, false]]) {
+      const on = load(now), label = `${path} at ${new Date(now * 1000).toISOString()}`;
+      for (const held of [undefined, "stale", pass(1, now), pass(2, now)]) {
+        const headers = held === undefined ? {} : { "x-vega-pass": held };
+        const wanted = decide({ method: "GET", path, params: ["player"], headers }, { rules, keyring: ring, now });
+        const got = ask(path, { held, params: ["player"], on });
+        assert.equal(got.action, open ? "forward" : "respond", label);
+        assert.equal(wanted.action, got.action, label);
+        assert.equal(wanted.status, got.status, label);
+      }
+      assert.equal(ask(path, { held: pass(3, now), on }).action, "forward", `${label}, Pro`);
+      // Nothing else opens with it.
+      for (const other of ACCESS_RULES) if (!other.free) assert.equal(ask(example(other), { params: other.query?.slice(0, 1), on }).status, 401, example(other));
+    }
   }
 });
 

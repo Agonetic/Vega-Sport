@@ -7,11 +7,13 @@ import { tree } from "./support/render-tree.mjs";
 import * as config from "../dashboard/frontend/src/i18n/config.js";
 import * as details from "../dashboard/frontend/src/i18n/details-server.js";
 import * as transfer from "../dashboard/frontend/src/services/transfer.js";
+import { FEATURES } from "../dashboard/shared/plan-access.js";
 import * as pageRead from "../dashboard/frontend/src/server/page-read.js";
 import { examplePage, viewPage, viewQuery, viewsOf } from "../dashboard/frontend/src/services/view-pages.js";
 
 const HOUR = 3600_000, NOW = Date.UTC(2026, 11, 26, 12);
-const address = (query) => viewPage("/joueurs", new URLSearchParams(query));
+// Once the tool is its plan's: while it is open to all, a transfer has its own page (transfer-share.test.mjs, S15).
+const address = (query) => viewPage("/joueurs", new URLSearchParams(query), Infinity);
 
 test("SF-1 an address that names a player, a club or a price never gets the example's page", () => {
   assert.equal(address("playersView=transfer"), "transfer-example");
@@ -101,7 +103,7 @@ test("SF-6 every language of the site has its file of texts on the server", asyn
 });
 
 /** The tool as it is drawn for a reader whose plan is `access`, before or after the page's code. */
-function tool(access, code = true, { state, response, capture } = {}) {
+function tool(access, code = true, { state, response, capture, level = null } = {}) {
   const figure = [[0.6, 0.4, 0.8]];
   const data = {
     player: { id: "p_0pG7uM", name: "Victor", role: "O", price: 65, share: 70, team: club("t_aaaaaa", "Galatasaray") },
@@ -117,12 +119,12 @@ function tool(access, code = true, { state, response, capture } = {}) {
       return element;
     } },
     "next/link": { __esModule: true, default: ({ prefetch, ...rest }) => React.createElement("a", rest) },
-    "hooks/useAccess.js": { useAccess: () => access, useLevel: () => null },
+    "hooks/useAccess.js": { useAccess: () => access, useLevel: () => level },
     "hooks/useStaticRender.js": { useHydrated: () => code },
     "hooks/useToolState.js": { __esModule: true, default: () => [{ joueur: "", club: "", prix: -1, vue: "", ...state }, () => {}] },
     "hooks/useCrestColours.js": { __esModule: true, default: () => ({}) },
     "i18n/I18nProvider.jsx": { useI18n: () => ({ t: (key) => key, lang: "fr" }) },
-    "i18n/tools.js": { useTools: () => ({ tl: (key) => key, ready: true }) },
+    "i18n/tools.js": { useTools: () => ({ tl: (key, vars) => (vars?.date ? `${key} ${vars.date}` : key), ready: true }) },
     "services/resources.js": { useResource: (_, __, enabled) => ({ value: enabled ? data : null }), json: () => {} },
     "components/ClubPicker.jsx": { PlayerPicker: () => React.createElement("search") },
     "components/IfOld.jsx": { __esModule: true, default: () => null },
@@ -139,6 +141,21 @@ test("SF-7 only a reader without the plan is sent to the plans: not one whose pl
     assert.match(html, /Victor/);
     assert.doesNotMatch(html, /offres|<search>/, access);
   }
+});
+
+test("SF-9 while the tool is open to all, who would lose it reads until when; nobody else does", (t) => {
+  const until = FEATURES.transfer.free * 1000, before = until - 30 * 86_400_000;
+  t.mock.timers.enable({ apis: ["Date"], now: before });
+  for (const now of [before, until - 1]) {
+    t.mock.timers.setTime(now);
+    for (const level of [0, 1, 2]) assert.match(tool("open", true, { level }), /<p class="tr-free">transfer\.everyone 1er février<\/p>/, String(level));
+    for (const level of [3, 4, null, "error"]) assert.doesNotMatch(tool("open", true, { level }), /tr-free/, String(level));
+  }
+  t.mock.timers.setTime(until);
+  assert.doesNotMatch(tool("locked", true, { level: 0 }), /tr-free/);
+  assert.deepEqual(["en", "de", "es", "ru"].map((lang) => transfer.lastDay(until / 1000, lang)), ["1 February", "1. Februar", "1 de febrero", "1 февраля"]);
+  assert.equal(transfer.lastDay(Date.parse("2027-09-02T00:00:00+02:00") / 1000, "fr"), "1er septembre");
+  assert.equal(transfer.lastDay(Date.parse("2027-09-12T00:00:00+02:00") / 1000, "fr"), "11 septembre");
 });
 
 test("SF-8 the price does not move before the page's code can follow it", () => {

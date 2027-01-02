@@ -11,7 +11,7 @@
  * players are ranked by how well their name answers the terms, not by its first letters.
  *
  * Players, most relevant first, judged on their names and aliases alone (the season
- * decides who is shown, never in which order):
+ * decides who is shown, never in which order) and on how well known they are:
  *  0. the exact name, word for word (accents, case and separators aside), or an alias
  *     typed whole ("cr7");
  *  1. every term a whole word of the name or an alias, wherever it stands ("messi":
@@ -21,6 +21,9 @@
  *  3. terms left to the team or the league: the fewest first, then as in 2.
  * A player stored as "J. Last" whose fuller name answers (full-names.mjs) is judged on that name. One nobody names more fully is a
  * guess (tier 4), given only when no other player answers.
+ * A well-known player is called by any of his names: « vinicius » means Vinícius Júnior before the four players stored as
+ * Vinicius. Among the names that answer whole (0 and 1), those once valued WELL_KNOWN or more come first, the dearest
+ * first; among fragments that answer alike, too. The dearest value of a career, not the last: Cristiano Ronaldo's is 120 M€.
  * Then the name, then the id. A player's rank in the response is 0, 1, or 2 for the rest
  * (2 to 4). Clubs: 0 exact name or initials, 1 prefix, 2 other.
  */
@@ -40,11 +43,12 @@ export const WORD_SEPARATORS =
   "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff-'’.";
 // v5: numbered clubs also answer their compact initials, with or without the number.
 // v2: players ranked by relevance (an answer kept under v1 had the prefix order). v3: those stored as "J. Last" answer their full name. v4: « bodo » finds Bodø.
+// v6: the well-known first.
 const searchTag = (version, season, needle, clubsOnly, clubTeam, full) => {
   // An alias can be withdrawn or restored between two catalogue publications.
   const inputs = [version, season, needle];
   if (!clubsOnly && usesFullName(needle)) inputs.push(full);
-  return `W/"search${clubsOnly ? "-clubs" : clubTeam ? "-club-team" : ""}-v5-${createHash("sha256").update(JSON.stringify(inputs)).digest("hex")}"`;
+  return `W/"search${clubsOnly ? "-clubs" : clubTeam ? "-club-team" : ""}-v6-${createHash("sha256").update(JSON.stringify(inputs)).digest("hex")}"`;
 };
 
 // $1 needle, $2 season, $3 %needle%, $4 needle%, $5 %term% patterns, $6 terms, $7 the
@@ -71,9 +75,9 @@ const searchTag = (version, season, needle, clubsOnly, clubTeam, full) => {
 // term does not begin it (a whole word is 2 × the term's length; an alias equal to the
 // term counts as one; none when the term is missing). The subqueries end with OFFSET 0 so
 // that each is computed once per candidate and term, not once per use. Every step of the
-// order (candidates, those kept, the seven, the response) sorts on the same keys: tier,
+// order (candidates, those kept, the seven, the response) sorts on the same keys (ORDER): tier,
 // missed (terms left to the context), coverage (the terms' letters over their words'),
-// prefixes (terms beginning their word), the name, and the public id once it is known.
+// prefixes (terms beginning their word), worth, the name, and the public id once it is known.
 // The scan lists those keys before the name: thousands of candidates are sorted on them,
 // and behind a text column each comparison would walk the row to find them (measured on
 // 40,000 names: "an" in 96 ms instead of 120, the same order).
@@ -96,15 +100,22 @@ const searchTag = (version, season, needle, clubsOnly, clubTeam, full) => {
 const SEPARATOR = `[${WORD_SEPARATORS.replace("-", "")}-]`, LETTER = SEPARATOR.replace("[", "[^");
 const inWord = (term) => term.replace(/[\\^$*+?()[\]{}|]/g, "\\$&"), word = (forms) => `(^|${SEPARATOR})(${forms})($|${SEPARATOR})`;
 export const FEW_MATCHES = 400;
+// The bound of the index signing_price_range (339), which lists these values alone: a few thousand lines, whatever the search.
+export const WELL_KNOWN = 25_000_000;
+// The order of the players, the same at every step. `first`: the value of a well-known player whose name answers whole, else 0.
+const ORDER = ["first DESC", "tier", "missed", "coverage DESC", "prefixes DESC", "worth DESC"];
+const inOrder = (row = "") => ORDER.map((key) => row + key).join(",");
 const MAX_TERMS = 8, BITS = Array.from({ length: MAX_TERMS }, (_, i) => i);
 const playerCtes = (full, clubTeam) => {
   const judged = full ? "coalesce(f.name,k.search_key)" : "k.search_key";
   const guess = "f.player_id IS NOT NULL AND f.name IS NULL";
   const judgement = full
-    ? `CASE WHEN p.guess THEN 4 ELSE r.tier END AS tier,bit_count(p.missing::bit(${MAX_TERMS})) AS missed,
+    ? `CASE WHEN r.tier<2 AND NOT p.guess THEN p.worth ELSE 0 END AS first,p.worth,CASE WHEN p.guess THEN 4 ELSE r.tier END AS tier,bit_count(p.missing::bit(${MAX_TERMS})) AS missed,
     r.coverage-p.fuller::int*1e-6 AS coverage,r.prefixes,p.player_id,p.name AS label,p.missing`
-    : `r.tier,bit_count(p.missing::bit(${MAX_TERMS})) AS missed,r.coverage,r.prefixes,p.player_id,p.name AS label,p.missing`;
-  return `alias_hits AS MATERIALIZED (
+    : `CASE WHEN r.tier<2 THEN p.worth ELSE 0 END AS first,p.worth,r.tier,bit_count(p.missing::bit(${MAX_TERMS})) AS missed,r.coverage,r.prefixes,p.player_id,p.name AS label,p.missing`;
+  return `well_known AS MATERIALIZED (
+ SELECT player_id,max(value_eur) AS worth FROM api.player_market_values WHERE value_eur>=${WELL_KNOWN}::float8 GROUP BY player_id
+), alias_hits AS MATERIALIZED (
  SELECT DISTINCT a.player_id,x.pattern FROM api.player_search_aliases a
  CROSS JOIN LATERAL unnest($6::text[],$5::text[]) AS x(term,pattern)
  WHERE x.term=ANY(string_to_array(a.search_aliases,' '))
@@ -136,11 +147,11 @@ const playerCtes = (full, clubTeam) => {
    WHERE a.season_id=$7::smallint AND a.match_id=m.match_id AND (m.team_id IS NULL OR a.team_id=m.team_id) OFFSET 0) a
  WHERE (SELECT mask FROM few_terms)>>m.n&1=1 GROUP BY a.player_id
 ), player_candidates AS MATERIALIZED (
- SELECT c.player_id,k.public_id AS id,c.label AS name,k.image_url,least(c.tier,2) AS rank,c.tier,c.missed,c.coverage,c.prefixes FROM (
-  SELECT n.player_id,n.label,n.step,n.tier,n.missed,n.coverage,n.prefixes FROM (
+ SELECT c.player_id,k.public_id AS id,c.label AS name,k.image_url,least(c.tier,2) AS rank,c.first,c.tier,c.missed,c.coverage,c.prefixes,c.worth FROM (
+  SELECT n.player_id,n.label,n.step,n.first,n.tier,n.missed,n.coverage,n.prefixes,n.worth FROM (
    SELECT p.step,${judgement}
    FROM (
-    SELECT k.player_id,k.name,${judged} AS judged,${full ? `${guess} AS guess,f.player_id IS NOT NULL AS fuller,CASE WHEN ${guess} THEN 0 ELSE m.missing END AS missing` : "m.missing"},
+    SELECT k.player_id,k.name,coalesce(v.worth,0) AS worth,${judged} AS judged,${full ? `${guess} AS guess,f.player_id IS NOT NULL AS fuller,CASE WHEN ${guess} THEN 0 ELSE m.missing END AS missing` : "m.missing"},
      CASE ${full ? `WHEN ${guess} THEN 99 ` : ""}WHEN cardinality($5::text[])-m.missed=1 THEN 4*m.missed+CASE
         WHEN ${judged} ~ ($11::text[])[m.held] OR (k.player_id,($5::text[])[m.held]) IN (SELECT player_id,pattern FROM alias_hits) THEN 0
         WHEN ${judged} ~ $12::text THEN 1 WHEN ${judged} ~ $13::text THEN 2 ELSE 3 END
@@ -153,6 +164,7 @@ const playerCtes = (full, clubTeam) => {
      SELECT player_id,name,search_key FROM api.player_keys WHERE player_id IN (SELECT player_id FROM alias_hits${full ? " UNION SELECT unnest($14::int[])" : ""})
       AND (search_key LIKE ANY($5::text[])) IS NOT TRUE OFFSET 0) k${full ? " LEFT JOIN unnest($14::int[],$15::text[]) AS f(player_id,name) ON f.player_id=k.player_id" : ""}
     LEFT JOIN few_players s ON s.player_id=k.player_id
+    LEFT JOIN well_known v ON v.player_id=k.player_id
     CROSS JOIN LATERAL (SELECT ${BITS.map((i) => `coalesce((coalesce(${judged},'') NOT LIKE ($5::text[])[${i + 1}])::int*${1 << i},0)`).join("+")} AS missing OFFSET 0) b
     CROSS JOIN LATERAL (SELECT a.missing,bit_count(a.missing::bit(${MAX_TERMS}))::int AS missed,
       bit_count((((1<<cardinality($5::text[]))-1& ~a.missing)-1)::bit(32))::int+1 AS held FROM (SELECT CASE WHEN b.missing<>0 AND k.player_id IN (SELECT player_id FROM alias_hits)
@@ -171,7 +183,7 @@ const playerCtes = (full, clubTeam) => {
          2*length(p.judged)+1) END AS fit
      FROM (SELECT x.term,x.pattern,(p.player_id,x.pattern) IN (SELECT player_id,pattern FROM alias_hits) AS alias
        FROM unnest($6::text[],$5::text[]) AS x(term,pattern) OFFSET 0) u OFFSET 0) t) r
-   ORDER BY step,tier,missed,coverage DESC,prefixes DESC,label OFFSET 0) n
+   ORDER BY step,${inOrder()},label OFFSET 0) n
   WHERE CASE
    WHEN n.missing=0 THEN (SELECT true FROM api.player_match_keys a
      WHERE a.player_id=n.player_id AND a.season_id=$7::smallint LIMIT 1)
@@ -184,11 +196,11 @@ const playerCtes = (full, clubTeam) => {
            AND ((term.pattern,a.competition_season_id) IN (SELECT pattern,competition_season_id FROM term_leagues)) IS NOT TRUE)))
      LIMIT 1)
    END
-  ORDER BY n.step,n.tier,n.missed,n.coverage DESC,n.prefixes DESC,n.label FETCH FIRST 7 ROWS WITH TIES) c
+  ORDER BY n.step,${inOrder("n.")},n.label FETCH FIRST 7 ROWS WITH TIES) c
  JOIN api.player_keys k ON k.player_id=c.player_id
- ORDER BY c.tier,c.missed,c.coverage DESC,c.prefixes DESC,c.label,k.public_id LIMIT 7
+ ORDER BY ${inOrder("c.")},c.label,k.public_id LIMIT 7
 ), players AS (
- SELECT c.id,c.rank,c.tier,c.missed,c.coverage,c.prefixes,c.name,c.image_url,a.team,a.league_id,a.league,a.country
+ SELECT c.id,c.rank,c.first,c.tier,c.missed,c.coverage,c.prefixes,c.worth,c.name,c.image_url,a.team,a.league_id,a.league,a.country
  FROM player_candidates c
  ${clubTeam ? "LEFT" : "CROSS"} JOIN LATERAL (SELECT a.team,a.league_id,a.league,a.country FROM api.player_appearances a
    WHERE a.player_id=c.player_id AND a.season_id=$7::smallint${clubTeam ? " AND a.team_is_national IS NOT TRUE" : ""}
@@ -223,7 +235,7 @@ WITH ${players ? players + ", " : ""}club_names AS MATERIALIZED (
    WHERE e.team_id=c.team_id AND e.season=$2 ORDER BY e.matches DESC,e.league_id LIMIT 1) e
 )
 SELECT g.generation::text AS version,
- ${players ? "coalesce((SELECT json_agg(p ORDER BY p.tier,p.missed,p.coverage DESC,p.prefixes DESC,p.name,p.id) FROM players p),'[]'::json)" : "'[]'::json"} AS players,
+ ${players ? `coalesce((SELECT json_agg(p ORDER BY ${inOrder("p.")},p.name,p.id) FROM players p),'[]'::json)` : "'[]'::json"} AS players,
  coalesce((SELECT json_agg(t ORDER BY t.rank,t.name,t.id) FROM clubs t),'[]'::json) AS clubs
 FROM api.publication g`;
 const SEARCH = searchSql(playerCtes(false)), SEARCH_FULL_NAMES = searchSql(playerCtes(true)), SEARCH_CLUBS = searchSql();

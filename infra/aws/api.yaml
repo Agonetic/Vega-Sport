@@ -437,7 +437,7 @@ Resources:
           req.querystring = next;
         }
         // --- the gate (backend/account/src/gate.mjs takes the same decision) ---
-        // Path, level, and the parameters that make the rule apply; dashboard/shared/plan-access.js holds the grid.
+        // Path, level, the parameters that make the rule apply, the second until which it does not; dashboard/shared/plan-access.js holds the grid.
         const RULES = [
           ['api/matches/*/players/halves', 2],
           ['api/matches/*/preview', 2, ['depth']],
@@ -459,7 +459,7 @@ Resources:
           ['api/read/club', 2, ['depth']],
           ['api/read/player', 2, ['depth']],
           ['api/read/players', 2, ['depth']],
-          ['api/forecasts/signing', 3],
+          ['api/forecasts/signing', 3, null, 1801522800],
           ['api/forecasts/swap', 3]
         ];
         const KEYS = '${PassKeys}';
@@ -493,10 +493,11 @@ Resources:
             try { return names.indexOf(decodeURIComponent(key.replace(/\+/g, ' ')).toLowerCase()) >= 0; } catch (e) { return true; }
           });
         }
-        function minimum(parts, qs) {
+        function minimum(parts, qs, now) {
           for (let i = 0; i < RULES.length; i++) {
             const want = RULES[i][0].split('/');
             if (want.length > parts.length || !want.every(function (p, n) { return p === '*' || p === parts[n]; })) continue;
+            if (now < RULES[i][3]) continue;
             if (!RULES[i][2] || asked(qs, RULES[i][2])) return RULES[i][1];
           }
           return 0;
@@ -528,12 +529,13 @@ Resources:
           const parts = normalise(req.uri);
           if (!parts) return respond(400, 'Bad Request', { code: 'INVALID_PATH', message: 'Chemin invalide.', retry: false });
           if (req.method === 'OPTIONS') return respond(204, 'No Content');
-          const min = minimum(parts, req.querystring);
+          const now = Math.floor(Date.now() / 1000);
+          const min = minimum(parts, req.querystring, now);
           if (!min) return null;
           const held = req.headers['x-vega-pass'];
           const token = held && !held.multiValue ? held.value : '';
           const known = /^[A-Za-z0-9_.-]+$/.test(token);
-          const level = known ? levelOf(token, Math.floor(Date.now() / 1000), parts) : 0;
+          const level = known ? levelOf(token, now, parts) : 0;
           if (level >= min) return null;
           if (level > 0) return respond(403, 'Forbidden', { code: 'LEVEL_REQUIRED', message: 'Offre insuffisante.', retry: false, minimumLevel: min, level: level });
           return respond(401, 'Unauthorized', { code: !known ? 'PASS_REQUIRED' : level < 0 ? 'PASS_EXPIRED' : 'PASS_INVALID', message: 'Connexion requise.', retry: level < 0, minimumLevel: min });

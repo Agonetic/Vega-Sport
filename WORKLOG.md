@@ -1,3 +1,24 @@
+# « S'il signe là » open to all for the January window (2 January 2027, `claude/mercato-ouvert`)
+
+- Question (owner): how to make the site known on Twitter. A post that works makes people want to try their own player, and that click fell on the plans' page.
+- Choice (owner): any player, without an account, to the end of 1 February in Paris; then Pro again.
+- One number in the grid (`free`), read by the gate at the edge and by the site. Nothing to do on the day: each looks at its clock.
+- A shared link now shows the transfer, in its title and its image, instead of our logo. Only while the tool is open: an image would give a paid figure away.
+- During the opening, anyone can copy this tool's figures: that is what open means. Nothing else opens with it.
+- To put online: the site, then a Deploy of the API at once. Between the two, a visitor who picks a player is refused; a Pro subscriber is not.
+- To try it on a machine: the public API refuses every player but the site's example until the Deploy.
+- The page that shows nothing has 183 bytes left in its budget.
+
+# A search finds the player people mean (2 January 2027, `claude/recherche-joueurs`)
+
+- Found while opening « S'il signe là » for the transfer window: « Vinicius » gave four players stored as Vinicius and two others, not Vinícius Júnior. Same for Dembélé, Martínez, Álvarez, Silva, Williams. At equal relevance the alphabet chose the six shown.
+- Now a player once worth 25 M€ or more comes first under any of his names, the dearest first. The others keep their order. Rules: part D of `docs/audits/2026-12-23/FAILURE_MODES_GLOBAL_SEARCH_FULL_NAMES.md`.
+- Checked with the site's real names and values on 18 names, by replaying the rule on the public answers: Cristiano, Kane, Julián, Lautaro, Bernardo, Nico, Ferran, Gabriel Magalhães, Darwin come first. Each was lower or missing.
+- Trap: the index `signing_price_range` only holds values of 25 M€ and more. A lower bound would read the whole table at each search.
+- Agon and the MCP server used to trust the first player listed when nobody below had the same rank: a player below with a better rank now counts as a namesake too.
+- The pickers of a player (« S'il signe là », the comparison, the replacements) read two fields the search no longer sends, so namesakes showed neither club nor photo. They do.
+- To put online: the site with the merge, then a Deploy (`api`; the assistant and the MCP server for the third point, not urgent).
+
 # The title race to its end, and a match that says its story (2 January 2027, `claude/trois-blocs`)
 
 After the review of every chart, the owner tried three blocks on the beta and kept two. No Deploy.

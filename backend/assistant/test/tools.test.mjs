@@ -131,6 +131,9 @@ test("A15 a name several players share is never read for one of them", async () 
   // One whose whole name it is, beside others who only carry it: he is read, and they are told.
   const alone = await ask("Vitinha", paris, ["p_aaaaa3", "Vitinha Costa", 1, "Porto"]);
   assert.deepEqual([alone.ok, alone.value.id, alone.value.homonymes], [true, "p_aaaaa1", [{ id: "p_aaaaa3", nom: "Vitinha Costa", club: "Porto" }]]);
+  // A well-known player is listed before the one whose whole name it is: both could be meant.
+  const known = await ask("Vitinha", ["p_aaaaa3", "Vitinha Ferreira", 1], paris);
+  assert.deepEqual([known.ok, known.value.joueurs?.map((p) => p.id)], [false, ["p_aaaaa3", "p_aaaaa1"]]);
   // « P. Martin » alone answers « Paul Martin » by its initial: it may be Pierre.
   assert.equal((await ask("Paul Martin", ["p_aaaaa1", "P. Martin", 2])).ok, false);
   assert.equal((await ask("Martin Paris", ["p_aaaaa1", "P. Martin", 2])).ok, true, "the club asked with the name is his");

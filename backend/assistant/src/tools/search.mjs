@@ -52,7 +52,8 @@ export async function playerOf(text, saison, { read, catalogue }, club = null) {
   }
   if (!players.length) throw new ToolRefusal(`Aucun joueur de ce nom en ${label} chez Agonetic : essayer une autre orthographe, ou la saison où il jouait.`);
   const [first, ...rest] = players;
-  const isAlone = !rest.some((p) => p.rank === first.rank) && !(playersHasMore && first.rank === 2);
+  // The search lists a well-known player before those whose whole name it is (Cristiano before a Ronaldo): he is not alone either.
+  const isAlone = !rest.some((p) => p.rank <= first.rank) && !(playersHasMore && first.rank === 2);
   const line = (p) => clean({ id: p.id, nom: p.name, club: p.meta });
   if (!isAlone || (first.rank === 2 && !holdsAll(`${first.name} ${first.meta}`, text)))
     throw new ToolRefusal(isAlone ? "Aucun joueur de ce nom exact : reprendre avec l'identifiant si c'est bien lui." : "Plusieurs joueurs répondent à ce nom : reprendre avec l'identifiant du bon, ou demander lequel.", {

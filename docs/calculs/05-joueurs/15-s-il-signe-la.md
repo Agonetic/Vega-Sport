@@ -1,6 +1,6 @@
 # S'il signe là : la chance d'être titulaire dans un autre club
 
-Onglet « S'il signe là » de `/joueurs` ([Transfer.jsx](../../../dashboard/frontend/src/components/tools/Transfer.jsx)), offre Pro. Calcul : [signing.py](../../../backend/vega/signing.py), une fois par jour. Lecture : `/api/forecasts/signing` et, ouverte à tous pour un seul joueur, `/api/forecasts/signing-example` ([signing.mjs](../../../backend/api/src/routes/signing.mjs)). Cas limites : [FAILURE_MODES_SIGNING.md](../../FAILURE_MODES_SIGNING.md).
+Onglet « S'il signe là » de `/joueurs` ([Transfer.jsx](../../../dashboard/frontend/src/components/tools/Transfer.jsx)), offre Pro (ouvert à tous jusqu'au 1er février 2027 inclus). Calcul : [signing.py](../../../backend/vega/signing.py), une fois par jour. Lecture : `/api/forecasts/signing` et, ouverte à tous pour un seul joueur, `/api/forecasts/signing-example` ([signing.mjs](../../../backend/api/src/routes/signing.mjs)). Cas limites : [FAILURE_MODES_SIGNING.md](../../FAILURE_MODES_SIGNING.md).
 
 Question posée : si ce joueur signait dans ce club, à ce prix, aurait-il une place, et que ferait-il là-bas ?
 

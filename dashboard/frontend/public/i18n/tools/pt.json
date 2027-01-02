@@ -506,5 +506,6 @@
   "market.same": "Mesmo favorito que as casas de apostas: {team}",
   "market.less": "A Agonetic acredita menos em {team} que as casas de apostas",
   "market.other": "Não temos o mesmo favorito que as casas de apostas",
-  "market.even": "Sem um favorito claro, nem para nós nem para as casas de apostas"
+  "market.even": "Sem um favorito claro, nem para nós nem para as casas de apostas",
+  "transfer.everyone": "Aberto a todos até {date}"
 }

@@ -506,5 +506,6 @@
   "market.same": "Stesso favorito dei bookmaker: {team}",
   "market.less": "Agonetic crede in {team} meno dei bookmaker",
   "market.other": "Non abbiamo lo stesso favorito dei bookmaker",
-  "market.even": "Nessun vero favorito, né per noi né per i bookmaker"
+  "market.even": "Nessun vero favorito, né per noi né per i bookmaker",
+  "transfer.everyone": "Aperto a tutti fino al {date}"
 }
