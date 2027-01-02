@@ -407,28 +407,20 @@ export default function PlayersPage({ Profile = DeferredProfile, Transfer }) {
   const similarLocked =
       useAccess("similar") !== "open" && profileView === "similar",
     // So are these tabs: locked, nobody is compared.
-    viewLocked =
-      similarLocked ||
-      (!everyFigure && profileView === "analysis");
+    viewLocked = similarLocked || (!everyFigure && profileView === "analysis");
   const needsCohort =
     f.compactMode &&
     !viewLocked &&
     !waitingForLevelTeams &&
     (id
       ? Boolean(subjectGroup) &&
-        ([
-          "similar",
-          "compare",
-          "evolution",
-          "games",
-          "physical",
-        ].includes(profileView) ||
+        (["similar", "compare", "evolution", "games", "physical"].includes(
+          profileView,
+        ) ||
           (((overview && radarEligible) || profileView === "stats") &&
             comparisonIntent === comparisonKey))
       : false);
-  const cohortTab = ["similar", "compare", "stats"].includes(
-    profileView,
-  );
+  const cohortTab = ["similar", "compare", "stats"].includes(profileView);
   const cohort = useCompactRead("players", cohortParams, {
     enabled: needsCohort,
     allPages: true,
