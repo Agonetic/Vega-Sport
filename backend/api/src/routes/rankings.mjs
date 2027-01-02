@@ -654,7 +654,15 @@ async function liveProbability(read, id, s) {
     || (regular && (s.home_score > s.home_score_90 || s.away_score > s.away_score_90))
     || rawEvents.some((e) => e.period === "extra_time" || (!regular && e.period == null && e.minute > 90))
   );
-  if (finished && regular) placeLateEvents(events, rawEvents, s.home_score_90, s.away_score_90, extra);
+  if (finished && regular) {
+    placeLateEvents(events, rawEvents, s.home_score_90, s.away_score_90, extra);
+    // A feed can put every goal at kick-off and still reach the final score.
+    // Check each side after the stoppage-time and restart clocks are resolved.
+    if (extra) {
+      const by90 = events.filter((e) => e.minute <= 90);
+      if (goalsOf(by90, "home") !== s.home_score_90 || goalsOf(by90, "away") !== s.away_score_90) return null;
+    }
+  }
   const last = extra ? 120 : finished ? 90 : s.status === "not_started" ? 0 : Math.floor(seen);
   const { rates: [rateHome, rateAway], rho } = start;
   const inplay = { profile: [model.q1, model.q2, model.q3, model.q4, model.q5, model.q6, model.after_90], down: model.down, up: model.up, ahead: model.ahead ?? 1, behind: model.behind ?? 1 };
