@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { openPage } from "./support/drive-component.mjs";
 import { tree } from "./support/render-tree.mjs";
 import { aggregateSeason } from "../dashboard/frontend/src/services/season-player.js";
-import { buildCohorts } from "../dashboard/frontend/src/services/scouting.js";
 import { finishingRun } from "../dashboard/frontend/src/services/player-scouting.js";
 
 const season = "2026/2027",
@@ -32,7 +31,7 @@ const games = Array.from({ length: 5 }, (_, i) => ({
     },
   ],
 }));
-function player(playerId, missingXg = false) {
+function player(playerId) {
   return aggregateSeason(
     games.map((game) => ({
       matchId: game.id,
@@ -47,7 +46,7 @@ function player(playerId, missingXg = false) {
       goals: 0,
       xa: 0.3,
       assists: game.id === "m0" ? null : 1,
-      npxg: missingXg ? null : 0.1,
+      npxg: 0.1,
       recoveries: 0,
       passesAttempted: 4,
       passesAccurate: 3,
@@ -63,7 +62,7 @@ const word = (key, vars) =>
 
 async function report(
   t,
-  { access = "open", value = null, peers = [], ready = true } = {},
+  { access = "open", value = null } = {},
 ) {
   const page = openPage(t),
     requests = [];
@@ -100,9 +99,6 @@ async function report(
       Skeleton: none,
     },
     "components/Icon.jsx": none,
-    "components/PlayerScoutCharts.jsx": {
-      DistributionStrip: ({ metric }) => "rank:" + metric.rank,
-    },
     "i18n/tools.js": { useTools: () => ({ ready: true, tl: word }) },
     "i18n/I18nProvider.jsx": {
       useI18n: () => ({ locale: "en", t: word, td: word }),
@@ -117,8 +113,6 @@ async function report(
   const props = {
     id,
     profile,
-    cohorts: buildCohorts([profile, ...peers]),
-    ready,
     matches: games,
     zones: none,
   };
@@ -127,7 +121,7 @@ async function report(
     props,
   );
   const part = (key) =>
-    view.fire((e) => e.props.label === "scout.scouting", "onChange", key);
+    view.fire((e) => e.props.label === "player.tab.pitch", "onChange", key);
   const drawChild = (parent, name) => {
     const node = parent.find((e) => e.type.name === name);
     return page.mount(node.type, node.props);
@@ -163,8 +157,9 @@ test("a locked pass map neither samples matches nor promises data, even after lo
   });
   await part("passing");
   assert.deepEqual(requests, []);
-  assert.match(view.html(), /scout.passesUnknown/);
-  assert.doesNotMatch(view.html(), /absent|offer/);
+  const map = () => view.html().match(/<div class="locked">.*?<\/div>/s)[0];
+  assert.match(map(), /scout.passesUnknown/);
+  assert.doesNotMatch(map(), /absent|offer/);
   read.access = "open";
   for (const value of [null, { season, id, matches: [] }]) {
     read.value = value;
@@ -219,33 +214,19 @@ test("a shot belongs to a match even when every match starts at shot 1", async (
   show(4);
 });
 
-test("known figures survive a small or pending cohort while missing figures and ranks stay blank", async (t) => {
-  const { view, part, refresh } = await report(t, { ready: false });
-  await part("creating");
-  assert.match(view.html(), /common\.match_other 5</);
-  const figures = () => view.html().match(/<ul class="figures .*?<\/ul>/s)[0];
-  assert.match(figures(), /xa<\/span><b>0\.30<\/b>/);
-  await refresh({ ready: true });
-  assert.match(figures(), /xa<\/span><b>0\.30<\/b>/);
-  assert.match(figures(), /passAccuracy<\/span><b>75\.0 %/);
-  assert.match(figures(), /assists<\/span><b>–<\/b>/);
-  assert.doesNotMatch(figures(), /rank:/);
-  await part("ball");
-  assert.match(figures(), /recoveries<\/span><b>0\.00<\/b>/);
-  assert.match(figures(), /tackles<\/span><b>–<\/b>/);
-});
-
-test("the header shares a peer count only across equal metric samples", async (t) => {
-  const peers = Array.from({ length: 30 }, (_, i) => player("p" + i, i === 0));
-  const { view, part, refresh } = await report(t, { peers });
-  await part("finishing");
-  const html = view.html();
-  assert.match(html, /rank:/);
-  assert.doesNotMatch(html, /scout.peers<\/h3><span>scout.ofPeers 31/);
-  assert.match(html, /scout.ofPeers 30/);
-  assert.match(html, /scout.ofPeers 31/);
-  await refresh({ cohorts: buildCohorts([player(id), ...peers.slice(1)]) });
-  assert.match(view.html(), /scout.peers<\/h3><span>scout.ofPeers 30/);
+test("the measures to follow show what is known and leave a blank for what is not", async (t) => {
+  const { view, part, drawChild } = await report(t);
+  await part("zones");
+  const zones = await drawChild(view, "Zones");
+  const html = zones.html();
+  assert.match(html, /xa<\/span><b>0\.30<\/b>/);
+  assert.match(html, /passAccuracy<\/span><b>75\.0 %/);
+  assert.match(html, /touches<\/span><b>–<\/b>/);
+  assert.match(html, /recoveries<\/span><b>0\.00<\/b>/);
+  assert.match(html, /tackles<\/span><b>–<\/b>/);
+  await view.fire((e) => e.type.name === "Zones", "onMetric", "recoveries");
+  const strip = () => view.html().match(/<div class="strip".*?<\/div>/s)[0];
+  assert.match(strip(), /Opponent 0 0–0, 0/);
 });
 
 test("a single source and location each occupy the entire xG bar below one expected goal", async (t) => {

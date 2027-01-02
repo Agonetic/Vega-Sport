@@ -190,15 +190,11 @@ async function visit(t, view, { keeper = false, locked = false } = {}) {
     "components/PlayerScouting.jsx": {
       default: capture((props) => (state.scouting = props)),
     },
-    "components/SeasonShots.jsx": {
-      default: capture((props) => (state.map = props)),
-    },
+    "components/SeasonShots.jsx": none,
     "components/UI.jsx": {
       Skeleton: none,
       Missing: capture(({ read }) => (state.failure = read)),
-      Segments: capture(({ items, onChange }) => {
-        if (items.some(([key]) => key === "maps")) state.pane = onChange;
-      }),
+      Segments: none,
     },
   });
   const Page = load("views/PlayersPage.jsx").default;
@@ -217,12 +213,18 @@ async function visit(t, view, { keeper = false, locked = false } = {}) {
   return state;
 }
 
-test("the old Scouting link for a goalkeeper requests the visible Overview comparison", async (t) => {
+test("a goalkeeper has the pitch tab too, without a read of shots he never took", async (t) => {
   const page = await visit(t, "scouting", { keeper: true, locked: true });
-  assert.equal(page.tab, "overview");
-  assert.equal(page.overview.profile.role.group, "G");
-  assert.ok(page.reads.some(({ group }) => group === "G"));
+  assert.equal(page.tab, "scouting");
+  assert.equal(page.scouting.profile.role.group, "G");
+  assert.equal(page.scouting.pending, false);
   assert.equal(page.request, false);
+});
+
+test("the old link to the advanced statistics opens the statistics and reads the players they compare", async (t) => {
+  const page = await visit(t, "advanced");
+  assert.equal(page.tab, "stats");
+  assert.ok(page.reads.some(({ group, whole }) => group && whole));
 });
 
 test("date filters cannot inherit the initial season ranks while comparison data is pending", async (t) => {
@@ -244,13 +246,15 @@ test("date filters cannot inherit the initial season ranks while comparison data
   }
 });
 
-test("a competition history link still loads the selected season's shot map", async (t) => {
+test("a competition history link keeps the selected season on the pitch tab", async (t) => {
   const page = await visit(t, "stats");
   assert.equal(page.params.get("performanceSeason"), "all");
   assert.equal(page.request, false);
-  await page.act(() => page.pane("maps"));
+  page.params.set("playerView", "scouting");
+  await page.show();
+  assert.equal(page.tab, "scouting");
   assert.equal(page.request?.season, season);
-  assert.equal(page.map.shots[0].xg, 0.3);
+  assert.equal(page.scouting.matches[0].shots[0].xg, 0.3);
   page.params.set("performanceSeason", "2024/2025");
   await page.show();
   assert.equal(page.request?.season, season);

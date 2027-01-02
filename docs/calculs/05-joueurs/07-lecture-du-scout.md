@@ -78,7 +78,7 @@ La carte affiche :
 
 ## Partenaires de passe
 
-Dans l'onglet « Stats avancées », la fiche nomme les trois coéquipiers avec qui le joueur a échangé le plus de passes sur la saison (`/api/players/{id}/partners`, vue `api.player_pass_partners`) : pour chaque match du joueur, les passes qu'il a données à un coéquipier et celles qu'il en a reçues dans le réseau de passes, additionnées sur la saison ; les partenaires sont rangés par passes échangées (données + reçues). Le réseau de passes de la source couvre un match jusqu'à son premier changement (la deuxième période n'y est le plus souvent pas) : ces nombres comparent les partenaires entre eux, ils ne sont pas le total des passes de la saison. Un coéquipier de sélection y figure au même titre qu'un coéquipier de club.
+Dans l'onglet « Terrain », vue « Passes » (sous ses zones pour un gardien), la fiche nomme les trois coéquipiers avec qui le joueur a échangé le plus de passes sur la saison (`/api/players/{id}/partners`, vue `api.player_pass_partners`) : pour chaque match du joueur, les passes qu'il a données à un coéquipier et celles qu'il en a reçues dans le réseau de passes, additionnées sur la saison ; les partenaires sont rangés par passes échangées (données + reçues). Le réseau de passes de la source couvre un match jusqu'à son premier changement (la deuxième période n'y est le plus souvent pas) : ces nombres comparent les partenaires entre eux, ils ne sont pas le total des passes de la saison. Un coéquipier de sélection y figure au même titre qu'un coéquipier de club.
 
 ## Par mi-temps
 

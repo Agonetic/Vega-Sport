@@ -227,13 +227,6 @@
 .context + :global(.ps-peers) {
   margin-top: 12px;
 }
-.subnav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-}
 .panel {
   min-width: 0;
 }
@@ -270,24 +263,11 @@
 .panelBody {
   padding: 16px 0;
 }
-.cols2 {
-  display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  gap: 16px;
-}
 .note {
   margin: 0;
   color: var(--muted);
   font-size: var(--text-xs);
   line-height: 1.5;
-}
-.notice {
-  margin: 0;
-  padding: 14px 16px;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-lg);
-  color: var(--muted);
-  font-size: var(--text-sm);
 }
 
 .roles {
@@ -329,19 +309,6 @@
 .distRow:first-child {
   border-top: 0;
 }
-.distGroup {
-  padding: 8px 16px;
-  border-top: 1px solid var(--border);
-  background: var(--surface-raised);
-  color: var(--muted);
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.distGroup:first-child {
-  border-top: 0;
-}
 .distLabel strong {
   display: block;
   color: var(--ink);
@@ -358,39 +325,6 @@
   font-weight: 700;
   text-align: right;
   font-variant-numeric: tabular-nums;
-}
-
-.pillarsWrap {
-  container-type: inline-size;
-}
-.pillars {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-.pillar {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-  min-width: 0;
-}
-.pillarHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  background: none;
-}
-.pillarHead strong {
-  color: var(--ink-strong);
-  font-size: var(--text-sm);
-  font-weight: 650;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
 }
 .tiles {
   display: grid;
@@ -418,54 +352,9 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.tileFoot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px;
-}
-.tileFoot strong {
-  color: var(--ink-strong);
-  font-size: 19px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-.tileFoot small {
-  color: var(--muted);
-  font-size: var(--text-2xs);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.tileFoot small b {
-  color: var(--ink-strong);
-  font-weight: 650;
-}
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-
-@container (max-width: 1100px) {
-  .pillars {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@container (max-width: 560px) {
-  .pillars {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 @media (max-width: 1100px) {
   .floatingFacts > div:nth-child(n + 3) {
     display: none;
-  }
-}
-@media (max-width: 1050px) {
-  .cols2 {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 680px) {
@@ -1124,9 +1013,6 @@
     width: 100%;
   }
 }
-.toolbar :global(.settings-picker) {
-  max-width: 100%;
-}
 .grid2:global(.ps-splits) > :only-child {
   grid-column: 1 / -1;
 }
@@ -1272,8 +1158,7 @@
 /* Side-by-side cards end level: each card is a column whose last block takes
    the spare height and spreads its rows, so no card ends on an empty band. */
 .grid2 > .card,
-.grid4 > .card,
-.cols2 > .panel {
+.grid4 > .card {
   display: flex;
   flex-direction: column;
 }
@@ -1285,12 +1170,6 @@
 .grid2 > .stack {
   grid-template-rows: auto 1fr;
   align-content: stretch;
-}
-.cols2 > .panel > .distRows {
-  flex: 1 1 auto;
-}
-.cols2 > .panel > .distRows > .distRow {
-  align-content: center;
 }
 
 /* Points forts et faibles: one table, strengths then weaknesses, a centile bar in its tone. */

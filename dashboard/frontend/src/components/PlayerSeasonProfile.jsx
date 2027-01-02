@@ -267,7 +267,7 @@ export default function PlayerSeasonProfile({
     params = useStaticQuery(useSearchParams());
   // Before its parts read: they take theirs from the page's one answer.
   expectPlayerPage(f.manifest, id, f.season);
-  const allTabs = useMemo(
+  const tabs = useMemo(
     () =>
       TAB_KEYS.map(([key, msgKey]) => [
         key,
@@ -277,8 +277,8 @@ export default function PlayerSeasonProfile({
     [td],
   );
   const historyTabs = useMemo(
-    () => allTabs.filter(([key]) => key === "overview" || key === "stats"),
-    [allTabs],
+    () => tabs.filter(([key]) => key === "overview" || key === "stats"),
+    [tabs],
   );
   const statModes = useMemo(
     () =>
@@ -296,7 +296,6 @@ export default function PlayerSeasonProfile({
       ),
     [f.data?.appearances, id],
   );
-  const tabs = allTabs;
   const knownIdentity = useMemo(
     () => resolvePlayerIdentity(id, profile, f.data?.appearances),
     [id, profile, f.data?.appearances],
@@ -523,6 +522,8 @@ export default function PlayerSeasonProfile({
   }, [power, td, locale]);
   // performanceSeason belongs to the history selector. This map uses the profile's rows.
   const showCurrentShots = view === "scouting" && !everyFigure;
+  // A goalkeeper's pitch shows what he faces, never shots of his own.
+  const isKeeper = profile.role?.group === "G";
   const [comparisonRef, comparisonVisible] = useVisibleIntent(
     `${id}:${f.season}:${view}`,
     view === "overview" || (view === "stats" && !splitStats),
@@ -543,7 +544,8 @@ export default function PlayerSeasonProfile({
     {
       enabled:
         deferredShots &&
-        ((!viewLocked && view === "analysis") || view === "scouting"),
+        ((!viewLocked && view === "analysis") ||
+          (view === "scouting" && !isKeeper)),
       refreshManifest: f.refreshManifest,
     },
   );
@@ -908,7 +910,10 @@ export default function PlayerSeasonProfile({
                 </PlanGate>
               )}
               {view === "scouting" &&
-                (deferredShots && !shotDetails.value && shotDetails.error ? (
+                (deferredShots &&
+                !isKeeper &&
+                !shotDetails.value &&
+                shotDetails.error ? (
                   <Missing read={shotDetails} />
                 ) : (
                   <PlayerScouting
@@ -916,7 +921,7 @@ export default function PlayerSeasonProfile({
                     id={id}
                     profile={profile}
                     matches={shotMatches}
-                    pending={deferredShots && !shotDetails.value}
+                    pending={deferredShots && !isKeeper && !shotDetails.value}
                     zones={(row) => (
                       <PlayerPresenceCard
                         id={id}
@@ -1107,9 +1112,4 @@ const TAB_FEATURES = {
   physical: "playerDepth",
   similar: "similar",
 };
-const COHORT_VIEWS = new Set([
-  "overview",
-  "stats",
-  "similar",
-  "compare",
-]);
+const COHORT_VIEWS = new Set(["overview", "stats", "similar", "compare"]);

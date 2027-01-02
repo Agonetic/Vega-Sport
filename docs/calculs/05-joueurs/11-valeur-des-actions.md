@@ -16,7 +16,7 @@ Elles sont mesurées sur toutes les minutes des saisons 2025/2026 et 2026/2027.
 
 ## Ce que la fiche montre
 
-Onglet « Stats avancées » de la fiche d'un joueur, carte « Valeur des actions » :
+Onglet « Statistiques » de la fiche d'un joueur, sous les indicateurs, carte « Valeur des actions » :
 
 1. **Son championnat seulement.** Les sommes du joueur dans le championnat où il a le plus joué de la saison (ses clubs de ce championnat réunis), rapportées à 90 minutes et, depuis la version 3 (5 décembre 2026), ramenées vers la moyenne de son rôle dans ce championnat par 900 minutes fictives à cette moyenne. Un championnat est une compétition à laquelle le classement donne un niveau (la compétition nationale qu'un club joue le plus) : les coupes et les compétitions internationales n'y entrent pas.
 2. **Au moins 450 minutes** mesurées dans ce championnat.

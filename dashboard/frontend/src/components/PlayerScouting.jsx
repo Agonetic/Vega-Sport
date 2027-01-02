@@ -506,13 +506,7 @@ function Filters({ shots, filter, onFilter }) {
   );
 }
 
-function Finishing({
-  games,
-  scope,
-  id,
-  filter,
-  setFilter,
-}) {
+function Finishing({ games, scope, id, filter, setFilter }) {
   const { w, number, signed, share } = useScoutWords();
   const f = useFootballData();
   const [read, setRead] = useState(null);
@@ -811,7 +805,7 @@ function Zones({ metric, onMetric, chosen, profile, zones }) {
   };
   return (
     <>
-      <div className={`${s.tile} ${s.zonesTile}`}>{zones(chosen?.row)}</div>
+      <Card>{zones(chosen?.row)}</Card>
       <Tile
         title={w("follow")}
         aside={chosen ? clubLabel(chosen.opponent.name) : w("per90")}
@@ -841,15 +835,9 @@ function Zones({ metric, onMetric, chosen, profile, zones }) {
   );
 }
 
-/** A block across the page; its lock comes without the tile, being a card already. */
-const Wide = ({ lock, children }) => {
-  const tile = <div className={`${s.tile} ${s.zonesTile}`}>{children}</div>;
-  return (
-    <div className={s.wide}>
-      {lock ? <PlanGate {...lock}>{tile}</PlanGate> : tile}
-    </div>
-  );
-};
+const Card = ({ children }) => (
+  <div className={`${s.tile} ${s.zonesTile}`}>{children}</div>
+);
 
 /** What he does on the pitch: every block follows the same filter and the same match. Without the plan, his shots and
  *  his zones of the season stay open. */
@@ -900,36 +888,40 @@ export default function PlayerScouting({
     );
   }, [read.value, games, id, f.season, access]);
   const partners = (
-    <Wide
-      lock={{
-        feature: "playerDepth",
-        title: td("player.partners.title"),
-        says: "partners",
-        art: "network",
-      }}
-    >
-      <PlayerPassPartners id={id} />
-    </Wide>
+    <div className={s.wide}>
+      <PlanGate
+        feature="playerDepth"
+        title={td("player.partners.title")}
+        says="partners"
+        art="network"
+      >
+        <Card>
+          <PlayerPassPartners id={id} />
+        </Card>
+      </PlanGate>
+    </div>
   );
   if (texts.failed)
     return <Missing read={{ error: true, retry: texts.retry }} />;
   if (pending || !texts.ready)
-    return <Skeleton label={w("scouting")} lines={6} />;
+    return <Skeleton label={td("player.tab.pitch")} lines={6} />;
   // A goalkeeper has no shot, chance nor pass map of his own here: what he faces, where he plays, whom he plays with.
   if (profile.role?.group === "G")
     return (
       <div className={s.root} data-part="keeper">
-        <Wide
-          lock={{
-            feature: "playerDepth",
-            title: td("player.faced.title"),
-            says: "faced",
-            art: "network",
-          }}
-        >
-          <PlayerFaced id={id} />
-        </Wide>
-        <div className={`${s.tile} ${s.zonesTile}`}>{zones()}</div>
+        <div className={s.wide}>
+          <PlanGate
+            feature="playerDepth"
+            title={td("player.faced.title")}
+            says="faced"
+            art="network"
+          >
+            <Card>
+              <PlayerFaced id={id} />
+            </Card>
+          </PlanGate>
+        </div>
+        <Card>{zones()}</Card>
         {partners}
       </div>
     );
@@ -1018,10 +1010,12 @@ export default function PlayerScouting({
           </button>
         )}
       </div>
-      {!open && part === "finishing" && (
-        <div className={`${s.tile} ${s.zonesTile}`}>{shotMap}</div>
+      {!open && part === "finishing" && <Card>{shotMap}</Card>}
+      {!open && part === "zones" && (
+        <div className={s.wide}>
+          <Card>{zones()}</Card>
+        </div>
       )}
-      {!open && part === "zones" && <Wide>{zones()}</Wide>}
       {!open && (part === "finishing" || part === "supply") && (
         <div className={part === "supply" ? s.wide : s.beside}>
           <PlanGate

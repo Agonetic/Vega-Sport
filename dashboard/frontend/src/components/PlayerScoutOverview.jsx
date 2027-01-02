@@ -1841,86 +1841,99 @@ export function PlayerScoutStats({ profile, cohorts, mode, ready }) {
                           : definition.unit
                             ? 1
                             : 2;
+                      // Where he stands among his peers: in its column, or under the row on a phone.
+                      const spread = metric && everyFigure && (
+                        <DistributionStrip
+                          metric={{ ...metric, label: displayLabel }}
+                          showLabels={false}
+                        />
+                      );
                       return (
-                        <tr key={key}>
-                          <th scope="row">
-                            {metric ? (
-                              <RankingTrigger target={{ type: "metric", key }}>
-                                {displayLabel}
-                              </RankingTrigger>
-                            ) : (
-                              displayLabel
-                            )}
-                            <Hint
-                              text={metricHint(key, glossary, lang)}
-                              label={displayLabel}
-                            />
-                            {definition.lowerIsBetter && (
-                              <span style={{ color: "var(--muted)" }}>
-                                {td("player.stats.lowerIsBetter")}
-                              </span>
-                            )}
-                          </th>
-                          <td className={s.num}>
-                            {formatLocalizedNumber(value, decimals, locale, {
-                              unit: definition.unit || "",
-                            })}
-                          </td>
-                          <td
-                            className={s.num}
-                            style={{ color: "var(--muted)" }}
-                          >
-                            {Number.isFinite(baseline)
-                              ? formatLocalizedNumber(
-                                  baseline,
-                                  mode === "per90"
-                                    ? metric.decimals
-                                    : Math.max(1, decimals),
-                                  locale,
-                                  {
-                                    unit: metric.unit,
-                                  },
-                                )
-                              : "—"}
-                          </td>
-                          <td className={s.barCell}>
-                            {metric && everyFigure ? (
-                              <DistributionStrip
-                                metric={{ ...metric, label: displayLabel }}
-                                showLabels={false}
+                        <React.Fragment key={key}>
+                          <tr>
+                            <th scope="row">
+                              {metric ? (
+                                <RankingTrigger
+                                  target={{ type: "metric", key }}
+                                >
+                                  {displayLabel}
+                                </RankingTrigger>
+                              ) : (
+                                displayLabel
+                              )}
+                              <Hint
+                                text={metricHint(key, glossary, lang)}
+                                label={displayLabel}
                               />
-                            ) : metric ? (
-                              <PercentileBar value={metric.percentile} />
-                            ) : (
-                              <span style={{ color: "var(--muted-light)" }}>
-                                {td("player.stats.unranked")}
-                              </span>
-                            )}
-                          </td>
-                          <td className={s.num}>
-                            {metric ? (
-                              <PercentileBadge
-                                value={metric.percentile}
-                                label={String(metric.percentile)}
-                              />
-                            ) : (
-                              "—"
-                            )}
-                          </td>
-                          <td className={s.num}>
-                            {metric ? (
-                              <>
-                                {formatOrdinal(metric.rank, lang)}
-                                <span style={{ color: "var(--muted-light)" }}>
-                                  {" "}
-                                  / {metric.peers}
+                              {definition.lowerIsBetter && (
+                                <span style={{ color: "var(--muted)" }}>
+                                  {td("player.stats.lowerIsBetter")}
                                 </span>
-                              </>
-                            ) : (
-                              "—"
-                            )}
-                          </td>
-                        </tr>
+                              )}
+                            </th>
+                            <td className={s.num}>
+                              {formatLocalizedNumber(value, decimals, locale, {
+                                unit: definition.unit || "",
+                              })}
+                            </td>
+                            <td
+                              className={s.num}
+                              style={{ color: "var(--muted)" }}
+                            >
+                              {Number.isFinite(baseline)
+                                ? formatLocalizedNumber(
+                                    baseline,
+                                    mode === "per90"
+                                      ? metric.decimals
+                                      : Math.max(1, decimals),
+                                    locale,
+                                    {
+                                      unit: metric.unit,
+                                    },
+                                  )
+                                : "—"}
+                            </td>
+                            <td className={s.barCell}>
+                              {spread ? (
+                                spread
+                              ) : metric ? (
+                                <PercentileBar value={metric.percentile} />
+                              ) : (
+                                <span style={{ color: "var(--muted-light)" }}>
+                                  {td("player.stats.unranked")}
+                                </span>
+                              )}
+                            </td>
+                            <td className={s.num}>
+                              {metric ? (
+                                <PercentileBadge
+                                  value={metric.percentile}
+                                  label={String(metric.percentile)}
+                                />
+                              ) : (
+                                "—"
+                              )}
+                            </td>
+                            <td className={s.num}>
+                              {metric ? (
+                                <>
+                                  {formatOrdinal(metric.rank, lang)}
+                                  <span style={{ color: "var(--muted-light)" }}>
+                                    {" "}
+                                    / {metric.peers}
+                                  </span>
+                                </>
+                              ) : (
+                                "—"
+                              )}
+                            </td>
+                          </tr>
+                          {spread && (
+                            <tr className="ps-spread">
+                              <td colSpan={5}>{spread}</td>
+                            </tr>
+                          )}
+                        </React.Fragment>
                       );
                     })}
                   </tbody>
