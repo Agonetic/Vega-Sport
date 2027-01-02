@@ -2821,6 +2821,7 @@
   "analysis.club.findConceded": "xG concessi a partita: prime {count}, poi ultime {count}",
   "analysis.evo.tab": "Evoluzione",
   "analysis.signing.tab": "Acquisti",
+  "match.bench": "Quando attaccare",
   "analysis.evo.deserved": "Punti meritati",
   "analysis.evo.few": "Servono almeno 10 partite di campionato con xG",
   "analysis.evo.findLevel": "xG a partita dal {date}, a parità di avversario",

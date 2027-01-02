@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { isCurrent, itemHref, SECTIONS } from "../dashboard/frontend/src/components/navigation.js";
+import { bench, redsAt, scorePath, toAttack } from "../dashboard/frontend/src/services/bench.js";
 import { closest, duelHref, pairs, readDuel, replaceIn } from "../dashboard/frontend/src/services/duel.js";
+import { hasBench } from "../dashboard/frontend/src/services/forecasts.js";
 import { playerDirectoryView } from "../dashboard/frontend/src/services/player-leaderboard.js";
 import { clearState } from "../dashboard/frontend/src/services/tool-state.js";
 
@@ -71,11 +73,70 @@ test("PL-4 changing a side keeps the other in its place", () => {
   assert.deepEqual(replaceIn(["a", "b"], 0, "b"), ["b", "a"]);
 });
 
+const goals = [
+  { kind: "goal", side: "home", minute: 12 },
+  { kind: "red", side: "home", minute: 40 },
+  { kind: "goal", side: "away", minute: 45, added: 2 },
+  { kind: "goal", side: "away", minute: 70 },
+  { kind: "goal", side: "away", minute: 90, added: 4 },
+];
+
+test("PL-5 the bench follows the real score, from the side chosen", () => {
+  const home = scorePath(goals, "home"), away = scorePath(goals, "away");
+  assert.deepEqual(home, [
+    { from: 0, to: 12, gap: 0 },
+    { from: 12, to: 45, gap: 1 },
+    { from: 45, to: 70, gap: 0 },
+    { from: 70, to: 94, gap: -1 },
+    { from: 94, to: 95, gap: -2 },
+  ]);
+  assert.deepEqual(away.map((s) => s.gap), home.map((s) => -s.gap + 0));
+  assert.deepEqual(scorePath([], "home"), [{ from: 0, to: 95, gap: 0 }]);
+  // Two goals in the same minute leave no empty step, and events out of order are put back.
+  assert.deepEqual(scorePath([{ kind: "goal", side: "home", minute: 30 }, { kind: "goal", side: "home", minute: 30 }, { kind: "goal", side: "away", minute: 5 }], "home"), [
+    { from: 0, to: 5, gap: 0 },
+    { from: 5, to: 30, gap: -1 },
+    { from: 30, to: 95, gap: 1 },
+  ]);
+});
+
+const model = { version: "inplay-v3", profile: [0.135, 0.141, 0.156, 0.183, 0.16, 0.165, 0.06], down: 0.545, up: 1.605, ahead: 1, behind: 1 };
+
+test("PL-6 the minutes to attack are those where the advice was to attack at the real score", () => {
+  const game = bench({ rates: [1.5, 1.2], model, tempo: { close: [0.7, 0.7], open: [1.4, 1.4] } });
+  const steps = scorePath(goals, "home");
+  let by = 0;
+  for (const s of steps) for (let m = s.from; m < Math.min(90, s.to); m++) by += game.advice(m, s.gap) === "open";
+  assert.equal(toAttack(game.advice, steps), by);
+  assert.ok(by > 0 && by < 90);
+  const still = bench({ rates: [1.5, 1.2], model, tempo: { close: [1, 1], open: [1, 1] } });
+  assert.equal(toAttack(still.advice, steps), 0);
+  // Stoppage time is outside the ninety minutes counted.
+  assert.equal(toAttack(() => "open", steps), 90);
+});
+
+test("PL-9 a dismissal counts from its minute, on the right side", () => {
+  assert.deepEqual(redsAt(goals, "home", 39), [0, 0]);
+  assert.deepEqual(redsAt(goals, "home", 40), [1, 0]);
+  assert.deepEqual(redsAt(goals, "away", 80), [0, 1]);
+  assert.deepEqual(redsAt(undefined, "home", 80), [0, 0]);
+});
+
 test("LK-6 leaving a tool takes only its own settings out of the address", () => {
   const shape = { poste: "O", moins: [900, 180, 2100] };
   assert.equal(clearState(shape, "?season=2026%2F2027&playersView=table&poste=M&moins=300"), "?season=2026%2F2027&playersView=table");
   assert.equal(clearState(shape, "?poste=M"), "");
   assert.equal(clearState(shape, ""), "");
+});
+
+test("PL-7 no bench without goal rates, nor after extra time", () => {
+  const live = { status: "finished", rates: { home: 1.4, away: 1.2 }, inplay: { profile: model.profile, down: 0.5, up: 1.6 } };
+  assert.equal(hasBench(live), true);
+  assert.equal(hasBench({ ...live, status: "not_started" }), true);
+  assert.equal(hasBench({ ...live, extraTime: true }), false);
+  assert.equal(hasBench({ ...live, rates: undefined }), false);
+  assert.equal(hasBench({ ...live, inplay: null }), false);
+  for (const none of [null, undefined]) assert.equal(hasBench(none), false);
 });
 
 const ranked = [["a", "winger", 80], ["b", "centre_back", 79], ["c", "winger", 78], ["d", "winger", 77, true], ["e", "centre_back", 70], ["f", "winger", 60], ["g", "goalkeeper", 59]].map(([playerId, positionKey, score, provisional]) => ({ playerId, positionKey, score, provisional: !!provisional }));

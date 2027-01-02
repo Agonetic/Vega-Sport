@@ -2821,6 +2821,7 @@
   "analysis.club.findConceded": "xG conceded per match: first {count} matches, then last {count}",
   "analysis.evo.tab": "Evolution",
   "analysis.signing.tab": "Recruit",
+  "match.bench": "When to attack",
   "analysis.evo.deserved": "Deserved points",
   "analysis.evo.few": "At least 10 league matches with xG are needed",
   "analysis.evo.findLevel": "xG per match since {date}, opponents being equal",

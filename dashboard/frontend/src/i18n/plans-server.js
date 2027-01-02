@@ -16,6 +16,7 @@ export const PLAN_TABLE = {
     turns: "matchAnalysis",
     zones: "matchAnalysis",
     matchModels: "matchAnalysis",
+    bench: "matchAnalysis",
     network: "matchAnalysis",
     threat: "matchAnalysis",
     pressing: "matchAnalysis",
@@ -92,6 +93,7 @@ export const PLAN_PLACES = {
   turns: [MATCH, ANALYSES],
   zones: [MATCH, ANALYSES],
   matchModels: [MATCH, ANALYSES],
+  bench: [MATCH, ANALYSES],
   network: [MATCH, ANALYSES],
   threat: [MATCH, ANALYSES],
   pressing: [MATCH, ANALYSES],
@@ -210,6 +212,10 @@ const COPY = {
       matchModels: [
         "Prévu et réel",
         "Nos pronostics d’avant-match face à ce qui s’est passé",
+      ],
+      bench: [
+        "Quand attaquer ?",
+        "Le meilleur choix à chaque minute, selon le score",
       ],
       network: ["Réseaux de passes", "Qui trouve qui, et où"],
       threat: ["Menace", "Par où passe le danger, qui le crée, qui le reçoit"],
@@ -465,6 +471,10 @@ const COPY = {
         "Forecast vs result",
         "Our pre-match forecasts against what happened",
       ],
+      bench: [
+        "When to attack",
+        "The better choice at every minute, depending on the score",
+      ],
       network: ["Pass networks", "Who finds whom, and where"],
       threat: [
         "Threat",
@@ -706,6 +716,10 @@ const COPY = {
       matchModels: [
         "Previsto y real",
         "Nuestros pronósticos previos frente a lo que pasó",
+      ],
+      bench: [
+        "Cuándo atacar",
+        "La mejor opción en cada minuto, según el marcador",
       ],
       network: ["Redes de pases", "Quién encuentra a quién, y dónde"],
       threat: [
@@ -964,6 +978,10 @@ const COPY = {
         "Prognose und Ergebnis",
         "Unsere Prognosen vor dem Spiel im Vergleich zum Verlauf",
       ],
+      bench: [
+        "Wann angreifen?",
+        "Die bessere Wahl in jeder Minute, je nach Spielstand",
+      ],
       network: ["Passnetzwerke", "Wer wen findet, und wo"],
       threat: [
         "Gefahr",
@@ -1214,6 +1232,10 @@ const COPY = {
       matchModels: [
         "Previsto e reale",
         "I nostri pronostici prima della partita rispetto a ciò che è successo",
+      ],
+      bench: [
+        "Quando attaccare",
+        "La scelta migliore a ogni minuto, a seconda del punteggio",
       ],
       network: ["Reti di passaggi", "Chi trova chi, e dove"],
       threat: [
@@ -1478,6 +1500,10 @@ const COPY = {
         "Voorspeld en echt",
         "Onze voorspellingen vooraf naast wat er gebeurde",
       ],
+      bench: [
+        "Wanneer aanvallen?",
+        "De beste keuze op elke minuut, afhankelijk van de stand",
+      ],
       network: ["Passnetwerken", "Wie wie vindt, en waar"],
       threat: [
         "Dreiging",
@@ -1729,6 +1755,10 @@ const COPY = {
         "Previsto e real",
         "Nossos prognósticos antes do jogo diante do que aconteceu",
       ],
+      bench: [
+        "Quando atacar",
+        "A melhor escolha a cada minuto, conforme o placar",
+      ],
       network: ["Redes de passes", "Quem encontra quem, e onde"],
       threat: ["Ameaça", "Por onde vem o perigo, quem o cria, quem o recebe"],
       pressing: ["Pressão", "Onde e em quanto tempo a bola é recuperada"],
@@ -1979,6 +2009,10 @@ const COPY = {
       matchModels: [
         "Прогноз и итог",
         "Наши прогнозы до матча и то, что произошло",
+      ],
+      bench: [
+        "Когда атаковать",
+        "Лучший выбор на каждой минуте при любом счёте",
       ],
       network: ["Карты передач", "Кто кого находит и где"],
       threat: ["Угроза", "Откуда идёт угроза, кто её создаёт и кто получает"],

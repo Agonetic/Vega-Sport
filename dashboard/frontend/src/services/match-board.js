@@ -284,3 +284,27 @@ export function chanceSteps(points) {
       : [point];
   });
 }
+
+const COLUMNS = 48,
+  ROWS = 32;
+/** The touches of a 16 by 12 grid as a smooth surface from 0 to 1, [column][row] from his own goal line. */
+export function touchSurface({ cells, grid }) {
+  const spots = cells.map(([column, row, count]) => [
+    (column + 0.5) * grid.cell_length_m,
+    (row + 0.5) * grid.cell_width_m,
+    count,
+  ]);
+  const surface = Array.from({ length: COLUMNS + 1 }, (_, i) =>
+    Array.from({ length: ROWS + 1 }, (_, j) => {
+      const x = (i / COLUMNS) * 105,
+        y = (j / ROWS) * 68;
+      return spots.reduce(
+        (sum, [a, b, count]) =>
+          sum + count * Math.exp(-((x - a) ** 2 + (y - b) ** 2) / 42),
+        0,
+      );
+    }),
+  );
+  const top = Math.max(...surface.flat(), 1e-6);
+  return surface.map((column) => column.map((value) => value / top));
+}

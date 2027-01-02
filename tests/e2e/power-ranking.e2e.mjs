@@ -130,14 +130,12 @@ for (const width of (process.env.WIDTHS || "390,1208,1440,320,430")
       assert.equal(await el("main h1.sr-only").count(), 1);
       assert.equal(await el("main h1:not(.sr-only)").count(), 0);
       if (width >= 931 && ["players-wide", "players", "clubs"].includes(name)) {
-        // A club's profile is a line above its table: only its pager meets the footer.
-        const ends = name === "players" ? ".rb-pager, .rb-nav" : ".rb-pager";
-        const { gaps, end, rows, rowHeight } = await page.evaluate((ends) => {
+        const { gaps, end, rows, rowHeight } = await page.evaluate(() => {
           const box = (selector) =>
             document.querySelector(selector).getBoundingClientRect();
           const footer = box(".site-footer");
           return {
-            gaps: [...document.querySelectorAll(ends)].map(
+            gaps: [...document.querySelectorAll(".rb-pager, .rb-nav")].map(
               (item) => footer.top - item.getBoundingClientRect().bottom,
             ),
             end:
@@ -148,13 +146,13 @@ for (const width of (process.env.WIDTHS || "390,1208,1440,320,430")
               .length,
             rowHeight: box(".power-ranking-table tbody tr").height,
           };
-        }, ends);
+        });
         assert.ok(
           Math.abs(end) <= 1,
           "footer must end at the bottom of the page",
         );
         assert.ok(
-          gaps.length === (name === "players" ? 2 : 1) &&
+          gaps.length === (name === "players-wide" ? 1 : 2) &&
             gaps.every((gap) => gap >= 0 && gap <= 12),
           "footer gaps " + gaps,
         );
@@ -259,10 +257,7 @@ for (const width of (process.env.WIDTHS || "390,1208,1440,320,430")
           const y = document
             .querySelector(".rb-detail")
             .getBoundingClientRect().top;
-          // A short profile at the end of the page stops lower, whole on the screen.
-          const end =
-            scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
-          return y >= 48 && (y <= 115 || end);
+          return y >= 48 && y <= 115;
         });
         assert.equal(
           await el(".rb-phone .rb-bio strong").first().innerText(),

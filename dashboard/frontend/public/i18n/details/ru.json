@@ -2955,6 +2955,7 @@
   "analysis.club.findConceded": "xG соперников за матч: первые {count} и последние {count}",
   "analysis.evo.tab": "Динамика",
   "analysis.signing.tab": "Усиление",
+  "match.bench": "Когда атаковать",
   "analysis.evo.deserved": "Заслуженные очки",
   "analysis.evo.few": "Нужно не менее 10 матчей чемпионата с xG",
   "analysis.evo.findLevel": "xG за матч с {date} при равных соперниках",

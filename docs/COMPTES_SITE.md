@@ -452,7 +452,7 @@ It holds seven days from the choice, and cannot be changed before (W1 to W8, `ba
 **What stays on screen only.** These are worked out by the browser from public facts, or are in a read that is everyone's: a lock hides them, no
 server refuses them.
 
-- « Tournants », « Chances », zones and « Modèles » of a match: shots, line-ups and events are public.
+- « Tournants », « Quand attaquer ? », « Chances », zones and « Modèles » of a match, and « Quand attaquer ? » of a coming one: shots, line-ups and events are public.
 - A club's figures over the season, which its public matches add up to; the opponent's card of « Style collectif ».
 - The limits of the lists: a list is what a person wrote, not our data.
 - The reserved figures of a season, for who adds up a player's matches one by one: a match's own page keeps every figure of that match.

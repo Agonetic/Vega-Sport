@@ -23,6 +23,7 @@ const TITLES = {
   sequences: "match.mx.sequences",
   momentum: "match.vx.momentum",
   impact: "match.review.impact",
+  bench: "match.bench",
   gamePlan: "opposition.plan",
   absence: "analysis.preview.sim",
   costs: "analysis.preview.costs",
