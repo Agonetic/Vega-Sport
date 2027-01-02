@@ -1,6 +1,6 @@
 "use client";
 // What a player's level is made of and whether it lasts, whether he finishes above his
-// chances, how he does against the best, and what his club would lose without him.
+// chances, and what his club would lose without him.
 import React, { lazy, Suspense, useMemo, useState } from "react";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import useAgeCurves from "../hooks/useAgeCurves.js";
@@ -9,17 +9,9 @@ import { useTools } from "../i18n/tools.js";
 import { ToolLink } from "./ToolLink.jsx";
 import { ToolFailed } from "./ToolView.jsx";
 import { formatOrdinal } from "../i18n/engine.js";
-import {
-  formatDayMonthIso,
-  formatNumberCached,
-} from "../i18n/details-client.js";
-import {
-  atLeast,
-  goalsDistribution,
-  trend,
-} from "../services/analysis-models.js";
+import { formatNumberCached } from "../i18n/details-client.js";
+import { atLeast, goalsDistribution } from "../services/analysis-models.js";
 import { aheadAtAge } from "../services/level-analysis.js";
-import { useEuropeLevels } from "../services/club-scout.js";
 import { useWholeRanking } from "../services/power-ranking.js";
 import { shotSituation, shotsOf } from "../services/match-shots.js";
 import { clubLabel } from "./HomeCommon.jsx";
@@ -46,8 +38,6 @@ const PlayerTruth = lazy(() => import("./PlayerTruth.jsx"));
 
 const finite = Number.isFinite;
 const PEERS = 8;
-/** A grade needs this long on the pitch to say something about the opponent. */
-const MIN_MINUTES = 45;
 const TALENTS = [
   ["creation", "player.family.creation"],
   ["progression", "player.family.progression"],
@@ -212,79 +202,6 @@ function Finishing({ spread, goals }) {
   );
 }
 
-function AgainstLevel({ points, line }) {
-  const { td, locale } = useI18n();
-  const H = 320;
-  const X = points.map((p) => p.x),
-    low = Math.min(...X),
-    high = Math.max(...X),
-    pad = (high - low || 1) * 0.05,
-    yLow = Math.max(0, Math.floor(Math.min(...points.map((p) => p.y)) - 0.5));
-  const mean = X.reduce((a, b) => a + b, 0) / X.length;
-  const middle = line.intercept + line.slope * mean;
-  return (
-    <Chart height={H} label={td("analysis.player.opponents")}>
-      {(w) => {
-        const x = scale(low - pad, high + pad, 30, w - 8),
-          y = scale(yLow, 10, H - 40, 10);
-        // The slope's own range, turned around the middle of the cloud.
-        const edge = (v, sign) =>
-          middle + (line.slope + sign * 1.96 * line.error) * (v - mean);
-        const at = (v, s) => [
-          x(v),
-          y(Math.max(yLow, Math.min(10, edge(v, s)))),
-        ];
-        return (
-          <>
-            {ticks(yLow, 10, 5).map((v) => (
-              <g key={v}>
-                <line className="gl" x1="30" x2={w} y1={y(v)} y2={y(v)} />
-                <text x="0" y={y(v) + 4}>
-                  {formatNumberCached(v, locale, 0, 10)}
-                </text>
-              </g>
-            ))}
-            {ticks(low - pad, high + pad, w > 600 ? 7 : 4).map((v) => (
-              <text key={v} x={x(v)} y={H - 24} textAnchor="middle">
-                {formatNumberCached(v, locale, 0, 10)}
-              </text>
-            ))}
-            <text x={w} y={H - 6} textAnchor="end">
-              {td("analysis.player.opponentElo")}
-            </text>
-            <path
-              d={`${path([at(low, -1), at(mean, 0), at(high, 1), at(high, -1), at(mean, 0), at(low, 1)])}Z`}
-              fill="color-mix(in srgb,var(--an-a) 15%,transparent)"
-            />
-            <path
-              d={path([at(low, 0), at(high, 0)])}
-              stroke="var(--an-a)"
-              strokeWidth="2"
-              fill="none"
-            />
-            {points.map((p) => (
-              <circle
-                key={p.id}
-                cx={x(p.x)}
-                cy={y(p.y)}
-                r="5.5"
-                fill="var(--an-a)"
-                stroke="var(--bg)"
-                strokeWidth="2"
-                data-tip={[
-                  p.name,
-                  `${formatDayMonthIso(p.date, locale)} · ${p.league}`,
-                  `${td("analysis.player.grade")} ${fmt(p.y)}`,
-                ].join("\n")}
-              />
-            ))}
-          </>
-        );
-      }}
-    </Chart>
-  );
-}
-
 function PlayerLevel({
   nav,
   id,
@@ -343,34 +260,6 @@ function PlayerLevel({
   const goals = attempts.filter((s) => s.isGoal).length,
     xg = attempts.reduce((sum, s) => sum + (s.xg || 0), 0);
 
-  const europe = useEuropeLevels(true);
-  const faced = useMemo(() => {
-    const pool = europe.status === "ready" ? europe.value : null;
-    if (!pool) return [];
-    const games = new Map((f.data?.matches || []).map((m) => [m.id, m]));
-    return profile.rows.flatMap((row) => {
-      const match = games.get(row.matchId);
-      const other =
-        match && (match.home?.id === row.teamId ? match.away : match.home);
-      const elo =
-        other &&
-        (pool.strength.get(other.id)?.score ?? pool.levels.get(other.id));
-      return finite(elo) && finite(row.grade) && row.minutes >= MIN_MINUTES
-        ? [
-            {
-              id: row.matchId,
-              x: elo,
-              y: row.grade / 10,
-              name: other.name,
-              date: row.date,
-              league: row.league,
-            },
-          ]
-        : [];
-    });
-  }, [europe, f.data?.matches, profile.rows]);
-  const line = useMemo(() => trend(faced), [faced]);
-
   const mates = useMemo(() => {
     const seen = new Map();
     for (const row of f.data?.appearances || [])
@@ -403,14 +292,7 @@ function PlayerLevel({
   const shared = parts?.every((v) => v >= 0) && parts[0] + parts[1] > 0;
   const loading = power === undefined || (position && ranking.loading);
   const ranked = finite(power?.score);
-  // A goalkeeper has no finishing: his opponents go beside his age curve.
-  const alone = !finishing && ranked;
-  const opponents = line && (
-    <Block id="player-opponents" title={td("analysis.player.opponents")}>
-      <AgainstLevel points={faced} line={line} />
-    </Block>
-  );
-  if (!loading && !ranked && !finishing && !line)
+  if (!loading && !ranked && !finishing)
     return (
       <Analysis data-player-analysis="">
         {nav}
@@ -449,19 +331,6 @@ function PlayerLevel({
               share: percent(atLeast(spread, goals)),
             }),
             to: "player-finishing",
-          },
-          line && {
-            value: `${signed(line.slope * 100, 2)} ± ${fmt(196 * line.error, 2)}`,
-            text: td(
-              Math.abs(line.slope) > 1.96 * line.error
-                ? "analysis.player.findTrend"
-                : "analysis.player.findNoTrend",
-            ),
-            tone:
-              Math.abs(line.slope) > 1.96 * line.error
-                ? toneOf(line.slope * 100, 0.01)
-                : undefined,
-            to: "player-opponents",
           },
           shared && {
             value: percent(parts[0] / (parts[0] + parts[1])),
@@ -603,41 +472,35 @@ function PlayerLevel({
                   </p>
                 )}
               </Block>
-              {alone && opponents}
             </div>
           )}
         </div>
       )}
-      <div className="an-grid" data-even="true" hidden={alone || undefined}>
-        {finishing && (
-          <Block id="player-finishing" title={td("analysis.player.finishing")}>
-            {spread ? (
-              <>
-                <div className="an-big">
-                  <b>{percent(atLeast(spread, goals))}</b>
-                  <span>
-                    {td("analysis.player.finishingText", {
-                      goals,
-                      shots: attempts.length,
-                    })}
-                  </span>
-                </div>
-                {attempts.some(
-                  (s) => shotSituation(s.situation) === "other",
-                ) && (
-                  <p className="an-note">
-                    {td("analysis.player.unclassifiedShots")}
-                  </p>
-                )}
-                <Finishing spread={spread} goals={goals} />
-              </>
-            ) : (
-              <Skeleton label={t("ui.loading")} lines={6} />
-            )}
-          </Block>
-        )}
-        {!alone && opponents}
-      </div>
+      {finishing && (
+        <Block id="player-finishing" title={td("analysis.player.finishing")}>
+          {spread ? (
+            <>
+              <div className="an-big">
+                <b>{percent(atLeast(spread, goals))}</b>
+                <span>
+                  {td("analysis.player.finishingText", {
+                    goals,
+                    shots: attempts.length,
+                  })}
+                </span>
+              </div>
+              {attempts.some((s) => shotSituation(s.situation) === "other") && (
+                <p className="an-note">
+                  {td("analysis.player.unclassifiedShots")}
+                </p>
+              )}
+              <Finishing spread={spread} goals={goals} />
+            </>
+          ) : (
+            <Skeleton label={t("ui.loading")} lines={6} />
+          )}
+        </Block>
+      )}
       {team && position && (
         <PlanGate feature="simulator" says="swap" title={swap} art="network">
           <Block id="player-swap" title={swap}>

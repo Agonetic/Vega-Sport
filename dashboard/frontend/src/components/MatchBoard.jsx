@@ -720,11 +720,22 @@ function Relief({ surface, side, flat, angle, onAngle }) {
   const [theme, setTheme] = useState("");
   const drag = useRef(null);
   useEffect(() => {
-    const root = document.documentElement;
-    const read = () => setTheme(root.dataset.theme || "");
+    const root = document.documentElement,
+      { body } = document;
+    // The crests are read after the first drawing: the page then puts the two colours on `body`.
+    const read = () =>
+      setTheme(
+        [
+          root.dataset.theme,
+          ...["--chart-home", "--chart-away"].map((name) =>
+            body.style.getPropertyValue(name),
+          ),
+        ].join(),
+      );
     read();
     const observer = new MutationObserver(read);
     observer.observe(root, { attributeFilter: ["data-theme", "style"] });
+    observer.observe(body, { attributeFilter: ["style"] });
     return () => observer.disconnect();
   }, []);
   const height = Math.round(Math.min(340, width * 0.66));
@@ -1008,44 +1019,6 @@ function Best({ match, grades, rows, leaderPool, onPlayer }) {
   );
 }
 
-function Feed({ moments, now, onGo }) {
-  const { w } = useWords();
-  const told = moments.filter((m) => m.kind !== "shot");
-  const last = told.findLast((m) => m.at <= now);
-  return (
-    <Tile title={w("feed")} className={s.feed}>
-      <ol>
-        {told.map((m) => (
-          <li
-            key={m.id}
-            data-ahead={m.at > now || undefined}
-            data-last={m === last || undefined}
-          >
-            <button type="button" onClick={() => onGo(m.at)}>
-              <b>{minuteOf(m)}′</b>
-              <i
-                data-kind={m.kind}
-                data-card={m.card}
-                data-side={m.gains || m.side}
-              />
-              <span>
-                {m.kind === "change" && m.cameOn ? (
-                  <>
-                    {m.cameOn?.name} <small>↔ {m.name}</small>
-                  </>
-                ) : (
-                  m.name || w(m.card || m.kind)
-                )}
-              </span>
-              {m.kind === "goal" && <strong>{m.score}</strong>}
-            </button>
-          </li>
-        ))}
-      </ol>
-    </Tile>
-  );
-}
-
 /** A finished match on one board: the playhead moves every tile. */
 export default function MatchBoard({ match, review, past, leaderPool }) {
   const f = useFootballData();
@@ -1269,7 +1242,6 @@ export default function MatchBoard({ match, review, past, leaderPool }) {
       )}
       <Zones match={match} />
       <Best {...{ match, grades, rows, leaderPool }} onPlayer={open} />
-      <Feed moments={moments} now={now} onGo={head.go} />
     </div>
   );
 }

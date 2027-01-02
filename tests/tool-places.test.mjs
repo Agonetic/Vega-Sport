@@ -102,15 +102,15 @@ test("PL-5 the bench follows the real score, from the side chosen", () => {
 
 const model = { version: "inplay-v3", profile: [0.135, 0.141, 0.156, 0.183, 0.16, 0.165, 0.06], down: 0.545, up: 1.605, ahead: 1, behind: 1 };
 
-test("PL-6 the minutes to attack are those of the best plan at the real score", () => {
+test("PL-6 the minutes to attack are those where the advice was to attack at the real score", () => {
   const game = bench({ rates: [1.5, 1.2], model, tempo: { close: [0.7, 0.7], open: [1.4, 1.4] } });
   const steps = scorePath(goals, "home");
   let by = 0;
-  for (const s of steps) for (let m = s.from; m < Math.min(90, s.to); m++) by += game.plan(m, s.gap) === "open";
-  assert.equal(toAttack(game.plan, steps), by);
+  for (const s of steps) for (let m = s.from; m < Math.min(90, s.to); m++) by += game.advice(m, s.gap) === "open";
+  assert.equal(toAttack(game.advice, steps), by);
   assert.ok(by > 0 && by < 90);
   const still = bench({ rates: [1.5, 1.2], model, tempo: { close: [1, 1], open: [1, 1] } });
-  assert.equal(toAttack(still.plan, steps), 0);
+  assert.equal(toAttack(still.advice, steps), 0);
   // Stoppage time is outside the ninety minutes counted.
   assert.equal(toAttack(() => "open", steps), 90);
 });

@@ -50,7 +50,7 @@ const cases = [
   ["noNumbers", missing, missing],
 ];
 // A chance replay requires all attempts and excludes matches with own goals.
-// This variant of the same feed also supplies the actions used by the threat view.
+// This variant of the same feed also supplies the actions read by the analyses.
 async function analysis(page, open, scenario, parts, topic) {
   const match = parts.summary.match;
   const id = match.id;
@@ -128,38 +128,6 @@ async function analysis(page, open, scenario, parts, topic) {
     assert.equal(await sums.count(), scenario === "threshold" ? 0 : 1);
     if (scenario === "fallback")
       assert.match(await sums.innerText(), /xG Agonetic/);
-  }
-  if (
-    topic === "threat" &&
-    ["team", "oneTeam", "unmeasured", "fallback", "noNumbers"].includes(
-      scenario,
-    )
-  ) {
-    const first = scenario === "fallback";
-    await open("/matchs/#threat", {
-      id,
-      view: "analyses",
-      ...(first ? { period: "first" } : {}),
-    });
-    const block = page.locator("#threat-goal");
-    await block.waitFor({ timeout: 4500 });
-    const row = block
-      .locator(".an-ratio")
-      .filter({ has: page.locator("em", { hasText: /^xG/ }) });
-    if (scenario === "noNumbers") {
-      assert.equal(await row.count(), 0);
-      return;
-    }
-    const model = first || scenario === "oneTeam";
-    assert.equal(await row.count(), 1, await block.innerText());
-    assert.equal(
-      await row.locator("em").innerText(),
-      model ? "xG Agonetic" : "xG",
-    );
-    assert.deepEqual(
-      await row.locator("b").allTextContents(),
-      first ? ["0,11", "0,00"] : model ? alternate : team,
-    );
   }
 }
 
@@ -395,46 +363,26 @@ async function crossCheck(page, open, name, scenario, parts) {
 
 // The scoreboard can have a complete count even when the distribution
 // of possible results is unavailable, e.g. one goal was an own goal.
-async function coverage(page, open, name, scenario, parts) {
+async function coverage(page, open, scenario, parts) {
   const match = parts.summary.match;
   const { id } = match;
-  const complete = scenario !== "countMismatch";
-  const counts = { key: "total_shots", home: complete ? "2" : "3", away: "1" };
+  const counts = { key: "total_shots", home: "2", away: "1" };
   parts.stats = { periods: [{ period: "All", groups: [{ items: [counts] }] }] };
-  if (complete) {
-    await open("/matchs/", { id });
-    await page
-      .locator('.ms-compare [data-metric="shots"]')
-      .first()
-      .waitFor({ timeout: 5000 });
-    const metric = page.locator('.ms-compare [data-metric="xg"]');
-    assert.deepEqual(
-      await metric.allTextContents(),
-      scenario === "oneTeam" ? alternate : raw,
+  await open("/matchs/", { id });
+  await page
+    .locator('.ms-compare [data-metric="shots"]')
+    .first()
+    .waitFor({ timeout: 5000 });
+  const metric = page.locator('.ms-compare [data-metric="xg"]');
+  assert.deepEqual(
+    await metric.allTextContents(),
+    scenario === "oneTeam" ? alternate : raw,
+  );
+  if (scenario === "oneTeam")
+    assert.match(
+      await page.locator(".ms-metrics").first().innerText(),
+      /xG Agonetic/,
     );
-    if (scenario === "oneTeam")
-      assert.match(
-        await page.locator(".ms-metrics").first().innerText(),
-        /xG Agonetic/,
-      );
-    return;
-  }
-  // With no team pair and a missing shot none of the windows is complete.
-  match.away.xg = null;
-  for (const period of ["all", "first", "custom"]) {
-    await open("/matchs/#threat", {
-      id,
-      view: "analyses",
-      period,
-      lo: 1,
-      hi: 6,
-    });
-    const block = page.locator("#threat-goal");
-    await block.waitFor({ timeout: 5000 });
-    const shown = await block.locator(".an-ratio em").allTextContents();
-    if (shown.some((x) => x.startsWith("xG")))
-      failures.push([name, scenario, period, await block.innerText()]);
-  }
 }
 async function orphanShot(page, open, parts) {
   const match = parts.summary.match;
@@ -607,7 +555,7 @@ await onScreens(root, out, async ({ page, open, name }) => {
     }
     if (["oneTeam", "unreliable"].includes(scenario))
       try {
-        await coverage(page, open, name, scenario, parts);
+        await coverage(page, open, scenario, parts);
       } catch (error) {
         failures.push([
           name,
@@ -627,7 +575,7 @@ await onScreens(root, out, async ({ page, open, name }) => {
           error.message.slice(0, 200),
         ]);
       }
-    for (const topic of ["chances", "threat", "zones"])
+    for (const topic of ["chances", "zones"])
       try {
         await analysis(page, open, scenario, parts, topic);
       } catch (error) {
@@ -641,8 +589,6 @@ await onScreens(root, out, async ({ page, open, name }) => {
         failures.push([name, scenario, "summary", error.message.slice(0, 200)]);
       }
     }
-    if (scenario === "countMismatch")
-      await coverage(page, open, name, scenario, parts);
   }
 });
 assert.deepEqual(failures, []);

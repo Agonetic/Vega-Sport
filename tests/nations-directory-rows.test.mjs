@@ -83,11 +83,6 @@ const { NationIndex } = await compile("components/NationPages.jsx", {
   "../hooks/useEntryState.js": entry,
   "./RatingBoard.jsx": {
     ...board,
-    Nearby: (props) => {
-      if (!capture) return React.createElement(board.Nearby, props);
-      capture.near = props;
-      return null;
-    },
     Panel: (props) => {
       if (!capture) return React.createElement(board.Panel, props);
       const table = props.children?.[0];
@@ -113,7 +108,7 @@ const { NationIndex } = await compile("components/NationPages.jsx", {
 
 const render = (query = "") => {
   const html = renderToStaticMarkup(
-    React.createElement(NationIndex, { query, onQueryChange: Nothing }),
+    React.createElement(NationIndex, { query }),
   );
   const [, table] = html.match(
     /<table class="rb-table nations-list">(.*?)<\/table>/s,
@@ -164,7 +159,7 @@ for (const [label, column] of [["reversed Elo", -1], ["Elo change", -2], ["defau
       state = { router: "other state" };
       replaceState(next) { this.state = structuredClone(next); }
     }
-    const list = (query = "") => React.createElement(NationIndex, { query, onQueryChange: Nothing });
+    const list = (query = "") => React.createElement(NationIndex, { query });
     const read = () => ({
       order: capture.headers.map((cell) => cell.props["aria-sort"]),
       page: capture.board.page,
@@ -206,7 +201,7 @@ for (const [label, column] of [["reversed Elo", -1], ["Elo change", -2], ["defau
   });
 }
 
-for (const reveal of [false, true]) test("Back restores the nations directory after " + (reveal ? "revealing a related nation" : "changing the scope and search"), async (t) => {
+test("Back restores the nations directory after changing the scope and search", async (t) => {
   const page = await mount(t), previous = globalThis.History;
   class History {
     state = {};
@@ -225,28 +220,19 @@ for (const reveal of [false, true]) test("Back restores the nations directory af
     "../components/NationPages.jsx": { NationIndex(props) { capture.input = props; return React.createElement(NationIndex, props); } },
   });
   const render = () => page.render(React.createElement(NationsPage));
+  const search = (value) => capture.input.actions.props.children[0].props.children[1].props.onChange({ target: { value } });
   const read = () => ({ query: capture.input.query, all: capture.all["aria-pressed"], page: capture.board.page });
   try {
     await render();
     await page.act(() => capture.all.onClick());
-    await page.act(() => capture.input.onQueryChange("Team"));
+    await page.act(() => search("Team"));
     await page.act(() => capture.board.turn(2));
     assert.deepEqual(read(), { query: "Team", all: true, page: 2 });
-    if (!reveal) {
-      await page.render(null);
-      await render();
-      assert.deepEqual(read(), { query: "Team", all: true, page: 2 });
-      return;
-    }
-    await page.act(() => capture.input.onQueryChange("Team 1"));
-    assert.equal(read().page, 0);
-    await page.act(() => capture.near.select(nations[31]));
-    assert.deepEqual(read(), { query: "", all: false, page: 2 });
     await page.render(null);
     await render();
-    assert.deepEqual(read(), { query: "", all: false, page: 2 });
-    await page.act(() => capture.input.onQueryChange("Team"));
-    assert.equal(read().page, 0, "a new search must not jump to the revealed nation");
+    assert.deepEqual(read(), { query: "Team", all: true, page: 2 });
+    await page.act(() => search("Team 1"));
+    assert.equal(read().page, 0);
   } finally {
     capture = null;
     if (previous === undefined) delete globalThis.History;

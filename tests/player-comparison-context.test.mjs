@@ -121,61 +121,6 @@ test("the match dialog describes the percentile of performances, with half credi
   assert.doesNotMatch(html, /Au-dessus de 50/);
 });
 
-test("the role gap explains subtraction of the displayed scores", () => {
-  const profile = { id: "one", name: "A", minutes: 900, role: { group: "M" } };
-  const club = {
-    id: "club",
-    name: "C",
-    tier: "level",
-    regulars: new Set(),
-    squad: [
-      {
-        id: "two",
-        name: "B",
-        minutes: 900,
-        index: { value: 48.4, id: "build" },
-      },
-    ],
-  };
-  const Projection = tree({
-    ...stubs,
-    "components/Hint.jsx": {
-      Term: ({ hint, children }) =>
-        React.createElement("span", { title: hint }, children),
-    },
-    "hooks/FootballContext.jsx": {
-      useFootballData: () => ({
-        manifest: {},
-        season: "2026/2027",
-        href: () => "#",
-      }),
-    },
-    "hooks/useCompactRead.js": () => ({ value: { data: { clubs: [club] } } }),
-    "services/compact-reads.js": { compactGeneration: () => "1" },
-    "services/scouting.js": {
-      buildCohorts: () => ({ groups: new Map() }),
-      roleAssessments: () => [],
-    },
-    "services/player-projection.js": {
-      projectionLeagues: () => [{ id: "fixture" }],
-      clubLeagueId: () => "fixture",
-      homeLeagueId: () => "fixture",
-      levelCompatibility: () => ({
-        own: { id: "build", value: 87.6 },
-        clubs: [club],
-        tiers: [],
-      }),
-      roleComparison: () => null,
-    },
-    "components/ClubScoutUI.jsx": { Picture: empty },
-    "components/SelectPill.jsx": empty,
-    "components/DotLoader.jsx": empty,
-  })("components/PlayerProjection.jsx").default;
-  const html = draw(Projection, { profile, profiles: [profile], ready: true });
-  assert.match(html, />\+40</);
-  assert.match(html, /title="[^"]*rôle[^"]*arrondi[^"]*"/i);
-});
-
 test("a missing tool pack leaves a named retry and usable player analysis tabs after recovery", async (t) => {
   let state = {},
     retries = 0,

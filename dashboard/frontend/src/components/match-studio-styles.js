@@ -7,22 +7,19 @@ export const studioStyles = /* css */ `
 .mx-switch {display:flex;min-width:0}
 .mx-studio {display:grid; grid-template-columns:minmax(0,1.58fr) minmax(0,1fr); gap:clamp(22px,3vw,48px)}
 .mx-studio>aside {display:flex;flex-direction:column}
-.mx-impact .mx-leaders button:nth-child(n+7) {display:none}
 .mx-press .mx-heights {margin-top:14px}
 .mx-press>aside>*,.mx-press .mx-compare-row {flex:1}
 .mx-press>aside>*,.mx-press>aside .vx-pairs {display:flex;flex-direction:column}
 .mx-press>aside .vx-pairs,.mx-press>aside .vx-pairs>div {flex:1}
 .mx-press .mx-compare-row {display:flex;flex-direction:column;justify-content:center}
 @media (min-width:971px) {
-  /* The list beside a pitch takes its height, whatever its length; the ranking shows the rows that fit. */
+  /* The list beside a pitch takes its height, whatever its length. */
   .mx-studio .mx-steps {flex:1 1 300px;max-height:none;display:grid;grid-auto-rows:minmax(min-content,1fr)}
-  .mx-impact .mx-leaders {flex:1 1 120px;min-height:0;overflow:hidden;display:flex;flex-flow:column wrap}
-  .mx-impact .mx-leaders>* {width:100%}.mx-impact .mx-leaders button:nth-child(n) {display:flex;flex:1 0 42px}
 }
 .mx-zones .mx-leaders {flex:1;display:grid;grid-template-rows:auto;grid-auto-rows:minmax(min-content,1fr)}
 .mx-studio [data-club=home],.mx-sequences [data-club=home] {--mx-team:var(--home)}
 .mx-studio [data-club=away],.mx-sequences [data-club=away] {--mx-team:var(--away)}
-.mx-studio header,.mx-toolbar,.mx-caption,.mx-row,.mx-picked,.mx-stepper,.mx-key,.mx-teams,.mx-kind,.mx-cell-totals {
+.mx-studio header,.mx-toolbar,.mx-caption,.mx-picked,.mx-stepper,.mx-key,.mx-teams,.mx-kind,.mx-cell-totals {
   display:flex; align-items:center; justify-content:space-between; gap:8px;
 }
 .mx-studio header,.mx-toolbar {min-height:44px; margin-bottom:8px; flex-wrap:wrap}
@@ -36,7 +33,7 @@ export const studioStyles = /* css */ `
   content:"";width:8px;height:8px; display:inline-block;flex:none; background:var(--mx-team);border-radius:50%;
 }
 .mx-caption {flex-wrap:wrap;min-height:32px;margin-top:3px}
-.mx-caption b,.mx-row b {color:var(--ink-strong);font-weight:550}
+.mx-caption b {color:var(--ink-strong);font-weight:550}
 .mx-field {aspect-ratio:105/68; position:relative; background:var(--pitch);isolation:isolate}
 .mx-lines,.mx-arrows {position:absolute; inset:0; width:100%;height:100%; pointer-events:none; color:var(--pitch-line)}
 .mx-lines {border:1px solid var(--pitch-line)}
@@ -53,35 +50,16 @@ export const studioStyles = /* css */ `
 .mx-cell-totals>div:last-child {text-align:right}
 .mx-cell-totals b {display:block; color:var(--ink-strong);font-size:27px;font-weight:550;line-height:1.55}
 .mx-split,.mx-pair-meter {display:flex;gap:3px; height:8px}
-.mx-split i,.mx-pair-meter i,.mx-signed i {display:block; height:100%; background:var(--mx-team); border-radius:2px}
+.mx-split i,.mx-pair-meter i {display:block; height:100%; background:var(--mx-team); border-radius:2px}
 .mx-leaders {margin-top:20px}
 .mx-leaders h3 {margin-bottom:6px}
-.mx-leaders button,.mx-person,.mx-steps button {
+.mx-leaders button,.mx-steps button {
   display:flex;align-items:center;text-align:left;gap:10px;width:100%;min-height:42px;padding:5px 2px;
   color:inherit;background:none;border:0;border-bottom:1px solid var(--ms-line);font-size:13px
 }
-.mx-leaders button:hover,.mx-person:hover,.mx-steps button:hover {background:var(--ms-fill)}
-.mx-leaders button span:not(.player-avatar),.mx-person span:not(.player-avatar) {min-width:0; flex:1}
-.mx-leaders button .icon,.mx-person .icon {width:14px;color:var(--muted)}
-.mx-plot {display:block;width:100%;overflow:visible}
-.mx-plot line {stroke:var(--ms-line)}
-.mx-plot line[data-zero=true] {stroke:var(--muted);stroke-opacity:.55}
-.mx-plot text {fill:var(--muted);font-size:13px;pointer-events:none}
-.mx-plot .mx-tag {font-size:14px;font-weight:550;fill:var(--ink-strong);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
-.mx-plot [data-point] {cursor:pointer;fill:var(--mx-team);stroke:var(--bg);stroke-width:1.6}
-.mx-plot [data-point]:is(:focus-visible,:hover) {stroke:var(--ink-strong)}
-.mx-plot .mx-ring {fill:none;stroke:var(--ink-strong);stroke-width:1.5;pointer-events:none}
-.mx-person {padding:14px 0; gap:12px}
-.mx-person b {font-weight:600;font-size:16px}
-.mx-person small {display:block;font-size:12px;color:var(--muted);margin-top:4px}
-.mx-rank {padding:18px 0 10px;border-bottom:1px solid var(--ms-line)}
-.mx-row {min-height:42px;color:var(--muted);gap:14px}
-.mx-row b {min-width:52px;text-align:right}
-.mx-rank .mx-row b {font-size:24px}
-.mx-row span {flex:1}
-.mx-signed {position:relative;width:35%;height:8px}
-.mx-signed:before {content:"";position:absolute;left:50%;top:-4px;bottom:-4px;border-left:1px solid var(--muted)}
-.mx-signed i {position:absolute}
+.mx-leaders button:hover,.mx-steps button:hover {background:var(--ms-fill)}
+.mx-leaders button span:not(.player-avatar) {min-width:0; flex:1}
+.mx-leaders button .icon {width:14px;color:var(--muted)}
 .mx-teams button,.mx-kind button {
   color:var(--muted);background:none;min-height:34px;border:0; padding:4px 0;border-bottom:2px solid transparent;
   font-size:13px;font-weight:500;
@@ -163,8 +141,6 @@ export const studioStyles = /* css */ `
   .mx-studio h2 {font-size:15px}
   .mx-kind,.mx-teams {gap:2px 12px}
   .mx-kind button,.mx-teams button {font-size:12px;min-height:36px}
-  .mx-plot text {font-size:19px}
-  .mx-plot .mx-tag {font-size:20px}
   .mx-finishes button {min-width:40px}
   .mx-teams {width:100%;gap:4px;justify-content:space-between}
   .mx-toolbar .mx-teams button {gap:3px}

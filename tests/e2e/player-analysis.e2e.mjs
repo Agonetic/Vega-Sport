@@ -256,18 +256,6 @@ try {
       await tab("evolution", ".ps-career-compare");
       await el(".ps-career-compare tbody tr").first().waitFor();
       await save("evolution");
-      await tab("projection", ".ps-depth");
-      await save("projection");
-      const oldRole = await el(".ps-role-fit table th").first().innerText();
-      await click(el(".ps-proj-controls button").first());
-      await click(el(".select-pill-list button[data-value]").nth(1));
-      await el(".ps-depth").waitFor();
-      await page.waitForFunction(
-        (old) =>
-          document.querySelector(".ps-role-fit table th")?.innerText !== old,
-        oldRole,
-      );
-      await save("role");
       await tab("overview", ".ps-pizza svg g[aria-label]");
       await page.goto(url.replace("p_2e0FPo", "p_0t8Zy3"), {
         waitUntil: "domcontentloaded",

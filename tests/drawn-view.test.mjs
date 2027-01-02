@@ -129,6 +129,17 @@ test("back on a club's tab, its panel is drawn with the bar, never the first tab
   );
 });
 
+test("the address of the club's former « Stats avancées » opens « Statistiques », which has its charts", async () => {
+  const seen = {};
+  await drawn(
+    "/clubs?id=t_1iaglr&clubView=advanced",
+    await club(seen),
+    seen,
+    ({ shown }) =>
+      assert.deepEqual(shown(), ["overview: overview", "stats: stats"]),
+  );
+});
+
 test("a click on a club's tab moves the bar first; the last of two clicks wins", async () => {
   const seen = {};
   await drawn(

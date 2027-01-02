@@ -326,7 +326,7 @@ export function MetricTable({ dossier, keys, club = dossier.self, caption }) {
 
 /* --------------------------------------------------------- phase bars */
 
-export function PhaseRank({ clubs, phase, value }) {
+function PhaseRank({ clubs, phase, value }) {
   const { td, lang } = useI18n();
   if (value == null) return td("club.unranked");
   const rank =

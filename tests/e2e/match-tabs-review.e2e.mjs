@@ -44,8 +44,6 @@ await reviewMatch(
         assert.equal(await $(".pn-exchange").count(), 0);
       }
       if (key === "impact") {
-        await $(".mx-impact [data-point]").nth(28).waitFor();
-        await $(".mx-switch button").last().click();
         await $(".ma-impact [data-value-player]").nth(9).waitFor();
         assert.match(await $(".ma-impact").innerText(), /Mbappé/);
         const firstName = $(".ma-impact [data-value-player] b").first();

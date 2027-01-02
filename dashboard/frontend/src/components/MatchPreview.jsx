@@ -1434,7 +1434,6 @@ const previewViews = [
   "overview",
   "analysis",
   "bench",
-  "form",
   "players",
   "style",
   "history",
@@ -1516,7 +1515,6 @@ export default function MatchPreview({ match }) {
     ["overview", reading ? td("match.preview.forecastSr") : t("common.form")],
     reading && ["analysis", td("analysis.tab")],
     benched && ["bench", td("match.bench")],
-    reading && hasForm && ["form", t("common.form")],
     hasPlayers && ["players", td("match.tab.players")],
     hasStyle && [
       "style",
@@ -1570,7 +1568,7 @@ export default function MatchPreview({ match }) {
       )}
       {ready ? (
         <>
-          <div className={s.section} hidden={!overview && current !== "form"}>
+          <div className={s.section} hidden={!overview}>
             <FormCard
               match={match}
               clubs={clubs}

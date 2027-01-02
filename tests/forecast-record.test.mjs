@@ -1,7 +1,7 @@
 // « Précision » (docs/FAILURE_MODES_TOOLS.md, FR-1 to FR-6), written before the code.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bolder, boldness, calibration, defiant, doubt, loss, readRecord, share, scores, surprises, track, trackTable } from "../dashboard/frontend/src/services/forecast-record.js";
+import { calibration, defiant, doubt, loss, readRecord, share, scores, surprises, track, trackTable } from "../dashboard/frontend/src/services/forecast-record.js";
 
 const near = (a, b, by = 1e-9) => assert.ok(Math.abs(a - b) <= by, `${a} is not within ${by} of ${b}`);
 let s = 7;
@@ -64,38 +64,6 @@ test("FR-6 three percentages that add up to a hundred", () => {
 test("the file's compact rows are read back as matches", () => {
   const record = readRecord({ clubs: [["t_a", "A"], ["t_b", "B"]], leagues: ["l_1"], matches: [["m_1", "2026-08-21", 0, 0, 1, 2, 2, 512, 260, 228]] });
   assert.deepEqual(record[0], { id: "m_1", date: "2026-08-21", league: "l_1", home: "t_a", away: "t_b", homeName: "A", awayName: "B", goals: [2, 2], result: 1, chances: [0.512, 0.26, 0.228] });
-});
-
-test("FR-7 bolder chances stay chances, in the same order", () => {
-  assert.deepEqual(bolder([0.5, 0.3, 0.2], 1), [0.5, 0.3, 0.2]);
-  const bold = bolder([0.5, 0.3, 0.2], 1.5),
-    shy = bolder([0.5, 0.3, 0.2], 0.5);
-  for (const p of [bold, shy]) {
-    assert.ok(Math.abs(p[0] + p[1] + p[2] - 1) < 1e-12);
-    assert.ok(p[0] > p[1] && p[1] > p[2]);
-  }
-  assert.ok(bold[0] > 0.5 && shy[0] < 0.5);
-  assert.ok(bolder([1, 0, 0], 0.5).every(Number.isFinite));
-});
-
-test("FR-8 a gain is only claimed when chance is left out", () => {
-  // Said 60 %, came true 60 times in 100: bolder is worse, and with few matches nothing is proven.
-  const season = (n) =>
-    Array.from({ length: n }, (_, i) => ({
-      chances: [0.6, 0.25, 0.15],
-      result: i % 20 < 12 ? 0 : i % 20 < 17 ? 1 : 2,
-    }));
-  assert.equal(boldness(season(4000), 1).verdict, 0);
-  assert.equal(boldness(season(4000), 2).verdict, -1);
-  assert.equal(boldness(season(20), 1.1).verdict, 0);
-  // Said 60 %, came true 80 times in 100: bolder is better.
-  const shy = Array.from({ length: 2000 }, (_, i) => ({
-    chances: [0.6, 0.25, 0.15],
-    result: i % 10 < 8 ? 0 : i % 10 < 9 ? 1 : 2,
-  }));
-  const better = boldness(shy, 1.6);
-  assert.equal(better.verdict, 1);
-  assert.ok(better.after < better.before);
 });
 
 test("FR-9 a percentage's own record, within five points", () => {

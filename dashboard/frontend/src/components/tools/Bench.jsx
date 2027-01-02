@@ -1,154 +1,126 @@
 "use client";
-// « Attaquer ou défendre »: when to open a match up, before it is played or once it is. Figures:
-// services/bench.js; failure modes: docs/FAILURE_MODES_TOOLS.md § 2 and 8.
+// « Quand attaquer ? »: at each minute and score, whether to attack or to defend, before a match is played or once it
+// is. Figures: services/bench.js; failure modes: docs/FAILURE_MODES_TOOLS.md § 2 and 8.
 import React, { useDeferredValue, useMemo } from "react";
 import useToolState from "../../hooks/useToolState.js";
+import { useFootballData } from "../../hooks/FootballContext.jsx";
 import { useTools } from "../../i18n/tools.js";
+import { hasNoTable } from "../../../../shared/competition-scope.js";
 import {
   bench,
+  dismissals,
   nextPlan,
   PLANS,
   redsAt,
   scorePath,
+  spells,
   toAttack,
 } from "../../services/bench.js";
 import { clubLabel } from "../HomeCommon.jsx";
 import ToolView, { Verdict } from "../ToolView.jsx";
 import Range from "./Range.jsx";
 import { Segments } from "../UI.jsx";
-import {
-  Block,
-  Chart,
-  Crest,
-  fmt,
-  Legend,
-  path,
-  percent,
-  scale,
-  signed,
-} from "../analysis-kit.jsx";
+import { Block, Crest, fmt, Legend, percent } from "../analysis-kit.jsx";
 
-const GAPS = [3, 2, 1, 0, -1, -2, -3];
+const GAPS = [2, 1, 0, -1, -2];
+// The board runs into stoppage time, where a match's last goals are.
+const END = 95;
 // Without a gap in the address, the bench follows the real score, or starts level.
-const SHAPE = {
+const shape = (worth) => ({
   cote: ["home", "away"],
-  enjeu: ["league", "cup"],
+  enjeu: worth,
   minute: [60, 0, 90, 1],
-  ecart: [null, -3, 3, 1],
+  ecart: [null, -2, 2, 1],
   rougesDom: [0, 0, 2, 1],
   rougesExt: [0, 0, 2, 1],
   attaque: [30, 0, 100, 5],
   risque: [50, 0, 150, 5],
-};
-const COLOR = {
-  close: "var(--an-b)",
-  usual: "var(--an-soft)",
-  open: "var(--an-a)",
-};
-const held = (gap) => Math.max(-3, Math.min(3, gap));
+});
+const LEAGUE = shape(["league", "cup"]),
+  CUP = shape(["cup", "league"]);
+const rowOf = (gap) => Math.max(-2, Math.min(2, gap));
+const at = (minute) => `${(100 * Math.min(END, minute)) / END}%`;
 
-/** The best plan at every minute and score; the present moment is ringed, the real score drawn over. */
-function Policy({ plan, steps, minute, gap, onPick }) {
+/** The advice at every minute, one row per score; the real score runs under its rows. */
+function Board({ advice, steps, sentOff, minute, gap, onPick }) {
   const { tl } = useTools();
-  const ROW = 40,
-    ROOM = 92,
-    row = (d) =>
-      tl(d ? `bench.row.${d > 0 ? "up" : "down"}` : "bench.row.level", {
-        count: Math.abs(d),
-      });
+  const row = (d) =>
+    tl(
+      d
+        ? `bench.row.${d > 0 ? "up" : "down"}${Math.abs(d) > 1 ? "" : 1}`
+        : "bench.row.level",
+      { count: Math.abs(d) },
+    );
+  const pick = (e, d) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    onPick(
+      Math.max(
+        0,
+        Math.min(90, Math.round(((e.clientX - box.left) / box.width) * END)),
+      ),
+      d,
+    );
+  };
   return (
-    <div
-      className="tool-policy"
-      onPointerDown={(e) => {
-        const box = e.currentTarget.getBoundingClientRect(),
-          w = box.width - ROOM;
-        onPick(
-          Math.max(
-            0,
-            Math.min(90, Math.round(((e.clientX - box.left - ROOM) / w) * 95)),
-          ),
-          GAPS[
-            Math.max(0, Math.min(6, Math.floor((e.clientY - box.top) / ROW)))
-          ],
-        );
-      }}
-    >
-      <Chart height={GAPS.length * ROW + 22} label={tl("bench.policy")}>
-        {(w) => {
-          const x = scale(0, 95, ROOM, w),
-            y = (d) => GAPS.indexOf(held(d)) * ROW + ROW / 2,
-            line =
-              steps &&
-              path(
-                steps.flatMap(({ from, to, gap: d }) =>
-                  [from, to].map((m) => [x(Math.min(95, m)), y(d)]),
-                ),
+    <div className="bench-board" style={{ "--now": at(minute) }}>
+      {GAPS.map((d) => (
+        <div key={d} data-on={d === rowOf(gap) || undefined}>
+          <button
+            type="button"
+            aria-pressed={d === rowOf(gap)}
+            onClick={() => onPick(minute, d)}
+          >
+            {row(d)}
+          </button>
+          <div onPointerDown={(e) => pick(e, d)}>
+            {spells(advice, d, END).map(({ plan, from, to }) => {
+              const name = tl(`bench.plan.${plan}`);
+              return (
+                <span key={from} data-plan={plan} style={{ flex: to - from }}>
+                  <b>
+                    {from
+                      ? tl("bench.since", { plan: name, minute: from })
+                      : name}
+                  </b>
+                  {from > 0 && <small aria-hidden="true">{from}′</small>}
+                </span>
               );
-          return (
-            <>
-              {GAPS.map((d, i) => {
-                const spans = [];
-                for (let m = 0; m < 95; m++) {
-                  const best = plan(m, d),
-                    last = spans.at(-1);
-                  if (last?.plan === best) last.to = m + 1;
-                  else spans.push({ plan: best, from: m, to: m + 1 });
-                }
-                return (
-                  <g key={d}>
-                    <text x="0" y={i * ROW + 24} data-strong="">
-                      {row(d)}
-                    </text>
-                    {spans.map((s) => (
-                      <rect
-                        key={s.from}
-                        x={x(s.from) + 0.5}
-                        width={Math.max(0, x(s.to) - x(s.from) - 1)}
-                        y={i * ROW + 3}
-                        height={ROW - 6}
-                        rx="4"
-                        fill={COLOR[s.plan]}
-                        opacity={s.plan === "usual" ? 0.35 : 0.85}
-                      />
-                    ))}
-                  </g>
-                );
-              })}
-              {line && (
-                <g data-real-score="" fill="none" strokeLinejoin="round">
-                  <path d={line} stroke="var(--bg)" strokeWidth="7" />
-                  <path d={line} stroke="var(--ink-strong)" strokeWidth="3" />
-                </g>
-              )}
-              {[0, 15, 30, 45, 60, 75, 90].map((m) => (
-                <text
-                  key={m}
-                  x={x(m)}
-                  y={GAPS.length * ROW + 16}
-                  textAnchor={m ? "middle" : "start"}
-                >
-                  {m}′
-                </text>
+            })}
+            {steps
+              ?.filter((s) => rowOf(s.gap) === d && s.from < END)
+              .map(({ from, to }) => (
+                <i
+                  key={from}
+                  data-real-score=""
+                  style={{
+                    left: at(from),
+                    width: `${(100 * (Math.min(END, to) - from)) / END}%`,
+                  }}
+                />
               ))}
-              <circle
-                cx={x(minute)}
-                cy={y(gap)}
-                r="9"
-                fill="var(--bg)"
-                stroke="var(--ink-strong)"
-                strokeWidth="3"
-              />
-            </>
-          );
-        }}
-      </Chart>
+            {d === GAPS[0] &&
+              sentOff.map((m, i) => (
+                <i key={`red${i}`} data-red="" style={{ left: at(m) }} />
+              ))}
+          </div>
+        </div>
+      ))}
+      <div aria-hidden="true">
+        {[0, 15, 30, 45, 60, 75, 90].map((m) => (
+          <small key={m} style={{ left: at(m) }}>
+            {m}′
+          </small>
+        ))}
+      </div>
     </div>
   );
 }
 
 function BenchTool({ match, live }) {
   const { tl } = useTools();
-  const [state, patch] = useToolState(SHAPE),
+  const { allCompetitions } = useFootballData();
+  const cup = hasNoTable(allCompetitions.find((c) => c.id === match.leagueId));
+  const [state, patch] = useToolState(cup ? CUP : LEAGUE),
     { minute, cote: side, enjeu: worth, attaque: more, risque: risk } = state,
     away = side === "away",
     played = live.status === "finished",
@@ -204,24 +176,28 @@ function BenchTool({ match, live }) {
       return known.get(key);
     };
   }, [deferred]);
-  const shown = model(minute),
-    plan = useMemo(() => (m, d) => model(m).plan(m, d), [model]);
-  const best = shown.best(minute, gap),
-    usual = shown.kept("usual", minute, gap),
-    now = shown.plan(minute, gap),
-    then = nextPlan(shown, minute, gap),
+  const advice = useMemo(() => (m, d) => model(m).advice(m, d), [model]);
+  const now = advice(minute, gap),
+    then = nextPlan(advice, minute, gap),
     label = (team) => clubLabel(team.name);
-  const plans = [
-    ["best", best],
-    ...PLANS.map((plan) => [plan, shown.kept(plan, minute, gap)]),
-  ];
-  // How far apart the plans are: under a hundredth or two, there is nothing to advise.
-  const values = plans.map(([, { value }]) => value),
+  const choices = [...PLANS]
+    .reverse()
+    .map((plan) => [plan, model(minute).hold(plan, minute, gap)]);
+  // How far apart the choices are: under a hundredth or two, there is nothing to advise.
+  const values = choices.map(([, { value }]) => value),
     spread = Math.max(...values) - Math.min(...values);
-  const digits = worth === "league" ? 2 : 0,
-    write = (v) => (worth === "league" ? fmt(v, digits) : percent(v));
+  const write = (v) => (worth === "league" ? fmt(v, 2) : percent(v));
+  /** The answer in one sentence: over the match as it went, or level, from when. */
+  const answer = () => {
+    if (steps) return tl("bench.findReal", { count: toAttack(advice, steps) });
+    const from = spells(advice, 0).find((s) => s.plan === "open")?.from;
+    return tl(
+      `bench.level.${from === undefined ? "never" : from > 1 ? "from" : "always"}`,
+      { team: label(me), minute: from },
+    );
+  };
   return (
-    <>
+    <div className="bench" data-side={side}>
       <div className="tool-bar tool-teams">
         <Segments
           label={tl("bench.side")}
@@ -236,24 +212,20 @@ function BenchTool({ match, live }) {
           ])}
         />
       </div>
-      <Verdict
-        when={`${tl("bench.when", { minute })} · ${tl(
-          gap
-            ? `bench.now.${gap > 0 ? "up" : "down"}${Math.abs(gap) > 1 ? "" : 1}`
-            : "bench.now.level",
-          { team: label(me), count: Math.abs(gap) },
-        )}`}
-        title={tl(`bench.do.${now}`)}
-      >
-        {then && `${tl(`bench.then.${then.plan}`, { minute: then.minute })} `}
-        {spread < (worth === "league" ? 0.02 : 0.01)
-          ? tl("bench.same")
-          : tl(worth === "league" ? "bench.gainLeague" : "bench.gainCup", {
-              best: write(best.value),
-              usual: write(usual.value),
-            })}
-      </Verdict>
+      <Verdict title={answer()} />
       <div className="an-grid">
+        <Block
+          id="bench-policy"
+          title={tl("bench.policyOf", { team: label(me) })}
+          tools={steps && <Legend items={[["real", tl("bench.real")]]} />}
+        >
+          <Board
+            {...{ advice, steps, minute, gap }}
+            sentOff={steps ? dismissals(live.events) : []}
+            onPick={(m, d) => patch({ minute: m, ecart: d })}
+          />
+          <p className="an-note">{tl("bench.policyNote")}</p>
+        </Block>
         <Block
           id="bench-plans"
           title={tl("bench.plans")}
@@ -267,46 +239,75 @@ function BenchTool({ match, live }) {
             />
           }
         >
-          <div className="an-rows tool-plans">
-            <div className="an-row an-head">
-              <span className="an-right">{tl(`bench.unit.${worth}`)}</span>
-            </div>
-            {plans.map(([plan, { chances, value }]) => (
-              <div className="an-row" key={plan} data-on={plan === "best"}>
+          <Verdict
+            when={`${tl("bench.when", { minute })} · ${tl(
+              gap
+                ? `bench.now.${gap > 0 ? "up" : "down"}${Math.abs(gap) > 1 ? "" : 1}`
+                : "bench.now.level",
+              { team: label(me), count: Math.abs(gap) },
+            )}`}
+            title={tl(`bench.do.${now}`)}
+          >
+            {spread < (worth === "league" ? 0.02 : 0.01)
+              ? tl("bench.same")
+              : then && tl(`bench.then.${then.plan}`, { minute: then.minute })}
+          </Verdict>
+          <Range
+            label={tl("bench.minute")}
+            text={`${minute}′`}
+            value={minute}
+            min={0}
+            max={90}
+            step={1}
+            onChange={(m) =>
+              patch({ minute: m, ...(steps && { ecart: null }) })
+            }
+          />
+          <div className="an-rows bench-choices">
+            {choices.map(([plan, { chances, value }]) => (
+              <div className="an-row" key={plan} data-on={plan === now}>
                 <strong>{tl(`bench.plan.${plan}`)}</strong>
+                <span>
+                  <output>{write(value)}</output>{" "}
+                  <small>{tl(`bench.unit.${worth}`)}</small>
+                </span>
                 <span className="tool-three" aria-hidden="true">
                   {chances.map((p, i) => (
                     <i key={i} style={{ flex: Math.max(0.001, p) }}>
-                      {p > 0.08 ? percent(p) : ""}
+                      {p > 0.1 ? percent(p) : ""}
                     </i>
                   ))}
                 </span>
-                <output>{write(value)}</output>
               </div>
             ))}
           </div>
+          <p className="an-note">{tl("bench.hold")}</p>
         </Block>
-        <Block id="bench-state" title={tl("bench.state")}>
-          <div className="tool-form">
+      </div>
+      <div className="bench-means">
+        <p>
+          {tl("bench.means", { more, risk })} {tl("bench.effectNote")}
+        </p>
+        <details className="tool-more">
+          <summary>{tl("bench.settings")}</summary>
+          <div className="bench-settings">
             <Range
-              label={tl("bench.minute")}
-              text={`${minute}′`}
-              value={minute}
+              label={tl("bench.more")}
+              text={`+${more} %`}
+              value={more}
               min={0}
-              max={90}
-              step={1}
-              onChange={(m) =>
-                patch({ minute: m, ...(steps && { ecart: null }) })
-              }
+              max={100}
+              step={5}
+              onChange={(attaque) => patch({ attaque })}
             />
             <Range
-              label={tl("bench.gap")}
-              text={gap ? signed(gap, 0) : "0"}
-              value={held(gap)}
-              min={-3}
-              max={3}
-              step={1}
-              onChange={(ecart) => patch({ ecart })}
+              label={tl("bench.risk")}
+              text={`+${risk} %`}
+              value={risk}
+              min={0}
+              max={150}
+              step={5}
+              onChange={(risque) => patch({ risque })}
             />
             <div className="tool-choice">
               <span>{tl("bench.worth")}</span>
@@ -314,10 +315,7 @@ function BenchTool({ match, live }) {
                 label={tl("bench.worth")}
                 value={worth}
                 onChange={(enjeu) => patch({ enjeu })}
-                items={[
-                  ["league", tl("bench.league")],
-                  ["cup", tl("bench.cup")],
-                ]}
+                items={["league", "cup"].map((k) => [k, tl(`bench.${k}`)])}
               />
             </div>
             {!played && (
@@ -340,62 +338,14 @@ function BenchTool({ match, live }) {
                 ))}
               </div>
             )}
-            <details className="tool-more">
-              <summary>{tl("bench.effect")}</summary>
-              <Range
-                label={tl("bench.more")}
-                text={`+${more} %`}
-                value={more}
-                min={0}
-                max={100}
-                step={5}
-                onChange={(attaque) => patch({ attaque })}
-              />
-              <Range
-                label={tl("bench.risk")}
-                text={`+${risk} %`}
-                value={risk}
-                min={0}
-                max={150}
-                step={5}
-                onChange={(risque) => patch({ risque })}
-              />
-              <p className="an-note">{tl("bench.effectNote")}</p>
-            </details>
           </div>
-        </Block>
+        </details>
       </div>
-      <Block
-        id="bench-policy"
-        title={tl("bench.policyOf", { team: label(me) })}
-        tools={
-          <Legend
-            items={[
-              ["a", tl("bench.plan.open")],
-              ["soft", tl("bench.plan.usual")],
-              ["b", tl("bench.plan.close")],
-              steps && ["real", tl("bench.real")],
-            ].filter(Boolean)}
-          />
-        }
-      >
-        <Policy
-          plan={plan}
-          steps={steps}
-          minute={minute}
-          gap={gap}
-          onPick={(m, d) => patch({ minute: m, ecart: d })}
-        />
-        <p className="an-note">
-          {tl("bench.policyNote")}{" "}
-          {steps && tl("bench.findReal", { count: toAttack(plan, steps) })}
-        </p>
-      </Block>
-    </>
+    </div>
   );
 }
 
-/** « Attaquer ou défendre », for a match coming or played; `live`: the live model's answer for it (`hasBench`). */
+/** « Quand attaquer ? », for a match coming or played; `live`: the live model's answer for it (`hasBench`). */
 export default function Bench(props) {
   return (
     <ToolView name="bench">

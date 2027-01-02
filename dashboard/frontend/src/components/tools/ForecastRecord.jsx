@@ -1,7 +1,7 @@
 "use client";
 // « Précision »: can the site's percentages be believed? Figures: services/forecast-record.js;
 // failure modes: docs/FAILURE_MODES_TOOLS.md § 3.
-import React, { useDeferredValue, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { FIVE as LEAGUES } from "../../../../shared/competition-scope.js";
 import { useFootballData } from "../../hooks/FootballContext.jsx";
@@ -10,8 +10,6 @@ import useToolState from "../../hooks/useToolState.js";
 import { useTools } from "../../i18n/tools.js";
 import { useI18n } from "../../i18n/I18nProvider.jsx";
 import {
-  bolder,
-  boldness,
   calibration,
   defiant,
   doubt,
@@ -44,7 +42,6 @@ const ROUNDS = 5;
 const SHAPE = {
   saison: ["all", "last", "now"],
   ligue: ["all", ...LEAGUES.map((l) => l.id)],
-  audace: [100, 60, 160],
 };
 const useRecord = () =>
   useResource("tool-record", () =>
@@ -64,7 +61,7 @@ function Curve({ bands, picked, onPick }) {
     });
   return (
     <Chart
-      height={330}
+      height={260}
       fill
       label={tl("record.curve")}
       className="an-points"
@@ -230,7 +227,7 @@ function Quiz({ list }) {
       {said.map((p, i) => (
         <label className="tool-range" key={i}>
           <span>
-            {names[i] ?? tl("bench.draw")} <b>{p} %</b>
+            {names[i] ?? tl("board.draw")} <b>{p} %</b>
             {shown && (
               <em data-hit={match.result === i || undefined}>
                 {tl("record.quizModel", { share: percent(match.chances[i]) })}
@@ -270,7 +267,6 @@ function RecordTool() {
   const read = useRecord();
   const [state, patch] = useToolState(SHAPE),
     { saison: season, ligue: league } = state,
-    k = useDeferredValue(state.audace) / 100,
     [picked, setPicked] = useState(null);
   const list = useMemo(
     () =>
@@ -293,16 +289,7 @@ function RecordTool() {
         : null,
     [list],
   );
-  const bands = useMemo(
-      () =>
-        calibration(
-          k === 1
-            ? list
-            : list.map((m) => ({ ...m, chances: bolder(m.chances, k) })),
-        ),
-      [list, k],
-    ),
-    tried = useMemo(() => (list.length ? boldness(list, k) : null), [list, k]);
+  const bands = useMemo(() => calibration(list), [list]);
   if (read.error) return <ToolFailed onRetry={read.retry} />;
   if (!read.value) return <Skeleton label={t("ui.loading")} lines={10} />;
   const controls = (
@@ -389,12 +376,7 @@ function RecordTool() {
           <Curve bands={bands} picked={band.from} onPick={setPicked} />
           <p className="an-card">
             {tl("record.intervals")}{" "}
-            {k === 1 && tl(view.doubt < 0.05 ? "record.off" : "record.true")}
-          </p>
-          <p className="an-note">
-            {tl("record.note", {
-              date: formatDayMonthIso(read.value.builtAt, lang),
-            })}
+            {tl(view.doubt < 0.05 ? "record.off" : "record.true")}
           </p>
         </Block>
         <div className="an-side">
@@ -402,41 +384,13 @@ function RecordTool() {
             <Quiz list={read.value.list} />
             <p className="an-note">{tl("record.quizNote")}</p>
           </Block>
-          <Block
-            id="record-bold"
-            title={tl("record.boldness")}
-            tools={<b>× {fmt(state.audace / 100, 2)}</b>}
-          >
-            <label className="tool-range tool-bold">
-              <span className="sr-only">{tl("record.boldness")}</span>
-              <input
-                type="range"
-                min="60"
-                max="160"
-                value={state.audace}
-                style={{ "--v": `${state.audace - 60}%` }}
-                onChange={(e) => patch({ audace: +e.target.value })}
-              />
-            </label>
-            <p
-              className="an-note"
-              data-bold={k === 1 ? undefined : tried.verdict}
-            >
-              {tl("record.bold", {
-                before: fmt(tried.before, 4),
-                after: fmt(tried.after, 4),
-              })}{" "}
-              {k !== 1 && (
-                <b className={toneOf(tried.verdict)}>
-                  {tl(
-                    `record.bold.${["worse", "unsure", "better"][tried.verdict + 1]}`,
-                  )}
-                </b>
-              )}
-            </p>
-          </Block>
         </div>
       </div>
+      <p className="an-note">
+        {tl("record.note", {
+          date: formatDayMonthIso(read.value.builtAt, lang),
+        })}
+      </p>
       <div className="an-grid" data-even="true">
         <Block
           id="record-clubs"

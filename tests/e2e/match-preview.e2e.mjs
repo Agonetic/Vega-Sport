@@ -110,10 +110,6 @@ await reviewScreens(
 
     const form = card("form");
     await click(button(form, "5"));
-    await click(button(nav, "Forme"));
-    await page.waitForURL((u) => u.searchParams.get("preview") === "form");
-    assert.equal(await scores.isVisible(), false);
-    await form.waitFor();
     const charts = form.locator("[data-form-row]");
     assert.deepEqual(
       await charts.evaluateAll((rows) =>

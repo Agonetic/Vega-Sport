@@ -30,6 +30,7 @@ import { usePlayerPower } from "../services/ballon-dor.js";
 import { NationsRankingView } from "../components/PowerRankingUI.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { useStaticQuery } from "../hooks/useStaticRender.js";
+import useCrestColours from "../hooks/useCrestColours.js";
 import { useEntryState } from "../hooks/useEntryState.js";
 import { number, normalizeText } from "../services/format.js";
 import {
@@ -99,6 +100,71 @@ function resultGap(team) {
     : null;
 }
 
+/** A club's season: what it won beside what was expected of it, then where its Elo stands between its two ends. */
+function ClubSeason({ club }) {
+  const { t } = useI18n(),
+    l = useBoardLabels();
+  const width = (points) => ({
+    width: `${(100 * (points || 0)) / (club.matches || 1)}%`,
+  });
+  // The season's bounds are read after its matches: its start counts too.
+  const low = least(club.eloStart, club.eloLow),
+    high = most(club.eloStart, club.eloPeak);
+  const left = (elo) => ({
+    left: `${high > low ? (100 * (elo - low)) / (high - low) : 50}%`,
+  });
+  return (
+    <div className="rb-season">
+      <dl>
+        <div>
+          <dt>{t("nations.recordShort")}</dt>
+          <dd>
+            <i style={width(club.wins)} />
+            <i data-tone="rest" style={width(club.draws)} />
+            <i data-tone="other" style={width(club.losses)} />
+          </dd>
+          <dd>{[club.wins, club.draws, club.losses].join("–")}</dd>
+        </div>
+        {[
+          [l.result, club.results],
+          [l.expected, club.expectedResults, "other"],
+        ].map(([label, points, tone]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              <i data-tone={tone} style={width(points)} />
+            </dd>
+            <dd>{fmt(points, 1)}</dd>
+          </div>
+        ))}
+      </dl>
+      {Number.isFinite(low) && Number.isFinite(club.elo) && (
+        <div className="rb-span">
+          <div aria-hidden="true">
+            {Number.isFinite(club.eloStart) && (
+              <i data-at="start" style={left(club.eloStart)} />
+            )}
+            <i style={left(club.elo)} />
+          </div>
+          <dl>
+            {[
+              [l.low, low],
+              [l.start, club.eloStart, "start"],
+              [l.current, club.elo, "now"],
+              [l.peak, high],
+            ].map(([label, elo, at]) => (
+              <div key={label}>
+                <dt data-at={at}>{label}</dt>
+                <dd>{fmt(elo, 0)}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PowerTable({ season, role, players = false, roleFilter }) {
   const f = useFootballData(),
     { t, td } = useI18n(),
@@ -158,6 +224,7 @@ function PowerTable({ season, role, players = false, roleFilter }) {
     keep,
   });
   const r = board.selected;
+  const colour = useCrestColours(players ? null : r);
   const Detail = players ? PlayerDetail : "div";
   // A shared Elo scale lets the two columns be compared directly. Keep it
   // stable when searching or paging within a batch.
@@ -498,7 +565,7 @@ function PowerTable({ season, role, players = false, roleFilter }) {
           <Detail
             {...(players
               ? { label: r.name, close: board.close }
-              : { className: "rb-detail" })}
+              : { className: "rb-detail", style: colour })}
           >
             <Panel
               accent
@@ -586,60 +653,7 @@ function PowerTable({ season, role, players = false, roleFilter }) {
                       ["Δ Elo", <Delta value={r.eloChange} />],
                     ]}
                   />
-                  <div className="rb-balance">
-                    {[
-                      [
-                        r.wins,
-                        t("filters.result.win"),
-                        t("filters.result.loss"),
-                        r.losses,
-                        0,
-                      ],
-                      [r.results, l.result, l.expected, r.expectedResults, 1],
-                    ].map(([left, firstLabel, secondLabel, right, digits]) => (
-                      <div key={firstLabel}>
-                        <b>{fmt(left, digits)}</b>
-                        <meter
-                          min={0}
-                          max={r.matches || 1}
-                          value={left || 0}
-                          aria-label={firstLabel}
-                        />
-                        <span>
-                          {firstLabel} / {secondLabel.toLowerCase()}
-                        </span>
-                        <meter
-                          min={0}
-                          max={r.matches || 1}
-                          value={right || 0}
-                          aria-label={secondLabel}
-                        />
-                        <b>{fmt(right, digits)}</b>
-                      </div>
-                    ))}
-                  </div>
-                  <table className="rb-table rb-small">
-                    <thead>
-                      <tr>
-                        {[l.start, l.low, l.peak, l.current].map((label) => (
-                          <th key={label}>{label}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        {[
-                          r.eloStart,
-                          // The season's bounds are read after its matches: its start counts too.
-                          least(r.eloStart, r.eloLow),
-                          most(r.eloStart, r.eloPeak),
-                          r.elo,
-                        ].map((v, i) => (
-                          <td key={i}>{fmt(v)}</td>
-                        ))}
-                      </tr>
-                    </tbody>
-                  </table>
+                  <ClubSeason club={r} />
                 </>
               )}
             </Panel>
@@ -647,6 +661,7 @@ function PowerTable({ season, role, players = false, roleFilter }) {
               rows={players ? source.filter((v) => v.role === r.role) : source}
               selected={r}
               limit={Math.max(5, board.size - (players ? 9 : 8))}
+              ladder={!players}
               title={l.near}
               scoreLabel={score}
               context={

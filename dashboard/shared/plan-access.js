@@ -11,7 +11,6 @@
  * `analysis`: worked out on the site's server from public facts and answered to the plan alone
  *   (frontend/src/server/reserved-analyses.js): neither its method nor its result reaches another browser.
  * `list`: kept by the site's server, which answers to the plan alone (frontend/src/server/kept-list.js).
- * `from`: worked out in the page from the reads of another feature, which refuses them below its own plan.
  * `weekly`: a free account opens it on one match a week, which its pass names (backend/account/src/gate.mjs).
  * `exports`: the same server makes the file and refuses it without the plan; the table on screen is free.
  * `query`: the read belongs to the feature only when one of these parameters is present. `depth`: the same read is public
@@ -97,8 +96,6 @@ export const FEATURES = {
   passMaps: { level: 3, reads: ["/api/players/*/passes"] },
   // Who is good despite few minutes; one name, the site's choice, is open to all: /api/finds/<season>.
   finds: { level: 3, reads: [], list: "/api/finds" },
-  // The clubs where a player has the level, ranked in the page from figures that playerStats already opens.
-  fit: { level: 3, reads: [], from: "playerStats" },
   matchPlan: { level: 3, reads: [], analysis: "match-plan" },
   exports: { level: 3, reads: [], analysis: "shot-zones-file" },
 };

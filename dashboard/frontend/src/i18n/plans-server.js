@@ -53,7 +53,6 @@ export const PLAN_TABLE = {
     follow: "matchAnalysis",
     alike: "similar",
     finds: "finds",
-    fit: "fit",
     replacements: "replacements",
     swap: "simulator",
     transfer: "transfer",
@@ -64,7 +63,6 @@ export const PLAN_TABLE = {
     clubCompare: null,
     nations: null,
     clubStats: "clubStats",
-    clubAdvanced: "clubStats",
     style: "clubStats",
     trends: "clubStats",
     deserved: "clubStats",
@@ -126,13 +124,11 @@ export const PLAN_PLACES = {
   follow: [PLAYER, "player.tab.games"],
   alike: [PLAYER, "player.tab.similar"],
   finds: ["nav.players"],
-  fit: [PLAYER, "player.tab.projection"],
   replacements: ["nav.players", "players.replacementTab"],
   swap: [PLAYER, ANALYSIS],
   transfer: ["nav.players", "nav.transfer"],
   passMaps: [PLAYER, "player.tab.scouting"],
   clubStats: [CLUB, "club.tab.stats"],
-  clubAdvanced: [CLUB],
   style: [CLUB],
   trends: [CLUB, ANALYSIS],
   deserved: [CLUB, ANALYSIS],
@@ -218,7 +214,7 @@ const COPY = {
         "Nos pronostics d’avant-match face à ce qui s’est passé",
       ],
       bench: [
-        "Attaquer ou défendre",
+        "Quand attaquer ?",
         "Le meilleur choix à chaque minute, selon le score",
       ],
       network: ["Réseaux de passes", "Qui trouve qui, et où"],
@@ -284,10 +280,7 @@ const COPY = {
         "Profil statistique",
         "Les rôles qui lui vont, ses qualités et ce qu’un recruteur en retient",
       ],
-      level: [
-        "Son niveau selon l’âge",
-        "Et sa note selon la force de l’adversaire",
-      ],
+      level: ["Son niveau selon l’âge", "Comparé aux meilleurs à son poste"],
       reliability: [
         "Fiabilité",
         "Ce que valent ses chiffres une fois la chance écartée",
@@ -327,7 +320,6 @@ const COPY = {
       ],
       alike: ["Profils similaires", "Les joueurs qui jouent comme lui"],
       finds: ["Pépites", "Qui est vraiment bon malgré peu de minutes ?"],
-      fit: ["Où peut-il jouer ?", "Les clubs où il aurait le niveau"],
       replacements: [
         "Trouver un remplaçant",
         "Les profils similaires filtrés par âge et valeur",
@@ -356,10 +348,6 @@ const COPY = {
       clubStats: [
         "Toutes les statistiques",
         "Chaque chiffre du club, avec son rang",
-      ],
-      clubAdvanced: [
-        "Stats avancées",
-        "Avec et sans ballon, coups de pied arrêtés et finition",
       ],
       style: ["Style de jeu", "Comment l’équipe attaque et défend"],
       trends: [
@@ -484,7 +472,7 @@ const COPY = {
         "Our pre-match forecasts against what happened",
       ],
       bench: [
-        "Attack or defend",
+        "When to attack",
         "The better choice at every minute, depending on the score",
       ],
       network: ["Pass networks", "Who finds whom, and where"],
@@ -553,10 +541,7 @@ const COPY = {
         "Statistical profile",
         "The roles that suit them, their strengths and what a scout would note",
       ],
-      level: [
-        "Level by age",
-        "And their rating by the strength of the opponent",
-      ],
+      level: ["Level by age", "Compared with the best at their position"],
       reliability: [
         "Reliability",
         "What their figures are worth once luck is set aside",
@@ -590,7 +575,6 @@ const COPY = {
       ],
       alike: ["Similar profiles", "Players who play like them"],
       finds: ["Hidden gems", "Who is really good, with few minutes?"],
-      fit: ["Where could they fit?", "The clubs whose level they match"],
       replacements: [
         "Find a replacement",
         "Similar profiles filtered by age and value",
@@ -614,10 +598,6 @@ const COPY = {
       clubCompare: ["Club comparison", "Two clubs side by side"],
       nations: ["National teams", "Matches, players and world ranking"],
       clubStats: ["Every stat", "Every number of the club, with its rank"],
-      clubAdvanced: [
-        "Advanced stats",
-        "With and without the ball, set pieces and finishing",
-      ],
       style: ["Playing style", "How the team attacks and defends"],
       trends: [
         "Evolution",
@@ -738,7 +718,7 @@ const COPY = {
         "Nuestros pronósticos previos frente a lo que pasó",
       ],
       bench: [
-        "Atacar o defender",
+        "Cuándo atacar",
         "La mejor opción en cada minuto, según el marcador",
       ],
       network: ["Redes de pases", "Quién encuentra a quién, y dónde"],
@@ -807,7 +787,10 @@ const COPY = {
         "Perfil estadístico",
         "Los roles que le van, sus cualidades y lo que anotaría un ojeador",
       ],
-      level: ["Su nivel según la edad", "Y su nota según la fuerza del rival"],
+      level: [
+        "Su nivel según la edad",
+        "Comparado con los mejores de su puesto",
+      ],
       reliability: [
         "Fiabilidad",
         "Lo que valen sus datos una vez descartada la suerte",
@@ -844,7 +827,6 @@ const COPY = {
       ],
       alike: ["Perfiles similares", "Los jugadores que juegan como él"],
       finds: ["Joyas ocultas", "¿Quién es realmente bueno pese a jugar poco?"],
-      fit: ["¿Dónde podría jugar?", "Los clubes donde tendría el nivel"],
       replacements: [
         "Encontrar un sustituto",
         "Los perfiles similares filtrados por edad y valor",
@@ -873,10 +855,6 @@ const COPY = {
       clubStats: [
         "Todas las estadísticas",
         "Cada dato del club, con su puesto",
-      ],
-      clubAdvanced: [
-        "Stats avanzadas",
-        "Con y sin balón, balón parado y definición",
       ],
       style: ["Estilo de juego", "Cómo ataca y defiende el equipo"],
       trends: [
@@ -1001,7 +979,7 @@ const COPY = {
         "Unsere Prognosen vor dem Spiel im Vergleich zum Verlauf",
       ],
       bench: [
-        "Angriff oder Abwehr",
+        "Wann angreifen?",
         "Die bessere Wahl in jeder Minute, je nach Spielstand",
       ],
       network: ["Passnetzwerke", "Wer wen findet, und wo"],
@@ -1076,7 +1054,10 @@ const COPY = {
         "Statistikprofil",
         "Passende Rollen, Stärken und was ein Scout notieren würde",
       ],
-      level: ["Niveau nach Alter", "Dazu die Note nach Stärke des Gegners"],
+      level: [
+        "Niveau nach Alter",
+        "Im Vergleich mit den Besten auf seiner Position",
+      ],
       reliability: [
         "Verlässlichkeit",
         "Was seine Zahlen ohne das Glück wert sind",
@@ -1110,7 +1091,6 @@ const COPY = {
       ],
       alike: ["Ähnliche Profile", "Spieler, die wie er spielen"],
       finds: ["Geheimtipps", "Wer ist trotz weniger Minuten wirklich gut?"],
-      fit: ["Wo passt er hin?", "Die Clubs, deren Niveau er hätte"],
       replacements: [
         "Ersatz finden",
         "Ähnliche Profile, gefiltert nach Alter und Wert",
@@ -1134,10 +1114,6 @@ const COPY = {
       clubCompare: ["Clubvergleich", "Zwei Clubs nebeneinander"],
       nations: ["Nationalteams", "Spiele, Spieler und Weltrangliste"],
       clubStats: ["Alle Statistiken", "Jede Zahl des Clubs, mit Rang"],
-      clubAdvanced: [
-        "Erweiterte Stats",
-        "Mit und ohne Ball, Standards und Abschluss",
-      ],
       style: ["Spielstil", "Wie das Team angreift und verteidigt"],
       trends: [
         "Entwicklung",
@@ -1258,7 +1234,7 @@ const COPY = {
         "I nostri pronostici prima della partita rispetto a ciò che è successo",
       ],
       bench: [
-        "Attaccare o difendere",
+        "Quando attaccare",
         "La scelta migliore a ogni minuto, a seconda del punteggio",
       ],
       network: ["Reti di passaggi", "Chi trova chi, e dove"],
@@ -1335,7 +1311,7 @@ const COPY = {
       ],
       level: [
         "Il suo livello per età",
-        "E il suo voto secondo la forza dell’avversario",
+        "A confronto con i migliori nel suo ruolo",
       ],
       reliability: [
         "Affidabilità",
@@ -1373,7 +1349,6 @@ const COPY = {
       ],
       alike: ["Profili simili", "I giocatori che giocano come lui"],
       finds: ["Talenti nascosti", "Chi è davvero bravo, con pochi minuti?"],
-      fit: ["Dove può giocare?", "I club di cui avrebbe il livello"],
       replacements: [
         "Trovare un sostituto",
         "I profili simili filtrati per età e valore",
@@ -1399,10 +1374,6 @@ const COPY = {
       clubStats: [
         "Tutte le statistiche",
         "Ogni numero del club, con la sua posizione",
-      ],
-      clubAdvanced: [
-        "Stats avanzate",
-        "Con e senza palla, piazzati e finalizzazione",
       ],
       style: ["Stile di gioco", "Come la squadra attacca e difende"],
       trends: [
@@ -1530,7 +1501,7 @@ const COPY = {
         "Onze voorspellingen vooraf naast wat er gebeurde",
       ],
       bench: [
-        "Aanvallen of verdedigen",
+        "Wanneer aanvallen?",
         "De beste keuze op elke minuut, afhankelijk van de stand",
       ],
       network: ["Passnetwerken", "Wie wie vindt, en waar"],
@@ -1607,7 +1578,7 @@ const COPY = {
       ],
       level: [
         "Niveau naar leeftijd",
-        "En het cijfer naar de sterkte van de tegenstander",
+        "Vergeleken met de besten op zijn positie",
       ],
       reliability: [
         "Betrouwbaarheid",
@@ -1642,7 +1613,6 @@ const COPY = {
       ],
       alike: ["Vergelijkbare profielen", "Spelers die spelen zoals hij"],
       finds: ["Verborgen talenten", "Wie is echt goed, met weinig minuten?"],
-      fit: ["Waar past hij?", "De clubs waarvan hij het niveau heeft"],
       replacements: [
         "Een vervanger vinden",
         "Vergelijkbare profielen gefilterd op leeftijd en waarde",
@@ -1668,10 +1638,6 @@ const COPY = {
       clubStats: [
         "Alle statistieken",
         "Elk cijfer van de club, met zijn plaats",
-      ],
-      clubAdvanced: [
-        "Geavanceerde stats",
-        "Met en zonder bal, standaardsituaties en afwerking",
       ],
       style: ["Speelstijl", "Hoe het team aanvalt en verdedigt"],
       trends: [
@@ -1790,7 +1756,7 @@ const COPY = {
         "Nossos prognósticos antes do jogo diante do que aconteceu",
       ],
       bench: [
-        "Atacar ou defender",
+        "Quando atacar",
         "A melhor escolha a cada minuto, conforme o placar",
       ],
       network: ["Redes de passes", "Quem encontra quem, e onde"],
@@ -1862,10 +1828,7 @@ const COPY = {
         "Perfil estatístico",
         "As funções que combinam com ele, suas qualidades e o que um olheiro anotaria",
       ],
-      level: [
-        "Seu nível por idade",
-        "E sua nota conforme a força do adversário",
-      ],
+      level: ["Seu nível por idade", "Comparado com os melhores da posição"],
       reliability: ["Confiabilidade", "O que valem seus números sem a sorte"],
       contexts: [
         "Contextos",
@@ -1896,7 +1859,6 @@ const COPY = {
       ],
       alike: ["Perfis semelhantes", "Os jogadores que jogam como ele"],
       finds: ["Joias escondidas", "Quem é mesmo bom, com poucos minutos?"],
-      fit: ["Onde ele pode jogar?", "Os clubes em que ele teria nível"],
       replacements: [
         "Encontrar um substituto",
         "Os perfis semelhantes filtrados por idade e valor",
@@ -1922,10 +1884,6 @@ const COPY = {
       clubStats: [
         "Todas as estatísticas",
         "Cada número do clube, com sua posição",
-      ],
-      clubAdvanced: [
-        "Stats avançadas",
-        "Com e sem a bola, bola parada e finalização",
       ],
       style: ["Estilo de jogo", "Como a equipe ataca e defende"],
       trends: ["Evolução", "Seu nível jogo a jogo, e o que realmente mudou"],
@@ -2053,7 +2011,7 @@ const COPY = {
         "Наши прогнозы до матча и то, что произошло",
       ],
       bench: [
-        "Атака или защита",
+        "Когда атаковать",
         "Лучший выбор на каждой минуте при любом счёте",
       ],
       network: ["Карты передач", "Кто кого находит и где"],
@@ -2116,10 +2074,7 @@ const COPY = {
         "Статистический профиль",
         "Подходящие роли, сильные стороны и выводы скаута",
       ],
-      level: [
-        "Уровень по возрасту",
-        "И его оценка в зависимости от силы соперника",
-      ],
+      level: ["Уровень по возрасту", "В сравнении с лучшими на его позиции"],
       reliability: [
         "Надёжность",
         "Чего стоят его показатели без учёта везения",
@@ -2153,10 +2108,6 @@ const COPY = {
       ],
       alike: ["Похожие профили", "Игроки с похожим стилем"],
       finds: ["Скрытые таланты", "Кто действительно хорош, хотя играл мало?"],
-      fit: [
-        "Где он сможет заиграть?",
-        "Клубы, уровню которых он соответствует",
-      ],
       replacements: [
         "Найти замену",
         "Похожие профили с отбором по возрасту и стоимости",
@@ -2180,10 +2131,6 @@ const COPY = {
       clubCompare: ["Сравнение клубов", "Два клуба рядом"],
       nations: ["Сборные", "Матчи, игроки и мировой рейтинг"],
       clubStats: ["Все показатели", "Каждый показатель клуба с его местом"],
-      clubAdvanced: [
-        "Продвинутая статистика",
-        "С мячом и без мяча, стандарты и завершение",
-      ],
       style: ["Стиль игры", "Как команда атакует и защищается"],
       trends: [
         "Динамика",

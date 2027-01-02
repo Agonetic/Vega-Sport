@@ -76,6 +76,7 @@ test("LK-2 a choice made on the tool is still written once the hand has stopped"
 
 const { default: Bench } = tree({
   "i18n/tools.js": { useTools: () => ({ tl: (key, vars) => vars?.count ? key + " " + vars.count : key }) },
+  "hooks/FootballContext.jsx": { useFootballData: () => ({ allCompetitions: [{ id: "l_cup", name: "FA Cup" }, { id: "l_league", name: "Ligue 1" }] }) },
   "components/HomeCommon.jsx": { clubLabel: String },
   "components/ToolView.jsx": () => null,
   "components/UI.jsx": { Segments: () => null },
@@ -85,8 +86,8 @@ const { default: Bench } = tree({
 const rates = { home: 1.55, away: 1.25 };
 const inplay = { profile: [0.135, 0.141, 0.156, 0.183, 0.16, 0.165, 0.06], down: 0.545, up: 1.605 };
 
-async function tactics(page, events) {
-  const match = { home: { name: "North" }, away: { name: "South" } };
+async function tactics(page, events, leagueId) {
+  const match = { leagueId, home: { name: "North" }, away: { name: "South" } };
   const live = { status: events ? "finished" : "not_started", rates, inplay, events };
   const { type, props } = Bench({ match, live }).props.children;
   const tool = await page.mount(type, props);
@@ -97,7 +98,10 @@ async function tactics(page, events) {
     sendOff: i => React.act(() => cards()[i].props.onClick()),
     cards: () => cards().map(el => el.props["aria-pressed"]),
     setting: name => tool.find(named(name)).props.value,
-    points: () => tool.find(el => el.type === "output").props.children,
+    board: () => tool.find(el => el.props.onPick).props,
+    pick: (minute, gap) => React.act(() => tool.find(el => el.props.onPick).props.onPick(minute, gap)),
+    // Attack, the usual game, defend.
+    points: () => tool.all(el => el.type === "output").map(el => el.props.children),
     verdict: () => tool.find(el => el.props.when).props,
   };
 }
@@ -129,7 +133,7 @@ test("reopening a shared bench restores the cards, tempo and advice", async t =>
   assert.equal(reopened.setting("more"), 0);
   assert.equal(reopened.setting("risk"), 0);
   assert.equal(reopened.verdict().title, tool.verdict().title);
-  assert.equal(reopened.points(), tool.points());
+  assert.deepEqual(reopened.points(), tool.points());
 });
 
 const goals = [9, 17, 28, 47].map(minute => ({ kind: "goal", side: "home", minute }));
@@ -139,13 +143,13 @@ for (const query of ["minute=50.5", "ecart=1.5", "ecart=-1e-16", "minute=%20", "
     const page = open(t, "/matchs?preview=bench&" + query);
     const tool = await tactics(page, goals.slice(0, 2));
     assert.equal(tool.setting("minute"), 60);
-    assert.equal(tool.setting("gap"), 2);
+    assert.equal(tool.board().gap, 2);
     await page.wait();
     assert.equal(page.here(), "/matchs?preview=bench");
   });
 }
 
-test("the verdict follows the played margin and event cards beyond the seven chart rows", async t => {
+test("the verdict follows the played margin and event cards beyond the rows of the board", async t => {
   const tool = await tactics(open(t, "/matchs?cote=away&rougesExt=2"),
     [...goals, { kind: "red", side: "home", minute: 40 }]);
   assert.deepEqual(tool.cards(), []);
@@ -154,13 +158,24 @@ test("the verdict follows the played margin and event cards beyond the seven cha
     tempo: { open: [1.3, 1.5], close: [1 / 1.3, 1 / 1.5] },
   });
   assert.match(tool.verdict().when, /bench.now.down 4/);
-  assert.equal(tool.points(), model.best(60, -4).value);
-  assert.equal(tool.setting("gap"), -3);
-  await tool.move("gap", 0);
-  assert.equal(tool.points(), model.best(60, 0).value);
+  const worth = (minute, gap) => ["open", "usual", "close"].map(plan => model.hold(plan, minute, gap).value);
+  assert.deepEqual(tool.points(), worth(60, -4));
+  assert.equal(tool.board().gap, -4);
+  assert.deepEqual(tool.board().sentOff, [40]);
+  await tool.pick(60, 0);
+  assert.deepEqual(tool.points(), worth(60, 0));
   await tool.move("minute", 61);
-  assert.equal(tool.points(), model.best(61, -4).value);
+  assert.deepEqual(tool.points(), worth(61, -4));
 });
+
+for (const [league, worth] of [["l_cup", "cup"], ["l_league", "league"], [undefined, "league"]])
+  test(`a cup tie opens on the chance of going through, a league match on points: ${league}`, async t => {
+    const page = open(t, "/matchs?preview=bench");
+    const tool = await tactics(page, undefined, league);
+    assert.equal(tool.setting("worth"), worth);
+    await page.wait();
+    assert.equal(page.here(), "/matchs?preview=bench");
+  });
 
 const sample = [
   { id: "m1", date: "2025-08-03", result: 0, goals: [1, 0], chances: [0.94, 0.03, 0.03] },
@@ -204,26 +219,9 @@ test("an empty selection keeps the controls once accuracy data has loaded", asyn
   assert.ok(tool.has(el => el.props.bands));
 });
 
-test("choosing less bold forecasts moves a vanished band to an actual plotted point", async t => {
-  const tool = await accuracy(t, "");
-  const curve = () => tool.find(el => el.props.bands).props;
-  await tool.fire(el => el.props.bands, "onPick", 0.9);
-  assert.equal(curve().picked, 0.9);
-  await tool.fire(el => el.type === "input", "onChange", { target: { value: "60" } });
-  const { bands, picked } = curve();
-  assert.equal(bands.find(b => b.from === 0.9).count, 0);
-  const selected = bands.find(b => b.from === picked);
-  assert.ok(selected.count > 0);
-  const headline = tool.find(el => el.props.items?.[0]?.to === "record-curve").props.items[0].value;
-  assert.equal(headline, `${format.percent(selected.said)} → ${format.percent(selected.happened)}`);
-});
-
 test("the calibration legend distinguishes single intervals from the overall result", async t => {
   const tool = await accuracy(t, "");
   const caption = () => tool.find(el => el.props.className === "an-card").props.children;
   assert.match(String(caption()), /record\.intervals/);
   assert.match(String(caption()), /record\.(true|off)/);
-  await tool.fire(el => el.type === "input", "onChange", { target: { value: "160" } });
-  assert.match(String(caption()), /record\.intervals/);
-  assert.doesNotMatch(String(caption()), /record\.(true|off)/);
 });

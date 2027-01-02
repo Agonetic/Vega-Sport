@@ -113,7 +113,6 @@ const TAB_CODE = {
   similar: codeOf(() => import("./PlayerSimilarity.jsx")),
   evolution: codeOf(() => import("./PlayerScoutCareer.jsx")),
   physical: codeOf(() => import("./PlayerPhysical.jsx")),
-  projection: codeOf(() => import("./PlayerProjection.jsx")),
 };
 const PlayerAnalysis = part(TAB_CODE.analysis);
 const PlayerScouting = part(TAB_CODE.scouting);
@@ -121,7 +120,6 @@ const PlayerAdvancedStats = part(TAB_CODE.advanced);
 const Similarity = part(TAB_CODE.similar);
 const PlayerScoutCareer = part(TAB_CODE.evolution);
 const PlayerPhysical = part(TAB_CODE.physical);
-const Projection = part(TAB_CODE.projection);
 const SeasonShots = lazy(() => import("./SeasonShots.jsx"));
 const SeasonStats = lazy(() => import("./PlayerSeasonStats.jsx"));
 const CareerStats = lazy(() => import("./PlayerCareerStats.jsx"));
@@ -142,7 +140,6 @@ const TAB_KEYS = [
   ["compare", "player.tab.compare"],
   ["similar", "player.tab.similar"],
   ["evolution", "player.tab.evolution"],
-  ["projection", "player.tab.projection"],
 ];
 // Why a player's rank in Agonetic's ranking is provisional (the API's provisionalReason).
 const PROVISIONAL_KEYS = {
@@ -453,16 +450,13 @@ export default function PlayerSeasonProfile({
   const brought = Boolean(first) && europe.status === "loading";
   const apart = isWomensClub(europe.value, team?.id);
   // GH #394 SP-7: narrow server cohort query to the active minTotalMinutes & levelPeers clubs
-  // on COHORT_VIEWS only (Projection needs every Top 7 club, not just levelPeers).
+  // on COHORT_VIEWS only.
   const cohortTeamIds = useMemo(
     () =>
       cohortView && level && levelPeers ? [...levelPeers.ids].sort() : null,
     [cohortView, level, levelPeers],
   );
-  const reqMinTotalMinutes =
-    view === "projection"
-      ? MIN_SEASON_MINUTES
-      : Math.min(MIN_SEASON_MINUTES, comparisonMinutes);
+  const reqMinTotalMinutes = Math.min(MIN_SEASON_MINUTES, comparisonMinutes);
   const waitingLevel = Boolean(
     splitStats || (cohortView && level && team && europe.status === "loading"),
   );
@@ -1157,21 +1151,6 @@ export default function PlayerSeasonProfile({
                   </PlanGate>
                 </>
               )}
-              {view === "projection" && (
-                <PlanGate
-                  feature="fit"
-                  title={td("player.proj.heading")}
-                  says="fit"
-                  art="network"
-                >
-                  <Projection
-                    profile={profile}
-                    profiles={profiles}
-                    team={team}
-                    ready={comparisonsReady}
-                  />
-                </PlanGate>
-              )}
               {view === "games" && games}
               {view === "compare" && (
                 <PlayerScoutCompare
@@ -1204,7 +1183,6 @@ const TAB_FEATURES = {
   advanced: "playerStats",
   physical: "playerDepth",
   similar: "similar",
-  projection: "fit",
 };
 const COHORT_VIEWS = new Set([
   "scouting",

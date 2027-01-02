@@ -162,29 +162,4 @@ export function share(parts, at, value) {
   return out;
 }
 
-/** The same chances said with more boldness (above 1) or less: the gaps widen or narrow. */
-export function bolder(chances, k) {
-  if (k === 1) return chances;
-  const raised = chances.map((p) => Math.max(0.001, p) ** k),
-    total = raised.reduce((a, b) => a + b, 0);
-  return raised.map((p) => p / total);
-}
-
-/** The mean loss before and after, and whether the matches tell them apart: 1 better, −1 worse. */
-export function boldness(list, k) {
-  const gains = list.map(
-      (m) => loss(m.chances, m.result) - loss(bolder(m.chances, k), m.result),
-    ),
-    gain = mean(gains, (g) => g),
-    half =
-      Z95 *
-      Math.sqrt(mean(gains, (g) => (g - gain) ** 2) / (gains.length - 1 || 1)),
-    before = mean(list, (m) => loss(m.chances, m.result));
-  return {
-    before,
-    after: before - gain,
-    verdict: Math.abs(gain) > half ? Math.sign(gain) : 0,
-  };
-}
-
 export { track, trackTable } from "./forecast-track.js";

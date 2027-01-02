@@ -50,7 +50,6 @@ Il décrit le code tel qu'il est mis à jour après l'audit complet des calculs 
 - [Indices Agonetic et profils de rôle](05-joueurs/03-indices-agonetic-et-roles.md)
 - [Similarité, radar, pizza et traits](05-joueurs/04-similarite-radar-et-traits.md)
 - [Classements joueurs](05-joueurs/05-classements-joueurs.md) — Score Agonetic, buteurs, passeurs, efficaces, maladroits.
-- [Compatibilité par niveau](05-joueurs/06-compatibilite-par-niveau.md) — onglet Projection : le joueur face aux titulaires de chaque club.
 - [Carte « Lecture du scout »](05-joueurs/07-lecture-du-scout.md) — les quatre phrases de synthèse de la vue d'ensemble et d'où vient chaque chiffre.
 - [Retour d'absence et forme](05-joueurs/09-retour-d-absence.md)
 - [Révélations](05-joueurs/10-revelations.md) — les joueurs sous le seuil de minutes du classement qui jouent déjà comme ses titulaires, et ce qu'ils deviennent un an après.
@@ -99,7 +98,6 @@ Il décrit le code tel qu'il est mis à jour après l'audit complet des calculs 
 | Résumé club (fiche match, effectif) | [club-analysis.js](../../dashboard/frontend/src/services/club-analysis.js) |
 | Agrégation saison joueur | [season-player.js](../../dashboard/frontend/src/services/season-player.js) |
 | Cohortes, indices, similarité joueur | [scouting.js](../../dashboard/frontend/src/services/scouting.js) |
-| Compatibilité par niveau (onglet Projection) | [player-projection.js](../../dashboard/frontend/src/services/player-projection.js) |
 | Profil d'une performance, postes, centile | [shared/player-profile.js](../../dashboard/shared/player-profile.js) |
 | Accueil (semaine, sélections, meneurs) | [home.mjs](../../backend/api/src/routes/home.mjs) |
 | Classements dérivés et zones | [competition-standings.js](../../dashboard/frontend/src/services/competition-standings.js), [standings-zones.js](../../dashboard/frontend/src/services/standings-zones.js), [nations-standings.js](../../dashboard/frontend/src/services/nations-standings.js) |

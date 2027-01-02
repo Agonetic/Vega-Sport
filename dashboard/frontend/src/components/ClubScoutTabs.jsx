@@ -80,6 +80,7 @@ import {
   ordinal,
   styleTags,
 } from "./ClubScoutUI.jsx";
+import { FAMILY_CHARTS, GapCard } from "./ClubStatCharts.jsx";
 import ClubSubstitutions from "./ClubSubstitutions.jsx";
 import { AbsenceBoard, AbsenceCoverage, AbsenceMark } from "./Absences.jsx";
 import { absenceView, useTeamAbsences } from "../services/team-absences.js";
@@ -1155,12 +1156,16 @@ export function Statistics({ dossier, base = dossier }) {
       {activeFamily !== "expected" && <Kpis items={kpis} />}
       <div className={c.stack}>
         {activeFamily === "expected" && (
-          <ExpectedCard
-            dossier={mixedReferential(dossier) ? base : dossier}
-            base={base}
-          />
+          <>
+            <ExpectedCard
+              dossier={mixedReferential(dossier) ? base : dossier}
+              base={base}
+            />
+            {mixedReferential(dossier) && <GapCard dossier={dossier} />}
+          </>
         )}
         {shown.map((key) => {
+          const Chart = FAMILY_CHARTS[key];
           const title = localizeClubFamily(key, td, FAMILIES[key]);
           const keys = Object.keys(METRICS).filter(
             (m) =>
@@ -1170,9 +1175,12 @@ export function Statistics({ dossier, base = dossier }) {
                 dossier.stats?.[m]?.median != null),
           );
           return (
-            <Card key={key} title={title} term={FAMILIES[key]}>
-              <MetricTable dossier={dossier} keys={keys} caption={title} />
-            </Card>
+            <React.Fragment key={key}>
+              {Chart && <Chart dossier={dossier} />}
+              <Card title={title} term={FAMILIES[key]}>
+                <MetricTable dossier={dossier} keys={keys} caption={title} />
+              </Card>
+            </React.Fragment>
           );
         })}
       </div>

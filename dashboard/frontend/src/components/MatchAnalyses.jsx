@@ -29,12 +29,7 @@ import {
   shareTriplet,
   winProbabilityResource,
 } from "../services/forecasts.js";
-import {
-  ActivityMap,
-  ImpactPlot,
-  impactPoints,
-  Views,
-} from "./MatchStudio.jsx";
+import { ActivityMap, Views } from "./MatchStudio.jsx";
 import MatchPhases, { useEventWindows } from "./MatchPhases.jsx";
 import { useSearchParams } from "next/navigation";
 import {
@@ -718,10 +713,6 @@ export default function MatchAnalyses({
     current === "chances" && replay && view
       ? replayShots(subset, view.counts, [], corrected)
       : replay;
-  const points = useMemo(
-    () => impactPoints(contributors, match),
-    [contributors, match],
-  );
   const players = useMatchSection(
     match,
     "players",
@@ -944,27 +935,15 @@ export default function MatchAnalyses({
       )}
       {(!review ||
         (current === "impact" && !partial && layer !== "contributions")) && (
-        <Views
-          label={td("match.review.impact")}
-          items={[td("match.mx.individual"), td("match.mx.teamStyle")]}
-          enabled={!!review && !!points.length}
-        >
-          <ImpactPlot
-            points={points}
+        <div className={`${s.grid2} ${s.balanced} ma-impact`}>
+          <Style groups={groups} match={review ? match : null} />
+          <Values
             match={match}
+            top={top}
             images={images}
             onPlayer={openPlayer}
           />
-          <div className={`${s.grid2} ${s.balanced} ma-impact`}>
-            <Style groups={groups} match={review ? match : null} />
-            <Values
-              match={match}
-              top={top}
-              images={images}
-              onPlayer={openPlayer}
-            />
-          </div>
-        </Views>
+        </div>
       )}
       {(!review || (current === "zones" && !partial && layer !== "danger")) && (
         <Views

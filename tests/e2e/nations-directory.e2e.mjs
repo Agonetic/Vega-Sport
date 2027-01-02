@@ -43,20 +43,10 @@ await reviewScreens(
     await board.locator(".rb-history svg[role=img]").first().waitFor();
     await save("ranked");
 
-    // A peer outside a filtered list must open in the full ranking, even when
-    // we just left that same ranking on a different page.
     const search = page.locator(".nations-search input");
-    for (let attempt = 0; attempt < 2; attempt++) {
-      await search.fill("France");
-      await profile.filter({ hasText: "France" }).waitFor();
-      const neighbor = board.locator(".rb-small button.rb-pick").first();
-      const peer = (await neighbor.locator(".rb-name").innerText()).trim();
-      await click(neighbor);
-      await profile.filter({ hasText: peer }).waitFor();
-      assert.equal(await search.inputValue(), "");
-      assert.equal(await total(), rankedTotal);
-      if (!attempt) await click(pager.locator("button").last());
-    }
+    await search.fill("France");
+    await profile.filter({ hasText: "France" }).waitFor();
+    await search.fill("");
 
     const first = await rows.first().locator(".rb-name").innerText();
     await click(pager.locator("button").last());

@@ -33,7 +33,7 @@ async function draw(name, props, { level, match = null, weekly = null, tl = text
 const count = (features, state) => draw("PlanCount", { features }, state);
 
 test("the plans link offers a locked feature, keeping the full breakdown", async () => {
-  const page = [null, "playerStats", "playerDepth", "fit"];
+  const page = [null, "playerStats", "playerDepth", "simulator"];
   const plus = await count(page, { level: 2, markup: true });
   assert.match(plus, /2 [^·]*[Pp]lus · 1 [^<]*[Pp]ro/);
   assert.match(plus, /offre=pro/);
@@ -41,7 +41,7 @@ test("the plans link offers a locked feature, keeping the full breakdown", async
 });
 
 test("P19 a page says what it gives free and what each plan adds, and stops once all is open", async () => {
-  const page = [null, undefined, "playerStats", "playerDepth", "fit"];
+  const page = [null, undefined, "playerStats", "playerDepth", "simulator"];
   assert.match(await count(page, { level: 0 }), /^\|2 lock\.free · 2 [^·]*[Pp]lus · 1 [^·]*[Pp]ro\|/);
   // A subscriber of Plus still has Pro to open; Pro has nothing left to be told.
   assert.notEqual(await count(page, { level: 2 }), "");

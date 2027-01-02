@@ -213,10 +213,6 @@ const detailsFr = {
   "match.mx.perTeam": "Par équipe",
   "match.mx.difference": "Écart d’activité",
   "match.mx.zone": "Zone {area}",
-  "match.mx.value": "Menace et valeur des actions",
-  "match.mx.threat": "Menace créée · xT",
-  "match.mx.actionValue": "Valeur des actions · VAEP",
-  "match.mx.rank": "Rang",
   "match.mx.timeToWin": "Délai de récupération",
   "match.mx.buildup": "Attaques construites",
   "match.mx.duration": "Durée moyenne",
@@ -1391,7 +1387,6 @@ const detailsFr = {
     "Toutes compétitions · part du temps : minutes / minutes possibles du club.",
   "club.tab.overview": "Vue d’ensemble",
   "club.tab.stats": "Statistiques",
-  "club.tab.advanced": "Stats avancées",
   "club.tab.style": "Style de jeu",
   "club.tab.matches": "Matchs et tendances",
   "club.tab.squad": "Effectif",
@@ -1421,29 +1416,6 @@ const detailsFr = {
   "club.dialog.bestToWorst": "Du meilleur au moins bon.",
   "club.dialog.phaseTitle": "Indice {phase}",
   "club.dialog.phaseNote": "Moyenne des centiles : {metrics}.",
-  "club.adv.aria": "Statistiques avancées",
-  "club.adv.badgeNew": "Nouveau",
-  "club.adv.lead":
-    "Chaque phase de jeu lue pour et contre, chaque indicateur classé parmi les {count} clubs de {league}.",
-  "club.adv.viewAria": "Vue des statistiques avancées",
-  "club.adv.tab.carte": "Carte du référentiel",
-  "club.adv.tab.ballon": "Avec le ballon",
-  "club.adv.tab.sansBallon": "Sans le ballon",
-  "club.adv.tab.cpa": "Transitions et CPA",
-  "club.adv.tab.finition": "Finition et gardien",
-  "club.adv.tab.attendu": "Classement attendu",
-  "club.adv.text.carte":
-    "Qui crée, qui concède : la place du club dans le référentiel choisi, puis son niveau phase par phase.",
-  "club.adv.text.ballon":
-    "Ce que le club produit (gauche) face à ce que ses adversaires produisent contre lui (droite).",
-  "club.adv.text.sansBallon":
-    "Duels, actions défensives, et ce que le bloc laisse passer.",
-  "club.adv.text.cpa":
-    "Les phases courtes qui décident beaucoup de matchs serrés.",
-  "club.adv.text.finition":
-    "Les écarts aux attendus : ce que les attaquants et le gardien ajoutent, ou coûtent.",
-  "club.adv.text.attendu":
-    "Les points attendus rejouent chaque match selon ses xG : l’écart signale la réussite ou la malchance.",
   "club.compare.label": "Comparer avec",
   "club.compare.placeholder": "Chercher un club, toutes compétitions…",
   "club.compare.suggestions":
@@ -1486,8 +1458,6 @@ const detailsFr = {
   "club.adv.qDominates": "Domine ses matchs",
   "club.adv.qUnderPressure": "Subit ses matchs",
   "club.adv.qSpectacular": "Spectaculaire",
-  "club.adv.gaugeNote":
-    "Moyenne pondérée des phases : attaque 30 %, défense 30 %, contrôle 15 %, finition 10 %, duels 10 %, CPA 5 %.",
   "club.adv.offProdTitle": "Production offensive, pour et contre",
   "club.adv.mirror.xgOpen": "xG en jeu ouvert",
   "club.adv.mirror.bigChances": "Grosses occasions",
@@ -1495,28 +1465,7 @@ const detailsFr = {
   "club.adv.mirror.touchesBox": "Ballons dans la surface",
   "club.adv.mirror.xgSet": "xG sur CPA",
   "club.adv.mirror.corners": "Corners",
-  "club.adv.withBallStyleTitle": "Manière d’avoir le ballon",
-  "club.adv.withBallStyleText":
-    "Axes de style : aucune position n’est bonne ou mauvaise en soi.",
-  "club.adv.possQualityTitle": "Qualité de la possession",
-  "club.adv.withoutBallTitle": "Indicateurs sans ballon",
-  "club.adv.setPieceGoalsNoPen": "Buts sur CPA (hors penalty)",
-  "club.adv.setPieceTypes": "corners, coups francs, touches",
-  "club.adv.penalties": "Penalties",
-  "club.adv.penaltiesNote": "marqués/tirés, pour – contre",
-  "club.adv.shotSitTitle": "Situations de tir",
-  "club.adv.shotSitText":
-    "Origine des tirs et des buts des deux équipes, toutes compétitions confondues.",
-  "club.adv.setShareNote":
-    "{competition} · Les coups de pied arrêtés génèrent {share} % des xG du club (médiane {median} %). Toutes compétitions confondues, ils totalisent {forXg} xG créés et {againstXg} concédés.",
-  "club.adv.setPiecesForAgainstTitle": "Coups de pied arrêtés, pour et contre",
-  "club.adv.inLeaguePerMatch": "{competition} · par match",
-  "club.adv.goalsMinusXg": "Buts − xG",
-  "club.adv.shotQuality": "Qualité de frappe",
-  "club.adv.xgotMinusXgSeason": "xGOT − xG sur la saison",
-  "club.adv.goalsPrevented": "Buts évités (gardien)",
   "club.adv.conversion": "Conversion",
-  "club.adv.goalsPerShots": "buts / tirs",
   "club.adv.bothBoxesTitle": "Efficacité des deux surfaces",
   "club.adv.bothBoxesText":
     "À droite : attaque qui marque plus que ses xG. En haut : gardien qui encaisse moins que l’attendu.",
@@ -1529,11 +1478,6 @@ const detailsFr = {
   "club.adv.gapTableTitle": "Écart aux points attendus, par match",
   "club.adv.gapTableText":
     "Les championnats n’ont ni le même calendrier ni le même nombre de clubs : pas de classement commun. Chaque club est lu par match, avec ses rangs réel et attendu dans son propre championnat.",
-  "club.adv.xptsStandingsTitle": "Classement aux points attendus",
-  "club.adv.standingsTitle": "Classement",
-  "club.adv.standingsOrderAria": "Ordre du classement",
-  "club.adv.orderPoints": "Points",
-  "club.adv.orderXpts": "Points attendus",
   "club.facts.title": "Le club en bref",
   "club.facts.loading": "Chargement des informations du club…",
   "club.facts.photoCredit": "Photo : {credit}",
@@ -1853,7 +1797,6 @@ const detailsFr = {
   "player.tab.similar": "Profils similaires",
   "player.tab.evolution": "Carrière et marché",
   "player.tab.scouting": "Scouting",
-  "player.tab.projection": "Projection",
   "player.tab.games": "Matchs",
   "player.analysisAria": "Analyse du joueur",
   "player.loadingAnalysis": "Chargement de l’analyse…",
@@ -2081,7 +2024,6 @@ const detailsFr = {
   "player.chart.value": "Valeur",
   "player.chart.distPer90": "Distance / 90",
   "player.chart.share": "Part",
-  "player.chart.gaugeAria": "{label} : {value} sur 100",
   "player.overview.seasonAria": "Saison {season}",
   "player.overview.starts_one": "{count} titularisation",
   "player.overview.starts_other": "{count} titularisations",
@@ -2639,44 +2581,6 @@ const detailsFr = {
   "player.form.colPrev5": "5 précédents",
   "player.form.colLast5": "5 derniers",
   "player.form.colDelta": "Écart",
-  "player.proj.verdict.above": "au-dessus de ses titulaires",
-  "player.proj.verdict.level": "au niveau de ses titulaires",
-  "player.proj.verdict.below": "en dessous de ses titulaires",
-  "player.proj.tier.above": "Au-dessus du niveau de l’effectif",
-  "player.proj.tier.level": "Au niveau de l’effectif",
-  "player.proj.tier.below": "En dessous du niveau de l’effectif",
-  "player.proj.projectedTag": "{name} (projeté)",
-  "player.proj.noStarter": "Aucun titulaire mesurable au poste.",
-  "player.proj.depthLead":
-    "Titulaires à {level} : {name} serait {verdict} ({gap}), {rank} sur {depth} au poste.",
-  "player.proj.noTop7":
-    "Aucun championnat du Top 7 européen n’est publié pour cette saison.",
-  "player.proj.clubsUnavail": "Clubs indisponibles.",
-  "player.proj.loading": "Lecture des clubs et des joueurs du même poste…",
-  "player.proj.clubDescNone": "{club} : aucun titulaire mesurable au poste",
-  "player.proj.clubDesc": "{club} : titulaires à {level}, écart {gap}{short}",
-  "player.proj.shortTag": " · échantillon court",
-  "player.proj.heading": "Où peut-il jouer ?",
-  "player.proj.scopeTop7": "du Top 7 européen",
-  "player.proj.scopeCompared": "comparés",
-  "player.proj.leaguePicker": "Championnat projeté",
-  "player.proj.currentSuffix": "{name} · actuel",
-  "player.proj.compatTitle": "Compatibilité par niveau",
-  "player.proj.roleGap":
-    "Indice de rôle du joueur étudié moins celui du joueur de cette ligne. Les deux indices sont arrondis avant la soustraction.",
-  "player.proj.compatSub":
-    "{league} · titulaires = les plus utilisés au poste, pondérés par leurs minutes · « au niveau » à ±{margin} points{excl}",
-  "player.proj.exclTeam": " · hors {team}",
-  "player.proj.shortTitle": "Échantillon encore court.",
-  "player.proj.shortOwn":
-    "{name} compte {minutes} minutes : ses verdicts peuvent encore évoluer nettement.",
-  "player.proj.shortAll":
-    "Les titulaires comparés ici comptent moins de {min} minutes en moyenne : ces verdicts peuvent encore évoluer nettement.",
-  "player.proj.shortSome_one":
-    "Les titulaires de {count} club (logos en pointillé) ont moins de {min} minutes en moyenne : ces verdicts peuvent encore évoluer.",
-  "player.proj.shortSome_other":
-    "Les titulaires de {count} clubs (logos en pointillé) ont moins de {min} minutes en moyenne : ces verdicts peuvent encore évoluer.",
-  "player.proj.noClub": "Aucun club",
   "player.sim.sub":
     "{role} · {min} minutes minimum · proximité des centiles sur les indicateurs communs",
   "player.sim.scoreTitle":
@@ -2913,15 +2817,6 @@ const detailsFr = {
   "player.x.xgGap": "Écart xG",
   "player.x.trend": "Évolution",
   "player.x.equalShots": "À nombre de tirs égal",
-  "player.x.closestRegular": "Titulaire le plus proche",
-  "player.x.per90Weighted": "Par 90 min · titulaires pondérés par les minutes",
-  "player.x.regulars": "Titulaires",
-  "player.x.complementary": "Profils complémentaires",
-  "player.x.roleIndex": "Indice de rôle",
-  "player.x.noRoleScore": "Joueurs sans indice pour ce rôle",
-  "player.x.roleUnavailable": "Indice de rôle indisponible",
-  "player.x.roleNeeds": "données complètes et groupe comparable requis",
-  "player.x.projectedRole": "Rôle projeté",
   "player.x.xgotFaced": "xGOT subis",
   "player.x.goalkeeping": "Gardien",
   "player.x.defence": "Défense",
@@ -2965,7 +2860,6 @@ const detailsFr = {
     "tir et autre but dans la même minute, {count} match exclu",
   "player.x.excluded_other":
     "tir et autre but dans la même minute, {count} matchs exclus",
-  "player.x.overMargin": "plus de {margin} centiles d’écart",
   "player.x.map": "Carte",
   "player.x.paneContext": "Contextes",
   "player.x.paneMaps": "Tirs et zones",
@@ -3291,8 +3185,6 @@ const detailsFr = {
   "analysis.threat.who": "Qui crée, qui reçoit",
   "analysis.threat.creates": "Crée",
   "analysis.threat.receives": "Reçoit",
-  "analysis.threat.toGoal": "De la menace au but",
-  "analysis.threat.byPass": "Menace par la passe",
   "analysis.threat.findOpen": "de menace créée par la passe dans le jeu",
   "analysis.threat.findLuck":
     "de chances pour {team} de marquer {goals} fois ou plus avec ses {shots} tirs",
@@ -3383,7 +3275,7 @@ const detailsFr = {
     "xG concédés par match : {count} premiers matchs, puis {count} derniers",
   "analysis.evo.tab": "Évolution",
   "analysis.signing.tab": "Recruter",
-  "match.bench": "Attaquer ou défendre",
+  "match.bench": "Quand attaquer ?",
   "analysis.evo.deserved": "Points mérités",
   "analysis.evo.few": "Il faut au moins 10 matchs de championnat avec xG",
   "analysis.evo.findLevel": "xG par match depuis le {date}, à adversaire égal",
@@ -3503,9 +3395,6 @@ const detailsFr = {
     "Certains tirs ont été comptés sans indication de la situation de jeu. Il peut s’agir de penalties.",
   "analysis.player.goalsCount": "Buts : {goals}",
   "analysis.player.scored": "{goals} marqués",
-  "analysis.player.opponents": "Sa note selon la force de l’adversaire",
-  "analysis.player.opponentElo": "Elo de l’adversaire",
-  "analysis.player.grade": "Note",
   "analysis.player.swap": "{club} sans {player}",
   "analysis.player.few": "Pas encore assez de matchs pour une analyse",
   "analysis.player.findFirst":
@@ -3514,10 +3403,6 @@ const detailsFr = {
     "Score Agonetic, {rank} du classement, comparé aux {count} meilleurs à son poste",
   "analysis.player.findGoals":
     "buts et xG hors penalties identifiés · {share} de chances de marquer au moins autant de buts",
-  "analysis.player.findTrend":
-    "point de note par 100 Elo d’adversaire : la force adverse compte",
-  "analysis.player.findNoTrend":
-    "point de note par 100 Elo d’adversaire : aucun effet net de la force adverse",
   "analysis.player.findOwn":
     "de son niveau vient de son propre jeu, le reste de son club",
   "analysis.line.goal": "Gardien",

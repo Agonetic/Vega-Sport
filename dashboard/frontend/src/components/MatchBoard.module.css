@@ -828,8 +828,7 @@
 .relief[data-flat] {
   cursor: default;
 }
-.best ol,
-.feed ol {
+.best ol {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -881,69 +880,6 @@
 .best small :global(.crest) {
   width: 14px;
   height: 14px;
-}
-.feed {
-  grid-column: 1 / -1;
-}
-.feed ol {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 2px 14px;
-}
-.root .feed button {
-  display: grid;
-  grid-template-columns: 44px 12px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 32px;
-  padding: 0 8px;
-  border-radius: 8px;
-  text-align: left;
-}
-.root .feed button:hover {
-  background: var(--well);
-}
-.feed li[data-ahead] {
-  opacity: 0.35;
-}
-.root .feed li[data-last] button {
-  background: var(--well);
-}
-.feed b {
-  color: var(--muted);
-  font-weight: 560;
-}
-.feed span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.feed small {
-  color: var(--muted);
-}
-.feed strong {
-  color: var(--team);
-  font-weight: 660;
-}
-.feed i {
-  width: 9px;
-  height: 9px;
-  margin: auto;
-  border: 2px solid var(--team);
-  border-radius: 50%;
-}
-.feed i[data-kind="goal"] {
-  background: var(--team);
-}
-.feed i[data-kind="card"] {
-  height: 12px;
-  border: 0;
-  border-radius: 2px;
-  background: var(--caution);
-}
-.feed i[data-card="red"] {
-  background: var(--dismissal);
 }
 
 @media (max-width: 1160px) {

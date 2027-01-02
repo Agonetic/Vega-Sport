@@ -55,49 +55,6 @@ test("XG-7 an own goal has no xG and leaves the match whole", () => {
   assert.equal(review.rows.find((r) => r.ownGoal).shotXg, null);
 });
 
-// The « Menace » view as the « Analyses » tab draws it, on what the address asks.
-async function threatXg(address) {
-  const quiet = new Proxy({}, { get: (_, name) => (name === "__esModule" ? true : () => null) });
-  const modules = async (...files) => Object.fromEntries(await Promise.all(files.map(async (f) => [`../services/${f}.js`, await src(`services/${f}.js`)])));
-  const MatchThreat = (await compile("components/MatchThreat.jsx", {
-    ...(await modules("analysis-models", "match-lens", "threat-map", "match-xg")),
-    "./HomeCommon.jsx": { clubLabel: (name) => name },
-    "./UI.jsx": quiet,
-    "./analysis-kit.jsx": {
-      Analysis: ({ children }) => children,
-      Block: ({ id, children }) => (id === "threat-goal" ? children : null),
-      Ratio: ({ label, home, away }) => (label === "xG" ? `${home.toFixed(2)} – ${away.toFixed(2)}` : null),
-      Findings: () => null, Legend: () => null, Chart: () => null, Face: () => null, fmt: String, percent: String,
-    },
-  })).default;
-  const review = read(match());
-  const actions = [{ id: "p", kind: "pass", side: "home", period: 1, at: 60, x: 50, y: 50, ex: 80, ey: 50, complete: true, ok: true, chain: 0, seq: 0, name: "P" }];
-  review.rows.forEach((row, i) => actions.push({ id: row.id, kind: "shot", side: row.side, period: row.minute > 45 ? 2 : 1, at: row.minute * 60, x: 90, y: 50, chain: i + 1, seq: i + 1, name: "P" }));
-  const data = { actions, markers: [], surface: Array.from({ length: 96 }, (_, i) => (i % 12) / 100), finishes: review.rows.map((row) => { const end = actions.find((a) => a.id === row.id); return { id: row.id, row, end, steps: [end] }; }) };
-  const { default: MatchAnalyses } = await compile("components/MatchAnalyses.jsx", {
-    // The view asked by the address, which the page reads once shown, and the views it loads apart.
-    react: { ...React, useState: (first) => React.useState(first ?? "threat"), lazy: () => MatchThreat },
-    ...(await modules("match-lens", "match-summary", "match-turns", "match-tabs", "forecasts", "format")),
-    "../services/resources.js": { useResource: () => ({ loading: false, value: null }) },
-    "../hooks/FootballContext.jsx": { useFootballData: () => ({}) },
-    "../hooks/useMatchSection.js": { __esModule: true, default: () => ({ loading: false, data: null }) },
-    "../hooks/useMatchAnalysis.js": { __esModule: true, RESERVED: { threat: "network" }, topics: { threat: "analysis.threat.tab" }, default: () => ({ locked: false, sold: true, reads: {}, available: {}, pending: {}, completeXg: Boolean(summary.shotTotals(review)) }) },
-    "next/navigation": { useSearchParams: () => new URLSearchParams(address) },
-    "lucide-react": quiet,
-    "./MatchPhases.jsx": { __esModule: true, default: () => null, useEventWindows: () => ({ data, loading: false, read: {} }) },
-    "./MatchStudio.jsx": { ...quiet, impactPoints: () => [] },
-    ...Object.fromEntries(["./UI.jsx", "./Hint.jsx", "./SelectPill.jsx", "./PlanGate.jsx", "./HoverCard.jsx", "./HomeCommon.jsx", "./MatchLens.jsx", "./ShotZones.jsx", "./MatchRewind.jsx", "./MatchPassNetwork.jsx", "./MatchInterpretation.jsx"].map((name) => [name, quiet])),
-    "./match-lens-styles.js": { lensStyles: "" },
-    "./match-studio-styles.js": { studioStyles: "" },
-  });
-  return renderToStaticMarkup(React.createElement(MatchAnalyses, { match: review.match, review })).match(/\d\.\d\d – \d\.\d\d/)?.[0];
-}
-
-test("XG-1 and XG-5 « Menace » gives the team figure over the whole match, the shots' sum over a part of it", async () => {
-  assert.equal(await threatXg(""), "0.62 – 0.31");
-  assert.equal(await threatXg("period=second"), "0.40 – 0.20");
-});
-
 test("XG-3 the summary's shots and same-minute chances name the measure they give", async () => {
   const [clock, shots, forecasts] = await Promise.all(["match-clock", "match-shots", "forecasts"].map((file) => src(`services/${file}.js`)));
   const text = { "../services/match-summary.js": summary, "../services/match-clock.js": clock, "../services/match-shots.js": shots, "../services/forecasts.js": forecasts, "../services/format.js": { number: (n, digits) => n.toFixed(digits) } };

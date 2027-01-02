@@ -61,11 +61,7 @@ export default function NationsPage() {
       {id ? (
         <NationProfile key={id} id={id} />
       ) : (
-        <NationIndex
-          query={query}
-          onQueryChange={setQuery}
-          actions={indexActions}
-        />
+        <NationIndex query={query} actions={indexActions} />
       )}
     </Layout>
   );

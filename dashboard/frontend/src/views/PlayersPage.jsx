@@ -75,7 +75,6 @@ const OTHER_PROFILE_VIEWS = [
   "compare",
   "evolution",
   "physical",
-  "projection",
   "matches",
 ];
 
@@ -410,10 +409,8 @@ export default function PlayersPage({ Profile = DeferredProfile, Transfer }) {
   const similarLocked =
       useAccess("similar") !== "open" && profileView === "similar",
     // So are these tabs: locked, nobody is compared.
-    fitLocked = useAccess("fit") !== "open" && profileView === "projection",
     viewLocked =
       similarLocked ||
-      fitLocked ||
       (!everyFigure &&
         ["analysis", "scouting", "advanced"].includes(profileView));
   const needsCohort =
@@ -430,7 +427,6 @@ export default function PlayersPage({ Profile = DeferredProfile, Transfer }) {
           "evolution",
           "games",
           "physical",
-          "projection",
         ].includes(profileView) ||
           (((overview && radarEligible) || profileView === "stats") &&
             comparisonIntent === comparisonKey))

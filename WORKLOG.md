@@ -1,3 +1,19 @@
+# Repeated or useless charts taken out (2 January 2027, `claude/rangement-graphiques`)
+
+The owner said yes to the list « to take out » of the review of every chart. He tried it on the beta, asked for the changes told below, then accepted all of it for the public site. The site's code only: no Deploy.
+
+- **Out, said elsewhere or not telling anything:** « what if the model dared more? » (Accuracy), the form tab of a match to come (the same curves are under the forecast), the list of events of the Board (the timeline above says it), « from threat to goal » and the cloud of style and impact, a player's grade by the strength of the opponent, a player's projection, a club's advanced statistics, « close scores » of the national teams.
+- **Kept from the advanced statistics:** three cards (goals against xG, chances, both boxes), now under a club's Statistics. The old address opens that tab.
+- **The wheel of percentiles stays.** The owner refused to lose it: it is not on this list.
+- **Put back after he tried the beta.** The clubs' Power Ranking keeps its profile at the right and « close scores »: he only wants it better drawn. Its figures are now bars in the club's colour beside grey ones (record, result, expected), a line from the season's lowest Elo to its highest, and its neighbours in the order of the ranking. The 3D zones of the Board stay too; the list of events went instead. The national teams' page is accepted.
+- **« Attack or defend » stays, under the name « Quand attaquer ? ».** It was on the list to take out: most of its cells say what a reader knows. The owner keeps it, better drawn, better ordered, with a name that says more. The page opens on one sentence (from which minute to attack when level; on a finished match, for how long it was right), then a board of five rows with the words on them, the three choices at the moment picked, and the assumptions last. The board and the bars now read the same figures: before, they could disagree (BT-8).
+- **Fixed on the way.** The 3D zones were drawn before the crests were read and kept the theme's colour (purple for Liverpool): they are drawn again when the clubs' colours arrive.
+- **Holes closed.** Taking a block out left half columns empty. A national team's matches sit beside the table and its curve runs under both; the Accuracy page's chart is shorter.
+- Offers, words in eight languages, guides and tests follow: the feature `fit` no longer exists.
+- Trap: a text whose key is built at run time (`match.vx.${…}`) looks unused to a search. One had been taken out and put back.
+- Trap: the browser tests measure the footer with the cookie banner open unless the choice is stored first.
+- Next list of the review: the charts to merge.
+
 # « S'il signe là » open to all for the January window (2 January 2027, `claude/mercato-ouvert`)
 
 - Question (owner): how to make the site known on Twitter. A post that works makes people want to try their own player, and that click fell on the plans' page.

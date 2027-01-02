@@ -372,18 +372,6 @@
   background: var(--tone);
 }
 
-/* Gauge */
-.gaugeValue {
-  fill: var(--ink-strong);
-  font-size: 34px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-.gaugeLabel {
-  fill: var(--muted);
-  font-size: 11px;
-}
-
 /* Calendar columns: one square column per match at its date (the « Physique » tab). */
 .calendar {
   position: relative;

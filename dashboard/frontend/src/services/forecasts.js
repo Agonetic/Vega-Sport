@@ -521,7 +521,7 @@ export const winProbabilityResource = (matchId) => [
     }).catch(nullOn404),
 ];
 
-/** Whether the live model knows a match well enough for « Banc de touche »: goal rates, and ninety minutes. */
+/** Whether the live model knows a match well enough for « Quand attaquer ? »: goal rates, and ninety minutes. */
 export const hasBench = (live) =>
   !!live?.inplay?.profile &&
   Number.isFinite(live.rates?.home) &&

@@ -28,6 +28,9 @@ test("adjusting the bench lets go of past models while keeping those for each di
       },
     },
     "i18n/tools.js": { useTools: () => ({ tl: (key) => key }) },
+    "hooks/FootballContext.jsx": {
+      useFootballData: () => ({ allCompetitions: [] }),
+    },
     "components/HomeCommon.jsx": { clubLabel: String },
     "components/ToolView.jsx": () => null,
     "components/UI.jsx": { Segments: () => null },

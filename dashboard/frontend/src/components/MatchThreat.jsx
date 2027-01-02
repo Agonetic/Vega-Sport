@@ -23,9 +23,7 @@ import {
   fmt,
   Legend,
   percent,
-  Ratio,
 } from "./analysis-kit.jsx";
-import { teamXg, xgName } from "../services/match-xg.js";
 
 const WIDTH = 3;
 const ROWS = 12;
@@ -339,13 +337,6 @@ export default function MatchThreat({
   const chosen = ledger.some((r) => r.name === player)
     ? moves[side].filter((e) => e.name === player || e.to === player)
     : null;
-  const shots = Object.fromEntries(
-    sides.map((s) => [s, view.rows.filter((r) => r.side === s && !r.ownGoal)]),
-  );
-  const team = range.mode === "all" ? teamXg(match) : null;
-  const xg = (s) => team?.[s] ?? shots[s].reduce((t, r) => t + r.shotXg, 0);
-  const goals = (s) =>
-    view.markers.filter((m) => m.kind === "goal" && m.side === s).length;
   // How likely the winner's goals were from its own shots, over the whole match.
   const luck = useMemo(() => {
     if (!completeXg) return null;
@@ -383,7 +374,7 @@ export default function MatchThreat({
               goals: luck.goals,
               shots: luck.shots,
             }),
-            to: "threat-goal",
+            to: "threat-when",
           },
           whole.best && {
             value: percent(whole.best.creates / (whole.open[whole.lead] || 1)),
@@ -505,32 +496,6 @@ export default function MatchThreat({
           </div>
         </Block>
       </div>
-      <Block id="threat-goal" title={td("analysis.threat.toGoal")}>
-        <Ratio
-          label={td("analysis.threat.byPass")}
-          home={threatTotal(moves.home)}
-          away={threatTotal(moves.away)}
-          digits={2}
-        />
-        {(team || completeXg) && (
-          <Ratio
-            label={team ? "xG" : xgName(lens, td)}
-            home={xg("home")}
-            away={xg("away")}
-            digits={2}
-          />
-        )}
-        <Ratio
-          label={td("match.vx.count")}
-          home={shots.home.length}
-          away={shots.away.length}
-        />
-        <Ratio
-          label={td("match.vx.goals")}
-          home={goals("home")}
-          away={goals("away")}
-        />
-      </Block>
     </Analysis>
   );
 }

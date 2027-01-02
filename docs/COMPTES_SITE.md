@@ -419,7 +419,7 @@ figures are free, digging is paid.
 | Visitor | Scores, tables, archives, rankings. A match: summary, line-ups, shot map, chances of winning. A player or a club: the season's main figures, percentiles. The likeliest final place. One example of each tool that finds players. |
 | Free account | Favourites, 3 lists of 10 players, « Suivi », one match's whole analysis a week. |
 | Plus | Every analysis of a match, every figure, periods and levels, « Stats avancées », « Scouting », physical, similar players; a club's style and trends; exact scores, the chance of each final place; 100 lists of 30. |
-| Pro | « Pépites », « Où peut-il jouer ? », a replacement, « S'il signe là », « Recruter », match plan, simulations, passes on the pitch, exports. |
+| Pro | « Pépites », a replacement, « S'il signe là », « Recruter », match plan, simulations, passes on the pitch, exports. |
 
 **Open to all for a while.** A feature of the grid may carry `free`, the second until which everyone has it, without an account; then its plan alone
 opens it again, by itself. « S'il signe là » has it to the end of 1 February 2027, for the January window.
@@ -457,8 +457,7 @@ It holds seven days from the choice, and cannot be changed before (W1 to W8, `ba
 **What stays on screen only.** These are worked out by the browser from public facts, or are in a read that is everyone's: a lock hides them, no
 server refuses them.
 
-- « Tournants », « Banc de touche », « Chances », zones and « Modèles » of a match, and the bench of a coming one: shots, line-ups and events are public.
-- « Où peut-il jouer ? » (Pro) for a Plus account, which already reads the figures it is made of.
+- « Tournants », « Quand attaquer ? », « Chances », zones and « Modèles » of a match, and « Quand attaquer ? » of a coming one: shots, line-ups and events are public.
 - A club's figures over the season, which its public matches add up to; the opponent's card of « Style collectif ».
 - The limits of the lists: a list is what a person wrote, not our data.
 - The reserved figures of a season, for who adds up a player's matches one by one: a match's own page keeps every figure of that match.

@@ -1,57 +1,9 @@
-/* Club profile: referential picker, Stats avancées, comparison. */
+/* Club profile: referential picker, comparison. */
 .toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-}
-
-/* Stats avancées, same heading as the player page's mock-up C. */
-.advanced {
-  display: grid;
-  gap: 16px;
-  min-width: 0;
-}
-.advancedHead h2 {
-  margin: 0;
-  color: var(--ink-strong);
-  font-size: var(--text-lg);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-.advancedHead p {
-  max-width: 70ch;
-  margin: 3px 0 0;
-  color: var(--muted);
-  font-size: var(--text-xs);
-  line-height: 1.5;
-}
-.badgeNew {
-  margin-left: 6px;
-  padding: 1px 5px;
-  border-radius: var(--radius-xs);
-  background: var(--accent-soft);
-  color: var(--accent-dark);
-  font-size: var(--text-2xs, 10px);
-  font-weight: 600;
-  vertical-align: 1px;
-}
-.advancedBody {
-  display: grid;
-  gap: 16px;
-  min-width: 0;
-}
-.subnav {
-  display: grid;
-  gap: 8px;
-}
-.subnav > div {
-  flex-wrap: wrap;
-}
-.subnav p {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-xs);
 }
 
 /* Comparison */

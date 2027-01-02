@@ -370,58 +370,54 @@ export function Facts({ items }) {
     </dl>
   );
 }
+/** `ladder`: in the order of the ranking, the selected row among its neighbours. */
 export function Nearby({
   rows,
   selected,
-  metric = "score",
   title,
   context,
   scoreLabel,
   subject,
-  limit = 5,
+  limit,
+  ladder = false,
   render,
-  select,
 }) {
-  const { t } = useI18n();
-  const gap = (r) => r[metric] - selected[metric];
-  if (!Number.isFinite(selected[metric])) return null;
+  const gap = (r) => r.score - selected.score;
+  if (!Number.isFinite(selected.score)) return null;
   const near = rows
-    .filter((r) => r !== selected && Number.isFinite(r[metric]))
+    .filter((r) => r !== selected && Number.isFinite(r.score))
     .sort((a, b) => Math.abs(gap(a)) - Math.abs(gap(b)))
-    .slice(0, limit);
+    .slice(0, ladder ? limit - 1 : limit);
   if (!near.length) return null;
+  if (ladder) (near.push(selected), near.sort((a, b) => a.rank - b.rank));
   return (
-    <Panel accent title={title} tools={context && <span>{context}</span>}>
+    <Panel accent title={title} tools={<span>{context}</span>}>
       <table className="rb-table rb-small">
         <thead>
           <tr>
             <th>{subject}</th>
-            <th>
-              {scoreLabel || (metric === "elo" ? "Elo" : t("ranking.colScore"))}
-            </th>
+            <th>{scoreLabel}</th>
             <th>Δ</th>
           </tr>
         </thead>
         <tbody>
           {near.map((r) => (
-            <tr key={r.id || r.playerId || r.teamId}>
+            <tr
+              key={r.id || r.playerId || r.teamId}
+              data-selected={r === selected || undefined}
+            >
               <td>
-                {select ? (
-                  <button
-                    type="button"
-                    className="rb-pick"
-                    onClick={() => select(r, false)}
-                  >
+                {ladder ? (
+                  <span className="rb-step">
+                    <span className="rb-number">{r.rank}</span>
                     {render(r)}
-                  </button>
+                  </span>
                 ) : (
                   render(r)
                 )}
               </td>
-              <td>{fmt(r[metric])}</td>
-              <td>
-                <Delta value={gap(r)} />
-              </td>
+              <td>{fmt(r.score)}</td>
+              <td>{r === selected ? "–" : <Delta value={gap(r)} />}</td>
             </tr>
           ))}
         </tbody>

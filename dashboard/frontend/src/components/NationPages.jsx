@@ -28,7 +28,6 @@ import {
   Banner,
   Facts,
   Panel,
-  Nearby,
   PageButtons,
   fmt,
   Delta,
@@ -116,7 +115,7 @@ function NationMark({ nation }) {
 
 /* ---------------------------------------------------------------- index */
 
-export function NationIndex({ query, onQueryChange, actions }) {
+export function NationIndex({ query, actions }) {
   const f = useFootballData();
   const { t, lang } = useI18n();
   const labels = useBoardLabels();
@@ -217,17 +216,9 @@ export function NationIndex({ query, onQueryChange, actions }) {
       </div>
       <NationBoard
         rows={rows}
-        all={data.nations
-          .filter((n) => n.ranking)
-          .map((n) => ({ ...n, elo: n.ranking.elo }))}
         scope={[scope, query, f.season].join("|")}
-        canReveal={scope === "ranked" && !query}
         empty={emptyMessage}
         count={countLabel}
-        reveal={() => {
-          onQueryChange("");
-          setScope("ranked");
-        }}
       />
     </>
   );
@@ -239,7 +230,7 @@ function resultGap(item) {
     : null;
 }
 
-function NationBoard({ rows, all, scope, count, empty, reveal, canReveal }) {
+function NationBoard({ rows, scope, count, empty }) {
   const { t, td, lang, details } = useI18n();
   const labels = useBoardLabels();
   const f = useFootballData();
@@ -248,8 +239,7 @@ function NationBoard({ rows, all, scope, count, empty, reveal, canReveal }) {
     `nations:${f.season}:order`,
     { sort: "elo", direction: -1 },
   );
-  const [target, setTarget] = useEntryState(`nations:${f.season}:target`, null);
-  // Match the profile and six peer rows, keeping the chart directly below.
+  // Match the height of the profile, keeping the chart directly below.
   const size = 12;
   // A directory entry's top-level Elo is the latest known rating, including
   // later seasons. Only the season ranking can be compared on this board.
@@ -265,11 +255,10 @@ function NationBoard({ rows, all, scope, count, empty, reveal, canReveal }) {
     );
   });
   const preferred =
-    (canReveal && ordered.find((n) => n.id === target)) ||
-    (sort === "elo" &&
-      direction === -1 &&
-      ordered.slice(0, size).find((n) => n.name === "France"));
-  const board = useBoard(ordered, [scope, sort, direction, target].join("|"), {
+    sort === "elo" &&
+    direction === -1 &&
+    ordered.slice(0, size).find((n) => n.name === "France");
+  const board = useBoard(ordered, [scope, sort, direction].join("|"), {
     size,
     preferred,
     keep: `nations:${f.season}`,
@@ -287,10 +276,9 @@ function NationBoard({ rows, all, scope, count, empty, reveal, canReveal }) {
       <button
         type="button"
         title={hint}
-        onClick={() => {
-          order({ sort: key, direction: sort === key ? -direction : -1 });
-          setTarget(null);
-        }}
+        onClick={() =>
+          order({ sort: key, direction: sort === key ? -direction : -1 })
+        }
       >
         {title}
         {sort === key && (
@@ -304,7 +292,10 @@ function NationBoard({ rows, all, scope, count, empty, reveal, canReveal }) {
   }, [details, lang]);
   if (!selected) return <Empty>{empty}</Empty>;
   const r = selected.ranking;
-  const peer = all.find((n) => n.id === selected.id);
+  const history =
+    details &&
+    current.value?.id === selected.id &&
+    seasonHistory(current.value, f.season);
   return (
     <div className="rb nations-board">
       <div className="rb-columns">
@@ -481,39 +472,17 @@ function NationBoard({ rows, all, scope, count, empty, reveal, canReveal }) {
               {labels.profile} · {label(selected)} ↗
             </Link>
           </Panel>
-          {r && (
-            <Nearby
-              rows={all}
-              selected={peer}
-              metric="elo"
-              limit={6}
-              select={(n) => {
-                const row = ordered.find((c) => c.id === n.id);
-                if (row) board.select(row);
-                else {
-                  board.reset();
-                  setTarget(n.id);
-                  reveal();
-                }
-              }}
-              title={labels.near}
-              subject={t("nations.colTeam")}
-              render={(team) => (
-                <>
-                  <NationalFlag name={team.name} />
-                  <span className="rb-name">{label(team)}</span>
-                </>
-              )}
-            />
+          {history && (
+            <div className="rb-history">
+              <MatchesCard nation={history} rows={DIRECTORY_MATCH_ROWS} />
+            </div>
           )}
         </div>
       </div>
-      {current.value?.id === selected.id && details ? (
-        <DirectoryHistory
-          key={selected.id + f.season}
-          nation={current.value}
-          season={f.season}
-        />
+      {history ? (
+        <div className="rb-history" key={selected.id + f.season}>
+          <EloCard nation={history} directory wide />
+        </div>
       ) : current.error || (!current.loading && !current.value) ? (
         <p role="alert">
           {t("nations.unavailable")}{" "}
@@ -549,15 +518,6 @@ function seasonHistory(nation, season) {
   };
 }
 
-function DirectoryHistory({ nation, season }) {
-  const history = seasonHistory(nation, season);
-  return (
-    <div className="rb-history">
-      <NationHistory nation={history} directory />
-    </div>
-  );
-}
-
 /* ----------------------------------------------------------------- page */
 
 const loadAnalysis = codeOf(() => import("./NationAnalysis.jsx"));
@@ -575,6 +535,8 @@ const TAB_KEYS = NATION_TAB_SPECS.map(([key]) => key);
 const RECENT_ELO = 16;
 /** Rows of the column beside the Elo chart: the coming matches, then the latest results. */
 const MATCH_ROWS = 6;
+/** The same under the directory's profile, which ends with the table beside it. */
+const DIRECTORY_MATCH_ROWS = 4;
 
 /** A match's day, with its year under it when it is not this year's (the page's HTML may be of last year). */
 function MatchDate({ date }) {
@@ -1361,6 +1323,7 @@ function NationHero({ nation, last }) {
 function EloCard({ nation, wide, directory }) {
   const { td, locale, lang } = useI18n();
   const compact = useMediaQuery("(max-width: 500px)");
+  const base = compact ? 200 : 240;
   const last = nation.elo.at(-1);
   const [period, setPeriod] = useState("recent");
   const points =
@@ -1404,85 +1367,85 @@ function EloCard({ nation, wide, directory }) {
         )
       }
     >
-      <FillChart base={compact ? 200 : 240} cap={640 * 1.3}>
-        {(height) => (
-          <EloChart
-            points={points}
-            height={height}
-            wide={wide}
-            compact={compact}
-          />
-        )}
-      </FillChart>
+      {wide ? (
+        <div className={s.wideChart}>
+          <EloChart points={points} height={base} wide compact={compact} />
+        </div>
+      ) : (
+        <FillChart base={base} cap={640 * 1.3}>
+          {(height) => (
+            <EloChart points={points} height={height} compact={compact} />
+          )}
+        </FillChart>
+      )}
     </Card>
   );
 }
 
-function NationHistory({ nation, directory = false }) {
+/** The coming matches, then the latest results: `rows` in all. Nothing for a team without either. */
+function MatchesCard({ nation, rows }) {
   const { td } = useI18n();
   const now = useStaticTime(Date.now());
+  const { upcoming, results } = nearMatches(nation, now, rows);
+  if (!upcoming.length && !results.length) return null;
+  const latest = td("comp.highlights.recentResults");
+  return (
+    <Card title={upcoming.length ? td("club.upcoming.title") : latest}>
+      {upcoming.length > 0 && (
+        <div className={s.matches}>
+          {upcoming.map((m, i) => (
+            <MatchRow
+              key={m.id || `${m.date}:${i}`}
+              match={m}
+              id={nation.id}
+              data-upcoming={m.date || ""}
+            />
+          ))}
+        </div>
+      )}
+      {results.length > 0 && (
+        <>
+          {upcoming.length > 0 && <h4 className={s.subhead}>{latest}</h4>}
+          <div className={s.matches}>
+            {results.map((m, i) => (
+              <MatchRow
+                key={m.id || `${m.date}:${i}`}
+                match={m}
+                id={nation.id}
+                data-result={m.date || ""}
+              />
+            ))}
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function nearMatches(nation, now, rows) {
   const upcoming = nation.matches
     .filter((m) => m.status === "not_started" && !withoutResult(m, now))
     .sort((a, b) => String(a.date || "9").localeCompare(String(b.date || "9")))
     .slice(0, 4);
-  // The column beside the chart holds six rows: the coming matches, then the latest results.
   const results = nation.matches
     .filter(
       (m) =>
         m.status === "finished" && m.homeScore != null && m.awayScore != null,
     )
-    .slice(0, MATCH_ROWS - upcoming.length);
-  return (
-    <>
-      {upcoming.length || results.length ? (
-        <div className={s.grid2}>
-          <EloCard nation={nation} directory={directory} />
-          <Card
-            title={
-              upcoming.length ? (
-                <>{td("club.upcoming.title")}</>
-              ) : (
-                <>{td("comp.highlights.recentResults")}</>
-              )
-            }
-          >
-            {upcoming.length > 0 && (
-              <div className={s.matches}>
-                {upcoming.map((m, i) => (
-                  <MatchRow
-                    key={m.id || `${m.date}:${i}`}
-                    match={m}
-                    id={nation.id}
-                    data-upcoming={m.date || ""}
-                  />
-                ))}
-              </div>
-            )}
-            {results.length > 0 && (
-              <>
-                {upcoming.length > 0 && (
-                  <h4 className={s.subhead}>
-                    {td("comp.highlights.recentResults")}
-                  </h4>
-                )}
-                <div className={s.matches}>
-                  {results.map((m, i) => (
-                    <MatchRow
-                      key={m.id || `${m.date}:${i}`}
-                      match={m}
-                      id={nation.id}
-                      data-result={m.date || ""}
-                    />
-                  ))}
-                </div>
-              </>
-            )}
-          </Card>
-        </div>
-      ) : (
-        <EloCard nation={nation} directory={directory} wide />
-      )}
-    </>
+    .slice(0, rows - upcoming.length);
+  return { upcoming, results };
+}
+
+function NationHistory({ nation }) {
+  const now = useStaticTime(Date.now());
+  const { upcoming, results } = nearMatches(nation, now, MATCH_ROWS);
+  return upcoming.length || results.length ? (
+    <div className={s.grid2}>
+      <EloCard nation={nation} />
+      <MatchesCard nation={nation} rows={MATCH_ROWS} />
+    </div>
+  ) : (
+    <EloCard nation={nation} wide />
   );
 }
 

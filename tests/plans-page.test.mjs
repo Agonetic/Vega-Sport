@@ -28,7 +28,6 @@ const TITLES = {
   absence: "analysis.preview.sim",
   costs: "analysis.preview.costs",
   signing: "analysis.signing.tab",
-  fit: "player.proj.heading",
   actions: "player.actions.title",
   partners: "player.partners.title",
   halves: "player.halves.title",
@@ -53,7 +52,6 @@ const TITLES = {
   roles: "player.overview.statProfile",
   compareAll: "player.cmp.everyFigure",
   clubStats: "club.stats.every",
-  clubAdvanced: "club.tab.advanced",
   style: "club.tab.style",
   trends: "analysis.evo.tab",
   deserved: "analysis.evo.deserved",
@@ -64,7 +62,6 @@ const toolsFor = (lang) => JSON.parse(fs.readFileSync(new URL(`../public/i18n/to
 test("O1 O5 plan rows use the site’s titles and locations in each language, ordered from Free to Pro", async () => {
   const features = new Set(Object.values(ROWS).filter(Boolean));
   assert.deepEqual([...features].sort(), Object.keys(FEATURES).sort());
-  assert.deepEqual(PLAN_PLACES.fit, [PLAN_PLACES.alike[0], "player.tab.projection"]);
   const reference = plansCopy("fr");
   for (const lang of SUPPORTED_LANGUAGES) {
     const copy = plansCopy(lang);

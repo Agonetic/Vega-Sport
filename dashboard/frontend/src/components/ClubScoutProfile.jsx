@@ -20,7 +20,7 @@ import { CompetitionPicker, CompetitionTile } from "./CompetitionPicker.jsx";
 import Link from "next/link";
 import Icon from "./Icon.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
-import { Segments, Skeleton } from "./UI.jsx";
+import { Skeleton } from "./UI.jsx";
 import { ResearchTabs } from "./ResearchUI.jsx";
 import { chartTokens, RadarChart } from "./PlayerScoutCharts.jsx";
 import useCrestColours from "../hooks/useCrestColours.js";
@@ -83,14 +83,6 @@ import {
   Statistics,
   Style,
 } from "./ClubScoutTabs.jsx";
-import {
-  Finishing,
-  SetPieces,
-  Standings,
-  Synthesis,
-  WithBall,
-  WithoutBall,
-} from "./ClubScoutAdvanced.jsx";
 import sA from "./ClubScoutTabs.module.css";
 import s from "./ClubScoutProfile.module.css";
 import { Term } from "./Hint.jsx";
@@ -120,7 +112,6 @@ const TAB_KEYS = [
   ["overview", "club.tab.overview"],
   ["analysis", "analysis.tab"],
   ["stats", "club.tab.stats"],
-  ["advanced", "club.tab.advanced"],
   ["style", "club.tab.style"],
   ["matches", "club.tab.matches"],
   ["squad", "club.tab.squad"],
@@ -131,7 +122,6 @@ const TAB_KEYS = [
 
 const TAB_LOCKS = {
   analysis: "clubStats",
-  advanced: "clubStats",
   style: "clubStats",
   similar: "similar",
 };
@@ -146,9 +136,9 @@ function useClubTab() {
   const { chosen, drawn, choose, place } = useDrawnView("overview");
   // Before the first paint: the page's HTML keeps the place of another tab in grey.
   useLayoutEffect(() => {
-    const requested = new URL(window.location.href).searchParams.get(
-      "clubView",
-    );
+    const asked = new URL(window.location.href).searchParams.get("clubView");
+    // « Stats avancées » was a tab of its own: an address kept from then opens « Statistiques », which has its charts.
+    const requested = asked === "advanced" ? "stats" : asked;
     if (
       ANALYSES.includes(requested) ||
       TAB_KEYS.some(([key]) => key === requested)
@@ -319,17 +309,13 @@ function Profile({ dossier: baseDossier, first, seen, state }) {
   // The bar answers the click at once; the panel, long to draw, follows (RD-1). All below is of the panel drawn.
   const [chosenView, tabView, setTab] = useClubTab();
   const tab = tabOf(tabView);
-  const [advancedView, setAdvancedView] = useState("carte");
   const everyFigure = useAccess("clubStats") === "open";
   const needsDetail =
     tab === "squad" ||
     tab === "matches" ||
     // Locked, these tabs draw nothing: their matches are not read.
     (everyFigure &&
-      ((tab === "analysis" && tabView !== "signing") ||
-        tab === "style" ||
-        (tab === "advanced" &&
-          (advancedView === "cpa" || advancedView === "finition"))));
+      ((tab === "analysis" && tabView !== "signing") || tab === "style"));
   const detailState = useClubDossier(
     needsDetail && baseDossier.detailed === false ? baseDossier.id : null,
     { detail: true },
@@ -436,21 +422,6 @@ function Profile({ dossier: baseDossier, first, seen, state }) {
           )}
           {open === "stats" && <Statistics dossier={view} base={dossier} />}
           {open === "info" && <ClubDetails dossier={dossier} />}
-          {open === "advanced" && (
-            <PlanGate
-              feature="clubStats"
-              title={td("club.tab.advanced")}
-              says="clubAdvanced"
-              parts={ADVANCED_VIEW_KEYS.map(([, label]) => td(label))}
-            >
-              <AdvancedStats
-                dossier={view}
-                view={advancedView}
-                onView={setAdvancedView}
-                detailState={detailState}
-              />
-            </PlanGate>
-          )}
           {open === "style" && (
             <PlanGate
               feature="clubStats"
@@ -504,7 +475,7 @@ function Profile({ dossier: baseDossier, first, seen, state }) {
 
 /* --------------------------------------------------------- referential */
 
-const REFERENTIAL_TABS = new Set(["overview", "stats", "advanced", "style"]);
+const REFERENTIAL_TABS = new Set(["overview", "stats", "style"]);
 
 /**
  * Which clubs every centile, rank and median is computed against: Europe
@@ -856,62 +827,6 @@ function ClubRankingDialog({ dossier, target, onClose }) {
       selfId={dossier.id}
       onClose={onClose}
     />
-  );
-}
-
-/* ------------------------------------------------------ stats avancées */
-
-const ADVANCED_VIEW_KEYS = [
-  ["carte", "club.adv.tab.carte", "club.adv.text.carte"],
-  ["ballon", "club.adv.tab.ballon", "club.adv.text.ballon"],
-  ["sans-ballon", "club.adv.tab.sansBallon", "club.adv.text.sansBallon"],
-  ["cpa", "club.adv.tab.cpa", "club.adv.text.cpa"],
-  ["finition", "club.adv.tab.finition", "club.adv.text.finition"],
-  ["attendu", "club.adv.tab.attendu", "club.adv.text.attendu"],
-];
-
-function AdvancedStats({ dossier, view: activeView, onView, detailState }) {
-  const { t, td } = useI18n();
-  const currentMeta = ADVANCED_VIEW_KEYS.find(([key]) => key === activeView);
-  return (
-    <section className={s.advanced} aria-label={td("club.adv.aria")}>
-      <div className={s.advancedHead}>
-        <h2>
-          {td("club.tab.advanced")}
-          <span className={s.badgeNew}>{td("club.adv.badgeNew")}</span>
-        </h2>
-        <p>
-          {td("club.adv.lead", {
-            count: dossier.clubs.length,
-            league: localizeReferentialLabel(dossier.league?.name, td, t),
-          })}
-        </p>
-      </div>
-      <div className={s.advancedBody}>
-        <div className={s.subnav}>
-          <Segments
-            label={td("club.adv.viewAria")}
-            value={activeView}
-            onChange={onView}
-            items={ADVANCED_VIEW_KEYS.map(([key, labelKey]) => [
-              key,
-              td(labelKey),
-            ])}
-          />
-          <p>{currentMeta ? td(currentMeta[2]) : ""}</p>
-        </div>
-        {activeView === "carte" && <Synthesis dossier={dossier} bare />}
-        {activeView === "ballon" && <WithBall dossier={dossier} bare />}
-        {activeView === "sans-ballon" && <WithoutBall dossier={dossier} bare />}
-        {activeView === "cpa" && (
-          <SetPieces dossier={dossier} detailState={detailState} bare />
-        )}
-        {activeView === "finition" && (
-          <Finishing dossier={dossier} detailState={detailState} bare />
-        )}
-        {activeView === "attendu" && <Standings dossier={dossier} bare />}
-      </div>
-    </section>
   );
 }
 

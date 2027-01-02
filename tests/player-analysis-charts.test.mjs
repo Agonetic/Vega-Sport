@@ -6,15 +6,6 @@ import * as models from "../dashboard/frontend/src/services/analysis-models.js";
 import * as numbers from "../dashboard/frontend/src/services/format.js";
 
 const key = (value) => value;
-const rows = [86, 87, 88].map((grade, i) => ({
-  matchId: i,
-  teamId: 7,
-  minutes: 60,
-  grade,
-  date: "2025-02-01",
-}));
-const matches = rows.map(({ matchId }) => ({ id: matchId, home: { id: 7 }, away: { id: matchId, name: "Team" } }));
-const strength = new Map(matches.map(({ id }) => [id, { score: 1701 + id }]));
 const curves = new Map([
   [
     "p",
@@ -28,10 +19,9 @@ const PlayerAnalysis = tree({
   "i18n/I18nProvider.jsx": { useI18n: () => ({ t: key, td: key, lang: "fr", locale: "fr-FR" }) },
   "i18n/tools.js": { useTools: () => ({ tl: key }) },
   "i18n/details-client.js": resolveI18nStub("../i18n/details-client.js"),
-  "hooks/FootballContext.jsx": { useFootballData: () => ({ season: "2025/2026", data: { matches } }) },
+  "hooks/FootballContext.jsx": { useFootballData: () => ({ season: "2025/2026", data: {} }) },
   "hooks/useAgeCurves.js": () => curves,
   "hooks/useBoxWidth.js": () => [null, 640],
-  "services/club-scout.js": { useEuropeLevels: () => ({ status: "ready", value: { strength } }) },
   "services/power-ranking.js": { useWholeRanking: () => ({}) },
   "services/analysis-models.js": models,
   "services/format.js": numbers,
@@ -100,9 +90,8 @@ test("the finishing sample flags unclassified attempts, including a possible pen
   assert.doesNotMatch(render({ shots: [{ ...attempt, situation: "penalty" }] }), /player-finishing/);
 });
 
-test("grade, opponent rating and age curves keep their fractional tick values", () => {
-  const html = render({ profile: { rows }, power: { score: 63, rank: 1 } });
+test("the age curve keeps its fractional tick values", () => {
+  const html = render({ power: { score: 63, rank: 1 } });
   const labels = [...html.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(([, text]) => text.replace(/\s/g, ""));
-  for (const tick of ["8,5", "9,5", "1701,5", "1702,5", "57,5"])
-    assert.ok(labels.includes(tick), `Missing ${tick} among ${labels.join(" ")}`);
+  assert.ok(labels.includes("57,5"), labels.join(" "));
 });

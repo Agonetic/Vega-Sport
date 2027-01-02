@@ -132,20 +132,21 @@ test("match-local shot identifiers stay distinct across matches and repeated att
   assert.deepEqual(keys(), [original[2]]);
 });
 
-test("the with-ball chart uses the four possession axes and both ends of each scale", () => {
+test("the style chart draws the four possession axes and both ends of each scale", () => {
   const keys = ["possession", "fieldTilt", "directness", "crosses"];
   const clubs = ["A", "B"].map((name, i) => ({
     name,
     id: name,
     values: Object.fromEntries([...keys, "ppda"].map((k) => [k, 10 + i])),
   }));
-  const { WithBall } = load("components/ClubScoutAdvanced.jsx");
-  const html = render(WithBall, {
+  const { StyleSpectrum } = load("components/ClubScoutUI.jsx");
+  const html = render(StyleSpectrum, {
     dossier: { self: clubs[0], clubs, stats: {} },
   });
+  const axes = [...html.matchAll(/data-axis="(.*?)"/g)].map((m) => m[1]);
   assert.deepEqual(
-    [...html.matchAll(/data-axis="(.*?)"/g)].map((m) => m[1]),
-    keys,
+    keys.filter((key) => !axes.includes(key)),
+    [],
   );
   for (const key of keys) {
     for (const end of ["low", "high"]) {
@@ -220,32 +221,8 @@ test("a single current match discloses the origin of its moving average after th
   assert.match(trend([]), /data-legend-lead="partial"/);
 });
 
-const { Finishing, SetPieces } = load("components/ClubScoutAdvanced.jsx");
 const league = { id: "league", name: "Première division" };
 const cup = { id: "cup", name: "Coupe nationale" };
-const fixture = (id, day, competition, xg, xgot, fromSet = 0) => ({
-  ...match(
-    day,
-    [
-      {
-        ...goal,
-        teamId: id,
-        xg,
-        situation: fromSet ? "set_piece" : "regular_play",
-      },
-    ],
-    true,
-  ),
-  leagueId: competition.id,
-  league: competition.name,
-  home: { id, name: id, score: 1, ownGoalsFor: 0 },
-  away: { id: "other", name: "Other", score: 0, ownGoalsFor: 0 },
-  stats: [
-    { key: "expected_goals", home: xg, away: 0.1 },
-    { key: "expected_goals_set_play", home: fromSet, away: 0 },
-    { key: "expected_goals_on_target", home: 1, away: xgot },
-  ],
-});
 const profile = (id, matches, competition = league) =>
   scout.buildDossier({
     id,
@@ -254,103 +231,6 @@ const profile = (id, matches, competition = league) =>
     season: "2025/2026",
     data: { matches, appearances: [] },
   });
-
-test("the set-piece share and rates identify the actual sample alongside all-competition attempts", async (t) => {
-  const games = [
-    fixture("a", 1, league, 0.5, 0),
-    fixture("a", 2, cup, 0.5, 0, 0.5),
-  ];
-  const base = profile("a", games);
-  const entered = profile("a", games, cup);
-  const outside = profile("c", [fixture("c", 2, cup, 0.5, 0)], cup);
-  const view = await openPage(t).mount(SetPieces, { dossier: base });
-  for (const [dossier, source, share] of [
-    [base, league.name, 0],
-    [scout.rebase(base, [entered], cup.name), cup.name, 100],
-    [scout.rebase(base, [outside], cup.name), league.name, 0],
-    [scout.rebase(base, [base, outside], "Europe"), league.name, 0],
-  ]) {
-    await view.render({ dossier });
-    const note = view.find((el) => el.type === "p").props.children;
-    assert.ok(note.includes(source), note);
-    assert.equal(note.match(/(\d+) %/)?.[1], String(share), note);
-    assert.ok(note.includes("0,5 xG"), note);
-    const cards = view.all((el) => el.type?.name === "Card");
-    assert.match(cards[0].props.text, /toutes compétitions/i);
-    assert.ok(cards[1].props.text.includes(source));
-  }
-});
-
-test("finishing totals keep the per-match rate next to its rank among measured clubs", async (t) => {
-  const page = openPage(t);
-  const team = (id, count, difference) =>
-    profile(
-      id,
-      Array.from({ length: count }, (_, day) =>
-        fixture(
-          id,
-          day + 1,
-          league,
-          id === "g" ? null : 1 - difference,
-          id >= "f" ? null : difference,
-        ),
-      ),
-    );
-  const profiles = [
-    team("a", 2, 0.5),
-    team("b", 3, 0.4),
-    ...["c", "d", "e", "f", "g"].map((id) => team(id, 1, 0.1)),
-  ];
-  const cohort = { league, clubs: profiles.map((p) => p.self) };
-  const show = async (id, group = cohort) => {
-    const dossier = scout.rebase(profiles[id], [group], league.name);
-    const view = await page.mount(Finishing, { dossier });
-    return view.find((el) => el.type?.name === "Kpis").props.items;
-  };
-  for (const [idx, total, rate, rank] of [
-    [0, "+1,0", "+0,50", "1er"],
-    [1, "+1,2", "+0,40", "2e"],
-  ]) {
-    const items = await show(idx);
-    for (const [metric, measured] of [
-      [0, 6],
-      [2, 5],
-    ]) {
-      assert.equal(items[metric][1], total);
-      assert.equal(
-        items[metric][2],
-        `Par match ${rate} · ${rank} sur ${measured}`,
-      );
-    }
-  }
-  const sparse = await show(0, { league, clubs: cohort.clubs.slice(0, 4) });
-  assert.equal(sparse[2][2], "Par match +0,50 · non classé");
-  const missing = await show(6);
-  assert.equal(missing[0][1], "—");
-  assert.equal(missing[0][2], "Par match — · non classé");
-});
-
-test("set piece indicators are withheld without a shot feed and still wait for detail", async (t) => {
-  const page = openPage(t);
-  const dossier = {
-    shotsAll: shotsOf(match(1)),
-    self: { values: {} },
-    stats: {},
-  };
-  const view = await page.mount(SetPieces, { dossier });
-  const isKpi = (e) => e.type?.name === "Kpis";
-  assert.equal(view.has(isKpi), false);
-  await view.render({
-    dossier: { ...dossier, shotsAll: shotsOf(match(1, [goal], true)) },
-  });
-  assert.equal(view.has(isKpi), true);
-  await view.render({ dossier: { ...dossier, detailed: false } });
-  assert.equal(view.has(isKpi), false);
-  assert.equal(
-    view.has((e) => e.props.lines === 5),
-    true,
-  );
-});
 
 const { clubSquad } = load("services/club-analysis.js");
 const { SquadTable, LeagueTable, MatchRows, ExpectedGapTable } = load(
