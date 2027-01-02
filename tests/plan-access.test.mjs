@@ -2,7 +2,7 @@
 // preview. The gate's half is backend/account/test/edge-gate.test.mjs.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FEATURES, LEVELS, levelOfRead } from "../dashboard/shared/plan-access.js";
+import { FEATURES, freeUntil, LEVELS, levelOfRead } from "../dashboard/shared/plan-access.js";
 import {
   accessTo,
   levelNow,
@@ -58,10 +58,12 @@ test("P2 the level of each state of the account", () => {
 
 test("P3 a feature is open from its level up, and never sold while the level is unknown", () => {
   for (const [name, { level }] of Object.entries(FEATURES)) {
-    assert.equal(accessTo(name, null), "pending", name);
-    assert.equal(accessTo(name, "error"), "error", name);
+    // A feature open to all for a while is looked at outside it here, inside it in P21.
+    const now = Infinity;
+    assert.equal(accessTo(name, null, { now }), "pending", name);
+    assert.equal(accessTo(name, "error", { now }), "error", name);
     for (const own of [0, 1, 2, 3, 4])
-      assert.equal(accessTo(name, own), own >= level ? "open" : "locked", `${name} ${own}`);
+      assert.equal(accessTo(name, own, { now }), own >= level ? "open" : "locked", `${name} ${own}`);
     assert.equal(LEVELS[planOf(name)], level, name);
   }
 });
@@ -122,8 +124,8 @@ test("P9 the site and the gate read the same grid", () => {
   assert.equal(levelOfRead(PUBLIC), 0);
   assert.equal(levelOfRead(RESERVED), 2);
   assert.equal(levelOfRead(PRO), 3);
-  // A player's chances elsewhere are Pro, the example the API chooses is open.
-  assert.equal(levelOfRead("/api/forecasts/signing?player=p_a"), 3);
+  // A player's chances elsewhere are Pro, outside the weeks when they are everyone's (P21); the example the API chooses is open.
+  assert.equal(levelOfRead("/api/forecasts/signing?player=p_a", Infinity), 3);
   assert.equal(levelOfRead("/api/forecasts/signing-example?club=t_a"), 0);
   assert.equal(levelOfRead("/api/players/p_a/similar?season=x"), 2);
   assert.equal(levelOfRead("/api/players/p_a/similar?season=x&maxAge=23"), 3);
@@ -133,11 +135,11 @@ test("P9 the site and the gate read the same grid", () => {
 });
 
 test("P16 the match of the week opens its analyses to a free account, and nothing else", () => {
-  const mine = { match: "m_a", weekly: "m_a" };
+  const now = Infinity, mine = { match: "m_a", weekly: "m_a", now };
   for (const [name, { level, weekly }] of Object.entries(FEATURES)) {
     assert.equal(accessTo(name, 1, mine), weekly ? "open" : "locked", name);
-    assert.equal(accessTo(name, 1, { match: "m_b", weekly: "m_a" }), "locked", name);
-    assert.equal(accessTo(name, 1, { match: undefined, weekly: undefined }), "locked", name);
+    assert.equal(accessTo(name, 1, { match: "m_b", weekly: "m_a", now }), "locked", name);
+    assert.equal(accessTo(name, 1, { match: undefined, weekly: undefined, now }), "locked", name);
     assert.equal(accessTo(name, 0, mine), "locked", name);
     assert.equal(level === 2 || !weekly, true, name);
   }
@@ -160,3 +162,47 @@ test("P18 the depth of a read is reserved, the read without it is everyone's", (
     assert.equal(levelOfRead(`${path}&depth=full`), 2, path);
   }
 });
+
+const SIGNING = "/api/forecasts/signing?player=p_a&club=t_a";
+const UNTIL = FEATURES.transfer.free * 1000;
+
+test("P21 « S'il signe là » is everyone's until the end of 1 February in Paris, then Pro again by itself", () => {
+  assert.equal(new Date(UNTIL - 1).toLocaleString("sv", { timeZone: "Europe/Paris" }), "2027-02-01 23:59:59");
+  for (const [now, open] of [[UNTIL - 30 * 86_400_000, true], [UNTIL - 1, true], [UNTIL, false], [UNTIL + 365 * 86_400_000, false]]) {
+    const label = new Date(now).toISOString();
+    assert.equal(levelOfRead(SIGNING, now), open ? 0 : 3, label);
+    assert.equal(freeUntil(FEATURES.transfer, now), open ? UNTIL / 1000 : 0, label);
+    for (const level of [0, 1, 2, "error"])
+      assert.equal(accessTo("transfer", level, { now }), open ? "open" : level === "error" ? "error" : "locked", `${label} ${level}`);
+    assert.equal(accessTo("transfer", 3, { now }), "open", label);
+    assert.equal(accessTo("transfer", null, { now }), "pending", label);
+    // No other feature opens with it.
+    for (const name of Object.keys(FEATURES)) if (name !== "transfer") assert.equal(accessTo(name, 0, { now }), "locked", `${name} ${label}`);
+    assert.equal(levelOfRead(PRO, now), 3, label);
+  }
+});
+
+test("P22 while it is open the read goes without a pass; a gate that still refuses it gets the subscriber's", withMode("on", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: UNTIL - 1 });
+  const asked = [];
+  providePass({ pass: async (force) => (asked.push(force), { pass: "p", level: 3 }) });
+  const open = sender(200);
+  assert.equal((await readWithPlan(SIGNING, {}, open.send)).status, 200);
+  assert.deepEqual([open.sent, asked], [[null], []]);
+  // The site is online before the gate, or the visitor's clock is late: nobody who pays loses the tool.
+  const behind = sender(401, 200);
+  assert.equal((await readWithPlan(SIGNING, {}, behind.send)).status, 200);
+  assert.deepEqual(behind.sent, [null, "p"]);
+  providePass({ pass: async () => null });
+  const visitor = sender(401);
+  await assert.rejects(readWithPlan(SIGNING, {}, visitor.send), { code: "PLAN_REQUIRED", minimumLevel: 3 });
+  assert.deepEqual(visitor.sent, [null]);
+  // Another failure is the read's own.
+  const down = sender(503);
+  assert.equal((await readWithPlan(SIGNING, {}, down.send)).status, 503);
+  // Over: as every Pro read.
+  t.mock.timers.setTime(UNTIL);
+  const over = sender();
+  await assert.rejects(readWithPlan(SIGNING, {}, over.send), { code: "PLAN_REQUIRED", minimumLevel: 3 });
+  assert.deepEqual(over.sent, []);
+}));

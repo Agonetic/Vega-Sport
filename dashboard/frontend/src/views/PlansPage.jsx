@@ -3,14 +3,16 @@
 import LegalShell from "../components/LegalShell.jsx";
 import PlanChoice from "../components/PlanChoice.jsx";
 import PlanDrawing from "../components/PlanDrawing.jsx";
-import { FEATURES, LEVELS } from "../../../shared/plan-access.js";
+import { FEATURES, LEVELS, freeUntil } from "../../../shared/plan-access.js";
 import { BRAND_NAME, BRAND_SHARE_IMAGE, SITE_URL } from "../brand-config.js";
 import { DEFAULT_LANGUAGE, LANGUAGE_META } from "../i18n/config.js";
-import { loadServerDetails } from "../i18n/details-server.js";
+import { translate } from "../i18n/engine.js";
+import { loadServerDetails, readTextsJson } from "../i18n/details-server.js";
 import { PLAN_PLACES, PLAN_TABLE, plansCopy } from "../i18n/plans-server.js";
 import { orderCopy } from "../i18n/subscription-server.js";
 import { loadServerCoreMessages } from "../i18n/server-messages.js";
 import { PLANS_PATH } from "../services/plan-access.js";
+import { lastDay } from "../services/transfer.js";
 import "../legal.css";
 import s from "./PlansPage.module.css";
 
@@ -37,7 +39,7 @@ export function plansMetadata(lang = DEFAULT_LANGUAGE) {
   };
 }
 
-function PlanTable({ copy, names, place }) {
+function PlanTable({ copy, names, place, everyone }) {
   return (
     <table id="plan-table" className={s.table} aria-label={copy.table}>
       <thead>
@@ -66,6 +68,9 @@ function PlanTable({ copy, names, place }) {
                 {copy.rows[id][0]}
                 <span>{copy.rows[id][1]}</span>
                 {feature && <small>{place(id)}</small>}
+                {feature && freeUntil(FEATURES[feature]) > 0 && (
+                  <small>{everyone(freeUntil(FEATURES[feature]))}</small>
+                )}
               </th>
               {PLANS.map((plan) => {
                 const open = opens(plan, feature);
@@ -105,9 +110,10 @@ export default async function PlansPage({ lang = DEFAULT_LANGUAGE, country }) {
     back: _____,
     ...labels
   } = copy;
-  const [messages, details] = await Promise.all([
+  const [messages, details, tools] = await Promise.all([
     loadServerCoreMessages(lang),
     loadServerDetails(lang),
+    readTextsJson("tools", lang),
   ]);
   const each = (value) =>
     Object.fromEntries(PLANS.map((plan) => [plan, value(plan)]));
@@ -129,6 +135,15 @@ export default async function PlansPage({ lang = DEFAULT_LANGUAGE, country }) {
             PLAN_PLACES[id]
               .map((key) => details[key] || messages[key])
               .join(" › ")
+          }
+          everyone={(until) =>
+            tools &&
+            translate(
+              tools,
+              "transfer.everyone",
+              { date: lastDay(until, lang) },
+              lang,
+            )
           }
         />
         <p className={s.terms}>

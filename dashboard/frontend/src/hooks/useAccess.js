@@ -2,6 +2,7 @@
 // The visitor's level, and whether a feature of the plans' grid is open to them (services/plan-access.js). The server
 // and the first client render say "pending", so hydration never mismatches; with the paywall off, always "open".
 import { createContext, useContext, useSyncExternalStore } from "react";
+import { FEATURES, freeUntil } from "../../../shared/plan-access.js";
 import {
   accessTo,
   levelNow,
@@ -31,9 +32,13 @@ export function useWeekly() {
 }
 export function useAccess(feature) {
   const level = useLevel();
+  const plan = usePlayedPlan();
   const match = useContext(MatchOfPage);
   const weekly = useWeekly()?.match;
-  return paywallMode() ? accessTo(feature, level, { match, weekly }) : "open";
+  if (!paywallMode()) return "open";
+  // Everyone's for a while: once the browser draws the page, the account has nothing to add.
+  if (plan !== undefined && freeUntil(FEATURES[feature])) return "open";
+  return accessTo(feature, level, { match, weekly });
 }
 /**
  * A feature whose read has a public half (`depth` in the plans' grid): whether the plan opens the rest, and the `depth` to

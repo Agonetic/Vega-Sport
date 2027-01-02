@@ -11,4 +11,4 @@
  */
 import { accessRules } from "../../../dashboard/shared/plan-access.js";
 
-export const ACCESS_RULES = accessRules().map(({ path, level, query }) => ({ prefix: path, level, ...(query && { query }) }));
+export const ACCESS_RULES = accessRules().map(({ path, level, query, free }) => ({ prefix: path, level, ...(query && { query }), ...(free && { free }) }));

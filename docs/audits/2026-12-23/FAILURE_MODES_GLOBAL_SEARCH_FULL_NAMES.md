@@ -1,7 +1,7 @@
 # Failure modes: the site's global search and players stored as "J. Last"
 
 Written before the code (23 December 2026). Tests: `backend/api/test/search-full-names.test.mjs`. Measurements:
-`preuves/global-search-full-names/`.
+`preuves/global-search-full-names/`. Part D was added on 2 January 2027.
 
 `/api/search` has the directory's gap: `jude bellingham` finds nobody, because every word is looked for in the stored name, "J.
 Bellingham". The rules that tell whom a full name means are the directory's, used as they are
@@ -30,6 +30,21 @@ Bellingham". The rules that tell whom a full name means are the directory's, use
 ## C. What it costs
 
 - **C1.** One word asks nothing more. Two or more ask one short read, by index.
+
+## D. A well-known player is called by any of his names (2 January 2027)
+
+"Vinicius" gave four players stored as Vinicius, then Abner and Caio Vinícius, and not Vinícius Júnior; "Dembele", "Martinez",
+"Alvarez", "Silva" and "Williams" left out Ousmane, Lautaro, Julián, Bernardo and Nico: at equal relevance the alphabet chose the six.
+Tests: `search.test.mjs` ("a well-known player...") and the oracle of `search-steps.test.mjs`.
+
+- **D1.** Every word typed is a whole word of his name, or his alias, and he was once worth 25 M€ or more: he comes before all the others,
+  the dearest first. The dearest day of his career counts, not the last one.
+- **D2.** Typed in part ("vini"), names that answer alike are ordered by that value, then by the alphabet. A fragment never passes a whole word.
+- **D3.** Under 25 M€, without a value, or valued by another source than Transfermarkt: the order of before.
+- **D4.** His rank does not change: 1 when the name typed is only one of his. Agon and the MCP server, which refuse a name that several
+  players share, therefore refuse when a player listed below has a better rank than the first (`playerOf`).
+- **D5.** The values are read by the index `signing_price_range` (339), which holds those above the bound alone: about 2 ms for 2,100 values,
+  on a base of 177,000. Bound and index go together: another bound reads the whole table.
 
 ## Not covered
 

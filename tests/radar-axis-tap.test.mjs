@@ -119,10 +119,12 @@ test("replacement search selects only visible results from the current query and
     await type(value);
     await React.act(async()=>{t.mock.timers.tick(201);});
   };
-  const answer = (i,id) => React.act(async()=>calls[i].resolve({players:[{id,name:id}]}));
+  const answer = (i,id) => React.act(async()=>calls[i].resolve({players:[{id,name:id,meta:`Club of ${id}`,imageUrl:`/${id}.webp`}]}));
   await page.fire(input,"onFocus");
   await ask("Al");
   await answer(0,"Alpha");
+  assert.equal(page.find(e=>e.type==="small").props.children, "Club of Alpha");
+  assert.equal(page.find(e=>e.props.className==="crest").props.url, "/Alpha.webp");
   await key("Escape");
   await key("Enter");
   assert.deepEqual(picked, []);

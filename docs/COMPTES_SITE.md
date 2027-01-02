@@ -421,6 +421,9 @@ figures are free, digging is paid.
 | Plus | Every analysis of a match, every figure, periods and levels, « Stats avancées », « Scouting », physical, similar players; a club's style and trends; exact scores, the chance of each final place; 100 lists of 30. |
 | Pro | « Pépites », a replacement, « S'il signe là », « Recruter », match plan, simulations, passes on the pitch, exports. |
 
+**Open to all for a while.** A feature of the grid may carry `free`, the second until which everyone has it, without an account; then its plan alone
+opens it again, by itself. « S'il signe là » has it to the end of 1 February 2027, for the January window.
+
 **One read, two halves.** `/api/read/players`, `/api/read/player`, `/api/read/club`, `/api/forecasts/match`, `/api/forecasts/season` and
 `/api/matches/{id}/preview` answer everyone with the public half. `depth=full` adds the rest, and the gate refuses the parameter below Plus. The
 figures everyone reads are one list, `dashboard/shared/core-stats.js`. The API says that it knows the parameter (`capabilities.depth` of its
@@ -444,6 +447,8 @@ first, then the API; until the API does, those parts are hidden, not refused.
 | P18 | A public read asks for a pass, and splits the cache. | Only the read with `depth` is reserved. |
 | P19 | A page hides that some of it is paid, or tells a subscriber again. | One line under the tabs counts those that are free and those of each plan; nothing once all is open. |
 | P20 | A lock shows before its sentences have come. | One « Se connecter », and no lone separator in the count: a missing sentence keeps its line, empty. |
+| P21 | A feature open to all for a while stays open, or closes early. | One second, the same for the site and the gate (E15). Nothing else opens with it. |
+| P22 | While it is open, a subscriber is refused by a gate older than the site. | The read goes without a pass; refused, it goes again with the subscriber's. |
 | R11, R12 | A list the site keeps (« Pépites », « Styles de jeu ») goes to a lower plan. | 401 or 403 and no row; read with the pass of who asks. Missing: 404. Out of reach: 503. |
 
 **The match of the week.** `POST /account/match` writes the choice (`account.weekly_matches`, one row an account) and gives a pass that names it.

@@ -498,5 +498,6 @@
   "market.same": "Same favourite as the bookmakers: {team}",
   "market.less": "Agonetic believes in {team} less than the bookmakers do",
   "market.other": "We do not have the same favourite as the bookmakers",
-  "market.even": "No real favourite, for us or for the bookmakers"
+  "market.even": "No real favourite, for us or for the bookmakers",
+  "transfer.everyone": "Open to everyone until {date}"
 }
